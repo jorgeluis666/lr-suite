@@ -263,9 +263,18 @@ Deno.serve(async (peticion) => {
 
     // El filtro del bot pide un contexto de conversación; el demo no tiene agenda ni citas, así que
     // va con lo justo: los estándares y el conocimiento, que es lo que esas comprobaciones miran.
+    //
+    // Y el conocimiento lleva delante el producto de esta página. No es un adorno: el revisor
+    // rechaza todo lo que no esté en el conocimiento cargado, y los agentes de WhatsApp no están
+    // ahí —la base de la Agenda lista Google Ads, Meta Ads, webs y tableros—, así que sin esto
+    // frenaba cada respuesta del demo por hablar de un servicio «que no existe».
+    const conocimientoDelDemo = [
+      { tipo: "servicio", titulo: "Agentes de IA para WhatsApp", contenido: PRODUCTO },
+      ...conocimiento,
+    ] as typeof conocimiento;
     const ctx = {
       conversacion: { wa_id: `demo:${sesion.id}`, nombre: null, etapa: "", resumen: "", estado: "bot" },
-      config, estandares, conocimiento, citaCreada: null, huecosOfrecidos: [], prueba: true,
+      config, estandares, conocimiento: conocimientoDelDemo, citaCreada: null, huecosOfrecidos: [], prueba: true,
     } as unknown as Contexto;
 
     const modelo = secreto("AGENTE_DEMO_MODELO", false) || config.modelo_conversacion;
