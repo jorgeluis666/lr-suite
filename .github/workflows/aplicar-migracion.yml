@@ -13,6 +13,12 @@
 # No reemplaza al editor para lo delicado: aquí no hay vista previa ni rollback más allá del que
 # traiga el propio SQL. Las migraciones de este repositorio van envueltas en BEGIN/COMMIT, así que
 # una que falle a la mitad no deja medias tintas.
+#
+# QUÉ TOKEN HACE FALTA. El SUPABASE_ACCESS_TOKEN que usan los despliegues de funciones NO vale:
+# está acotado y la API contesta «Missing required permission(s): database_read». Hace falta un
+# token de acceso personal con permisos de base de datos (lectura y escritura), guardado como el
+# secreto SUPABASE_DB_TOKEN del repositorio. Mientras ese secreto no exista, este workflow falla
+# en el primer paso y las migraciones siguen pegándose a mano en el editor.
 name: Aplicar una migración
 on:
   workflow_dispatch:
@@ -38,12 +44,13 @@ jobs:
 
       - name: Aplicar el archivo
         env:
-          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          TOKEN: ${{ secrets.SUPABASE_DB_TOKEN }}
           REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           ARCHIVO: ${{ inputs.archivo }}
         run: |
           set -euo pipefail
-          test -n "$TOKEN" && test -n "$REF"
+          test -n "$TOKEN" || { echo "Falta el secreto SUPABASE_DB_TOKEN (token personal con permisos de base de datos)"; exit 1; }
+          test -n "$REF"
           case "$ARCHIVO" in
             supabase/migrations/*.sql) ;;
             *) echo "Solo se aplican archivos de supabase/migrations/*.sql"; exit 1 ;;
@@ -63,7 +70,7 @@ jobs:
       - name: Comprobar que quedó
         if: ${{ inputs.comprobacion != '' }}
         env:
-          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          TOKEN: ${{ secrets.SUPABASE_DB_TOKEN }}
           REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           SQL: ${{ inputs.comprobacion }}
         run: |
