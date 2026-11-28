@@ -25,7 +25,11 @@ const TURNOS_LIBRES = 1;          // respuestas antes de pedir los datos
 const TURNOS_MAX = 12;            // por sesión, datos dejados o no
 const SESIONES_POR_IP_HORA = 5;
 const RESPUESTAS_POR_DIA = 400;   // tope global: si se toca, el demo descansa hasta mañana
-const MAX_TOKENS = 400;
+// Con 400 el modelo se quedaba sin margen: devolvía solo el bloque de pensamiento y paraba por
+// max_tokens, así que el borrador llegaba vacío y el filtro lo frenaba. Mismo trato que el bot de
+// WhatsApp —pensamiento adaptativo y esfuerzo bajo—, con el tope más corto porque aquí se contesta
+// en tres oraciones, no se agenda nada.
+const MAX_TOKENS = 1000;
 const LARGO_MENSAJE = 600;        // lo que puede escribir el visitante de una vez
 
 const ORIGENES = [
@@ -142,12 +146,17 @@ async function redactarDemo(
         `\nEscribe de nuevo la respuesta, corrigiendo eso y sin mencionar este aviso.`,
     });
   }
-  const r = await ia().messages.create({
+  // El `as any` es a propósito, como en el asistente: los campos nuevos de la API pueden no estar
+  // en los tipos de la versión del SDK que resuelva Deno, y un desajuste no debe tumbar el
+  // despliegue.
+  const r = (await ia().messages.create({
     model: modelo,
     max_tokens: MAX_TOKENS,
     system: sistema,
     messages: mensajes,
-  });
+    thinking: { type: "adaptive" },
+    output_config: { effort: "low" },
+  } as any)) as any;
   const texto = r.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("").trim();
   // Un borrador vacío es el fallo más difícil de diagnosticar desde fuera: el filtro lo frena y el
   // visitante recibe la línea segura sin que se sepa qué contestó el modelo. Se anota con lo que
