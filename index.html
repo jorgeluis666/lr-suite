@@ -9938,6 +9938,95 @@
         color: #7b8da6;
       }
 
+      /* ── La ficha, más liviana ────────────────────────────────────────────
+         Los formularios son los mismos en toda la Suite, pero aquí van cuatro o cinco campos por
+         fila, cada uno con su rótulo en mayúsculas encima, y la pantalla pesaba más que lo que
+         dice. Se rebaja solo dentro de la ficha: rótulos tenues, cajas bajas, tarjetas planas. */
+      .agentes-config .panel {
+        box-shadow: none;
+      }
+
+      .agentes-config .panel-head {
+        padding: 13px 16px;
+      }
+
+      .agentes-config .agenda-form {
+        gap: 14px 16px;
+        padding: 14px 16px 16px;
+      }
+
+      /* Sin esto los campos de una misma fila no arrancan a la misma altura: al que lleva pista
+         debajo le crece la celda y la caja se le sube, que es lo que pasaba con «Modelo
+         declarado». */
+      .agentes-config .agenda-field {
+        align-content: start;
+        gap: 5px;
+      }
+
+      .agentes-config .agenda-field > span {
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        color: #94a3b8;
+      }
+
+      .agentes-config .agenda-input,
+      .agentes-config .agenda-area,
+      .agentes-config .agenda-select {
+        border-color: #e6edf7;
+        border-radius: 7px;
+        padding: 7px 10px;
+        font-size: 13px;
+      }
+
+      .agentes-config .agenda-area {
+        min-height: 72px;
+      }
+
+      /* La fila de botones ocupa el ancho entero: antes «Guardar la ficha» caía en la columna de
+         al lado del último campo y parecía parte de él. */
+      .agentes-config .agenda-acciones {
+        grid-column: 1 / -1;
+        padding: 2px 0 0;
+      }
+
+      /* Todos los botones de la ficha al alto compacto. Con siete secciones, cada una con su
+         «Guardar», los de 40 px la llenaban de bultos. */
+      .agentes-config .btn {
+        height: var(--alto-control);
+        padding: 0 11px;
+        font-size: 13px;
+        font-weight: 500;
+      }
+
+      /* Borrar un agente se ofrece sin gritar: al otro extremo de la fila, sin borde, y solo se
+         pone rojo de verdad cuando ya se tocó y hay que confirmar. */
+      .agentes-borrar {
+        margin-left: auto;
+        border-color: transparent;
+        color: #b91c1c;
+      }
+
+      .agentes-borrar:hover {
+        border-color: #fecaca;
+        background: #fef2f2;
+      }
+
+      .agentes-borrar-aviso {
+        flex: 1 1 220px;
+        margin-left: auto;
+        text-align: right;
+        font-size: 11px;
+        line-height: 1.5;
+        color: #b91c1c;
+      }
+
+      .agentes-borrar-si {
+        border-color: #fecaca;
+        background: #fef2f2;
+        color: #b91c1c;
+      }
+
       /* Cada herramienta tal como está declarada en el código del agente. Es un inventario de
          solo lectura: lo que manda es la Edge Function, no esta tarjeta. */
       .agentes-herramientas {
@@ -35324,6 +35413,9 @@
       let agentesAviso = "";
       let agentesNuevoAgente = false;
       let agentesAltaSugerida = {};
+      // La clave que está esperando confirmación para borrarse. Borrar un agente no se deshace, y
+      // un diálogo del navegador aquí se come el repintado: la confirmación va en la misma fila.
+      let agentesBorrando = "";
 
       // ── Las reglas del asistente de WhatsApp ─────────────────────────────
       // Cómo responde y lo que sabe decir se escriben aquí, en la ficha de su agente, con el resto
@@ -35459,6 +35551,38 @@
         } finally {
           agentesFichaCargando = false;
           if (state.active === "agentes") render();
+        }
+      }
+
+      // Borrar no puede pasar por agentesEscribir: esa vuelve a pedir la ficha al terminar, y la
+      // del agente borrado ya no existe. Esta cierra la ficha y vuelve a la lista.
+      async function agentesBorrar(clave) {
+        if (agentesOcupado || !clave) return;
+        const client = ensureSharedPendingClient();
+        if (!client) {
+          agentesAviso = motivoSinLibreria() || "Sin conexión con Supabase.";
+          render();
+          return;
+        }
+
+        agentesOcupado = "borrar";
+        agentesAviso = "";
+        render();
+
+        try {
+          const { error } = await client.rpc("lr_suite_agente_borrar", { p_clave: clave });
+          if (error) throw error;
+          agentesOcupado = "";
+          agentesBorrando = "";
+          agentesAbierto = "";
+          agentesFicha = null;
+          agentesFichaPedida = "";
+          agentesAviso = "Agente eliminado del catálogo.";
+          await agentesCargar(true);
+        } catch (error) {
+          agentesOcupado = "";
+          agentesAviso = agentesMotivo(error, "No se pudo eliminar");
+          render();
         }
       }
 
@@ -36114,11 +36238,9 @@
           <div class="panel">
             <div class="panel-head">
               <strong>La ficha</strong>
-              ${badge("Solo informativo", "")}
               <p class="small">
                 Cómo se describe el agente en el tablero. Nada de esto cambia su comportamiento:
-                lo que lo cambia son las instrucciones, el conocimiento y lo que haga su Edge
-                Function. Editar el nombre o el modelo declarado no mueve nada en el servidor.
+                eso lo deciden sus instrucciones, su conocimiento y su Edge Function.
               </p>
             </div>
             <div class="agenda-form">
@@ -36174,10 +36296,22 @@
                 }</span>
               </label>
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn primary" type="button" data-agentes-guardar-ficha ${agentesOcupado === "ficha" ? "disabled" : ""}>
+                <button class="btn compacto primary" type="button" data-agentes-guardar-ficha ${agentesOcupado === "ficha" ? "disabled" : ""}>
                   ${agentesOcupado === "ficha" ? "Guardando…" : "Guardar la ficha"}
                 </button>
                 ${agente?.actualizado_por ? `<span class="small muted">Última edición: ${escapeHtml(agente.actualizado_por)}</span>` : ""}
+                ${agentesBorrando === agentesAbierto
+                  ? `
+                    <span class="agentes-borrar-aviso">
+                      Se borra su ficha y el material que tenga cargado. El gasto que ya hizo se queda en el
+                      registro, así que si vuelve a hablar reaparecerá aquí sin ficha.
+                    </span>
+                    <button class="btn compacto agentes-borrar-si" type="button" data-agentes-borrar-si ${agentesOcupado === "borrar" ? "disabled" : ""}>
+                      ${agentesOcupado === "borrar" ? "Eliminando…" : "Sí, eliminar"}
+                    </button>
+                    <button class="btn compacto" type="button" data-agentes-borrar-no>Cancelar</button>
+                  `
+                  : `<button class="btn compacto agentes-borrar" type="button" data-agentes-borrar>Eliminar del catálogo</button>`}
               </div>
             </div>
           </div>
@@ -37268,6 +37402,7 @@
           boton.addEventListener("click", (evento) => {
             evento.stopPropagation();
             agentesAbierto = boton.dataset.agentesAbrir;
+            agentesBorrando = "";
             agentesFicha = null;
             agentesFichaError = "";
             agentesFichaPedida = "";
@@ -37292,6 +37427,7 @@
 
         document.querySelector("[data-agentes-volver]")?.addEventListener("click", () => {
           agentesAbierto = "";
+          agentesBorrando = "";
           agentesFicha = null;
           agentesAviso = "";
           render();
@@ -37395,6 +37531,23 @@
               }),
             "Ficha guardada."
           );
+        });
+
+        // Eliminar va en dos toques: el primero cambia la fila por la advertencia y el segundo
+        // borra. Al salir de la ficha —o al abrir otra— la confirmación se olvida sola.
+        document.querySelector("[data-agentes-borrar]")?.addEventListener("click", () => {
+          agentesBorrando = agentesAbierto;
+          agentesAviso = "";
+          render();
+        });
+
+        document.querySelector("[data-agentes-borrar-no]")?.addEventListener("click", () => {
+          agentesBorrando = "";
+          render();
+        });
+
+        document.querySelector("[data-agentes-borrar-si]")?.addEventListener("click", () => {
+          agentesBorrar(agentesAbierto);
         });
 
         // Subir un documento es leerlo aquí y dejar su texto en la caja: nada sale del navegador
