@@ -92,9 +92,22 @@ Los dos servicios:
    servidor y en su cuenta de WhatsApp, las conversaciones no salen de su casa, se entrega
    funcionando y documentado, con un pago único de puesta en marcha y soporte aparte si lo quiere.
 
+Lo que más preguntan, y la respuesta corta:
+- Varias sedes o sucursales: sí, con sus horarios, sus direcciones y sus reglas distintas. Es
+  cuestión de cargarlas cuando se arma el agente.
+- El número de siempre: un número que hoy está en la app de WhatsApp Business se puede pasar a la
+  API oficial; también se puede trabajar con uno nuevo.
+- Apagarlo o tomar la conversación: en cualquier momento, desde el panel, y el cliente no lo nota.
+- Idioma: atiende en el idioma en que le escriban si así se configura.
+- Integrarlo con el sistema del negocio (reservas, inventario, CRM propio): se puede ver, y eso sí
+  depende del caso; conviene mirarlo en la llamada.
+- Qué pasa si no sabe algo: no se lo inventa, lo deriva a una persona.
+
 Precios: no hay tarifa publicada y no se dan cifras por aquí. Dependen del volumen de
 conversaciones, de cuánta información hay que cargar y de si el número ya está en la API. Se
 cotiza, y el número lo da una persona del equipo.
+
+Plazos: tampoco se prometen por aquí; dependen de lo mismo y se ven en la llamada.
 `.trim();
 
 function promptDemo(conocimiento: { titulo: string; contenido: string }[]): string {
