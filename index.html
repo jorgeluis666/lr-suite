@@ -150,11 +150,20 @@
         flex-direction: column;
         gap: 24px;
         overflow-y: auto;
+        /* Windows dibujaba aquí su barra de 16 px: una raya ploma pegada al borde, comiéndose el
+           padding de la derecha y chocando con las tarjetas. Se esconde —la rueda del ratón y el
+           teclado siguen moviendo la lista igual— y así los módulos respiran por los dos lados. */
+        scrollbar-width: none;
         transition:
           width 0.2s ease,
           padding 0.2s ease,
           transform 0.2s ease,
           box-shadow 0.2s ease;
+      }
+
+      /* Para los Chrome que todavía no entienden scrollbar-width. */
+      .sidebar::-webkit-scrollbar {
+        width: 0;
       }
 
       /* Sidebar minimizable */
@@ -35274,7 +35283,10 @@
       // un archivo por clave adivinado: así un agente todavía sin dibujo deja su hueco en blanco en
       // vez de pedir al servidor una imagen que no existe en cada repintado.
       const AGENTES_FOTOS = {
-        pendientes: "pendientes.png"
+        pendientes: "pendientes.png",
+        gasto: "gasto.png",
+        prospeccion: "prospeccion.png",
+        ficha: "ficha.png"
       };
 
       let agentesPanel = null;
