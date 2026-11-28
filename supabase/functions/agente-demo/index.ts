@@ -23,7 +23,10 @@ import { registrarUso } from "../_shared/uso.ts";
 // ── Topes ──────────────────────────────────────────────────────────────────
 const TURNOS_LIBRES = 1;          // respuestas antes de pedir los datos
 const TURNOS_MAX = 12;            // por sesión, datos dejados o no
-const SESIONES_POR_IP_HORA = 5;
+// Doce y no cinco: detrás de una misma IP puede haber una oficina entera o media operadora móvil,
+// y dejar fuera a un cliente de verdad cuesta más que unas cuantas sesiones de sobra. Quien cuida
+// el bolsillo es el tope global del día, no este.
+const SESIONES_POR_IP_HORA = 12;
 const RESPUESTAS_POR_DIA = 400;   // tope global: si se toca, el demo descansa hasta mañana
 // Con 400 el modelo se quedaba sin margen: devolvía solo el bloque de pensamiento y paraba por
 // max_tokens, así que el borrador llegaba vacío y el filtro lo frenaba. Mismo trato que el bot de
