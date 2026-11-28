@@ -9719,6 +9719,13 @@
         white-space: nowrap;
       }
 
+      /* La cabecera del panel lleva su raya de separación, y aquí caía justo encima del borde de
+         la primera tarjeta: dos líneas plomas pegadas, sin un respiro entre el texto y la lista.
+         En este panel la raya sobra: las tarjetas ya se separan solas. */
+      .agentes-panel-lista > .panel-head {
+        border-bottom: 0;
+      }
+
       /* Un agente por fila, de lado a lado: quién es y cómo está configurado, su gasto dibujado,
          sus cifras y sus alertas. Cada fila es un botón para poder abrirla con el teclado. */
       .agentes-filas {
@@ -35917,7 +35924,7 @@
           `;
         }
         return `
-          <div class="panel">
+          <div class="panel agentes-panel-lista">
             <div class="panel-head">
               <strong>Agentes</strong>
               <p class="small">Toca Configuración —o la fila entera— para abrir sus reglas, su conocimiento y lo que puede hacer. El modelo es el de su última llamada: lo que está corriendo de verdad, no lo que diga un secreto.</p>
