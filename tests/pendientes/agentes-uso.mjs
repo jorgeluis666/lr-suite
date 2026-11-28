@@ -73,11 +73,13 @@ vm.runInContext(
   [
     linea('SHEET_MONTH_NAMES'),
     objeto('AGENTES_NOMBRES'),
+    objeto('AGENTES_FOTOS'),
     'let agentesDias = 30; let agentesPanel = null;',
     extraer('monthLabelFor'),
     extraer('badgeTone'),
     extraer('badge'),
     extraer('agentesUsd'),
+    extraer('agentesRotulo'),
     extraer('agentesNombre'),
     extraer('agentesDelMes'),
     extraer('agentesCorto'),
@@ -148,6 +150,32 @@ assert.ok(lista.includes('claude-opus-5-5'), 'un agente con otro modelo tiene qu
 assert.ok(lista.includes('Modelo cambiado'), 'y si no es el de su ficha, el tablero lo avisa');
 assert.ok(lista.includes('esfuerzo low'), 'el esfuerzo de la última llamada también se ve');
 assert.ok(lista.includes('Pendientes') && lista.includes('Análisis de reglas'), 'cada agente con su nombre de la agencia');
+
+// ── Cada uno es «Agente algo», con su dibujo y sin la raya de los días en blanco ───────────
+assert.ok(
+  lista.includes('>Agente Pendientes<') && lista.includes('>Agente Análisis de reglas<'),
+  `en la lista todos se llaman «Agente algo»:\n${lista}`
+);
+assert.ok(
+  lista.includes('assets/agentes/pendientes.png'),
+  'el agente que ya tiene dibujo lo lleva en su fila'
+);
+// «reglas» no gastó nada en el periodo: ni barras ni pie, que era la raya ploma de lado a lado.
+assert.equal(
+  (lista.match(/class="agentes-fila-foto"/g) || []).length,
+  2,
+  'el hueco del dibujo se reserva también en el agente que todavía no tiene uno'
+);
+assert.equal(
+  (lista.match(/class="agentes-fila-pie"/g) || []).length,
+  1,
+  'un agente sin gasto en el periodo no dibuja tira ni pie'
+);
+assert.equal(
+  contexto.agentesRayitaHtml([], datos),
+  '',
+  'sin un solo día con gasto no hay tira que pintar'
+);
 assert.ok(
   /ejecuci[óo]n de c[óo]digo/i.test(lista),
   'la nota tiene que decir que la ejecución de código no está sumada en el costo'

@@ -9720,7 +9720,7 @@
 
       .agentes-fila {
         display: grid;
-        grid-template-columns: minmax(230px, 1.6fr) 150px minmax(220px, 1fr) minmax(130px, auto);
+        grid-template-columns: 58px minmax(230px, 1.6fr) 150px minmax(220px, 1fr) minmax(130px, auto);
         align-items: center;
         gap: 18px;
         width: 100%;
@@ -9741,6 +9741,22 @@
 
       .agentes-fila.apagado {
         opacity: 0.65;
+      }
+
+      /* El dibujo del agente. El hueco se reserva aunque todavía no tenga dibujo: si no, la fila
+         sin foto correría el nombre a la columna de la foto y la lista quedaría desalineada. */
+      .agentes-fila-foto {
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        width: 58px;
+        height: 58px;
+      }
+
+      .agentes-fila-foto img {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
       }
 
       .agentes-fila-quien {
@@ -9800,8 +9816,10 @@
         border-radius: 2px 2px 0 0;
       }
 
+      /* Los días sin gasto siguen ocupando su sitio, pero no se pintan: dibujados en gris formaban
+         una raya ploma de lado a lado en cada agente callado, que era lo primero que se veía. */
       .agentes-rayita-barra.vacio {
-        background: #e2e8f0;
+        background: transparent;
       }
 
       .agentes-grafico-ficha {
@@ -10035,6 +10053,11 @@
         .agentes-fila {
           grid-template-columns: 1fr;
           gap: 12px;
+        }
+
+        /* Apilada ya no hay columnas que cuadrar, así que el hueco del agente sin dibujo sobra. */
+        .agentes-fila-foto:empty {
+          display: none;
         }
 
         .agentes-fila-alertas {
@@ -35247,6 +35270,13 @@
         reglas: "Análisis de reglas"
       };
 
+      // El dibujo de cada agente, en assets/agentes/<clave>.png. Es una lista escrita a mano y no
+      // un archivo por clave adivinado: así un agente todavía sin dibujo deja su hueco en blanco en
+      // vez de pedir al servidor una imagen que no existe en cada repintado.
+      const AGENTES_FOTOS = {
+        pendientes: "pendientes.png"
+      };
+
       let agentesPanel = null;
       let agentesDias = 30;
       let agentesCargando = false;
@@ -35320,9 +35350,17 @@
         return `$${numero.toFixed(decimales)}`;
       }
 
+      // En pantalla todos se llaman «Agente algo»: en el catálogo el nombre es solo el oficio
+      // —«Pendientes», «CRM · la cola»— y suelto se confunde con el módulo que lleva ese nombre.
+      function agentesRotulo(nombre) {
+        const limpio = String(nombre || "").trim();
+        if (!limpio) return "Agente";
+        return /^agente\b/i.test(limpio) ? limpio : `Agente ${limpio}`;
+      }
+
       function agentesNombre(clave) {
         const ficha = (agentesPanel?.agentes || []).find((fila) => fila.clave === clave);
-        return ficha?.nombre || AGENTES_NOMBRES[clave] || String(clave || "");
+        return agentesRotulo(ficha?.nombre || AGENTES_NOMBRES[clave] || String(clave || ""));
       }
 
       function agentesFila(clave) {
@@ -35774,6 +35812,9 @@
           columnas.push({ clave, costo: Number(dato?.costo || 0), llamadas: Number(dato?.llamadas || 0) });
         }
         const techo = Math.max(...columnas.map((columna) => columna.costo), 0);
+        // Un agente que no gastó nada en el periodo no dibuja nada: treinta barras vacías eran la
+        // raya ploma que cruzaba su fila y no decían más que el «0» que ya está al lado.
+        if (!techo) return "";
         return `
           <span class="${clase}">
             ${columnas
@@ -35807,6 +35848,8 @@
             : "sin documentos propios"
         ].filter(Boolean);
 
+        const foto = AGENTES_FOTOS[fila.clave] || "";
+        const rayita = agentesRayitaHtml(fila.por_dia, datos);
         const llamadas = Number(fila.llamadas || 0);
         const medio = llamadas ? Number(fila.costo || 0) / llamadas : 0;
         const indicadores = [
@@ -35821,14 +35864,15 @@
         // botón de verdad —el que alcanza el teclado— al final de la fila.
         return `
           <div class="agentes-fila ${fila.activo ? "" : "apagado"}" data-agentes-abrir="${escapeHtml(fila.clave)}">
+            <span class="agentes-fila-foto">${foto ? `<img src="assets/agentes/${escapeHtml(foto)}" alt="" loading="lazy" />` : ""}</span>
             <span class="agentes-fila-quien">
-              <span class="agentes-fila-nombre">${escapeHtml(fila.nombre || fila.clave)}</span>
+              <span class="agentes-fila-nombre">${escapeHtml(agentesRotulo(fila.nombre || fila.clave))}</span>
               ${fila.rol ? `<span class="agentes-fila-rol">${escapeHtml(fila.rol)}</span>` : ""}
               <span class="agentes-fila-config">${escapeHtml(config.join(" · "))}</span>
             </span>
             <span class="agentes-fila-grafico">
-              ${agentesRayitaHtml(fila.por_dia, datos)}
-              <span class="agentes-fila-pie">Gasto · ${escapeHtml(String(datos?.dias || agentesDias))} días</span>
+              ${rayita}
+              ${rayita ? `<span class="agentes-fila-pie">Gasto · ${escapeHtml(String(datos?.dias || agentesDias))} días</span>` : ""}
             </span>
             <span class="agentes-fila-kpis">
               ${indicadores
@@ -36261,7 +36305,7 @@
               )
               .join("")}
           </div>
-          ${Array.isArray(fila?.por_dia) && fila.por_dia.length
+          ${Array.isArray(fila?.por_dia) && fila.por_dia.some((dia) => Number(dia?.costo || 0))
             ? `<div class="panel">
                  <div class="panel-head">
                    <strong>Su gasto, día a día</strong>
