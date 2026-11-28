@@ -149,6 +149,18 @@ async function redactarDemo(
     messages: mensajes,
   });
   const texto = r.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("").trim();
+  // Un borrador vacío es el fallo más difícil de diagnosticar desde fuera: el filtro lo frena y el
+  // visitante recibe la línea segura sin que se sepa qué contestó el modelo. Se anota con lo que
+  // hace falta para entenderlo —por qué paró y qué bloques trajo— y nada más.
+  if (!texto) {
+    await anotar("info", "claude", "el demo recibió un borrador vacío", {
+      modelo,
+      stop_reason: (r as any).stop_reason ?? null,
+      bloques: (r.content as any[]).map((c) => c.type),
+      mensajes: mensajes.length,
+      roles: mensajes.map((m) => m.role).join(","),
+    });
+  }
   return { texto, usage: r.usage, modelo };
 }
 
