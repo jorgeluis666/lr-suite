@@ -35272,9 +35272,9 @@
       const AGENTES_NOMBRES = {
         pendientes: "Pendientes",
         gasto: "Alertas de Gasto",
-        prospeccion: "CRM · la cola",
-        ficha: "CRM · ficha del lead",
-        priorizar: "CRM · prioridad de la cola",
+        prospeccion: "CRM · Supervisor",
+        ficha: "CRM · Ejecutivo Ficha Lead",
+        priorizar: "CRM · Prioridad de la cola",
         whatsapp: "Asistente de WhatsApp",
         reglas: "Análisis de reglas"
       };
@@ -35363,7 +35363,7 @@
       }
 
       // En pantalla todos se llaman «Agente algo»: en el catálogo el nombre es solo el oficio
-      // —«Pendientes», «CRM · la cola»— y suelto se confunde con el módulo que lleva ese nombre.
+      // —«Pendientes», «CRM · Supervisor»— y suelto se confunde con el módulo que lleva ese nombre.
       function agentesRotulo(nombre) {
         const limpio = String(nombre || "").trim();
         if (!limpio) return "Agente";
