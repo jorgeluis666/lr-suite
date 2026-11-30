@@ -2468,6 +2468,42 @@
       /* El botón del agente en la barra: su dibujo a la izquierda del nombre, del alto del botón. */
       .acrm-agente-boton { gap: 7px; padding-left: 7px; }
       .acrm-agente-boton img { width: 24px; height: 24px; object-fit: contain; flex: 0 0 auto; }
+      /* La bandeja del agente: ocupa el centro del CRM en lugar de la tabla de leads. Tres
+         columnas —carpetas, conversaciones y el hilo— como cualquier bandeja de mensajes. */
+      .acrm-wa-barra { justify-content: flex-end; }
+      .acrm-wa-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+      .acrm-wa-top strong { margin-right: auto; font-size: 15px; }
+      .acrm-wa-top .clients-search { max-width: 320px; }
+      .acrm-wa-cuerpo { display: grid; grid-template-columns: 210px 290px minmax(0, 1fr); min-height: 520px; }
+      .acrm-wa-carpetas { display: grid; align-content: start; gap: 2px; padding: 12px 10px; border-right: 1px solid var(--line); }
+      .acrm-wa-carpeta { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 0; border-radius: 8px; background: transparent; padding: 7px 10px; font: inherit; font-size: 13px; color: var(--muted); text-align: left; cursor: pointer; }
+      .acrm-wa-carpeta:hover { background: var(--surface-subtle); color: var(--ink); }
+      .acrm-wa-carpeta.active { background: #eef2ff; color: #3730a3; font-weight: 600; }
+      .acrm-wa-carpeta b { font-variant-numeric: tabular-nums; font-weight: 600; }
+      .acrm-wa-grupo { padding: 12px 10px 4px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; }
+      .acrm-wa-lista-caja { display: grid; grid-template-rows: auto minmax(0, 1fr); border-right: 1px solid var(--line); min-width: 0; }
+      .acrm-wa-filtros { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; border-bottom: 1px solid var(--line); }
+      .acrm-wa-filtros button { border: 1px solid var(--line); border-radius: 999px; background: var(--white); padding: 4px 10px; font: inherit; font-size: 12px; color: var(--muted); cursor: pointer; }
+      .acrm-wa-filtros button.active { border-color: #c7d2fe; background: #eef2ff; color: #3730a3; font-weight: 600; }
+      .acrm-wa-lista { overflow-y: auto; max-height: 520px; }
+      .acrm-wa-item { display: grid; gap: 3px; width: 100%; border: 0; border-bottom: 1px solid var(--surface-subtle); background: transparent; padding: 10px 12px; font: inherit; text-align: left; cursor: pointer; }
+      .acrm-wa-item:hover { background: var(--surface-subtle); }
+      .acrm-wa-item.active { background: #eef2ff; }
+      .acrm-wa-item-fila { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+      .acrm-wa-item-fila strong { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+      .acrm-wa-cuando { flex: 0 0 auto; font-size: 11px; color: #94a3b8; }
+      .acrm-wa-item-pie { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #7b8da6; }
+      .acrm-wa-punto { width: 7px; height: 7px; border-radius: 50%; background: #2563eb; flex: 0 0 auto; }
+      .acrm-wa-chat { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; }
+      .acrm-wa-cabeza { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+      .acrm-wa-cabeza-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .acrm-wa-vacio { display: grid; place-content: center; padding: 40px; text-align: center; color: var(--muted); grid-row: 1 / -1; }
+      @media (max-width: 1100px) {
+        .acrm-wa-cuerpo { grid-template-columns: minmax(0, 1fr); }
+        .acrm-wa-carpetas { grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+        .acrm-wa-grupo { display: none; }
+        .acrm-wa-lista-caja { border-right: 0; border-bottom: 1px solid var(--line); }
+      }
       /* La barra de la tabla maestra: buscador, tres botones de icono y el del agente, todos a 34 px,
          para que el título de la izquierda conserve su ancho. */
       /* La barra del título: cuando el buscador y los botones no entran al lado del título, bajan
@@ -32517,15 +32553,27 @@
         abierto: false,
         cargando: false,
         error: "",
-        leads: [],
-        tablero: null,
-        wa: "",          // la conversación abierta
-        captura: "",
+        chats: [],         // las conversaciones, de lr_suite_agenda_conversaciones
+        config: null,      // para saber si el asistente está contestando
+        wa: "",            // la conversación abierta
         mensajes: null,
-        ocupado: ""
+        ocupado: "",
+        carpeta: "todas",  // todas | sin_asignar | mias | <usuario_id>
+        cerradas: false,   // abiertas (por defecto) o cerradas
+        sinResponder: false,
+        antiguas: false,   // orden
+        busqueda: ""
       };
 
-      const acrmWaNumero = (clave) => String(clave || "").split(":")[2] || "";
+      // Sin responder: la conversación está marcada para que alguien la mire. Lo pone el servidor
+      // cuando el filtro frenó una respuesta, cuando el asistente derivó o cuando algo falló. No
+      // es el «no leído» de ManyChat, que es por persona y nosotros no guardamos; esto es mejor
+      // señal y no hay que inventarla.
+      const acrmWaSinResponder = (chat) => Boolean(chat.atencion);
+      const acrmWaCerrada = (chat) => chat.etapa === "cerrado";
+      const acrmWaNombre = (chat) => chat.nombre || `+${chat.wa_id}`;
+      const acrmWaQuien = (id) =>
+        !id ? "" : id === acrmLeads.yo ? "Tú" : acrmLeads.equipo.find((m) => m.usuario_id === id)?.nombre || "Alguien del equipo";
 
       async function acrmWaCargar() {
         const client = ensureSharedPendingClient();
@@ -32538,65 +32586,124 @@
         acrmWa.error = "";
         acrmWaPintar();
         try {
-          const pagina = await window.LRACRMLeads.pagina(client, { canal: "meta_whatsapp", porPagina: 200 });
-          acrmWa.leads = (pagina?.filas || pagina?.datos || pagina || []).filter(
-            (l) => window.LRACRMLeads.esLeadWhatsapp(l.captura)
-          );
-          acrmWa.tablero = await window.LRACRMLeads.botTablero(client, acrmWa.leads.map((l) => l.captura));
+          const [chats, config] = await Promise.all([
+            client
+              .from("lr_suite_agenda_conversaciones")
+              .select("wa_id, nombre, estado, etapa, atencion, asignado_a, mensajes_count, ultimo_mensaje_at")
+              .order("ultimo_mensaje_at", { ascending: false })
+              .limit(200),
+            client
+              .from("lr_suite_agenda_config")
+              .select("bot_activo")
+              .eq("app_id", "lr-suite-agenda")
+              .maybeSingle()
+          ]);
+          if (chats.error) throw chats.error;
+          acrmWa.chats = chats.data || [];
+          acrmWa.config = config.data || {};
         } catch (error) {
           acrmWa.error = `No se pudieron leer las conversaciones: ${error?.message || error}`;
         }
         acrmWa.cargando = false;
         acrmWaPintar();
-        // Se abre la primera sin pedirlo: entrar al panel y no ver nada no ayuda a nadie.
-        if (!acrmWa.wa && acrmWa.leads.length) await acrmWaAbrirChat(acrmWa.leads[0].captura);
+        const visibles = acrmWaVisibles();
+        if (!acrmWa.wa && visibles.length) await acrmWaAbrirChat(visibles[0].wa_id);
       }
 
-      async function acrmWaAbrirChat(captura) {
+      async function acrmWaAbrirChat(wa) {
         const client = ensureSharedPendingClient();
         if (!client) return;
-        acrmWa.captura = captura;
-        acrmWa.wa = acrmWaNumero(captura);
+        acrmWa.wa = wa;
         acrmWa.mensajes = null;
         acrmWaPintar();
-        acrmWa.mensajes = (await window.LRACRMLeads.chatWhatsapp(client, acrmWa.wa)) || [];
+        acrmWa.mensajes = (await window.LRACRMLeads.chatWhatsapp(client, wa)) || [];
         acrmWaPintar();
       }
 
-      function acrmWaFase(captura) {
-        const fila = (acrmWa.tablero?.leads || []).find((l) => l.captura === captura);
-        return fila?.fase ? (window.LRACRMLeads.BOT_FASE?.[fila.fase] || fila.fase) : "";
+      // El filtrado vive aquí y no en la consulta: son como mucho doscientas conversaciones, y
+      // cambiar de carpeta sin volver a la base hace que la bandeja se sienta instantánea.
+      function acrmWaVisibles() {
+        const texto = acrmWa.busqueda.trim().toLowerCase();
+        return acrmWa.chats
+          .filter((chat) => {
+            if (acrmWa.carpeta === "sin_asignar" && chat.asignado_a) return false;
+            if (acrmWa.carpeta === "mias" && chat.asignado_a !== acrmLeads.yo) return false;
+            if (!["todas", "sin_asignar", "mias"].includes(acrmWa.carpeta) && chat.asignado_a !== acrmWa.carpeta) return false;
+            if (acrmWaCerrada(chat) !== acrmWa.cerradas) return false;
+            if (acrmWa.sinResponder && !acrmWaSinResponder(chat)) return false;
+            if (texto && !`${acrmWaNombre(chat)} ${chat.wa_id}`.toLowerCase().includes(texto)) return false;
+            return true;
+          })
+          .sort((a, b) => {
+            const ta = Date.parse(a.ultimo_mensaje_at || 0) || 0;
+            const tb = Date.parse(b.ultimo_mensaje_at || 0) || 0;
+            return acrmWa.antiguas ? ta - tb : tb - ta;
+          });
+      }
+
+      function acrmWaCarpetasHtml() {
+        const abiertas = acrmWa.chats.filter((c) => !acrmWaCerrada(c));
+        const cuenta = (fn) => abiertas.filter(fn).length;
+        const carpeta = (id, texto, n, icono) => `
+          <button class="acrm-wa-carpeta ${acrmWa.carpeta === id ? "active" : ""}" type="button" data-acrm-wa-carpeta="${escapeHtml(id)}">
+            <span>${icono || ""}${escapeHtml(texto)}</span>
+            ${n ? `<b>${fmtNumber(n)}</b>` : ""}
+          </button>`;
+        const equipo = acrmLeads.equipo
+          .map((m) => carpeta(m.usuario_id, m.usuario_id === acrmLeads.yo ? "Tú" : m.nombre, cuenta((c) => c.asignado_a === m.usuario_id)))
+          .join("");
+        return `
+          ${carpeta("todas", "Todas las conversaciones", abiertas.length)}
+          ${carpeta("sin_asignar", "Sin asignar", cuenta((c) => !c.asignado_a))}
+          ${carpeta("mias", "Asignadas a mí", cuenta((c) => c.asignado_a === acrmLeads.yo))}
+          ${equipo ? `<span class="acrm-wa-grupo">Equipo</span>${equipo}` : ""}
+        `;
       }
 
       function acrmWaListaHtml() {
-        if (acrmWa.cargando && !acrmWa.leads.length) return `<p class="small muted">Leyendo las conversaciones…</p>`;
-        if (!acrmWa.leads.length) {
-          return `<p class="empty">Todavía no escribió nadie por WhatsApp. Cuando lo hagan, el lead entra aquí solo.</p>`;
+        if (acrmWa.cargando && !acrmWa.chats.length) return `<p class="small muted" style="padding:12px">Leyendo las conversaciones…</p>`;
+        const visibles = acrmWaVisibles();
+        if (!visibles.length) {
+          return `<p class="empty">${acrmWa.chats.length ? "Nada en esta carpeta." : "Todavía no escribió nadie por WhatsApp."}</p>`;
         }
-        return acrmWa.leads
-          .map((lead) => {
-            const fase = acrmWaFase(lead.captura);
-            return `
-              <button class="agenda-chat-item ${lead.captura === acrmWa.captura ? "active" : ""}" type="button" data-acrm-wa-chat="${escapeHtml(lead.captura)}">
-                <strong>${escapeHtml(lead.nombre || `+${acrmWaNumero(lead.captura)}`)}</strong>
-                <span class="small muted">${escapeHtml([ETAPA_TEXTO_ACRM(lead.etapa), fase].filter(Boolean).join(" · "))}</span>
-              </button>`;
-          })
+        return visibles
+          .map((chat) => `
+            <button class="acrm-wa-item ${chat.wa_id === acrmWa.wa ? "active" : ""}" type="button" data-acrm-wa-chat="${escapeHtml(chat.wa_id)}">
+              <span class="acrm-wa-item-fila">
+                <strong>${escapeHtml(acrmWaNombre(chat))}</strong>
+                <span class="acrm-wa-cuando">${escapeHtml(chat.ultimo_mensaje_at ? agendaDesdeAhora(chat.ultimo_mensaje_at) : "")}</span>
+              </span>
+              <span class="acrm-wa-item-pie">
+                ${acrmWaSinResponder(chat) ? `<span class="acrm-wa-punto" title="Esperando respuesta"></span>` : ""}
+                ${escapeHtml([chat.asignado_a ? acrmWaQuien(chat.asignado_a) : "Sin asignar", chat.estado === "humano" ? "La atiende una persona" : ""].filter(Boolean).join(" · "))}
+              </span>
+            </button>`)
           .join("");
       }
 
-      const ETAPA_TEXTO_ACRM = (etapa) => window.LRACRMLeads?.ETAPA_TEXTO?.[etapa] || etapa || "";
-
       function acrmWaChatHtml() {
-        if (!acrmWa.captura) return `<p class="empty">Elige una conversación.</p>`;
-        const lead = acrmWa.leads.find((l) => l.captura === acrmWa.captura);
-        const humano = acrmWaFase(acrmWa.captura) === window.LRACRMLeads.BOT_FASE?.humano;
+        if (!acrmWa.wa) {
+          return `<div class="acrm-wa-vacio"><p>Selecciona una conversación para empezar a enviar mensajes.</p></div>`;
+        }
+        const chat = acrmWa.chats.find((c) => c.wa_id === acrmWa.wa);
+        const humano = chat?.estado === "humano";
         return `
-          <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-            <strong>${escapeHtml(lead?.nombre || `+${acrmWa.wa}`)} · +${escapeHtml(acrmWa.wa)}</strong>
-            <button class="btn compacto" type="button" data-acrm-wa-tomar="${humano ? "bot" : "humano"}" ${acrmWa.ocupado ? "disabled" : ""}>
-              ${humano ? "Devolver al asistente" : "Tomar la conversación"}
-            </button>
+          <div class="acrm-wa-cabeza">
+            <div>
+              <strong>${escapeHtml(acrmWaNombre(chat || {}))}</strong>
+              <span class="small muted">+${escapeHtml(acrmWa.wa)}${chat?.etapa ? ` · ${escapeHtml(chat.etapa)}` : ""}</span>
+            </div>
+            <div class="acrm-wa-cabeza-acciones">
+              <label class="control">Responde
+                <select data-acrm-wa-asignar ${acrmWa.ocupado ? "disabled" : ""}>
+                  <option value="">Sin asignar</option>
+                  ${acrmLeads.equipo.map((m) => `<option value="${escapeHtml(m.usuario_id)}" ${chat?.asignado_a === m.usuario_id ? "selected" : ""}>${escapeHtml(m.usuario_id === acrmLeads.yo ? "Tú" : m.nombre)}</option>`).join("")}
+                </select>
+              </label>
+              <button class="btn compacto" type="button" data-acrm-wa-tomar="${humano ? "bot" : "humano"}" ${acrmWa.ocupado ? "disabled" : ""}>
+                ${humano ? "Devolver al asistente" : "Tomar la conversación"}
+              </button>
+            </div>
           </div>
           <div class="agenda-mensajes">
             ${acrmWa.mensajes === null
@@ -32627,36 +32734,51 @@
       }
 
       function acrmWaPanelHtml() {
-        const encendido = acrmWa.tablero ? acrmWa.tablero.bot_activo !== false : null;
+        const contesta = acrmWa.config ? acrmWa.config.bot_activo !== false : true;
         return `
-          <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-            <div>
-              <strong>Agente Lima Retail</strong>
-              ${encendido === null ? "" : encendido ? badge("Contestando", "green") : badge("Apagado", "rose")}
-              <p class="small">
-                Los leads que entraron hablando con el asistente por WhatsApp, con su conversación.
-                Tomar la conversación hace que el asistente deje de responder a esa persona hasta
-                que se la devuelvas.
-              </p>
-            </div>
-            <div class="agenda-acciones" style="padding:0">
+          <div class="toolbar acrm-wa-barra">
+            <div></div>
+            <button class="btn acrm-agente-boton" type="button" data-acrm-wa-cerrar>
+              <img src="assets/agentes/whatsapp.png" alt="" loading="lazy" /> Agente Lima Retail
+            </button>
+          </div>
+          <div class="panel acrm-wa">
+            <div class="acrm-wa-top">
+              <strong>Bandeja de entrada</strong>
+              <input class="clients-search" type="search" id="acrmWaBuscar" value="${escapeHtml(acrmWa.busqueda)}" placeholder="Buscar en las conversaciones" autocomplete="off" aria-label="Buscar en las conversaciones" />
+              <label class="acrm-ficha-auto" title="Cuando está apagado, el asistente guarda los mensajes pero no responde">
+                <input type="checkbox" data-acrm-wa-bot ${contesta ? "checked" : ""} ${acrmWa.ocupado ? "disabled" : ""} />
+                El asistente contesta
+              </label>
               <button class="btn compacto" type="button" data-acrm-wa-recargar ${acrmWa.cargando ? "disabled" : ""}>
                 ${acrmWa.cargando ? "Leyendo…" : "Actualizar"}
               </button>
-              <button class="btn compacto" type="button" data-acrm-wa-cerrar>Cerrar</button>
             </div>
-          </div>
-          ${acrmWa.error ? `<p class="small err" style="padding:0 16px">${escapeHtml(acrmWa.error)}</p>` : ""}
-          <div class="agenda-chats">
-            <div class="agenda-chat-lista">${acrmWaListaHtml()}</div>
-            <div class="agenda-chat-panel">${acrmWaChatHtml()}</div>
+            ${acrmWa.error ? `<p class="small err" style="padding:0 16px 10px">${escapeHtml(acrmWa.error)}</p>` : ""}
+            <div class="acrm-wa-cuerpo">
+              <nav class="acrm-wa-carpetas" aria-label="Carpetas de la bandeja">${acrmWaCarpetasHtml()}</nav>
+              <div class="acrm-wa-lista-caja">
+                <div class="acrm-wa-filtros">
+                  <button class="${acrmWa.cerradas ? "" : "active"}" type="button" data-acrm-wa-estado="abiertas">Abiertas</button>
+                  <button class="${acrmWa.cerradas ? "active" : ""}" type="button" data-acrm-wa-estado="cerradas">Cerradas</button>
+                  <button class="${acrmWa.sinResponder ? "active" : ""}" type="button" data-acrm-wa-sinresponder>Sin responder</button>
+                  <button type="button" data-acrm-wa-orden>${acrmWa.antiguas ? "Más antiguas" : "Más recientes"}</button>
+                </div>
+                <div class="acrm-wa-lista">${acrmWaListaHtml()}</div>
+              </div>
+              <div class="acrm-wa-chat">${acrmWaChatHtml()}</div>
+            </div>
           </div>
         `;
       }
 
+      // La bandeja reemplaza el centro del CRM en vez de aparecer debajo: con la tabla de leads
+      // encima no cabía, y las dos cosas compiten por la misma atención.
       function acrmWaPintar() {
         const caja = document.getElementById("acrmWaPanel");
         if (!caja) return;
+        const centro = document.getElementById("acrmCrmPanel");
+        if (centro) centro.hidden = acrmWa.abierto;
         caja.hidden = !acrmWa.abierto;
         if (!acrmWa.abierto) {
           caja.innerHTML = "";
@@ -32664,31 +32786,93 @@
         }
         caja.innerHTML = acrmWaPanelHtml();
 
+        const repinta = (cambio) => { cambio(); acrmWaPintar(); };
         caja.querySelectorAll("[data-acrm-wa-chat]").forEach((boton) => {
           boton.addEventListener("click", () => { void acrmWaAbrirChat(boton.dataset.acrmWaChat); });
         });
+        caja.querySelectorAll("[data-acrm-wa-carpeta]").forEach((boton) => {
+          boton.addEventListener("click", () => repinta(() => { acrmWa.carpeta = boton.dataset.acrmWaCarpeta; }));
+        });
+        caja.querySelectorAll("[data-acrm-wa-estado]").forEach((boton) => {
+          boton.addEventListener("click", () => repinta(() => { acrmWa.cerradas = boton.dataset.acrmWaEstado === "cerradas"; }));
+        });
+        caja.querySelector("[data-acrm-wa-sinresponder]")?.addEventListener("click", () => repinta(() => { acrmWa.sinResponder = !acrmWa.sinResponder; }));
+        caja.querySelector("[data-acrm-wa-orden]")?.addEventListener("click", () => repinta(() => { acrmWa.antiguas = !acrmWa.antiguas; }));
         caja.querySelector("[data-acrm-wa-recargar]")?.addEventListener("click", () => { void acrmWaCargar(); });
         caja.querySelector("[data-acrm-wa-cerrar]")?.addEventListener("click", () => {
           acrmWa.abierto = false;
           acrmWaPintar();
         });
-        caja.querySelector("[data-acrm-wa-tomar]")?.addEventListener("click", async (evento) => {
-          const humano = evento.currentTarget.dataset.acrmWaTomar === "humano";
+
+        const buscar = caja.querySelector("#acrmWaBuscar");
+        buscar?.addEventListener("input", () => {
+          acrmWa.busqueda = buscar.value;
+          // Solo se repinta la lista: repintar entero quitaría el foco del buscador a cada tecla.
+          const lista = caja.querySelector(".acrm-wa-lista");
+          if (lista) {
+            lista.innerHTML = acrmWaListaHtml();
+            lista.querySelectorAll("[data-acrm-wa-chat]").forEach((boton) => {
+              boton.addEventListener("click", () => { void acrmWaAbrirChat(boton.dataset.acrmWaChat); });
+            });
+          }
+        });
+
+        caja.querySelector("[data-acrm-wa-bot]")?.addEventListener("change", async (evento) => {
+          const activo = evento.currentTarget.checked;
+          const client = ensureSharedPendingClient();
+          if (!client) return;
+          acrmWa.ocupado = "bot";
+          acrmWaPintar();
+          try {
+            const { error } = await client
+              .from("lr_suite_agenda_config")
+              .update({ bot_activo: activo, updated_at: new Date().toISOString() })
+              .eq("app_id", "lr-suite-agenda");
+            if (error) throw error;
+            acrmWa.config = { ...(acrmWa.config || {}), bot_activo: activo };
+          } catch (error) {
+            acrmWa.error = `No se pudo cambiar el asistente: ${error?.message || error}`;
+          }
+          acrmWa.ocupado = "";
+          acrmWaPintar();
+        });
+
+        caja.querySelector("[data-acrm-wa-asignar]")?.addEventListener("change", async (evento) => {
+          const usuario = evento.currentTarget.value || null;
           const client = ensureSharedPendingClient();
           if (!client || acrmWa.ocupado) return;
+          acrmWa.ocupado = "asignar";
+          acrmWaPintar();
+          try {
+            const { error } = await client.rpc("lr_suite_agenda_asignar", { p_wa_id: acrmWa.wa, p_usuario: usuario });
+            if (error) throw error;
+            const chat = acrmWa.chats.find((c) => c.wa_id === acrmWa.wa);
+            if (chat) chat.asignado_a = usuario;
+          } catch (error) {
+            acrmWa.error = `No se pudo asignar: ${error?.message || error}`;
+          }
+          acrmWa.ocupado = "";
+          acrmWaPintar();
+        });
+
+        caja.querySelector("[data-acrm-wa-tomar]")?.addEventListener("click", async (evento) => {
+          const humano = evento.currentTarget.dataset.acrmWaTomar === "humano";
+          if (acrmWa.ocupado) return;
           acrmWa.ocupado = "tomar";
           acrmWaPintar();
           try {
-            await window.LRACRMLeads.botControl(client, acrmWa.captura, humano);
+            await agendaLlamar("tomar", { wa_id: acrmWa.wa, estado: humano ? "humano" : "bot" });
+            const chat = acrmWa.chats.find((c) => c.wa_id === acrmWa.wa);
+            if (chat) chat.estado = humano ? "humano" : "bot";
             acrmWa.ocupado = "";
-            await acrmWaCargar();
-            await acrmWaAbrirChat(acrmWa.captura);
+            await acrmWaAbrirChat(acrmWa.wa);
           } catch (error) {
             acrmWa.ocupado = "";
             acrmWa.error = `No se pudo cambiar quién atiende: ${error?.message || error}`;
             acrmWaPintar();
           }
         });
+
         caja.querySelector("[data-acrm-wa-enviar]")?.addEventListener("click", async () => {
           const texto = document.getElementById("acrmWaRespuesta")?.value?.trim();
           if (!texto || acrmWa.ocupado) return;
@@ -32697,7 +32881,7 @@
           try {
             await agendaLlamar("enviar", { wa_id: acrmWa.wa, texto });
             acrmWa.ocupado = "";
-            await acrmWaAbrirChat(acrmWa.captura);
+            await acrmWaAbrirChat(acrmWa.wa);
           } catch (error) {
             acrmWa.ocupado = "";
             acrmWa.error = `No se pudo enviar: ${error?.message || error}`;
@@ -32710,8 +32894,7 @@
         acrmWa.abierto = !acrmWa.abierto;
         acrmWaPintar();
         if (!acrmWa.abierto) return;
-        document.getElementById("acrmWaPanel")?.scrollIntoView({ behavior: "smooth", block: "start" });
-        if (!acrmWa.leads.length) void acrmWaCargar();
+        if (!acrmWa.chats.length) void acrmWaCargar();
       }
 
       function acrmLeadsModule() {
@@ -32789,7 +32972,7 @@
                    dibuja src/modules/prospeccion/acrm-mensajes.js. -->
               <div class="acrm-mensajes-vista" id="acrmMensajes" hidden></div>
             </div>
-            <div class="panel" id="acrmWaPanel" hidden></div>
+            <div id="acrmWaPanel" hidden></div>
             <div class="panel" id="lrInvestigacionRoot" hidden></div>
             <details class="panel acrm-equipo-resumen"><summary>Equipo · metas y ranking del mes</summary><div class="acrm-equipo">
               <div id="lrAcrmResumen"></div>
