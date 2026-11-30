@@ -5,7 +5,7 @@
 // (aquí sí se exige JWT: solo Jorge Luis y Diego, comprobado contra las políticas RLS).
 import { anotar, db, json, secreto } from "../_shared/base.ts";
 import { createClient } from "@supabase/supabase-js";
-import { enviarTexto } from "../_shared/whatsapp.ts";
+import { enviarTexto, estadoCanal } from "../_shared/whatsapp.ts";
 import {
   guardarMensajePropio,
   historial,
@@ -349,6 +349,12 @@ Deno.serve(async (peticion) => {
     }
 
     // ── Probar los estándares sin enviar nada ─────────────────────────────
+    // Cómo está el número en Meta. Se pide a mano desde la ficha del agente y no se guarda:
+    // es un estado que cambia del lado de Meta y una copia nuestra solo serviría para mentir.
+    if (accion === "canal") {
+      return respuesta({ ok: true, canal: await estadoCanal() });
+    }
+
     if (accion === "probar") {
       const mensaje = String(cuerpo.mensaje || "").trim();
       if (!mensaje) return respuesta({ error: "falta mensaje" }, 400);

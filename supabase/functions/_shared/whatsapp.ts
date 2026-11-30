@@ -29,6 +29,59 @@ export async function firmaValida(cuerpo: string, cabecera: string | null): Prom
   return diferencia === 0;
 }
 
+// Cómo está el número en Meta: su nombre para mostrar y si fue aprobado, la calidad que le
+// pone WhatsApp y cuántos mensajes al día le dejan iniciar. Nada de esto se ve desde la Suite y
+// es justo lo que se mira cuando algo deja de enviarse: un nombre rechazado o la calidad en rojo
+// explican un bloqueo que desde aquí parece un error nuestro.
+//
+// Es solo lectura. Si el token no alcanza o Meta responde mal, se devuelve el motivo en vez de
+// reventar: el panel enseña el aviso y lo demás sigue funcionando.
+export type EstadoCanal = {
+  ok: boolean;
+  motivo?: string;
+  numero?: string | null;
+  nombre?: string | null;
+  nombre_estado?: string | null;
+  calidad?: string | null;
+  plataforma?: string | null;
+  limite_diario?: string | null;
+  verificacion?: string | null;
+};
+
+export async function estadoCanal(): Promise<EstadoCanal> {
+  const campos = [
+    "display_phone_number",
+    "verified_name",
+    "name_status",
+    "quality_rating",
+    "platform_type",
+    "throughput",
+    "code_verification_status",
+  ].join(",");
+  try {
+    const respuesta = await fetch(
+      `https://graph.facebook.com/${GRAPH()}/${secreto("WHATSAPP_PHONE_ID")}?fields=${campos}`,
+      { headers: { authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}` } },
+    );
+    const cuerpo = await respuesta.json().catch(() => ({}));
+    if (!respuesta.ok) {
+      return { ok: false, motivo: cuerpo?.error?.message || `HTTP ${respuesta.status}` };
+    }
+    return {
+      ok: true,
+      numero: cuerpo.display_phone_number ?? null,
+      nombre: cuerpo.verified_name ?? null,
+      nombre_estado: cuerpo.name_status ?? null,
+      calidad: cuerpo.quality_rating ?? null,
+      plataforma: cuerpo.platform_type ?? null,
+      limite_diario: cuerpo.throughput?.level ?? null,
+      verificacion: cuerpo.code_verification_status ?? null,
+    };
+  } catch (error) {
+    return { ok: false, motivo: String(error) };
+  }
+}
+
 export type Entrante = {
   waId: string;
   nombre: string | null;

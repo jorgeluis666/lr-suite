@@ -35979,6 +35979,7 @@
       let agentesWaRegistroPedido = "";
       let agentesWaRegistroError = "";
       let agentesWaMedidas = null;      // las cuentas de «Cómo le va», calculadas con el registro
+      let agentesWaCanal = null;        // cómo ve Meta el número; se pide a mano, no se guarda
 
       // Dólares, que es la moneda en la que cobra Anthropic. Con cuatro decimales mientras sea
       // calderilla: a dos, media semana del agente de Pendientes se leería como «$0.00».
@@ -37252,6 +37253,22 @@
           return;
         }
 
+        // Preguntarle a Meta cómo está el número. No escribe nada: es una consulta.
+        if (accion === "canal") {
+          agentesOcupado = "wa-canal";
+          agentesWaCanal = null;
+          render();
+          try {
+            const r = await agendaLlamar("canal");
+            agentesWaCanal = r?.canal || { ok: false, motivo: "Meta no contestó nada." };
+          } catch (error) {
+            agentesWaCanal = { ok: false, motivo: error?.message || String(error) };
+          }
+          agentesOcupado = "";
+          render();
+          return;
+        }
+
         // La lista de prueba va en la fila de la Agenda, igual que los modelos: en su propio
         // upsert, para no pisar el horario ni las reglas de reserva.
         if (accion === "guardar-permitidos") {
@@ -37489,6 +37506,66 @@
                   ${agentesOcupado === "wa-derivacion" ? "Guardando…" : "Guardar la derivación"}
                 </button>
               </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // Cómo está el número en Meta. No se guarda nada: es un estado del lado de ellos y una
+      // copia nuestra solo serviría para enseñar algo viejo. Se pide con el botón.
+      function agentesWaCanalHtml() {
+        const nombres = {
+          APPROVED: ["Nombre aprobado", "green"],
+          PENDING_REVIEW: ["Nombre en revisión", "amber"],
+          DECLINED: ["Nombre rechazado", "rose"],
+          AVAILABLE_WITHOUT_REVIEW: ["Nombre sin revisión", "sky"],
+          NONE: ["Sin nombre", ""]
+        };
+        const calidades = {
+          GREEN: ["Calidad alta", "green"],
+          YELLOW: ["Calidad media", "amber"],
+          RED: ["Calidad baja", "rose"],
+          UNKNOWN: ["Calidad sin datos", ""],
+          NA: ["Calidad sin datos", ""]
+        };
+        const c = agentesWaCanal;
+        const filas = c?.ok
+          ? [
+              ["Número", c.numero || "—"],
+              ["Nombre para mostrar", c.nombre || "—"],
+              ["Plataforma", c.plataforma === "CLOUD_API" ? "Cloud API" : (c.plataforma || "—")],
+              ["Mensajes que puede iniciar al día", c.limite_diario === "STANDARD" ? "El tramo estándar" : (c.limite_diario || "—")],
+              ["Verificación del número", c.verificacion === "VERIFIED" ? "Verificado" : (c.verificacion || "—")]
+            ]
+          : [];
+        return `
+          <div class="panel">
+            <div class="panel-head">
+              <strong>El canal</strong>
+              ${c?.ok && nombres[c.nombre_estado] ? badge(nombres[c.nombre_estado][0], nombres[c.nombre_estado][1]) : ""}
+              ${c?.ok && calidades[c.calidad] ? badge(calidades[c.calidad][0], calidades[c.calidad][1]) : ""}
+              <p class="small">
+                Cómo ve Meta el número de la agencia. Es lo primero que hay que mirar cuando algo
+                deja de enviarse: un nombre rechazado o la calidad en rojo explican un bloqueo que
+                desde aquí parece un error nuestro. Se consulta en el momento y no se guarda.
+              </p>
+            </div>
+            ${c && !c.ok
+              ? `<div class="empty"><p>No se pudo preguntar a Meta: ${escapeHtml(c.motivo || "sin motivo")}</p></div>`
+              : ""}
+            ${filas.length
+              ? `<div class="agenda-form">
+                   ${filas.map(([rotulo, valor]) => `
+                     <label class="agenda-field">
+                       <span>${escapeHtml(rotulo)}</span>
+                       <input class="agenda-input" type="text" value="${escapeHtml(String(valor))}" readonly />
+                     </label>`).join("")}
+                 </div>`
+              : ""}
+            <div class="agenda-acciones">
+              <button class="btn" type="button" data-agentes-wa="canal" ${agentesOcupado === "wa-canal" ? "disabled" : ""}>
+                ${agentesOcupado === "wa-canal" ? "Preguntando…" : c ? "Volver a consultar" : "Consultar a Meta"}
+              </button>
             </div>
           </div>
         `;
@@ -38025,7 +38102,7 @@
         const esWa = agentesAbierto === AGENTES_WA;
         const secciones = [
           ["ag-identidad", "Identidad", "Quién es, dónde corre y con qué modelo",
-            `${agentesFichaCabeceraHtml(fila, agente)}${esWa ? agentesWaModelosHtml() : ""}`,
+            `${esWa ? agentesWaCanalHtml() : ""}${agentesFichaCabeceraHtml(fila, agente)}${esWa ? agentesWaModelosHtml() : ""}`,
             esWa ? "Configurable" : "Solo informativo"],
           ["ag-instrucciones", "Instrucciones", "Las reglas con las que redacta cada respuesta",
             esWa ? agentesWaEstandaresHtml() : agentesMarcoHtml(agente), "Configurable"],
@@ -38162,6 +38239,7 @@
             agentesWaRegistroWa = "";
             agentesWaRegistroPedido = "";
             agentesWaRegistroError = "";
+            agentesWaCanal = null;
             render();
           });
         });
