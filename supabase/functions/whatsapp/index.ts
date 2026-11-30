@@ -76,6 +76,19 @@ async function atender(entrante: Entrante, inicio: number) {
     return;
   }
 
+  // Prueba controlada. Con números en la lista, el asistente solo contesta a esos; a los demás
+  // les guarda el mensaje y marca la conversación para que la vea una persona. Es el escalón que
+  // faltaba entre «apagado para todos» y «abierto a todos», y el que permite probar con gente
+  // avisada sin que el número quede expuesto.
+  const suyo = entrante.waId.replace(/\D/g, "");
+  if (config.numeros_permitidos.length && !config.numeros_permitidos.includes(suyo)) {
+    await marcarConversacion(entrante.waId, { atencion: "solicitud" });
+    await anotar("info", "webhook", "mensaje guardado sin responder", {
+      motivo: "fuera_de_la_lista_de_prueba",
+    }, entrante.waId);
+    return;
+  }
+
   const ctx: Contexto = {
     conversacion: { ...conversacion, nombre: entrante.nombre ?? conversacion.nombre },
     config,

@@ -21,6 +21,8 @@ export type Config = {
   feriados: string[];
   calendar_id: string | null;
   bot_activo: boolean;
+  // Con números dentro, el asistente solo contesta a esos. Vacío: contesta a todos.
+  numeros_permitidos: string[];
   modelo_conversacion?: string;
   modelo_validacion?: string;
 };
@@ -35,6 +37,8 @@ export type Estandares = {
   derivar_si: string[];
   requisitos_cita: string[];
   respuesta_segura: string;
+  // Lo que recibe el cliente al pasar la conversación a una persona. Vacío: la frase del código.
+  mensaje_traspaso: string;
 };
 
 export type Conocimiento = {
@@ -74,6 +78,9 @@ export async function leerConfig(): Promise<Config> {
     feriados: lista(fila.feriados),
     calendar_id: fila.calendar_id || Deno.env.get("GOOGLE_CALENDAR_ID") || null,
     bot_activo: fila.bot_activo !== false,
+    // Se normalizan a dígitos: en el panel se escriben como vengan y aquí se comparan igual que
+    // los manda Meta, sin «+», espacios ni guiones.
+    numeros_permitidos: lista(fila.numeros_permitidos).map((n) => n.replace(/\D/g, "")).filter(Boolean),
     // El panel puede cambiar de modelo sin desplegar: Haiku para conversar, Sonnet si hace
     // falta más criterio. Si la fila no trae nada, mandan estos.
     modelo_conversacion: fila.modelo_conversacion || "claude-haiku-5-5",
@@ -100,6 +107,7 @@ export async function leerEstandares(): Promise<Estandares> {
     derivar_si: lista(fila.derivar_si),
     requisitos_cita: lista(fila.requisitos_cita),
     respuesta_segura: fila.respuesta_segura || "Lo reviso con el equipo y te confirmo en un momento.",
+    mensaje_traspaso: String(fila.mensaje_traspaso || "").trim(),
   };
 }
 

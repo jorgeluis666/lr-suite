@@ -26,6 +26,10 @@ const MAX_HUECOS = 6;
 // Quién atiende la llamada de exploración y lo que el bot dice, palabra por palabra, cuando pasa la
 // conversación a una persona. La frase es fija: la definió la agencia y no la redacta el modelo.
 const ASESOR = "Diego";
+// La frase se puede cambiar desde el panel; mientras no haya ninguna escrita, manda esta.
+export function fraseTraspaso(ctx: Contexto): string {
+  return ctx.estandares.mensaje_traspaso || TRANSFERENCIA;
+}
 export const TRANSFERENCIA =
   "Voy a transferir tu consulta a uno de nuestros asesores para que te atienda directamente.";
 
@@ -626,7 +630,7 @@ export async function redactar(
   }
 
   // Transferido: lo que haya redactado el modelo no se usa.
-  if (ctx.transferido) return TRANSFERENCIA;
+  if (ctx.transferido) return fraseTraspaso(ctx);
 
   if (respuesta.stop_reason === "refusal") {
     await anotar("error", "claude", "el modelo declinó responder", {
@@ -639,7 +643,7 @@ export async function redactar(
   const { texto: limpio, pausa } = sinBanderas(texto(respuesta));
   if (pausa) {
     await transferirAHumano(ctx, "el modelo pidió pausar el bot");
-    return TRANSFERENCIA;
+    return fraseTraspaso(ctx);
   }
   return limpio;
 }
@@ -834,7 +838,7 @@ export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resu
   const primero = await redactar(ctx, previos);
   // La transferencia no pasa por el filtro: la frase es de la agencia, no del modelo.
   if (ctx.transferido) {
-    return { texto: TRANSFERENCIA, borrador: primero, veredicto: "aprobado", observaciones: [], intentos: 1, citaCreada: ctx.citaCreada, transferido: true };
+    return { texto: fraseTraspaso(ctx), borrador: primero, veredicto: "aprobado", observaciones: [], intentos: 1, citaCreada: ctx.citaCreada, transferido: true };
   }
   const observaciones = [...reglasDuras(primero, ctx), ...(primero ? await revisar(primero, ctx, previos) : [])];
 
@@ -852,7 +856,7 @@ export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resu
 
   const segundo = await redactar(ctx, previos, observaciones.length ? observaciones : ["El borrador salió vacío."]);
   if (ctx.transferido) {
-    return { texto: TRANSFERENCIA, borrador: primero, veredicto: "corregido", observaciones, intentos: 2, citaCreada: ctx.citaCreada, transferido: true };
+    return { texto: fraseTraspaso(ctx), borrador: primero, veredicto: "corregido", observaciones, intentos: 2, citaCreada: ctx.citaCreada, transferido: true };
   }
   const restantes = [...reglasDuras(segundo, ctx), ...(segundo ? await revisar(segundo, ctx, previos) : [])];
 
