@@ -53,6 +53,62 @@ const DIA_LARGO = new Intl.DateTimeFormat('es-PE', { timeZone: ZONA, weekday: 'l
 const SEMANA = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 const CANALES = { linkedin: 'LinkedIn', meta_whatsapp: 'WhatsApp', ads_library: 'Ads Library', directo: 'Directo', nexus_demo: 'Tablero demo', nexus_auditoria: 'Auditoría Google Ads' };
 const ORIGENES = { manual: 'Equipo', agente: 'Bot', webhook: 'Automático' };
+const CANAL_PLANTILLA = { linkedin: 'LinkedIn', whatsapp: 'WhatsApp', llamada: 'Llamada', correo: 'Correo', reunion: 'Reunión' };
+
+// ── La estrategia de segmentos ────────────────────────────────────────────
+// Un contacto no se clasifica por lo que compró ni por el anuncio que lo trajo, sino por dónde se
+// cortó la conversación y por cuántas veces se le escribió sin que contestara. Un intento es un día
+// con al menos un mensaje saliente posterior a su último mensaje real: tres mensajes el mismo día
+// son un intento, no tres. A los tres intentos sin respuesta el contacto sale de los envíos.
+//
+// Las cifras son un corte, no una consulta: los segmentos viven como etiquetas en ManyChat, que no
+// está conectado a esta base. Por eso la fecha va bien visible: si no cuadra con ManyChat, manda
+// ManyChat y hay que rehacer el corte. Para actualizarlo se cambian los números de aquí.
+const CORTE = '30 de noviembre de 2026';
+const SEGMENTOS = [
+ { id: 'wa_lead_nuevo', n: 26, estado: 'envio', que: 'Entraron después del 13 de noviembre. No han recibido ningún broadcast' },
+ { id: 'wa_react_curso_ads', n: 95, estado: 'envio', que: 'Ads Academy: otro producto, otro precio y otro remitente. La bolsa más limpia que queda' },
+ { id: 'wa_react_consulta_sin_precio', n: 51, estado: 'envio', que: 'Pidieron precio y recibieron «agendemos una reunión». El agujero del embudo' },
+ { id: 'wa_react_reunion_pendiente', n: 8, estado: 'envio', que: 'Dijeron que sí a un Meet y se cayó en la coordinación' },
+ { id: 'wa_react_cotizacion_enviada', n: 9, estado: 'envio', que: 'Recibieron una cifra concreta y no cerraron' },
+ { id: 'wa_frio_sin_contexto', n: 14, estado: 'envio', que: 'Solo el mensaje del anuncio, pero todavía con menos de 3 intentos' },
+ { id: 'wa_conversacion_viva', n: 4, estado: 'mano', que: 'Conversación abierta o reunión agendada. Los atiende una persona, no una plantilla' },
+ { id: 'wa_aparcado_sin_respuesta', n: 49, estado: 'fuera', que: 'Hubo cotización o reunión, pero llevan 3 o más intentos sin contestar' },
+ { id: 'wa_agotado_no_enviar', n: 239, estado: 'fuera', que: '3 o más intentos sin respuesta y sin recorrido real' },
+ { id: 'descartado_no_contactar', n: 23, estado: 'fuera', que: 'Pidieron baja, clientes activos, proveedores y consultas ajenas' }
+];
+const GRUPOS = [
+ { estado: 'envio', titulo: 'Se les escribe', pie: 'Por orden de prioridad de envío' },
+ { estado: 'mano', titulo: 'A mano', pie: 'Fuera de los envíos masivos: tienen algo abierto' },
+ { estado: 'fuera', titulo: 'No se les escribe', pie: 'Excluir en la audiencia de todo broadcast' }
+];
+// Las plantillas de reactivación: las que van por broadcast a un segmento entero y necesitan la
+// aprobación de Meta. No son las de la ficha —esas las guarda el equipo lead a lead y viven en
+// Supabase—, por eso se listan aparte. `{{1}}` es el nombre; `{{2}}`, cuando aparece, es una frase
+// distinta por contacto que se sube como campo personalizado.
+const PLANTILLAS_SEGMENTO = [
+ { seg: 'wa_lead_nuevo', v: 'A', cuerpo: 'Hola {{1}}, te escribo de Lima Retail. {{2}} Quedamos a medias y no quiero dejarlo ahí: si me dices qué necesitas resolver, te paso números concretos por aquí mismo, sin reunión de por medio.', botones: 'Te cuento · Ya no aplica' },
+ { seg: 'wa_lead_nuevo', v: 'B', cuerpo: 'Hola {{1}}, soy Diego de Lima Retail. Nos escribiste hace unos días y la conversación quedó a medias de nuestro lado. ¿Sigues con el mismo objetivo? Si me lo recuerdas en una línea, te respondo con precios y plazos.', botones: 'Sí, sigo · Ya lo resolví' },
+ { seg: 'wa_react_curso_ads', v: 'A', cuerpo: 'Hola {{1}}, te escribo de Ads Academy. En su momento te interesó el curso de Meta Ads y no llegamos a cerrarlo. Sigue incluyendo los 4 módulos grabados con acceso permanente y, lo que más valoran los alumnos, la implementación de tu primera campaña junto al equipo. ¿Te paso el precio vigente?', botones: 'Ver precio · Ya no me interesa' },
+ { seg: 'wa_react_curso_ads', v: 'B', cuerpo: 'Hola {{1}}, soy Max de Ads Academy. Hace unos meses consultaste por el curso de Meta Ads. Te hago una sola pregunta: ¿llegaste a manejar tus propias campañas o sigue siendo un pendiente?', botones: 'Sigue pendiente · Ya lo resolví' },
+ { seg: 'wa_react_consulta_sin_precio', v: 'A · pauta', cuerpo: 'Hola {{1}}, te escribo de Lima Retail. Nos consultaste por publicidad y quedamos en coordinar una reunión antes de darte cifras. Van de frente: auditoría de cuenta desde S/350 + IGV y gestión mensual de campañas desde S/650 + IGV. ¿Te detallo cuál le conviene a tu negocio?', botones: 'Sí, detállame · Ahora no' },
+ { seg: 'wa_react_consulta_sin_precio', v: 'A · web', cuerpo: 'Hola {{1}}, te escribo de Lima Retail. Nos consultaste por una página web y quedamos en coordinar antes de pasarte precios. Van de frente: landing con correos corporativos y hosting por un año desde S/1 650 + IGV, y tienda online implementada desde S/850 + IGV. ¿Te armo el presupuesto de tu caso?', botones: 'Sí, ármalo · Ahora no' },
+ { seg: 'wa_react_consulta_sin_precio', v: 'B', cuerpo: 'Hola {{1}}, soy Diego de Lima Retail. Hace un tiempo nos escribiste pidiendo información y la conversación quedó a medias de nuestro lado. ¿Qué era lo que querías resolver? Con eso te paso un precio concreto por aquí mismo, sin reunión de por medio.', botones: 'Te cuento · Ya lo resolví' },
+ { seg: 'wa_react_reunion_pendiente', v: 'Única', cuerpo: 'Hola {{1}}, te escribo de Lima Retail. {{2}} Tengo espacios esta semana por Google Meet: son 20 minutos y sales con un diagnóstico concreto de tu cuenta. ¿Te reservo un horario?', botones: 'Sí, resérvame · Otro momento' },
+ { seg: 'wa_react_cotizacion_enviada', v: 'A · pauta', cuerpo: 'Hola {{1}}, te escribo de Lima Retail. {{2}} Desde entonces sumamos tableros de resultados conectados a Meta y Google Ads, sin costo adicional, para que veas a diario en qué se va tu inversión. ¿Te comparto la propuesta actualizada?', botones: 'Ver propuesta · Ya no aplica' },
+ { seg: 'wa_react_cotizacion_enviada', v: 'A · proyecto', cuerpo: 'Hola {{1}}, te escribo de Lima Retail. {{2}} Desde entonces ajustamos el proceso: ahora trabajas directamente con el diseñador en reuniones uno a uno y el plazo de entrega quedó en dos semanas. ¿Te actualizo la propuesta con eso?', botones: 'Sí, actualízala · Ya no aplica' },
+ { seg: 'wa_frio_sin_contexto', v: 'A', cuerpo: 'Hola {{1}}, te escribo de Lima Retail. Escribiste a nuestra agencia y no llegamos a conversar. Trabajamos tres frentes: campañas en Meta y Google Ads, páginas web y tiendas online. Dime cuál te interesa y te paso precios y plazos por aquí mismo.', botones: 'Publicidad · Página web · Ninguno' },
+ { seg: 'wa_frio_sin_contexto', v: 'B', cuerpo: 'Hola {{1}}, soy Diego de Lima Retail. Dejaste un mensaje en nuestra agencia y no alcanzamos a responderte a tiempo. ¿Sigues buscando ayuda para vender más por internet, o ya lo tienes resuelto?', botones: 'Sigo buscando · Ya lo resolví' },
+ { seg: 'wa_aparcado_sin_respuesta', v: 'A · cierre', cuerpo: 'Hola {{1}}, te escribo de Lima Retail. {{2}} Te hemos escrito un par de veces y no quiero seguir insistiendo, así que esta es la última. Si el proyecto sigue en pie, dime y lo retomamos donde quedó. Si no, lo entiendo perfectamente y cerramos aquí.', botones: 'Sigue en pie · Ciérralo' },
+ { seg: 'wa_aparcado_sin_respuesta', v: 'B', cuerpo: 'Hola {{1}}, soy Diego de Lima Retail. Te enviamos una propuesta hace un tiempo y no llegamos a conversarla. Me ayudaría saber qué pasó: ¿fue el precio, el momento, o encontraron a alguien más? Con eso dejo de escribirte o retomamos, según digas.', botones: 'Te cuento · Ya no aplica' }
+];
+
+// Lo que costó no tener un tope de envíos: la misma lista, tres veces en quince días.
+const FATIGA = [
+ { fecha: '12 de noviembre', enviados: 284, respuesta: '10,6 %' },
+ { fecha: '23 de noviembre', enviados: 285, respuesta: '2,1 %' },
+ { fecha: '27 de noviembre', enviados: 285, respuesta: '1,4 %' }
+];
 
 // ── Fechas ────────────────────────────────────────────────────────────────
 // El día de Lima de una marca de tiempo, como 'AAAA-MM-DD'.
@@ -248,6 +304,8 @@ const resumenDe = (mensajes) => ({
 let root = null, client = null, epoch = 0;
 let mes = mesDeHoy(), dia = '', datos = null, equipo = new Map(), error = '', cargando = false, cargado = '';
 let tipos = [], tipoSel = '', editando = null, guardando = false, errorTipo = '', quienSoy = '', alVolver = () => {};
+// La segunda pantalla de esta vista: la estrategia de segmentos y las plantillas que ya existen.
+let vista = 'calendario', plantillas = null, cargandoPl = false, errorPl = '';
 
 const tipoDe = (id) => tipos.find((t) => t.id === id) || null;
 const colorDe = (id) => COLORES[Math.max(0, tipos.findIndex((t) => t.id === id)) % COLORES.length];
@@ -321,6 +379,83 @@ function tiposHtml(mensajes) {
  </aside>`;
 }
 
+// ── La estrategia de segmentos ────────────────────────────────────────────
+const sumaDe = (estado) => SEGMENTOS.filter((s) => s.estado === estado).reduce((t, s) => t + s.n, 0);
+
+function plantillasHtml() {
+ if (cargandoPl && !plantillas) return '<p class="acrm-msg-vacio">Leyendo las plantillas guardadas…</p>';
+ if (errorPl) return `<p class="acrm-msg-error" role="alert">${esc(errorPl)}</p>`;
+ if (!plantillas?.length) return '<p class="acrm-msg-vacio">Todavía no hay plantillas guardadas. Se crean desde la ficha de un lead, al escribir un mensaje que sirva para los demás.</p>';
+ return `<ul class="acrm-seg-plantillas">${plantillas.map((p) => `<li>
+  <div class="acrm-seg-pl-cabeza">
+   <strong>${esc(p.nombre)}</strong>
+   ${p.canal ? `<span class="acrm-seg-canal">${esc(CANAL_PLANTILLA[p.canal] || p.canal)}</span>` : ''}
+  </div>
+  <p class="acrm-seg-pl-texto">${esc(p.mensaje)}</p>
+ </li>`).join('')}</ul>`;
+}
+
+// Las de reactivación van agrupadas por segmento y en el mismo orden que las tarjetas de arriba:
+// quien mira un segmento quiere leer justo debajo lo que se le va a mandar.
+function plantillasSegmentoHtml() {
+ const ids = SEGMENTOS.filter((s) => PLANTILLAS_SEGMENTO.some((p) => p.seg === s.id)).map((s) => s.id);
+ return `<div class="acrm-seg-plseg">${ids.map((id) => {
+  const seg = SEGMENTOS.find((s) => s.id === id);
+  const suyas = PLANTILLAS_SEGMENTO.filter((p) => p.seg === id);
+  return `<section class="acrm-seg-plseg-grupo">
+   <p class="acrm-seg-plseg-tit"><code class="acrm-seg-id">${esc(id)}</code><span class="acrm-seg-n">${seg ? seg.n : ''}</span></p>
+   <ul class="acrm-seg-plantillas">${suyas.map((p) => `<li>
+    <div class="acrm-seg-pl-cabeza"><strong>Variante ${esc(p.v)}</strong><span class="acrm-seg-largo">${p.cuerpo.length} car.</span></div>
+    <p class="acrm-seg-pl-texto">${esc(p.cuerpo)}</p>
+    <p class="acrm-seg-botones">${esc(p.botones)}</p>
+   </li>`).join('')}</ul>
+  </section>`;
+ }).join('')}</div>`;
+}
+
+function estrategiaHtml() {
+ const grupos = GRUPOS.map((g) => {
+  const suyos = SEGMENTOS.filter((s) => s.estado === g.estado);
+  return `<section class="acrm-seg-grupo acrm-seg-${g.estado}">
+   <div class="acrm-seg-grupo-cabeza">
+    <p class="acrm-seg-grupo-tit">${esc(g.titulo)}</p>
+    <span class="acrm-seg-grupo-n">${sumaDe(g.estado)}</span>
+   </div>
+   <p class="acrm-seg-grupo-pie">${esc(g.pie)}</p>
+   <ul class="acrm-seg-lista">${suyos.map((s) => `<li>
+    <div class="acrm-seg-fila"><code class="acrm-seg-id">${esc(s.id)}</code><span class="acrm-seg-n">${s.n}</span></div>
+    <p class="acrm-seg-que">${esc(s.que)}</p>
+   </li>`).join('')}</ul>
+  </section>`;
+ }).join('');
+
+ const total = SEGMENTOS.reduce((t, s) => t + s.n, 0);
+ return `<div class="acrm-seg">
+  <p class="acrm-seg-intro">Un contacto se clasifica por <strong>dónde se cortó la conversación</strong> y por <strong>cuántas veces se le escribió sin que contestara</strong>. Un intento es un día con al menos un mensaje saliente posterior a su último mensaje real: tres mensajes el mismo día son un intento, no tres. A los tres intentos sin respuesta, el contacto sale de los envíos.</p>
+  <p class="acrm-seg-corte">Corte del ${esc(CORTE)} · ${total} contactos · las etiquetas viven en ManyChat, esto es una foto</p>
+  <div class="acrm-seg-grupos">${grupos}</div>
+  <section class="acrm-seg-fatiga">
+   <p class="acrm-seg-sub">Por qué hay un grupo que no recibe nada</p>
+   <p class="acrm-seg-que">La misma lista, tres veces en quince días. La respuesta se desplomó:</p>
+   <ul class="acrm-seg-fatiga-lista">${FATIGA.map((f) => `<li><span class="acrm-seg-fatiga-fecha">${esc(f.fecha)}</span><span class="acrm-seg-fatiga-env">${f.enviados} enviados</span><span class="acrm-seg-fatiga-tasa">${esc(f.respuesta)}</span></li>`).join('')}</ul>
+   <p class="acrm-seg-que">Por eso el tope: un mensaje por contacto cada 21 días y nunca más de tres.</p>
+  </section>
+  <section class="acrm-seg-pl">
+   <p class="acrm-seg-sub">Plantillas de reactivación por segmento <span class="acrm-seg-grupo-n">${PLANTILLAS_SEGMENTO.length}</span></p>
+   <p class="acrm-seg-que">Van por broadcast a un segmento entero, así que necesitan la aprobación de Meta. <code class="acrm-seg-var">{{1}}</code> es el nombre; <code class="acrm-seg-var">{{2}}</code>, cuando aparece, es una frase distinta por contacto que se sube como campo personalizado.</p>
+   ${plantillasSegmentoHtml()}
+  </section>
+  <section class="acrm-seg-pl">
+   <div class="acrm-seg-pl-barra">
+    <p class="acrm-seg-sub">Plantillas guardadas en la ficha${plantillas ? ` <span class="acrm-seg-grupo-n">${plantillas.length}</span>` : ''}</p>
+    <button class="btn acrm-msg-refrescar" type="button" data-seg-refrescar ${cargandoPl ? 'disabled' : ''}>${cargandoPl ? 'Cargando…' : 'Actualizar'}</button>
+   </div>
+   <p class="acrm-seg-que">Las que el equipo guardó lead a lead. Son las que se ofrecen al escribir un mensaje en la ficha, y se leen de Supabase.</p>
+   ${plantillasHtml()}
+  </section>
+ </div>`;
+}
+
 function render() {
  if (!root?.isConnected) return;
  const todos = datos?.mensajes || [];
@@ -345,8 +480,12 @@ function render() {
  root.innerHTML = `
   <div class="acrm-msg-head">
    <div><strong>Historia de mensajes</strong><p class="small">Lo que salió de casa, por tipo de mensaje y por día</p></div>
-   <button class="btn" type="button" id="acrmMensajesVolver" data-mensajes-volver>Volver a leads</button>
+   <div class="acrm-msg-head-botones">
+    <button class="btn ${vista === 'estrategia' ? 'primary' : ''}" type="button" data-mensajes-estrategia aria-pressed="${vista === 'estrategia'}">${vista === 'estrategia' ? 'Volver al calendario' : 'Estrategia de segmentos'}</button>
+    <button class="btn" type="button" id="acrmMensajesVolver" data-mensajes-volver>Volver a leads</button>
+   </div>
   </div>
+  ${vista === 'estrategia' ? estrategiaHtml() : `
   <div class="acrm-msg-cuerpo">
    ${tiposHtml(todos)}
    <div class="acrm-msg-vista">
@@ -367,7 +506,16 @@ function render() {
      ${dia ? detalleHtml(mapa.get(dia) || []) : ''}
     </div>
    </div>
-  </div>`;
+  </div>`}`;
+
+ const estrategia = root.querySelector('[data-mensajes-estrategia]');
+ if (estrategia) estrategia.onclick = () => {
+  vista = vista === 'estrategia' ? 'calendario' : 'estrategia';
+  render();
+  if (vista === 'estrategia') void cargarPlantillas();
+ };
+ const refrescarPl = root.querySelector('[data-seg-refrescar]');
+ if (refrescarPl) refrescarPl.onclick = () => void cargarPlantillas(true);
 
  root.querySelectorAll('[data-mensajes-dia]').forEach((boton) => {
   boton.onclick = () => { dia = boton.dataset.mensajesDia; render(); };
@@ -442,6 +590,29 @@ async function quitar(id) {
  }
 }
 
+// Las plantillas no se leen al abrir el CRM: solo cuando se entra a la estrategia. Son un extra,
+// así que si la fila no se puede leer, la pantalla se dibuja igual con el aviso en su sitio.
+async function cargarPlantillas(forzar = false) {
+ if (cargandoPl) return;
+ if (!forzar && Array.isArray(plantillas)) return;
+ if (!client || !window.LRACRMPlantillas) {
+  plantillas = []; errorPl = 'Inicia sesión para ver las plantillas guardadas.'; render(); return;
+ }
+ cargandoPl = true; errorPl = ''; render();
+ const generacion = epoch;
+ try {
+  const lista = await window.LRACRMPlantillas.leer(client);
+  if (epoch !== generacion) return;
+  plantillas = lista;
+ } catch (e) {
+  if (epoch !== generacion) return;
+  plantillas = [];
+  errorPl = 'No se pudieron leer las plantillas: ' + e.message;
+ } finally {
+  if (epoch === generacion) { cargandoPl = false; render(); }
+ }
+}
+
 // ── Carga ─────────────────────────────────────────────────────────────────
 async function cargar(forzar = false) {
  if (!root?.isConnected || cargando) return;
@@ -482,6 +653,7 @@ function unmount() {
  epoch += 1;
  root = null; client = null; datos = null; error = ''; cargando = false; cargado = ''; dia = '';
  tipos = []; tipoSel = ''; editando = null; guardando = false; errorTipo = ''; quienSoy = '';
+ vista = 'calendario'; plantillas = null; cargandoPl = false; errorPl = '';
  alVolver = () => {};
  mes = mesDeHoy();
 }
@@ -504,6 +676,7 @@ const abrir = () => { void cargar(); };
 window.LRACRMMensajes = {
  mount, unmount, abrir, celdas, rangoMes, porDia, resumenDe, enlacesDe, esPdf, textoHtml, diaLima, horaLima, mesVecino, mensajesDelMes,
  normalizarTipo, fusionarTipos, senaChocaCon, esDelTipo, delTipo, contarPorTipo, leerTipos, guardarTipo, borrarTipo,
+ sumaDe, SEGMENTOS, GRUPOS, FATIGA, CORTE,
  TOPE, TABLA, CLAVE, LIMITE_TIPOS
 };
 })();

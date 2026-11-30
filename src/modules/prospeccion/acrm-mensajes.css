@@ -91,9 +91,55 @@
 .acrm-msg-texto a{color:#2563eb}
 .acrm-msg-pdf{display:inline-block;margin-left:5px;padding:1px 5px;border-radius:4px;background:#fee2e2;color:#b91c1c;font-size:9px;font-weight:700;vertical-align:1px}
 
+/* ── La estrategia de segmentos ──────────────────────────────────────── */
+.acrm-msg-head-botones{display:flex;flex-wrap:wrap;gap:8px}
+.acrm-seg{border-top:1px solid var(--line);padding-top:14px}
+.acrm-seg-intro{margin:0 0 6px;max-width:72ch;font-size:12px;line-height:1.6;color:var(--muted)}
+.acrm-seg-intro strong{color:var(--ink);font-weight:700}
+.acrm-seg-corte{margin:0 0 14px;font-size:11px;color:var(--subtle)}
+.acrm-seg-grupos{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.acrm-seg-grupo{min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.acrm-seg-grupo-cabeza{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.acrm-seg-grupo-tit{margin:0;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--subtle)}
+.acrm-seg-grupo-n{font-size:20px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.acrm-seg-grupo-pie{margin:2px 0 10px;font-size:10px;line-height:1.45;color:var(--subtle)}
+.acrm-seg-lista{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+.acrm-seg-lista > li{padding-top:9px;border-top:1px solid var(--line-soft,#e2e8f0)}
+.acrm-seg-lista > li:first-child{padding-top:0;border-top:0}
+.acrm-seg-fila{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.acrm-seg-id{min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--ink);overflow-wrap:anywhere}
+.acrm-seg-n{font-size:14px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.acrm-seg-que{margin:3px 0 0;font-size:10px;line-height:1.5;color:var(--subtle)}
+.acrm-seg-fuera .acrm-seg-id,.acrm-seg-fuera .acrm-seg-n{color:var(--muted)}
+
+.acrm-seg-fatiga,.acrm-seg-pl{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.acrm-seg-sub{margin:0 0 4px;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--subtle)}
+.acrm-seg-fatiga-lista{list-style:none;margin:8px 0 8px;padding:0;display:grid;gap:4px;max-width:420px}
+.acrm-seg-fatiga-lista > li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:baseline;gap:10px;padding:6px 10px;border:1px solid var(--line-soft,#e2e8f0);border-radius:8px;background:#fff}
+.acrm-seg-fatiga-fecha{font-size:11px;color:var(--muted)}
+.acrm-seg-fatiga-env{font-size:10px;color:var(--subtle);font-variant-numeric:tabular-nums}
+.acrm-seg-fatiga-tasa{min-width:52px;font-size:13px;font-weight:700;color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+
+.acrm-seg-pl-barra{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.acrm-seg-pl-barra .acrm-seg-grupo-n{font-size:13px}
+.acrm-seg-plantillas{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px;max-height:420px;overflow:auto}
+.acrm-seg-plantillas > li{padding:9px 11px;border:1px solid var(--line-soft,#e2e8f0);border-radius:8px;background:var(--soft,#f8fafc)}
+.acrm-seg-pl-cabeza{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.acrm-seg-pl-cabeza strong{min-width:0;font-size:12px;color:var(--ink);overflow-wrap:anywhere}
+.acrm-seg-canal{padding:1px 6px;border-radius:999px;background:#e0e7ff;color:#3730a3;font-size:9px;font-weight:600}
+.acrm-seg-pl-texto{margin:5px 0 0;font-size:11px;line-height:1.5;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.acrm-seg-var{padding:0 4px;border-radius:4px;background:#0f172a0f;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;color:var(--ink)}
+.acrm-seg-plseg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:10px}
+.acrm-seg-plseg-grupo{min-width:0;padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.acrm-seg-plseg-tit{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 8px;padding-bottom:7px;border-bottom:1px solid var(--line-soft,#e2e8f0)}
+.acrm-seg-plseg .acrm-seg-plantillas{margin:0;max-height:none}
+.acrm-seg-largo{margin-left:auto;font-size:9px;color:var(--subtle);font-variant-numeric:tabular-nums}
+.acrm-seg-botones{margin:6px 0 0;font-size:9px;font-weight:600;color:var(--subtle)}
+
 @media(max-width:860px){
  .acrm-msg-cuerpo{grid-template-columns:1fr}
  .acrm-msg-tipos{padding:0 0 12px;border-right:0;border-bottom:1px solid var(--line)}
  .acrm-msg-editar{visibility:visible}
  .acrm-mensajes-toggle span{display:none}
+ .acrm-seg-grupos{grid-template-columns:1fr}
 }
