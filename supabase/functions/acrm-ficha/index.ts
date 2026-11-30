@@ -11,7 +11,7 @@
 //
 // Despliegue: lo hace .github/workflows/desplegar-funciones.yml al tocar esta carpeta en main.
 import { json, motivoModelo, secreto } from "../_shared/base.ts";
-import { registrarUso } from "../_shared/uso.ts";
+import { agenteApagado, registrarUso } from "../_shared/uso.ts";
 import { contextoDe } from "../_shared/recursos.ts";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
@@ -194,6 +194,12 @@ Deno.serve(async (peticion) => {
   if (peticion.method !== "POST") return respuesta({ error: "método no permitido" }, 405);
   const correo = await autorizado(peticion);
   if (!correo) return respuesta({ error: "sin permiso" }, 401);
+
+  // El interruptor de su fila en Agentes IA. Apagado, no se llama al modelo: antes era
+  // una marca del catálogo que nadie miraba.
+  if (await agenteApagado("ficha")) {
+    return respuesta({ error: "Este agente está apagado. Se enciende en Agentes IA." }, 409);
+  }
 
   let cuerpo: Record<string, any> = {};
   try {

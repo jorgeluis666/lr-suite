@@ -18,6 +18,29 @@ import { costoDe, entero, type Usage } from "./precios.ts";
 
 export { costoDe };
 
+// El interruptor de la fila del agente, en el módulo Agentes IA.
+//
+// Hasta ahora «activo» era una marca del catálogo que solo el supervisor de Clientes miraba: se
+// podía apagar un agente y seguía corriendo igual. Un interruptor que no apaga nada es peor que
+// no tenerlo, así que todas las funciones que llaman al modelo preguntan esto antes de empezar.
+//
+// Dos decisiones a propósito: un agente que no está en el catálogo NO se bloquea —si no, una
+// ficha borrada por error dejaría mudo a algo que funciona—, y si la consulta falla tampoco
+// —antes dejarlo contestar que tumbarlo por un problema de la base—.
+export async function agenteApagado(agente: Agente): Promise<boolean> {
+  try {
+    const { data, error } = await db()
+      .from("lr_suite_agente")
+      .select("activo")
+      .eq("clave", agente)
+      .maybeSingle();
+    if (error || !data) return false;
+    return data.activo === false;
+  } catch {
+    return false;
+  }
+}
+
 // Los siete sitios desde los que la Suite llama al modelo. «whatsapp» es el asistente comercial;
 // «ficha», «priorizar» y «reglas» no conversan con nadie, se disparan solos, y por eso mismo
 // conviene verlos en el tablero. La lista es la misma que el catálogo de public.lr_suite_agente.

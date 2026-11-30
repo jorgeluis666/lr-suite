@@ -23,6 +23,7 @@ import {
   marcarConversacion,
 } from "../_shared/datos.ts";
 import { responder, type Contexto } from "../_shared/asistente.ts";
+import { agenteApagado } from "../_shared/uso.ts";
 
 const SIN_TEXTO =
   "Por ahora solo puedo leer mensajes de texto. Cuéntame en un mensaje qué necesitas y te ayudo; " +
@@ -67,11 +68,18 @@ async function atender(entrante: Entrante, inicio: number) {
     leerLead(entrante.waId),
   ]);
 
-  // El asistente calla si lo apagaron en el panel o si alguien tomó la conversación.
-  if (!config.bot_activo || conversacion.estado === "humano") {
+  // El asistente calla si lo apagaron —en la Agenda o con el interruptor de su fila en Agentes
+  // IA— o si alguien tomó la conversación. Los dos interruptores valen: el de la Agenda es el de
+  // este asistente, y el de Agentes IA es el mismo que apaga a cualquier otro agente.
+  const apagadoEnCatalogo = await agenteApagado("whatsapp");
+  if (!config.bot_activo || apagadoEnCatalogo || conversacion.estado === "humano") {
     await marcarConversacion(entrante.waId, { atencion: "solicitud" });
     await anotar("info", "webhook", "mensaje guardado sin responder", {
-      motivo: conversacion.estado === "humano" ? "conversacion_humana" : "bot_apagado",
+      motivo: conversacion.estado === "humano"
+        ? "conversacion_humana"
+        : apagadoEnCatalogo && config.bot_activo
+          ? "apagado_en_agentes_ia"
+          : "bot_apagado",
     }, entrante.waId);
     return;
   }

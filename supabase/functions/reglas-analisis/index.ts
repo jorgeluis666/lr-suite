@@ -8,7 +8,7 @@
 // Despliegue: supabase functions deploy reglas-analisis
 // (se exige JWT: solo los usuarios de la Suite, comprobado contra las políticas RLS).
 import { json, secreto } from "../_shared/base.ts";
-import { registrarUso } from "../_shared/uso.ts";
+import { agenteApagado, registrarUso } from "../_shared/uso.ts";
 import { contextoDe } from "../_shared/recursos.ts";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
@@ -135,6 +135,12 @@ Deno.serve(async (peticion) => {
 
   const correo = await autorizado(peticion);
   if (!correo) return respuesta({ error: "sin permiso" }, 401);
+
+  // El interruptor de su fila en Agentes IA. Apagado, no se llama al modelo: antes era
+  // una marca del catálogo que nadie miraba.
+  if (await agenteApagado("reglas")) {
+    return respuesta({ error: "Este agente está apagado. Se enciende en Agentes IA." }, 409);
+  }
 
   let cuerpo: Record<string, unknown> = {};
   try {

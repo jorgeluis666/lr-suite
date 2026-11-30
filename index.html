@@ -9956,6 +9956,48 @@
         color: #94a3b8;
       }
 
+      /* El interruptor de un agente. Es un botón de verdad, con role y aria-checked, para que lo
+         alcance el teclado y se anuncie como lo que es; el dibujo entero sale del CSS. */
+      .agentes-switch {
+        position: relative;
+        flex: 0 0 auto;
+        width: 38px;
+        height: 22px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: #e2e8f0;
+        padding: 0;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .agentes-switch::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+        transition: transform 0.15s ease;
+      }
+
+      .agentes-switch[aria-checked="true"] {
+        background: var(--green);
+        border-color: var(--green);
+      }
+
+      .agentes-switch[aria-checked="true"]::after {
+        transform: translateX(16px);
+      }
+
+      .agentes-switch:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+
       /* ── El panel de configuración de un agente ───────────────────────────
          Las mismas piezas de antes, agrupadas por lo que cambian y con un índice al lado para
          saltar entre ellas. Las secciones están todas en el DOM a la vez, no son pestañas: los
@@ -36702,6 +36744,15 @@
                 .join("")}
             </span>
             <span class="agentes-fila-alertas">
+              ${fila.sin_ficha
+                ? ""
+                : `<button class="agentes-switch" type="button" role="switch"
+                     aria-checked="${fila.activo ? "true" : "false"}"
+                     aria-label="${fila.activo ? "Apagar" : "Encender"} ${escapeHtml(fila.nombre || fila.clave)}"
+                     title="${fila.activo ? "Encendido. Tócalo para apagarlo." : "Apagado: no corre aunque lo llamen."}"
+                     data-agentes-encender="${escapeHtml(fila.clave)}"
+                     data-valor="${fila.activo ? "off" : "on"}"
+                     ${agentesOcupado === `encender:${fila.clave}` ? "disabled" : ""}></button>`}
               <button class="btn compacto" type="button" data-agentes-abrir="${escapeHtml(fila.clave)}">Configuración</button>
               ${agentesAlertas(fila)
                 .map(([texto, tono]) => badge(texto, tono))
@@ -38241,6 +38292,42 @@
             agentesWaRegistroError = "";
             agentesWaCanal = null;
             render();
+          });
+        });
+
+        // El interruptor de la fila. Corta la propagación porque la fila entera abre la ficha, y
+        // apagar un agente no es querer configurarlo.
+        document.querySelectorAll("[data-agentes-encender]").forEach((boton) => {
+          boton.addEventListener("click", async (evento) => {
+            evento.stopPropagation();
+            if (agentesOcupado) return;
+            const clave = boton.dataset.agentesEncender;
+            const encender = boton.dataset.valor === "on";
+            const client = ensureSharedPendingClient();
+            if (!client) {
+              agentesAviso = motivoSinLibreria() || "Sin conexión con Supabase.";
+              render();
+              return;
+            }
+            agentesOcupado = `encender:${clave}`;
+            agentesAviso = "";
+            render();
+            try {
+              const { error } = await client.rpc("lr_suite_agente_encender", {
+                p_clave: clave,
+                p_activo: encender
+              });
+              if (error) throw error;
+              agentesAviso = encender
+                ? `${agentesNombre(clave)} encendido.`
+                : `${agentesNombre(clave)} apagado: deja de correr aunque lo llamen.`;
+              agentesOcupado = "";
+              await agentesCargar(true);
+            } catch (error) {
+              agentesOcupado = "";
+              agentesAviso = `No se pudo cambiar el interruptor: ${error?.message || error}`;
+              render();
+            }
           });
         });
 
