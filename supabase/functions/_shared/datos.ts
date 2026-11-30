@@ -54,6 +54,8 @@ export type Conversacion = {
   etapa: string;
   resumen: string;
   atencion: string | null;
+  // Reserva propuesta y aún sin confirmar; vacío cuando no hay ninguna.
+  reserva_pendiente?: Record<string, unknown>;
 };
 
 export type Mensaje = { rol: "cliente" | "asistente" | "equipo"; texto: string };

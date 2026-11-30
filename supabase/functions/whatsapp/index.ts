@@ -96,6 +96,9 @@ async function atender(entrante: Entrante, inicio: number) {
     conocimiento,
     citaCreada: null,
     huecosOfrecidos: [],
+    // El id de este mensaje identifica el turno: una reserva propuesta aquí solo puede
+    // confirmarse en otro mensaje, nunca en este.
+    turno: entrante.waMessageId,
     lead,
   };
 

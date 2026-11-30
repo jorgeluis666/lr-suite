@@ -61,6 +61,9 @@ export type Contexto = {
   // agendado» cuando no se agendó nada.
   citaCreada: null | { inicio: string; etiqueta: string; meet: string | null };
   huecosOfrecidos: string[];
+  // El mensaje del cliente que abrió este turno. Sirve para exigir que la confirmación de una
+  // reserva venga de un mensaje distinto al que la propuso.
+  turno?: string;
   // Modo prueba del panel: el asistente redacta y se valida igual, pero no reserva ni deja
   // solicitudes de verdad. Probar los estándares no puede agendar reuniones.
   prueba?: boolean;
@@ -164,8 +167,12 @@ conversación a una persona».
    llamada de exploración de 30 minutos con ${ASESOR}.
 3. Cuando acepta, consultas ver_huecos y ofreces como máximo 2 horarios concretos
    (por ejemplo: "¿Te queda mejor el jueves a las 10:00 am o a las 3:30 pm?").
-4. Con el horario y su nombre confirmados, reservas con reservar_cita y, solo si devolvió ok,
-   confirmas la cita con un resumen corto (día, hora, con quién y el enlace si lo hay).
+4. Con el horario y su nombre, llamas a reservar_cita. Esa primera llamada no reserva: te
+   devuelve el resumen de lo que se agendaría. Se lo enseñas con tus palabras y le pides que
+   confirme.
+5. Cuando conteste que sí, vuelves a llamar a reservar_cita con el mismo horario. Solo si esa
+   devolvió ok das la cita por hecha, con un resumen corto (día, hora, con quién y el enlace si
+   lo hay). Si dice que no, le ofreces otra hora.
 
 # Cuándo pasas la conversación a una persona
 Hay una sola forma de dejar la conversación en manos del equipo: transferir_a_humano. Úsala si pide
@@ -241,7 +248,10 @@ function herramientas(ctx: Contexto): Anthropic.Tool[] {
       description:
         "Cierra la cita: la guarda en la agenda y crea la reunión en Google Calendar con enlace " +
         "de Meet. Usa exactamente uno de los horarios que devolvió ver_huecos. El teléfono lo " +
-        "pone el sistema, no lo pidas ni lo pases.",
+        "pone el sistema, no lo pidas ni lo pases. Va en dos pasos y el primero NO reserva: " +
+        "devuelve el resumen de lo que se agendaría para que se lo enseñes y le pidas que " +
+        "confirme. Solo la segunda llamada, después de que haya contestado que sí, reserva de " +
+        "verdad. No la llames dos veces en el mismo mensaje: no sirve de nada.",
       input_schema: {
         type: "object",
         properties: {
@@ -340,6 +350,22 @@ async function verHuecos(ctx: Contexto, entrada: Record<string, any>) {
     : { huecos: [], nota: "No hay horarios libres en ese rango. Prueba con otros días." };
 }
 
+// Lo propuesto y aún sin confirmar, guardado en la conversación para que sobreviva al turno.
+// Con null se borra: al reservar de verdad, para que un «sí» tardío no agende dos veces.
+async function guardarReservaPendiente(ctx: Contexto, datos: Record<string, unknown> | null) {
+  const fila = datos
+    ? { ...datos, turno: ctx.turno ?? "", creado_at: new Date().toISOString() }
+    : {};
+  ctx.conversacion.reserva_pendiente = fila;
+  if (ctx.prueba) return;
+  const { error } = await db()
+    .from("lr_suite_agenda_conversaciones")
+    .update({ reserva_pendiente: fila })
+    .eq("wa_id", ctx.conversacion.wa_id);
+  // Si no se puede guardar, lo peor que pasa es que vuelva a pedir confirmación: nunca al revés.
+  if (error) await anotar("error", "webhook", "no se pudo guardar la reserva pendiente", { error: error.message }, ctx.conversacion.wa_id);
+}
+
 async function reservarCita(ctx: Contexto, entrada: Record<string, any>) {
   // Si en este turno ya se cerró una cita (pasa cuando el filtro pide reescribir el mensaje), se
   // devuelve la misma en lugar de agendar dos veces.
@@ -357,6 +383,40 @@ async function reservarCita(ctx: Contexto, entrada: Record<string, any>) {
 
   const duracion = duracionDe(ctx, entrada.tipo);
   const fin = new Date(Date.parse(inicio) + duracion * 60_000).toISOString();
+
+  // Confirmación obligatoria, comprobada aquí y no confiada al modelo: la primera llamada no
+  // reserva, guarda lo propuesto y devuelve el resumen. La segunda sí, y solo vale si viene de
+  // otro mensaje del cliente —otro turno—, que es la forma de saber que tuvo ocasión de decir
+  // que sí. Así nunca se agenda en el mismo turno en que se ofrece la hora.
+  const etiqueta = etiquetaFecha(inicio, ctx.config.zona_horaria);
+  const quien = String(entrada.nombre || ctx.conversacion.nombre || "").trim();
+  const tipo = ctx.config.tipos.find((t) => t.id === entrada.tipo);
+  const pendiente = (ctx.conversacion.reserva_pendiente ?? {}) as Record<string, any>;
+  const confirmada =
+    pendiente.inicio === inicio &&
+    Boolean(pendiente.turno) &&
+    pendiente.turno !== (ctx.turno ?? "") &&
+    Date.now() - Date.parse(String(pendiente.creado_at || "")) < 2 * 60 * 60 * 1000;
+
+  if (!confirmada) {
+    await guardarReservaPendiente(ctx, { inicio, etiqueta, tipo: entrada.tipo ?? null, duracion });
+    return {
+      ok: false,
+      motivo: "falta_confirmar",
+      resumen: [
+        tipo?.nombre || "Reunión",
+        etiqueta,
+        `${duracion} minutos`,
+        tipo?.modalidad ? `por ${tipo.modalidad}` : "",
+        `con ${ASESOR}`,
+        quien ? `a nombre de ${quien}` : "",
+      ].filter(Boolean).join(" · "),
+      nota:
+        "No se reservó nada todavía. Enséñale este resumen con tus palabras, pídele que confirme, " +
+        "y cuando conteste que sí vuelve a llamar a esta herramienta con el mismo inicio. Si dice " +
+        "que no, ofrécele otra hora y no la llames.",
+    };
+  }
 
   // Última comprobación contra Calendar antes de comprometer la hora.
   if (ctx.config.calendar_id) {
@@ -428,7 +488,7 @@ async function reservarCita(ctx: Contexto, entrada: Record<string, any>) {
     }
   }
 
-  const etiqueta = etiquetaFecha(inicio, ctx.config.zona_horaria);
+  await guardarReservaPendiente(ctx, null);
   ctx.citaCreada = { inicio, etiqueta, meet: cita.meet_url ?? null };
   return {
     ok: true,
@@ -518,8 +578,14 @@ async function correrHerramienta(ctx: Contexto, nombre: string, entrada: Record<
       const inicio = String(entrada.inicio || "");
       if (!Date.parse(inicio)) return { ok: false, motivo: "horario_invalido" };
       const etiqueta = etiquetaFecha(inicio, ctx.config.zona_horaria);
-      ctx.citaCreada = { inicio, etiqueta, meet: null };
-      return { ok: true, cuando: etiqueta, meet: null, nota: "(prueba: no se agendó nada)" };
+      // Igual que de verdad: la primera llamada nunca reserva, pide confirmación. Como la prueba
+      // es de un solo mensaje, aquí no hay segunda, y eso es exactamente lo que hay que ver.
+      return {
+        ok: false,
+        motivo: "falta_confirmar",
+        resumen: `${etiqueta} · ${duracionDe(ctx, entrada.tipo)} minutos · con ${ASESOR}`,
+        nota: "(prueba) Así contesta la primera llamada: hay que enseñar el resumen y pedir un sí. Aquí nunca se agenda nada.",
+      };
     }
     if (nombre === "dejar_solicitud") {
       return { ok: true, nota: "(prueba: no se dejó solicitud)" };

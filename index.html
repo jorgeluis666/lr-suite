@@ -37180,7 +37180,7 @@
             {
               nombre: "reservar_cita",
               escribe: true,
-              que: "Cierra la reunión: la guarda en la agenda y crea el evento en el calendario de Google con su enlace de Meet. Solo acepta una hora que haya devuelto ver_huecos.",
+              que: "Cierra la reunión: la guarda en la agenda y crea el evento en el calendario de Google con su enlace de Meet. Solo acepta una hora que haya devuelto ver_huecos, y va en dos pasos: la primera llamada solo devuelve el resumen para que el cliente confirme, y la segunda —que tiene que venir en otro mensaje suyo— es la que reserva.",
               campos: "inicio y nombre obligatorios; además tipo, marca, correo, motivo y diagnóstico"
             },
             {
@@ -37305,7 +37305,7 @@
         const encendido = agentesWaConfig?.bot_activo !== false;
         const puede = [
           "Leer y escribir en las conversaciones y los mensajes de su propio WhatsApp.",
-          "Crear una cita y su evento en el calendario de Google, con enlace de Meet.",
+          "Crear una cita y su evento en el calendario de Google, con enlace de Meet, después de que la persona confirme.",
           "Abrir una solicitud para el equipo y transferir la conversación a una persona."
         ];
         const noPuede = [
@@ -37322,7 +37322,7 @@
               <p class="small">
                 Nada de esto se lo cree el modelo: lo comprueba el servidor antes de enviar cada
                 mensaje y antes de ejecutar cada herramienta. ${encendido
-                  ? "Hoy no pide confirmación a nadie: cierra la cita él mismo."
+                  ? "Para reservar necesita un sí: la primera vez que lo intenta solo enseña el resumen, y la cita se crea en el mensaje siguiente."
                   : "Ahora está apagado y no contesta; se enciende en Agenda."}
               </p>
             </div>
