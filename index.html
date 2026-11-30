@@ -4004,7 +4004,9 @@
       }
 
       .task-subtask-checklist-item {
+        position: relative;
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 6px;
         border-radius: 6px;
@@ -4013,6 +4015,95 @@
 
       .task-subtask-checklist-item:hover {
         background: var(--surface-subtle);
+      }
+
+      /* Arrastrar el hito desde cualquier parte libre de su fila, igual que la tarea
+         interna: la casilla, el nombre y los botones conservan su clic. */
+      .task-subtask-checklist-item[data-checklist-draggable] {
+        cursor: grab;
+      }
+
+      .task-subtask-checklist-item[data-checklist-draggable].dragging {
+        cursor: grabbing;
+        opacity: 0.5;
+        background: var(--surface-subtle);
+      }
+
+      .task-subtask-checklist-item.drop-before,
+      .task-subtask-checklist-item.drop-after {
+        background: var(--green-soft);
+      }
+
+      .task-subtask-checklist-item.drop-before::before,
+      .task-subtask-checklist-item.drop-after::after {
+        content: "";
+        position: absolute;
+        left: 4px;
+        right: 4px;
+        height: 2px;
+        border-radius: 999px;
+        background: var(--green);
+      }
+
+      .task-subtask-checklist-item.drop-before::before {
+        top: -1px;
+      }
+
+      .task-subtask-checklist-item.drop-after::after {
+        bottom: -1px;
+      }
+
+      /* El «+» del hito: la misma casilla de enlace de la tarea interna, en pequeño. */
+      .task-subtask-checklist-link-add {
+        display: grid;
+        width: 18px;
+        height: 18px;
+        flex: 0 0 auto;
+        /* El «+» de esta tipografía se dibuja bajo dentro de su renglón, igual que la «×». */
+        padding-bottom: 2px;
+        place-items: center;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        background: transparent;
+        color: #cbd5e1;
+        font-size: 13px;
+        font-weight: 800;
+        line-height: 1;
+        transition:
+          background 0.15s ease,
+          border-color 0.15s ease,
+          color 0.15s ease;
+      }
+
+      .task-subtask-checklist-item:hover .task-subtask-checklist-link-add,
+      .task-subtask-checklist-link-add:focus-visible {
+        border-color: var(--green-line);
+        background: var(--green-soft);
+        color: var(--green);
+        outline: 0;
+      }
+
+      .task-subtask-checklist-link-add.has-links,
+      .task-subtask-checklist-link-add.open {
+        border-color: var(--green-line);
+        background: var(--green-soft);
+        color: var(--green);
+      }
+
+      .task-subtask-checklist-link-add.open {
+        transform: rotate(45deg);
+      }
+
+      .task-subtask-checklist-link-add:disabled {
+        cursor: not-allowed;
+        opacity: 0.35;
+      }
+
+      /* La casilla del enlace del hito baja a su propia linea, dentro de la fila del hito:
+         hereda el ancho completo y el filete de la casilla de la tarea interna. */
+      .task-subtask-checklist-link-form input[name="url"] {
+        flex: 1 1 200px;
+        min-width: 140px;
       }
 
       .task-subtask-checklist-check {
@@ -4344,15 +4435,17 @@
         flex: 0 1 auto;
       }
 
-      .task-subtask-item.followup-open .task-subtask-links,
-      .task-subtask-item.followup-open .task-subtask-time,
-      .task-subtask-item.followup-open .task-subtask-owner,
-      .task-subtask-item.followup-open .task-subtask-link-add,
-      .task-subtask-item.followup-open .task-subtask-checklist-count,
-      .task-subtask-item.followup-open .task-subtask-checklist-toggle,
-      .task-subtask-item.followup-open .task-subtask-dates,
-      .task-subtask-item.followup-open .task-subtask-delete,
-      .task-subtask-item.followup-open .task-subtask-done {
+      /* Solo los controles de la propia fila: con «>» no se lleva por delante los enlaces
+         de un hito, que viven un nivel mas abajo dentro de la lista. */
+      .task-subtask-item.followup-open > .task-subtask-links,
+      .task-subtask-item.followup-open > .task-subtask-time,
+      .task-subtask-item.followup-open > .task-subtask-owner,
+      .task-subtask-item.followup-open > .task-subtask-link-add,
+      .task-subtask-item.followup-open > .task-subtask-checklist-count,
+      .task-subtask-item.followup-open > .task-subtask-checklist-toggle,
+      .task-subtask-item.followup-open > .task-subtask-dates,
+      .task-subtask-item.followup-open > .task-subtask-delete,
+      .task-subtask-item.followup-open > .task-subtask-done {
         display: none;
       }
 
@@ -10331,6 +10424,29 @@
         border: 0;
       }
 
+      /* El reloj de la fila solo se dibuja cuando hay algo que leer: al darle a Play, y
+         despues mientras el pendiente tenga tiempo acumulado. Parado y en cero queda solo
+         el boton. El acumulado siempre se puede leer y corregir desde el engranaje. */
+      .task-module .task-toolbar .timer-box:not(.active):not(.has-time) {
+        grid-template-columns: auto;
+      }
+
+      .task-module .task-toolbar .timer-box:not(.active):not(.has-time) > .timer-value {
+        display: none;
+      }
+
+      /* Responsable en la cabecera del pendiente: se ve y se cambia sin abrir el engranaje.
+         Son los usuarios del modulo Usuarios, los mismos del desplegable de arriba. */
+      .task-module .task-toolbar > .task-owner-head {
+        flex: 0 0 auto;
+        gap: 2px;
+        white-space: nowrap;
+      }
+
+      .task-module .task-toolbar > .task-owner-head select {
+        max-width: 132px;
+      }
+
       .task-module .task-toolbar .date-field:hover,
       .task-module .task-toolbar .date-field:focus,
       .task-module .task-toolbar .btn:hover {
@@ -10389,6 +10505,13 @@
       }
       .task-options-panel:popover-open { display: grid; gap: 12px; }
       .task-mobile-options { display: none; }
+      /* El tiempo acumulado vive aqui tambien en escritorio: en la fila el reloj ya no se ve
+         hasta darle a Play, y desde aqui se sigue leyendo y editando con doble clic. */
+      .task-module .task-options-panel .task-mobile-options { display: flex; align-items: center; gap: 8px; }
+      @media (min-width: 761px) {
+        /* En escritorio el estado ya esta en la fila: aqui solo hace falta el tiempo. */
+        .task-module .task-options-panel .task-mobile-options > .badge { display: none; }
+      }
       .task-options-heading { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
       .task-options-heading button { width: 26px; height: 26px; border: 0; border-radius: 4px; background: transparent; font-size: 18px; color: var(--subtle); }
       .task-module .task-options-panel .task-dates,
@@ -10399,6 +10522,7 @@
         .task-module .task-title-row { gap: 3px; }
         .task-module .task-toolbar { gap: 3px; padding-left: 0; }
         .task-module .task-toolbar > .task-meta-top,
+        .task-module .task-toolbar > .task-owner-head,
         .task-module .task-toolbar > .task-subtasks-progress { display: none; }
         .task-module .task-toolbar .timer-box > .timer-value { display: none; }
         .task-module .task-toolbar .timer-box { grid-template-columns: auto; }
@@ -19598,6 +19722,9 @@
         document.querySelectorAll("[data-timer-box]").forEach((element) => {
           const id = element.dataset.timerBox;
           element.classList.toggle("active", Boolean(activeTimerEntry(id)));
+          // El reloj de la fila aparece al darle a Play y se queda mientras haya tiempo que
+          // ensenar. En cero y parado no se dibuja: eran nueve «00:00:00» seguidos.
+          element.classList.toggle("has-time", elapsedSecondsForTask(id) > 0);
         });
         // La tira de tiempo del agente se mueve al mismo ritmo que los cronómetros del tablero.
         if (agenteUI.abierto) agenteTiempoDom();
@@ -19991,9 +20118,15 @@
       function taskOwnerOptionsHtml(currentOwner, owners) {
         const current = String(currentOwner || "").trim();
         const options = current && !owners.some((owner) => isSameSuitePerson(owner, current)) ? [current, ...owners] : owners;
-        return options
-          .map((owner) => `<option value="${escapeHtml(owner)}" ${isSameSuitePerson(owner, current) ? "selected" : ""}>${escapeHtml(owner)}</option>`)
-          .join("");
+        // Un pendiente sin responsable guardado: sin esta opcion el desplegable ensenaba al
+        // primer usuario de la lista como si fuera suyo. Ahora lo dice y se queda vacio.
+        const placeholder = current ? "" : `<option value="" selected>Sin responsable</option>`;
+        return (
+          placeholder +
+          options
+            .map((owner) => `<option value="${escapeHtml(owner)}" ${isSameSuitePerson(owner, current) ? "selected" : ""}>${escapeHtml(owner)}</option>`)
+            .join("")
+        );
       }
 
       function updatePendingTaskOwner(index, owner) {
@@ -20508,6 +20641,43 @@
           return;
         }
 
+        const checklistLinkToggle = target.closest("[data-subtask-checklist-link-toggle]");
+        if (checklistLinkToggle) {
+          event.preventDefault();
+          event.stopPropagation();
+          event.stopImmediatePropagation();
+          const parentTaskId = checklistLinkToggle.dataset.parentTaskId;
+          const subtaskId = checklistLinkToggle.dataset.subtaskId;
+          const itemId = checklistLinkToggle.dataset.subtaskChecklistLinkToggle;
+          const expanded = !subtaskChecklistLinksExpanded(parentTaskId, subtaskId, itemId);
+          setSubtaskChecklistLinksExpanded(parentTaskId, subtaskId, itemId, expanded);
+          tasksModule();
+          if (expanded) focusSubtaskChecklistLinkInput(parentTaskId, subtaskId, itemId);
+          return;
+        }
+
+        const checklistLinkDelete = target.closest("[data-subtask-checklist-link-delete]");
+        if (checklistLinkDelete) {
+          event.preventDefault();
+          event.stopPropagation();
+          event.stopImmediatePropagation();
+          const parentTaskId = checklistLinkDelete.dataset.parentTaskId;
+          const subtaskId = checklistLinkDelete.dataset.subtaskId;
+          const itemId = checklistLinkDelete.dataset.checklistItemId;
+          if (
+            deletePendingSubtaskChecklistLink(
+              parentTaskId,
+              subtaskId,
+              itemId,
+              checklistLinkDelete.dataset.subtaskChecklistLinkDelete
+            )
+          ) {
+            tasksModule();
+            focusSubtaskChecklistLinkInput(parentTaskId, subtaskId, itemId);
+          }
+          return;
+        }
+
         const subtaskLinkToggle = target.closest("[data-subtask-link-toggle]");
         if (subtaskLinkToggle) {
           event.preventDefault();
@@ -21006,6 +21176,22 @@
         if (input && !input.disabled) input.focus();
       }
 
+      function focusSubtaskChecklistLinkInput(parentTaskId, subtaskId, itemId) {
+        const form = document.querySelector(
+          `[data-subtask-checklist-link-form][data-parent-task-id="${CSS.escape(String(parentTaskId || ""))}"][data-subtask-id="${CSS.escape(String(subtaskId || ""))}"][data-checklist-item-id="${CSS.escape(String(itemId || ""))}"]`
+        );
+        const input = form?.elements?.url;
+        if (input && !input.disabled) input.focus();
+      }
+
+      function subtaskChecklistLinkErrorMessage(result) {
+        if (result === "repetido") return "Ese hito ya tiene ese enlace.";
+        if (result === "limite") return `Un hito admite hasta ${SUBTASK_LINKS_LIMIT} enlaces.`;
+        if (result === "bloqueada") return "Otro usuario tiene este pendiente abierto.";
+        if (result === "sin-tarea") return "No se encontró el hito.";
+        return "Pega un enlace válido, por ejemplo https://docs.google.com/...";
+      }
+
       function subtaskLinkErrorMessage(result) {
         if (result === "repetido") return "Esa tarea interna ya tiene ese enlace.";
         if (result === "limite") return `Una tarea interna admite hasta ${SUBTASK_LINKS_LIMIT} enlaces.`;
@@ -21147,6 +21333,145 @@
           cleanup();
           if (targetId && targetId !== sourceId) {
             if (reorderPendingSubtaskByDrop(parentTaskId, sourceId, targetId, direction)) {
+              tasksModule();
+            }
+          }
+        };
+
+        const cancel = (event) => {
+          if (event.pointerId !== dragState.pointerId) return;
+          cleanup();
+        };
+
+        document.addEventListener("pointermove", move, { passive: false });
+        document.addEventListener("pointerup", stop, { passive: false });
+        document.addEventListener("pointercancel", cancel);
+      }
+
+      // ── Arrastrar un hito dentro de su lista ────────────────────────────────
+      // Mismo gesto que el de las tareas internas, un nivel mas abajo: se tira de la fila
+      // del hito y se suelta sobre otro de la MISMA lista. La fila de la tarea no se entera,
+      // porque su arrastre ignora todo lo que haya dentro de `.task-subtask-checklist`.
+      const CHECKLIST_DRAG_IGNORE_SELECTOR = 'button, input, select, textarea, label, a, [contenteditable="true"]';
+
+      function clearChecklistDropGuides() {
+        document
+          .querySelectorAll(".task-subtask-checklist-item.drop-before, .task-subtask-checklist-item.drop-after")
+          .forEach((element) => {
+            element.classList.remove("drop-before", "drop-after");
+          });
+      }
+
+      function clearChecklistDropTargets() {
+        document.querySelectorAll(".task-subtask-checklist-item.dragging").forEach((element) => {
+          element.classList.remove("dragging");
+        });
+        clearChecklistDropGuides();
+      }
+
+      function beginChecklistPointerDrag(row, startEvent) {
+        if (startEvent.button !== undefined && startEvent.button !== 0) return;
+        if (startEvent.target instanceof Element && startEvent.target.closest(CHECKLIST_DRAG_IGNORE_SELECTOR)) return;
+
+        const parentTaskId = row.dataset.parentTaskId || "";
+        const subtaskId = row.dataset.subtaskId || "";
+        const sourceId = row.dataset.checklistItemId || "";
+        if (!parentTaskId || !subtaskId || !sourceId) return;
+
+        const { task, taskIndex } = findPendingTaskById(parentTaskId);
+        if (!task || taskIndex < 0) return;
+        const parentId = taskId(task, taskIndex);
+        if (!canCurrentUserControlTask(parentId)) return;
+
+        // Un hito solo se reordena entre los de su propia tarea.
+        const list = row.closest(".task-subtask-checklist");
+        if (!list) return;
+
+        const startPoint = { x: startEvent.clientX, y: startEvent.clientY };
+        const dragState = {
+          active: false,
+          lastTarget: null,
+          lastDirection: "before",
+          pointerId: startEvent.pointerId
+        };
+
+        const cleanup = () => {
+          document.removeEventListener("pointermove", move);
+          document.removeEventListener("pointerup", stop);
+          document.removeEventListener("pointercancel", cancel);
+          setEditingPresence(null);
+          clearChecklistDropTargets();
+        };
+
+        const activate = () => {
+          if (dragState.active) return;
+          dragState.active = true;
+          row.classList.add("dragging");
+          window.getSelection()?.removeAllRanges();
+          setEditingPresence({
+            action: "Moviendo",
+            id: parentId,
+            title: task[0]
+          });
+        };
+
+        const targetFromPoint = (event) => {
+          const hit = document.elementFromPoint(event.clientX, event.clientY);
+          const direct = hit?.closest(".task-subtask-checklist-item[data-checklist-draggable]");
+          if (direct) {
+            if (direct === row || direct.closest(".task-subtask-checklist") !== list) return null;
+            return direct;
+          }
+          if (!hit || !list.contains(hit)) return null;
+          let nearest = null;
+          let bestDistance = Infinity;
+          list.querySelectorAll(".task-subtask-checklist-item[data-checklist-draggable]").forEach((candidate) => {
+            if (candidate === row) return;
+            const rect = candidate.getBoundingClientRect();
+            const distance = Math.abs(event.clientY - (rect.top + rect.height / 2));
+            if (distance < bestDistance) {
+              bestDistance = distance;
+              nearest = candidate;
+            }
+          });
+          return nearest;
+        };
+
+        const updateGuide = (event) => {
+          const target = targetFromPoint(event);
+          clearChecklistDropGuides();
+          dragState.lastTarget = target;
+          if (!target) return;
+          dragState.lastDirection = subtaskDropDirection(target, event);
+          target.classList.toggle("drop-before", dragState.lastDirection === "before");
+          target.classList.toggle("drop-after", dragState.lastDirection === "after");
+        };
+
+        const move = (event) => {
+          if (event.pointerId !== dragState.pointerId) return;
+          const distance = Math.hypot(event.clientX - startPoint.x, event.clientY - startPoint.y);
+          if (!dragState.active && distance < 6) return;
+          event.preventDefault();
+          activate();
+          updateGuide(event);
+        };
+
+        const stop = (event) => {
+          if (event.pointerId !== dragState.pointerId) return;
+          // Un clic suelto (sin arrastre) sigue su camino: marcar, editar y borrar un hito
+          // se hacen con un clic normal sobre la misma fila.
+          if (!dragState.active) {
+            cleanup();
+            return;
+          }
+          event.preventDefault();
+          updateGuide(event);
+          const target = dragState.lastTarget;
+          const direction = dragState.lastDirection;
+          const targetId = target?.dataset.checklistItemId || "";
+          cleanup();
+          if (targetId && targetId !== sourceId) {
+            if (reorderPendingSubtaskChecklistByDrop(parentTaskId, subtaskId, sourceId, targetId, direction)) {
               tasksModule();
             }
           }
@@ -22174,8 +22499,16 @@
           // Quien y cuando, igual que en la tarea: sin esto, un hito marcado por el otro
           // usuario no se distingue del que marque yo.
           doneAt: done ? String(source.doneAt || "") : "",
-          doneBy: done ? String(source.doneBy || "").trim().slice(0, 40) : ""
+          doneBy: done ? String(source.doneBy || "").trim().slice(0, 40) : "",
+          // Enlaces del hito: el mismo boton «+» de la tarea interna, un nivel mas abajo.
+          // Se normalizan aqui porque la lista se relee entera en cada render: lo que no
+          // pase por esta funcion se pierde.
+          links: normalizeSubtaskLinks(source.links)
         };
+      }
+
+      function subtaskChecklistItemLinks(item) {
+        return Array.isArray(item?.links) ? item.links : [];
       }
 
       function normalizeSubtaskChecklist(value) {
@@ -23222,6 +23555,62 @@
         return true;
       }
 
+      // Soltar un hito sobre otro: entra antes o despues segun por que mitad de la fila se
+      // solto, igual que las tareas internas. El orden de la lista es el del array, asi que
+      // mover un hito es moverlo de sitio ahi.
+      function reorderPendingSubtaskChecklistByDrop(taskIdValue, subtaskId, sourceId, targetId, direction = "before") {
+        if (!sourceId || !targetId || sourceId === targetId) return false;
+        const entry = findPendingSubtaskForEdit(taskIdValue, subtaskId);
+        if (!entry) return false;
+        const items = subtaskChecklist(entry.subtask).slice();
+        const sourceIndex = items.findIndex((item) => item.id === sourceId);
+        if (sourceIndex < 0) return false;
+        const [moved] = items.splice(sourceIndex, 1);
+        const targetIndex = items.findIndex((item) => item.id === targetId);
+        if (targetIndex < 0) return false;
+        items.splice(direction === "after" ? targetIndex + 1 : targetIndex, 0, moved);
+        savePendingSubtaskChecklist(entry, items);
+        return true;
+      }
+
+      // El enlace de un hito. Mismas reglas que el de la tarea interna: solo http, https o
+      // mailto, sin repetidos y hasta SUBTASK_LINKS_LIMIT por hito.
+      function addPendingSubtaskChecklistLink(taskIdValue, subtaskId, itemId, url, label) {
+        const { task, taskIndex } = findPendingTaskById(taskIdValue);
+        if (!task || taskIndex < 0) return "sin-tarea";
+        if (!canCurrentUserControlTask(taskId(task, taskIndex))) return "bloqueada";
+        const safeUrl = safeSubtaskLinkUrl(url);
+        if (!safeUrl) return "url-invalida";
+        const entry = findPendingSubtaskForEdit(taskIdValue, subtaskId);
+        if (!entry) return "sin-tarea";
+        const items = subtaskChecklist(entry.subtask).slice();
+        const index = items.findIndex((item) => item.id === itemId);
+        if (index < 0) return "sin-tarea";
+        const links = subtaskChecklistItemLinks(items[index]).slice();
+        if (links.length >= SUBTASK_LINKS_LIMIT) return "limite";
+        if (links.some((link) => link.url === safeUrl)) return "repetido";
+        const link = normalizeSubtaskLink({ id: generatedTaskId("link"), url: safeUrl, label });
+        if (!link) return "url-invalida";
+        links.push(link);
+        items[index] = { ...items[index], links };
+        savePendingSubtaskChecklist(entry, items);
+        return "ok";
+      }
+
+      function deletePendingSubtaskChecklistLink(taskIdValue, subtaskId, itemId, linkId) {
+        const entry = findPendingSubtaskForEdit(taskIdValue, subtaskId);
+        if (!entry) return false;
+        const items = subtaskChecklist(entry.subtask).slice();
+        const index = items.findIndex((item) => item.id === itemId);
+        if (index < 0) return false;
+        const links = subtaskChecklistItemLinks(items[index]);
+        const next = links.filter((link) => link.id !== linkId);
+        if (next.length === links.length) return false;
+        items[index] = { ...items[index], links: next };
+        savePendingSubtaskChecklist(entry, items);
+        return true;
+      }
+
       function deletePendingSubtaskChecklistItem(taskIdValue, subtaskId, itemId) {
         const entry = findPendingSubtaskForEdit(taskIdValue, subtaskId);
         if (!entry) return false;
@@ -23873,6 +24262,24 @@
         else openSubtaskChecklistIds.delete(key);
       }
 
+      // La casilla del enlace de un hito, con su propio «+». Solo una abierta a la vez por
+      // hito, igual que la de la tarea interna.
+      const openSubtaskChecklistLinkIds = new Set();
+
+      function subtaskChecklistLinkKey(parentTaskId, subtaskId, itemId) {
+        return `${subtaskDatesKey(parentTaskId, subtaskId)}::${String(itemId || "")}`;
+      }
+
+      function subtaskChecklistLinksExpanded(parentTaskId, subtaskId, itemId) {
+        return openSubtaskChecklistLinkIds.has(subtaskChecklistLinkKey(parentTaskId, subtaskId, itemId));
+      }
+
+      function setSubtaskChecklistLinksExpanded(parentTaskId, subtaskId, itemId, expanded) {
+        const key = subtaskChecklistLinkKey(parentTaskId, subtaskId, itemId);
+        if (expanded) openSubtaskChecklistLinkIds.add(key);
+        else openSubtaskChecklistLinkIds.delete(key);
+      }
+
       // La casilla del seguimiento tambien vive plegada: se abre con el «+» que solo
       // aparece en las tareas internas ya terminadas.
       const openSubtaskFollowUpIds = new Set();
@@ -24247,10 +24654,44 @@
                                       ? checklist
                                           .map((item) => {
                                             const hechoPor = item.doneBy ? ` · lo marcó ${item.doneBy}` : "";
-                                            return `<span class="task-subtask-checklist-item ${item.done ? "done" : ""}">
+                                            const itemLinks = subtaskChecklistItemLinks(item);
+                                            const itemLinksOpen = !locked && subtaskChecklistLinksExpanded(parentTaskId, subtask.id, item.id);
+                                            const itemLinksFull = itemLinks.length >= SUBTASK_LINKS_LIMIT;
+                                            // Un hito se arrastra solo si la lista entera se puede mover: con el
+                                            // pendiente bloqueado por otro usuario, aqui dentro tampoco se ordena.
+                                            const itemDragAttrs = locked
+                                              ? ""
+                                              : `data-checklist-draggable data-checklist-item-id="${escapeHtml(item.id)}" data-subtask-id="${escapeHtml(subtask.id)}" data-parent-task-id="${escapeHtml(parentTaskId)}" title="Arrastra el hito para reordenarlo"`;
+                                            return `<span class="task-subtask-checklist-item ${item.done ? "done" : ""}" ${itemDragAttrs}>
                                       <button class="task-subtask-checklist-check" type="button" data-subtask-checklist-check="${escapeHtml(item.id)}" data-subtask-id="${escapeHtml(subtask.id)}" data-parent-task-id="${escapeHtml(parentTaskId)}" ${actionDisabled} aria-label="${item.done ? "Desmarcar" : "Marcar"} el hito ${escapeHtml(item.title)}" title="${escapeHtml(item.done ? `Hecho${hechoPor}` : "Marcar este hito como hecho")}">${item.done ? "✓" : ""}</button>
                                       <span class="task-subtask-checklist-text" data-editable-subtask="${escapeHtml(subtask.id)}" data-checklist-item="${escapeHtml(item.id)}" data-parent-task-id="${escapeHtml(parentTaskId)}" title="Doble clic o Enter para editar">${escapeHtml(item.title)}</span>
+                                      ${
+                                        itemLinks.length
+                                          ? `<span class="task-subtask-links">${itemLinks
+                                              .map(
+                                                (link) =>
+                                                  `<a class="task-subtask-link" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" title="Abrir ${escapeHtml(link.url)}">${icons.link}<span>${escapeHtml(link.label)}</span></a>`
+                                              )
+                                              .join("")}</span>`
+                                          : ""
+                                      }
+                                      <button class="task-subtask-checklist-link-add ${itemLinks.length ? "has-links" : ""} ${itemLinksOpen ? "open" : ""}" type="button" data-subtask-checklist-link-toggle="${escapeHtml(item.id)}" data-subtask-id="${escapeHtml(subtask.id)}" data-parent-task-id="${escapeHtml(parentTaskId)}" aria-expanded="${itemLinksOpen ? "true" : "false"}" ${actionDisabled} aria-label="${itemLinksOpen ? "Cerrar la casilla del enlace" : `Agregar un enlace al hito ${escapeHtml(item.title)}`}" title="${itemLinksOpen ? "Cerrar la casilla del enlace" : "Agregar un enlace: se crea un botón al lado del hito"}">+</button>
                                       <button class="task-subtask-checklist-remove" type="button" data-subtask-checklist-delete="${escapeHtml(item.id)}" data-subtask-id="${escapeHtml(subtask.id)}" data-parent-task-id="${escapeHtml(parentTaskId)}" ${actionDisabled} aria-label="Quitar el hito ${escapeHtml(item.title)}" title="Quitar este hito">×</button>
+                                      ${
+                                        itemLinksOpen
+                                          ? `<form class="task-subtask-link-form task-subtask-checklist-link-form" data-subtask-checklist-link-form data-checklist-item-id="${escapeHtml(item.id)}" data-subtask-id="${escapeHtml(subtask.id)}" data-parent-task-id="${escapeHtml(parentTaskId)}">
+                                        <input name="url" type="text" placeholder="${itemLinksFull ? "Ya hay " + SUBTASK_LINKS_LIMIT + " enlaces en este hito" : "Pega el enlace (https://...)"}" autocomplete="off" ${itemLinksFull ? "disabled" : ""} />
+                                        <input name="label" type="text" placeholder="Nombre del botón (DOC)" maxlength="${SUBTASK_LINK_LABEL_LIMIT}" autocomplete="off" ${itemLinksFull ? "disabled" : ""} />
+                                        <button class="btn primary" type="submit" ${itemLinksFull ? "disabled" : ""}>Guardar</button>
+                                        ${itemLinks
+                                          .map(
+                                            (link) =>
+                                              `<button class="task-subtask-link-remove" type="button" data-subtask-checklist-link-delete="${escapeHtml(link.id)}" data-checklist-item-id="${escapeHtml(item.id)}" data-subtask-id="${escapeHtml(subtask.id)}" data-parent-task-id="${escapeHtml(parentTaskId)}" title="Quitar ${escapeHtml(link.url)}">${escapeHtml(link.label)} ×</button>`
+                                          )
+                                          .join("")}
+                                      </form>`
+                                          : ""
+                                      }
                                     </span>`;
                                           })
                                           .join("")
@@ -24816,8 +25257,9 @@
                                   const moveDownDisabled = lockedByOther || boardIndex === boardTasks.length - 1;
 
                                   const taskControls = `
+                                <label class="task-owner-pick task-owner-head" title="Responsable del pendiente">Resp. <select data-task-owner-select data-index="${taskIndex}" aria-label="Responsable del pendiente" ${lockedByOther ? "disabled" : ""}>${taskOwnerOptionsHtml(task[1], owners)}</select></label>
                                 <div class="task-actions">
-                                  <span class="timer-box ${timerHighlighted ? "active" : ""}" data-timer-box="${safeId}">
+                                  <span class="timer-box ${timerHighlighted ? "active" : ""} ${timerSecondsForTask(id) > 0 ? "has-time" : ""}" data-timer-box="${safeId}">
                                     <span class="timer-value" data-timer-value="${safeId}" role="textbox" tabindex="0" aria-label="Tiempo acumulado. Doble clic o Enter para editar." title="Doble clic o Enter para editar el tiempo acumulado">${formatTimer(timerSecondsForTask(id))}</span>
                                     <button class="btn ${timerOwnedByCurrentUser ? "timer-active" : ""}" data-timer-toggle="${safeId}" data-timer-icon title="${timerOwnedByCurrentUser ? "Pausar" : "Iniciar"}" aria-label="${timerOwnedByCurrentUser ? "Pausar" : "Iniciar"} cronómetro">${timerOwnedByCurrentUser ? icons.pause : icons.play}</button>
                                   </span>
@@ -24940,6 +25382,12 @@
           });
         });
 
+        document.querySelectorAll("[data-checklist-draggable]").forEach((row) => {
+          row.addEventListener("pointerdown", (event) => {
+            beginChecklistPointerDrag(row, event);
+          });
+        });
+
         document.querySelectorAll("[data-subtask-form]").forEach((form) => {
           form.addEventListener("submit", (event) => {
             event.preventDefault();
@@ -24969,6 +25417,36 @@
             if (event.key !== "Escape") return;
             event.preventDefault();
             setSubtaskChecklistExpanded(parentTaskId, subtaskId, false);
+            tasksModule();
+          });
+        });
+
+        document.querySelectorAll("[data-subtask-checklist-link-form]").forEach((form) => {
+          const parentTaskId = form.dataset.parentTaskId;
+          const subtaskId = form.dataset.subtaskId;
+          const itemId = form.dataset.checklistItemId;
+          form.addEventListener("submit", (event) => {
+            event.preventDefault();
+            const result = addPendingSubtaskChecklistLink(
+              parentTaskId,
+              subtaskId,
+              itemId,
+              form.elements.url?.value || "",
+              form.elements.label?.value || ""
+            );
+            if (result !== "ok") {
+              showFormFieldError(form, "url", subtaskChecklistLinkErrorMessage(result));
+              return;
+            }
+            form.reset();
+            // La casilla se cierra al guardar: queda el boton del enlace al lado del hito.
+            setSubtaskChecklistLinksExpanded(parentTaskId, subtaskId, itemId, false);
+            tasksModule();
+          });
+          form.addEventListener("keydown", (event) => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            setSubtaskChecklistLinksExpanded(parentTaskId, subtaskId, itemId, false);
             tasksModule();
           });
         });
