@@ -2498,6 +2498,14 @@
       .acrm-wa-cabeza { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
       .acrm-wa-cabeza-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
       .acrm-wa-vacio { display: grid; place-content: center; padding: 40px; text-align: center; color: var(--muted); grid-row: 1 / -1; }
+      /* Las burbujas, solo aquí: este panel es mucho más ancho que la columna de la Agenda y con
+         sus medidas quedaban enormes. Más estrechas, más juntas y con la hora en gris fino. */
+      .acrm-wa-chat .agenda-mensajes { gap: 5px; padding: 14px 16px; max-height: none; }
+      .acrm-wa-chat .agenda-msg { max-width: 58%; padding: 7px 11px; border-radius: 12px; font-size: 13px; line-height: 1.5; }
+      .acrm-wa-chat .agenda-msg.cliente { background: #f1f5f9; border-bottom-left-radius: 4px; }
+      .acrm-wa-chat .agenda-msg.asistente { background: #eef4ff; border-bottom-right-radius: 4px; }
+      .acrm-wa-chat .agenda-msg.equipo { border: 1px solid var(--line); background: #fff; border-bottom-right-radius: 4px; }
+      .acrm-wa-chat .agenda-msg-quien { margin-bottom: 1px; font-size: 10px; color: #94a3b8; }
       @media (max-width: 1100px) {
         .acrm-wa-cuerpo { grid-template-columns: minmax(0, 1fr); }
         .acrm-wa-carpetas { grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
@@ -30476,11 +30484,8 @@
                   </div>
                   <div class="agenda-mensajes">
                     ${(agendaChat?.mensajes || [])
-                      .map((mensaje) => `
-                        <div class="agenda-msg ${escapeHtml(mensaje.rol)}">
-                          <span class="agenda-msg-quien">${mensaje.rol === "cliente" ? "Cliente" : mensaje.rol === "equipo" ? escapeHtml(mensaje.enviado_por || "Equipo") : "Asistente"} · ${escapeHtml(agendaHora(mensaje.creado_at))}</span>
-                          ${escapeHtml(mensaje.texto)}
-                        </div>`)
+                      // Sin saltos ni sangría dentro de la burbuja: es pre-wrap y los dibujaría.
+                      .map((mensaje) => `<div class="agenda-msg ${escapeHtml(mensaje.rol)}"><span class="agenda-msg-quien">${mensaje.rol === "cliente" ? "Cliente" : mensaje.rol === "equipo" ? escapeHtml(mensaje.enviado_por || "Equipo") : "Asistente"} · ${escapeHtml(agendaHora(mensaje.creado_at))}</span>${escapeHtml(mensaje.texto)}</div>`)
                       .join("") || `<p class="empty">${agendaChat ? "Sin mensajes." : "Cargando…"}</p>`}
                   </div>
                   ${agendaVentanaHtml()}
@@ -32710,11 +32715,9 @@
               ? `<p class="empty">Cargando…</p>`
               : acrmWa.mensajes.length
                 ? acrmWa.mensajes
-                  .map((m) => `
-                    <div class="agenda-msg ${escapeHtml(m.rol)}">
-                      <span class="agenda-msg-quien">${m.rol === "cliente" ? "Cliente" : m.rol === "equipo" ? escapeHtml(m.enviado_por || "Equipo") : "Asistente"} · ${escapeHtml(agendaHora(m.creado_at))}</span>
-                      ${escapeHtml(m.texto)}
-                    </div>`)
+                  // En una sola línea y sin espacios sueltos: la burbuja es pre-wrap, así que un
+                  // salto de línea y la sangría del código se dibujarían dentro del mensaje.
+                  .map((m) => `<div class="agenda-msg ${escapeHtml(m.rol)}"><span class="agenda-msg-quien">${m.rol === "cliente" ? "Cliente" : m.rol === "equipo" ? escapeHtml(m.enviado_por || "Equipo") : "Asistente"} · ${escapeHtml(agendaHora(m.creado_at))}</span>${escapeHtml(m.texto)}</div>`)
                   .join("")
                 : `<p class="empty">Sin mensajes.</p>`}
           </div>
