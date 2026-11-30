@@ -103,6 +103,37 @@ const PLANTILLAS_SEGMENTO = [
  { seg: 'wa_aparcado_sin_respuesta', v: 'B', cuerpo: 'Hola {{1}}, soy Diego de Lima Retail. Te enviamos una propuesta hace un tiempo y no llegamos a conversarla. Me ayudaría saber qué pasó: ¿fue el precio, el momento, o encontraron a alguien más? Con eso dejo de escribirte o retomamos, según digas.', botones: 'Te cuento · Ya no aplica' }
 ];
 
+// En qué anda cada plantilla del lado de Meta. Es una comprobación fechada, no una consulta: Meta
+// se mira desde ManyChat y esta app no habla con ninguno de los dos. Cuando una se apruebe, se
+// cambia su estado aquí.
+//
+// Al 30-11-2026 ninguna está cargada, y por un motivo que no se arregla escribiendo mejor: la
+// cuenta tiene «Mensajes de marketing para WhatsApp» en solicitud pendiente, así que al elegir la
+// categoría Marketing para una plantilla nueva, ManyChat pide completar la incorporación en Meta y
+// aceptar sus términos. Hasta que alguien de la casa lo haga, no se puede crear ninguna. Las 21
+// plantillas que ya existen en la cuenta sí son de Marketing y están aprobadas: son de antes del
+// cambio, y ninguna usa variables.
+const META_REVISADO = '30 de noviembre de 2026';
+const META_BLOQUEO = 'Ninguna está cargada todavía. La cuenta tiene «Mensajes de marketing para WhatsApp» en solicitud pendiente: al elegir la categoría Marketing, ManyChat pide completar la incorporación en Meta y aceptar sus términos. Eso lo tiene que hacer una persona de la casa; después se cargan las 14 y aquí aparece su estado.';
+const ESTADOS_META = { aprobada: 'Aprobada', pendiente: 'En revisión', rechazada: 'Rechazada', no_cargada: 'Sin cargar' };
+const EN_META = {
+ 'wa_lead_nuevo|A': { name: 'lr_lead_nuevo_a', estado: 'no_cargada' },
+ 'wa_lead_nuevo|B': { name: 'lr_lead_nuevo_b', estado: 'no_cargada' },
+ 'wa_react_curso_ads|A': { name: 'lr_curso_ads_a', estado: 'no_cargada' },
+ 'wa_react_curso_ads|B': { name: 'lr_curso_ads_b', estado: 'no_cargada' },
+ 'wa_react_consulta_sin_precio|A · pauta': { name: 'lr_consulta_precio_pauta', estado: 'no_cargada' },
+ 'wa_react_consulta_sin_precio|A · web': { name: 'lr_consulta_precio_web', estado: 'no_cargada' },
+ 'wa_react_consulta_sin_precio|B': { name: 'lr_consulta_precio_b', estado: 'no_cargada' },
+ 'wa_react_reunion_pendiente|Única': { name: 'lr_reunion_pendiente', estado: 'no_cargada' },
+ 'wa_react_cotizacion_enviada|A · pauta': { name: 'lr_cotizacion_pauta', estado: 'no_cargada' },
+ 'wa_react_cotizacion_enviada|A · proyecto': { name: 'lr_cotizacion_proyecto', estado: 'no_cargada' },
+ 'wa_frio_sin_contexto|A': { name: 'lr_frio_a', estado: 'no_cargada' },
+ 'wa_frio_sin_contexto|B': { name: 'lr_frio_b', estado: 'no_cargada' },
+ 'wa_aparcado_sin_respuesta|A · cierre': { name: 'lr_aparcado_cierre', estado: 'no_cargada' },
+ 'wa_aparcado_sin_respuesta|B': { name: 'lr_aparcado_b', estado: 'no_cargada' }
+};
+const enMetaDe = (p) => EN_META[`${p.seg}|${p.v}`] || null;
+
 // Lo que costó no tener un tope de envíos: la misma lista, tres veces en quince días.
 const FATIGA = [
  { fecha: '12 de noviembre', enviados: 284, respuesta: '10,6 %' },
@@ -404,11 +435,17 @@ function plantillasSegmentoHtml() {
   const suyas = PLANTILLAS_SEGMENTO.filter((p) => p.seg === id);
   return `<section class="acrm-seg-plseg-grupo">
    <p class="acrm-seg-plseg-tit"><code class="acrm-seg-id">${esc(id)}</code><span class="acrm-seg-n">${seg ? seg.n : ''}</span></p>
-   <ul class="acrm-seg-plantillas">${suyas.map((p) => `<li>
-    <div class="acrm-seg-pl-cabeza"><strong>Variante ${esc(p.v)}</strong><span class="acrm-seg-largo">${p.cuerpo.length} car.</span></div>
+   <ul class="acrm-seg-plantillas">${suyas.map((p) => {
+    const m = enMetaDe(p);
+    return `<li>
+    <div class="acrm-seg-pl-cabeza"><strong>Variante ${esc(p.v)}</strong>
+     ${m ? `<span class="acrm-seg-estado ${esc(m.estado)}">${esc(ESTADOS_META[m.estado] || m.estado)}</span>` : ''}
+     <span class="acrm-seg-largo">${p.cuerpo.length} car.</span></div>
+    ${m ? `<p class="acrm-seg-nombre-meta"><code>${esc(m.name)}</code></p>` : ''}
     <p class="acrm-seg-pl-texto">${esc(p.cuerpo)}</p>
     <p class="acrm-seg-botones">${esc(p.botones)}</p>
-   </li>`).join('')}</ul>
+   </li>`;
+   }).join('')}</ul>
   </section>`;
  }).join('')}</div>`;
 }
@@ -443,6 +480,15 @@ function estrategiaHtml() {
   <section class="acrm-seg-pl">
    <p class="acrm-seg-sub">Plantillas de reactivación por segmento <span class="acrm-seg-grupo-n">${PLANTILLAS_SEGMENTO.length}</span></p>
    <p class="acrm-seg-que">Van por broadcast a un segmento entero, así que necesitan la aprobación de Meta. <code class="acrm-seg-var">{{1}}</code> es el nombre; <code class="acrm-seg-var">{{2}}</code>, cuando aparece, es una frase distinta por contacto que se sube como campo personalizado.</p>
+   ${(() => {
+    const cuenta = {};
+    Object.values(EN_META).forEach((m) => { cuenta[m.estado] = (cuenta[m.estado] || 0) + 1; });
+    const resumen = Object.entries(cuenta).map(([e, n]) => `${n} ${(ESTADOS_META[e] || e).toLowerCase()}`).join(' · ');
+    const todasFuera = (cuenta.no_cargada || 0) === PLANTILLAS_SEGMENTO.length;
+    return `<p class="acrm-seg-meta-barra ${todasFuera ? 'alerta' : ''}">
+     <strong>En Meta:</strong> ${esc(resumen)} · comprobado el ${esc(META_REVISADO)}
+     ${todasFuera ? `<span class="acrm-seg-meta-nota">${esc(META_BLOQUEO)}</span>` : ''}</p>`;
+   })()}
    ${plantillasSegmentoHtml()}
   </section>
   <section class="acrm-seg-pl">
