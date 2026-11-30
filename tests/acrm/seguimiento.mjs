@@ -152,6 +152,18 @@ vm.runInContext('acrmSeguimientoCambiarVista(true, false)', c);
 assert.equal(d.getElementById('acrmMensajes').hidden, true);
 assert.equal(d.getElementById('acrmSeguimiento').hidden, false);
 vm.runInContext('acrmSeguimientoCambiarVista(false, false)', c);
+// Y si el panel se vuelve a dibujar con la historia abierta —salir del módulo y volver, o cualquier
+// repintado entero—, la barra de filtros tiene que seguir a la tabla. Si no, pasa lo que pasó: la
+// tabla reaparecía sola y los filtros y el botón de «Seguimiento de Cotizaciones» se quedaban fuera.
+d.getElementById('acrmMensajesAbrir').click();
+assert.equal(d.getElementById('acrmMensajes').hidden, false);
+vm.runInContext('acrmLeadsModule()', c);
+assert.equal(d.getElementById('acrmMensajes').hidden, false, 'la historia sigue abierta tras redibujar');
+assert.equal(d.getElementById('acrmLeadsBarra').hidden, true, 'y la barra de filtros sigue apartada con ella');
+assert.equal(d.getElementById('acrmTablaLeads').hidden, true, 'la tabla no reaparece sin su barra');
+d.getElementById('acrmMensajesAbrir').click();
+assert.equal(d.getElementById('acrmLeadsBarra').hidden, false, 'al volver reaparecen los filtros');
+assert.equal(d.getElementById('acrmTablaLeads').hidden, false);
 if (process.env.CRM_PREVIEW) {
   const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>') + 8);
   leads.resumen = {total:4200, sinTocar:3975, contactados:225, porCanal:{linkedin:4166, meta_whatsapp:2, ads_library:10, directo:22}};

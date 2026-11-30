@@ -31066,14 +31066,19 @@
 
       function acrmSeguimientoCambiarVista(abierto, enfocar = true) {
         acrmSeguimiento.abierto = abierto;
-        document.getElementById("acrmTablaLeads").hidden = abierto;
-        document.getElementById("acrmSeguimiento").hidden = !abierto;
+        // Abrir el seguimiento cierra la Historia de Mensajes. Y si la historia se queda abierta
+        // —al redibujar el panel entero se recolocan las dos vistas, una detrás de la otra—, acá no
+        // se enseña nada: la tabla y el seguimiento esperan a que se vuelva. Sin esto, la tabla
+        // reaparecía sola y la barra de filtros se quedaba escondida con la historia.
+        if (abierto) acrmMensajesCambiarVista(false, false);
+        const enHistoria = acrmLeads.mensajesAbierto;
+        document.getElementById("acrmTablaLeads").hidden = abierto || enHistoria;
+        document.getElementById("acrmSeguimiento").hidden = !abierto || enHistoria;
         document.getElementById("acrmSeguimientoAbrir").setAttribute("aria-expanded", String(abierto));
         document.getElementById("acrmSeguimientoAbrir").setAttribute("aria-pressed", String(abierto));
         document.querySelectorAll("[data-lead-filtro]").forEach((boton) => {
           boton.classList.toggle("active", !abierto && boton.dataset.leadFiltro === acrmLeads.filtro);
         });
-        if (abierto) acrmMensajesCambiarVista(false, false);
         if (enfocar) document.getElementById(abierto ? "acrmSeguimientoVolver" : "acrmSeguimientoAbrir").focus();
       }
 
