@@ -2461,34 +2461,14 @@
       .acrm-plantillas select:disabled { color: var(--muted); background: var(--soft); }
       .acrm-ficha-auto { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); cursor: pointer; }
       .acrm-ficha-auto input { accent-color: #2563eb; }
-      /* Acompañar en LinkedIn: el panel que prepara a Claude in Chrome y registra cada envío. */
-      .acrm-li { display: grid; gap: 14px; padding: 14px 16px; }
-      .acrm-li-cabeza { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
-      .acrm-li-cabeza p { margin: 2px 0 0; max-width: 62ch; }
-      .acrm-li-pasos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-      .acrm-li-cuerpo { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; align-items: start; }
-      .acrm-li-caja { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--white); }
-      .acrm-li-cola { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; max-height: 260px; overflow-y: auto; }
-      .acrm-li-cola li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; font-size: 13px; }
-      .acrm-li-cola a { color: #0a66c2; overflow-wrap: anywhere; }
-      .acrm-li-bitacora { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; max-height: 300px; overflow-y: auto; }
-      .acrm-li-bitacora li { display: grid; gap: 3px; border: 1px solid var(--line); border-left: 3px solid #16a34a; border-radius: 10px; padding: 7px 10px; font-size: 13px; }
-      .acrm-li-bitacora li.err { border-left-color: #dc2626; }
-      .acrm-li p.err { color: #b91c1c; }
-      .acrm-li-bitacora .acrm-li-texto { margin: 0; color: var(--muted); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-      .acrm-li-sello { display: inline-block; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 700; background: #dcfce7; color: #166534; }
-      .acrm-li-sello.seguimiento { background: #e0f2fe; color: #075985; }
-      .acrm-li-sello.error { background: #fee2e2; color: #b91c1c; }
-      .acrm-li-sello.reservado { background: #fef3c7; color: #92400e; }
-      .acrm-li-instrucciones { margin: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); padding: 10px 12px; font-size: 12px; line-height: 1.5; white-space: pre-wrap; max-height: 300px; overflow: auto; }
-      .acrm-pros-texto { width: 100%; min-height: 150px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; line-height: 1.5; resize: vertical; white-space: pre; }
-      .acrm-pros-campos { display: flex; flex-wrap: wrap; gap: 4px 6px; }
-      .acrm-pros-campos span { border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; font-size: 11px; color: var(--muted); }
       /* El reparto por canal, en una sola línea bajo la cifra: «LinkedIn 4,073 · Meta / WA 0 · …». */
       .acrm-kpi-canales { display: flex; flex-wrap: wrap; gap: 2px 9px; font-size: 11px; }
       .acrm-kpi-canales span:not(:last-child)::after { content: "·"; margin-left: 9px; color: #cbd5e1; }
       .acrm-kpi-canales b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-      /* La barra de la tabla maestra: buscador, tres botones de icono y el de LinkedIn, todos a 34 px,
+      /* El botón del agente en la barra: su dibujo a la izquierda del nombre, del alto del botón. */
+      .acrm-agente-boton { gap: 7px; padding-left: 7px; }
+      .acrm-agente-boton img { width: 24px; height: 24px; object-fit: contain; flex: 0 0 auto; }
+      /* La barra de la tabla maestra: buscador, tres botones de icono y el del agente, todos a 34 px,
          para que el título de la izquierda conserve su ancho. */
       /* La barra del título: cuando el buscador y los botones no entran al lado del título, bajan
          enteros a la línea siguiente. Con el grid de .toolbar el título se estrujaba en tres
@@ -32526,516 +32506,212 @@
         });
       }
 
-      // ── Acompañar en LinkedIn con Claude in Chrome ───────────────────────────
-      // LinkedIn no deja que un bot escriba, así que los mensajes los sigue mandando la persona. Lo
-      // que se delega es la cuenta: Claude in Chrome mira la pantalla y, por cada mensaje que ve
-      // enviado, registra aquí a quién fue y qué decía. El ACRM hace el resto por
-      // registrarEnvioLinkedin: cierra la reserva del primer contacto (atribución y hito), deja el
-      // texto en el hilo y con eso mueve el embudo y la contactabilidad.
+      // ── Agente Lima Retail: lo que entró por WhatsApp ────────────────────────
+      // Los leads que llegaron hablando con el asistente, con su conversación al lado. Es la
+      // misma información que la Agenda enseña en Conversaciones, pero entrando por el lead: aquí
+      // se mira cuando se está trabajando la cartera, no la agenda del día.
       //
-      // Una página web no puede abrir la extensión de Chrome. El botón deja todo listo —las
-      // instrucciones en el portapapeles y LinkedIn en otra pestaña— y la persona abre Claude in
-      // Chrome desde su barra y las pega. Lo que Claude toca después es solo este panel: un campo
-      // para la URL, uno para el mensaje y un botón.
-      const acrmLinkedin = { abierto: false, cola: null, cargando: false, error: "", registros: [], verInstrucciones: false, trabajando: false, abiertos: new Set() };
+      // No hay tablas nuevas: los leads salen del embudo filtrando por canal, y el hilo, el tomar
+      // la conversación y el responder a mano son las piezas que ya usa la Agenda.
+      const acrmWa = {
+        abierto: false,
+        cargando: false,
+        error: "",
+        leads: [],
+        tablero: null,
+        wa: "",          // la conversación abierta
+        captura: "",
+        mensajes: null,
+        ocupado: ""
+      };
 
-      function acrmLinkedinAbrirLote() {
-        const pendientes = (acrmLinkedin.cola || []).filter((p) => !acrmLinkedin.abiertos.has(p.url)).slice(0, 10);
-        let abiertos = 0;
-        for (const perfil of pendientes) {
-          const url = window.LRACRMLeads.perfilLinkedin(perfil.url);
-          if (!url) continue;
-          // La apertura ocurre dentro del clic, antes de cualquier operación asíncrona.
-          const pestaña = window.open("about:blank", "_blank");
-          if (!pestaña) break;
-          pestaña.opener = null;
-          pestaña.location.replace(url);
-          acrmLinkedin.abiertos.add(perfil.url);
-          abiertos++;
-        }
-        acrmLeadAviso(!pendientes.length
-          ? "Los perfiles de este lote ya se abrieron. Registra los mensajes enviados para avanzar al siguiente lote."
-          : abiertos < pendientes.length
-            ? `Se abrieron ${abiertos} perfiles. Permite las ventanas emergentes de LR Suite y vuelve a pulsar para abrir los restantes, o usa los enlaces de la lista.`
-            : `Se abrieron ${abiertos} perfiles. Envía tus mensajes y usa Claude in Chrome para registrar cada envío en el CRM.`);
-      }
-      // Quién es quién: lo que se registra queda a nombre de la sesión abierta (Diego o Jorge Luis),
-      // y eso es lo que evita que los dos le escriban a la misma persona. Los nombres son los mismos
-      // que usa la tabla para decir quién importó cada perfil (acrmLeads.equipo).
-      const acrmLinkedinNombre = (id) => (id && id === acrmLeads.yo ? "ti" : acrmLeads.equipo.find((m) => m.usuario_id === id)?.nombre || "un compañero");
-      const acrmLinkedinYo = () => acrmLeads.equipo.find((m) => m.usuario_id === acrmLeads.yo)?.nombre || "tu sesión";
+      const acrmWaNumero = (clave) => String(clave || "").split(":")[2] || "";
 
-      function acrmLinkedinInstrucciones() {
-        const cola = acrmLinkedin.cola || [];
-        const lista = cola.length
-          ? cola.map((p, i) => `${i + 1}. ${p.nombre || "Sin nombre"} — ${p.url}`).join("\n")
-          : "(hoy no hay perfiles sin contactar en mi cola: registra igual cada perfil al que le escriba)";
-        return [
-          "Eres mi asistente de seguimiento comercial. Yo escribo y envío a mano los mensajes por",
-          "LinkedIn; tú miras y dejas el CRM de LR Suite al día. Trabajas con dos pestañas: LinkedIn",
-          `(donde escribo yo) y LR Suite (${location.origin}${location.pathname}), en el módulo CRM, con el`,
-          "panel «Acompañar en LinkedIn» ya abierto.",
-          "",
-          "REGLAS",
-          "- Nunca escribes ni envías nada en LinkedIn, ni pulsas «Enviar», «Conectar» ni «Seguir». Solo miras.",
-          "- En LR Suite solo usas el panel «Acompañar en LinkedIn»: sus dos campos y «Registrar envío».",
-          "- No cambias etapas, cotizaciones, hitos ni datos del lead: al registrar el envío, el CRM",
-          "  mueve la contactabilidad solo.",
-          "- Si algo no coincide (el perfil no está en el CRM, lo tiene reservado otra persona,",
-          "  LinkedIn pide verificación), te detienes con esa persona y me avisas. No improvises.",
-          "",
-          "POR CADA PERSONA A LA QUE LE ESCRIBA",
-          "1. Copia la URL de su perfil (linkedin.com/in/...). La de la conversación (/messaging/) no sirve.",
-          "2. Espera a ver mi mensaje ya enviado en el hilo y copia su texto EXACTO.",
-          "3. En el panel de LR Suite: pega la URL en «URL del perfil», el texto en «Mensaje enviado»",
-          "   y pulsa «Registrar envío».",
-          "4. Lee la línea que aparece en «Registro de esta sesión»:",
-          "   · «Primer contacto» → nadie del equipo le había escrito; quedó a mi nombre.",
-          "   · «Seguimiento» → ese perfil ya tenía mensajes. Si la línea dice que el primer contacto",
-          "     lo hizo otra persona, AVÍSAME: puede ser un cruce.",
-          "   · Un error → me avisas y no vuelves a intentarlo con esa persona.",
-          "5. No registras un mensaje que no viste enviado, y no registras dos veces el mismo.",
-          "",
-          "PARA QUÉ SIRVE ESTO",
-          "El CRM tiene miles de perfiles porque cada uno sube su Connections.csv de LinkedIn, no",
-          "porque estén sin contactar. Lo que hace falta es saber a quién se le escribió de verdad y",
-          "quién de los dos (Diego o yo) lo hizo, para que no le llegue dos veces el mismo saludo de la",
-          "agencia. Por eso la cola de abajo solo trae perfiles sin ningún mensaje registrado.",
-          "",
-          "AL TERMINAR",
-          "Dame la lista: nombre, URL, hora del envío y si quedó registrado en el CRM.",
-          "",
-          "A QUIÉNES ME TOCA ESCRIBIRLES (cola del CRM: nadie de esta lista tiene mensajes registrados)",
-          lista
-        ].join("\n");
-      }
-
-      // Cuántos de tu cola no se sugieren porque ya tienen un mensaje enviado registrado (o los tiene
-      // otra persona). Que se vea el número: así se nota que la lista es más corta a propósito.
-      function acrmLinkedinDescartadosHtml() {
-        const n = acrmLinkedin.cola?.descartados || 0;
-        if (!n) return "";
-        return `<p class="small muted">${fmtNumber(n)} ${n === 1 ? "perfil de tu cola no se sugiere" : "perfiles de tu cola no se sugieren"}: ya tienen un mensaje enviado registrado o los tiene otra persona.</p>`;
-      }
-
-      function acrmLinkedinColaHtml() {
-        if (acrmLinkedin.cola === null) return `<p class="small muted">Cargando tu cola…</p>`;
-        if (!acrmLinkedin.cola.length)
-          return `<p class="small muted">Nadie por contactar en tu cola${acrmLinkedin.cola.descartados ? ": lo que tenías repartido ya tiene mensajes registrados" : ". Se reparten en «Metas del mes y reparto de primeros contactos»"}. Igual puedes registrar cualquier perfil que ya esté en el CRM.</p>`;
-        return `<ol class="acrm-li-cola">${acrmLinkedin.cola
-          .map(
-            (p) => `<li><span><strong>${escapeHtml(p.nombre || "Sin nombre")}</strong><br><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.url.replace("https://www.linkedin.com/in/", ""))}</a></span>
-              <span>${p.estado === "reservado" ? `<span class="acrm-li-sello reservado">Reservado</span>` : ""}${acrmIco("copiar", "Copiar la URL del perfil", `data-li-copiar="${escapeHtml(p.url)}"`)}</span></li>`
-          )
-          .join("")}</ol>`;
-      }
-
-      function acrmLinkedinBitacoraHtml() {
-        if (!acrmLinkedin.registros.length)
-          return `<p class="small muted">Todavía no se registró ningún envío en esta sesión. Cada uno que se registre aparece aquí y queda en el hilo del lead.</p>`;
-        const sello = { primero: ["", "Primer contacto"], seguimiento: ["seguimiento", "Seguimiento"], error: ["error", "No se registró"] };
-        return `<ol class="acrm-li-bitacora">${acrmLinkedin.registros
-          .map((r) => {
-            const [clase, texto] = sello[r.tipo] || sello.seguimiento;
-            // En un seguimiento importa quién había hecho el primer contacto: si fue el otro, este
-            // mensaje entra en una conversación que empezó él.
-            const quien = r.tipo === "primero" ? "a tu nombre" : r.primeroDe ? `primer contacto de ${acrmLinkedinNombre(r.primeroDe)}` : "";
-            return `<li class="${r.tipo === "error" ? "err" : ""}">
-              <span class="small muted">${escapeHtml(r.hora)} · <span class="acrm-li-sello ${clase}">${texto}</span>${quien ? ` · ${escapeHtml(quien)}` : ""}</span>
-              <strong>${escapeHtml(r.nombre || r.url.replace("https://www.linkedin.com/in/", ""))}</strong>
-              <p class="acrm-li-texto">${escapeHtml(r.detalle)}</p>
-            </li>`;
-          })
-          .join("")}</ol>`;
-      }
-
-      function acrmLinkedinPanelHtml() {
-        const hechos = acrmLinkedin.registros.filter((r) => r.tipo !== "error");
-        const primeros = hechos.filter((r) => r.tipo === "primero").length;
-        return `
-          <div class="acrm-li">
-            <div class="acrm-li-cabeza">
-              <div>
-                <strong>Acompañar en LinkedIn con Claude in Chrome</strong>
-                <p class="small">Los mensajes los escribes tú en LinkedIn; Claude in Chrome mira y registra aquí a quién le escribiste y qué le dijiste. Cada envío registrado cierra la reserva del primer contacto, deja el texto en el hilo del lead y mueve su contactabilidad. Queda a nombre de <strong>${escapeHtml(acrmLinkedinYo())}</strong>: así el otro no le vuelve a escribir.</p>
-              </div>
-              <div class="acrm-li-pasos">
-                <button class="btn primary" type="button" id="acrmLinkedinLote" ${!acrmLinkedin.cola?.length ? "disabled" : ""}>Abrir lote de hasta 10 perfiles</button>
-                <button class="btn" type="button" id="acrmLinkedinPreparar">${ACRM_ICONOS.copiar} Copiar instrucciones para Claude</button>
-                <button class="btn" type="button" id="acrmLinkedinVer">${acrmLinkedin.verInstrucciones ? "Ocultar" : "Ver"} instrucciones</button>
-                <button class="btn" type="button" id="acrmLinkedinCerrar">Cerrar</button>
-              </div>
-            </div>
-            <p class="small muted">Después de copiarlas, abre Claude in Chrome desde el icono de Claude en la barra de Chrome y pega las instrucciones en su chat. Claude no escribe en LinkedIn: solo mira y usa el formulario de abajo.</p>
-            ${acrmLinkedin.verInstrucciones ? `<pre class="acrm-li-instrucciones" id="acrmLinkedinTexto">${escapeHtml(acrmLinkedinInstrucciones())}</pre>` : ""}
-            <div class="acrm-li-cuerpo">
-              <div class="acrm-li-caja">
-                <p class="label">Tu lote de hasta 10 primeros contactos</p>
-                <p class="small muted">Solo perfiles sin ningún mensaje enviado registrado: un perfil entra al CRM porque alguien subió su Connections.csv, no porque esté sin contactar.</p>
-                ${acrmLinkedin.error ? `<p class="small err">${escapeHtml(acrmLinkedin.error)}</p>` : ""}
-                ${acrmLinkedinColaHtml()}
-                ${acrmLinkedinDescartadosHtml()}
-              </div>
-              <div class="acrm-li-caja">
-                <p class="label">Registrar un envío</p>
-                <form class="acrm-lead-form" id="acrmLinkedinForm">
-                  <label class="quote-new-field"><span>URL del perfil</span><input name="url" required maxlength="300" autocomplete="off" placeholder="https://www.linkedin.com/in/…"></label>
-                  <label class="quote-new-field"><span>Mensaje enviado</span><textarea name="mensaje" rows="4" required maxlength="4000" placeholder="Pega el texto exacto que se envió por LinkedIn"></textarea></label>
-                  <div class="quote-new-actions"><button class="btn primary" type="submit" ${acrmLinkedin.trabajando ? "disabled" : ""}>${acrmLinkedin.trabajando ? "Registrando…" : "Registrar envío"}</button></div>
-                </form>
-              </div>
-              <div class="acrm-li-caja">
-                <p class="label">Registro de esta sesión${hechos.length ? ` · ${fmtNumber(hechos.length)} ${hechos.length === 1 ? "envío" : "envíos"}${primeros ? ` (${fmtNumber(primeros)} ${primeros === 1 ? "primer contacto" : "primeros contactos"})` : ""}` : ""}</p>
-                ${acrmLinkedinBitacoraHtml()}
-              </div>
-            </div>
-          </div>`;
-      }
-
-      function acrmLinkedinPintar() {
-        const panel = document.getElementById("acrmLinkedinPanel");
-        if (!panel) return;
-        panel.hidden = !acrmLinkedin.abierto;
-        if (!acrmLinkedin.abierto) {
-          panel.innerHTML = "";
+      async function acrmWaCargar() {
+        const client = ensureSharedPendingClient();
+        if (!client) {
+          acrmWa.error = motivoSinLibreria() || "Sin conexión con Supabase.";
+          acrmWaPintar();
           return;
         }
-        // Lo que se está pegando no se pierde cuando llega la cola o se registra otro envío.
-        const url = panel.querySelector("#acrmLinkedinForm [name='url']")?.value || "";
-        const mensaje = panel.querySelector("#acrmLinkedinForm [name='mensaje']")?.value || "";
-        panel.innerHTML = acrmLinkedinPanelHtml();
-        const campos = panel.querySelector("#acrmLinkedinForm")?.elements;
-        if (campos && url) campos.url.value = url;
-        if (campos && mensaje) campos.mensaje.value = mensaje;
-        panel.querySelector("#acrmLinkedinLote")?.addEventListener("click", acrmLinkedinAbrirLote);
-        panel.querySelector("#acrmLinkedinPreparar")?.addEventListener("click", async () => {
+        acrmWa.cargando = true;
+        acrmWa.error = "";
+        acrmWaPintar();
+        try {
+          const pagina = await window.LRACRMLeads.pagina(client, { canal: "meta_whatsapp", porPagina: 200 });
+          acrmWa.leads = (pagina?.filas || pagina?.datos || pagina || []).filter(
+            (l) => window.LRACRMLeads.esLeadWhatsapp(l.captura)
+          );
+          acrmWa.tablero = await window.LRACRMLeads.botTablero(client, acrmWa.leads.map((l) => l.captura));
+        } catch (error) {
+          acrmWa.error = `No se pudieron leer las conversaciones: ${error?.message || error}`;
+        }
+        acrmWa.cargando = false;
+        acrmWaPintar();
+        // Se abre la primera sin pedirlo: entrar al panel y no ver nada no ayuda a nadie.
+        if (!acrmWa.wa && acrmWa.leads.length) await acrmWaAbrirChat(acrmWa.leads[0].captura);
+      }
+
+      async function acrmWaAbrirChat(captura) {
+        const client = ensureSharedPendingClient();
+        if (!client) return;
+        acrmWa.captura = captura;
+        acrmWa.wa = acrmWaNumero(captura);
+        acrmWa.mensajes = null;
+        acrmWaPintar();
+        acrmWa.mensajes = (await window.LRACRMLeads.chatWhatsapp(client, acrmWa.wa)) || [];
+        acrmWaPintar();
+      }
+
+      function acrmWaFase(captura) {
+        const fila = (acrmWa.tablero?.leads || []).find((l) => l.captura === captura);
+        return fila?.fase ? (window.LRACRMLeads.BOT_FASE?.[fila.fase] || fila.fase) : "";
+      }
+
+      function acrmWaListaHtml() {
+        if (acrmWa.cargando && !acrmWa.leads.length) return `<p class="small muted">Leyendo las conversaciones…</p>`;
+        if (!acrmWa.leads.length) {
+          return `<p class="empty">Todavía no escribió nadie por WhatsApp. Cuando lo hagan, el lead entra aquí solo.</p>`;
+        }
+        return acrmWa.leads
+          .map((lead) => {
+            const fase = acrmWaFase(lead.captura);
+            return `
+              <button class="agenda-chat-item ${lead.captura === acrmWa.captura ? "active" : ""}" type="button" data-acrm-wa-chat="${escapeHtml(lead.captura)}">
+                <strong>${escapeHtml(lead.nombre || `+${acrmWaNumero(lead.captura)}`)}</strong>
+                <span class="small muted">${escapeHtml([ETAPA_TEXTO_ACRM(lead.etapa), fase].filter(Boolean).join(" · "))}</span>
+              </button>`;
+          })
+          .join("");
+      }
+
+      const ETAPA_TEXTO_ACRM = (etapa) => window.LRACRMLeads?.ETAPA_TEXTO?.[etapa] || etapa || "";
+
+      function acrmWaChatHtml() {
+        if (!acrmWa.captura) return `<p class="empty">Elige una conversación.</p>`;
+        const lead = acrmWa.leads.find((l) => l.captura === acrmWa.captura);
+        const humano = acrmWaFase(acrmWa.captura) === window.LRACRMLeads.BOT_FASE?.humano;
+        return `
+          <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <strong>${escapeHtml(lead?.nombre || `+${acrmWa.wa}`)} · +${escapeHtml(acrmWa.wa)}</strong>
+            <button class="btn compacto" type="button" data-acrm-wa-tomar="${humano ? "bot" : "humano"}" ${acrmWa.ocupado ? "disabled" : ""}>
+              ${humano ? "Devolver al asistente" : "Tomar la conversación"}
+            </button>
+          </div>
+          <div class="agenda-mensajes">
+            ${acrmWa.mensajes === null
+              ? `<p class="empty">Cargando…</p>`
+              : acrmWa.mensajes.length
+                ? acrmWa.mensajes
+                  .map((m) => `
+                    <div class="agenda-msg ${escapeHtml(m.rol)}">
+                      <span class="agenda-msg-quien">${m.rol === "cliente" ? "Cliente" : m.rol === "equipo" ? escapeHtml(m.enviado_por || "Equipo") : "Asistente"} · ${escapeHtml(agendaHora(m.creado_at))}</span>
+                      ${escapeHtml(m.texto)}
+                    </div>`)
+                  .join("")
+                : `<p class="empty">Sin mensajes.</p>`}
+          </div>
+          <div class="agenda-form" style="grid-template-columns:minmax(0,1fr)">
+            <label class="agenda-field">
+              <span>Responder a mano (sale del número de la agencia)</span>
+              <textarea class="agenda-area" id="acrmWaRespuesta" placeholder="Escribe la respuesta…"></textarea>
+            </label>
+            <div class="agenda-acciones" style="padding:0">
+              <button class="btn primary" type="button" data-acrm-wa-enviar ${acrmWa.ocupado === "enviar" ? "disabled" : ""}>
+                ${acrmWa.ocupado === "enviar" ? "Enviando…" : "Enviar por WhatsApp"}
+              </button>
+              ${humano ? "" : `<span class="small muted">El asistente sigue respondiendo solo; tómala si quieres que deje de hacerlo.</span>`}
+            </div>
+          </div>
+        `;
+      }
+
+      function acrmWaPanelHtml() {
+        const encendido = acrmWa.tablero ? acrmWa.tablero.bot_activo !== false : null;
+        return `
+          <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <div>
+              <strong>Agente Lima Retail</strong>
+              ${encendido === null ? "" : encendido ? badge("Contestando", "green") : badge("Apagado", "rose")}
+              <p class="small">
+                Los leads que entraron hablando con el asistente por WhatsApp, con su conversación.
+                Tomar la conversación hace que el asistente deje de responder a esa persona hasta
+                que se la devuelvas.
+              </p>
+            </div>
+            <div class="agenda-acciones" style="padding:0">
+              <button class="btn compacto" type="button" data-acrm-wa-recargar ${acrmWa.cargando ? "disabled" : ""}>
+                ${acrmWa.cargando ? "Leyendo…" : "Actualizar"}
+              </button>
+              <button class="btn compacto" type="button" data-acrm-wa-cerrar>Cerrar</button>
+            </div>
+          </div>
+          ${acrmWa.error ? `<p class="small err" style="padding:0 16px">${escapeHtml(acrmWa.error)}</p>` : ""}
+          <div class="agenda-chats">
+            <div class="agenda-chat-lista">${acrmWaListaHtml()}</div>
+            <div class="agenda-chat-panel">${acrmWaChatHtml()}</div>
+          </div>
+        `;
+      }
+
+      function acrmWaPintar() {
+        const caja = document.getElementById("acrmWaPanel");
+        if (!caja) return;
+        caja.hidden = !acrmWa.abierto;
+        if (!acrmWa.abierto) {
+          caja.innerHTML = "";
+          return;
+        }
+        caja.innerHTML = acrmWaPanelHtml();
+
+        caja.querySelectorAll("[data-acrm-wa-chat]").forEach((boton) => {
+          boton.addEventListener("click", () => { void acrmWaAbrirChat(boton.dataset.acrmWaChat); });
+        });
+        caja.querySelector("[data-acrm-wa-recargar]")?.addEventListener("click", () => { void acrmWaCargar(); });
+        caja.querySelector("[data-acrm-wa-cerrar]")?.addEventListener("click", () => {
+          acrmWa.abierto = false;
+          acrmWaPintar();
+        });
+        caja.querySelector("[data-acrm-wa-tomar]")?.addEventListener("click", async (evento) => {
+          const humano = evento.currentTarget.dataset.acrmWaTomar === "humano";
+          const client = ensureSharedPendingClient();
+          if (!client || acrmWa.ocupado) return;
+          acrmWa.ocupado = "tomar";
+          acrmWaPintar();
           try {
-            await navigator.clipboard.writeText(acrmLinkedinInstrucciones());
-            acrmLeadAviso("Instrucciones copiadas: pégalas en Claude in Chrome y deja esta pestaña abierta.");
-          } catch {
-            acrmLinkedin.verInstrucciones = true;
-            acrmLeadAviso("El navegador no dejó copiar: las instrucciones quedan a la vista para copiarlas a mano.", true);
-            acrmLinkedinPintar();
+            await window.LRACRMLeads.botControl(client, acrmWa.captura, humano);
+            acrmWa.ocupado = "";
+            await acrmWaCargar();
+            await acrmWaAbrirChat(acrmWa.captura);
+          } catch (error) {
+            acrmWa.ocupado = "";
+            acrmWa.error = `No se pudo cambiar quién atiende: ${error?.message || error}`;
+            acrmWaPintar();
           }
         });
-        panel.querySelector("#acrmLinkedinVer")?.addEventListener("click", () => {
-          acrmLinkedin.verInstrucciones = !acrmLinkedin.verInstrucciones;
-          acrmLinkedinPintar();
-        });
-        panel.querySelector("#acrmLinkedinCerrar")?.addEventListener("click", () => {
-          acrmLinkedin.abierto = false;
-          acrmLinkedinPintar();
-        });
-        panel.querySelectorAll("[data-li-copiar]").forEach((boton) =>
-          boton.addEventListener("click", async () => {
-            try {
-              await navigator.clipboard.writeText(boton.dataset.liCopiar);
-              acrmLeadAviso("URL del perfil copiada.");
-            } catch {
-              acrmLeadAviso("El navegador no dejó copiar: abre el perfil con su enlace.", true);
-            }
-          })
-        );
-        panel.querySelector("#acrmLinkedinForm")?.addEventListener("submit", (event) => {
-          event.preventDefault();
-          const campos = event.target.elements;
-          void acrmLinkedinRegistrar(campos.url.value, campos.mensaje.value);
+        caja.querySelector("[data-acrm-wa-enviar]")?.addEventListener("click", async () => {
+          const texto = document.getElementById("acrmWaRespuesta")?.value?.trim();
+          if (!texto || acrmWa.ocupado) return;
+          acrmWa.ocupado = "enviar";
+          acrmWaPintar();
+          try {
+            await agendaLlamar("enviar", { wa_id: acrmWa.wa, texto });
+            acrmWa.ocupado = "";
+            await acrmWaAbrirChat(acrmWa.captura);
+          } catch (error) {
+            acrmWa.ocupado = "";
+            acrmWa.error = `No se pudo enviar: ${error?.message || error}`;
+            acrmWaPintar();
+          }
         });
       }
 
-      async function acrmLinkedinCargarCola() {
-        const client = getSuiteAccessSession() ? ensureSharedPendingClient() : null;
-        if (!client || !window.LRACRMLeads?.colaLinkedin) return;
-        try {
-          acrmLinkedin.cola = await window.LRACRMLeads.colaLinkedin(client, { limite: 10 });
-          acrmLinkedin.error = "";
-        } catch (error) {
-          acrmLinkedin.cola = [];
-          acrmLinkedin.error = `No se pudo leer tu cola: ${error.message || error}`;
-        }
-        acrmLinkedinPintar();
-      }
-
-      // El registro de un envío: el ACRM queda al día y la línea de la bitácora dice qué pasó, que es
-      // lo que Claude in Chrome lee para saber si seguir con la siguiente persona.
-      async function acrmLinkedinRegistrar(url, mensaje) {
-        const client = getSuiteAccessSession() ? ensureSharedPendingClient() : null;
-        if (!client) {
-          acrmLeadAviso("Inicia sesión en LR Suite para registrar envíos.", true);
-          return;
-        }
-        const hora = new Date().toLocaleTimeString("es-PE", { timeZone: "America/Lima", hour: "2-digit", minute: "2-digit" });
-        const corto = String(mensaje || "").trim().slice(0, 160);
-        acrmLinkedin.trabajando = true;
-        acrmLinkedinPintar();
-        let registrado = null;
-        try {
-          registrado = await window.LRACRMLeads.registrarEnvioLinkedin(client, { url, mensaje });
-          acrmLinkedin.registros.unshift({ hora, nombre: registrado.nombre, url: registrado.perfil, tipo: registrado.primerContacto ? "primero" : "seguimiento", primeroDe: registrado.primeroDe || "", detalle: corto });
-          acrmLeadAviso(
-            registrado.primerContacto
-              ? `Primer contacto de ${registrado.nombre || "ese perfil"} registrado a tu nombre: el mensaje quedó en su hilo.`
-              : `Seguimiento registrado en el hilo de ${registrado.nombre || "ese perfil"}${registrado.primeroDe && registrado.primeroDe !== acrmLeads.yo ? `, cuyo primer contacto hizo ${acrmLinkedinNombre(registrado.primeroDe)}` : ""}.`
-          );
-          document.getElementById("acrmLinkedinForm")?.reset();
-        } catch (error) {
-          const motivo = error.message || String(error);
-          acrmLinkedin.registros.unshift({ hora, nombre: "", url: window.LRACRMLeads.perfilLinkedin(url) || String(url || "").slice(0, 120), tipo: "error", detalle: motivo });
-          acrmLeadAviso(motivo, true);
-        }
-        acrmLinkedin.trabajando = false;
-        acrmLinkedinPintar();
-        // Lo registrado se tiene que ver donde se mira: la tabla, la ficha abierta y la cola.
-        if (!registrado) return;
-        await acrmLeadsCargar({ conResumen: true });
-        if (acrmLeads.abierto === registrado.captura) await acrmLeadAbrir(acrmLeads.abierto);
-        await acrmLinkedinCargarCola();
-      }
-
-      function acrmLinkedinAbrir() {
-        acrmLinkedin.abierto = !acrmLinkedin.abierto;
-        acrmLinkedinPintar();
-        if (!acrmLinkedin.abierto) return;
-        if (acrmLinkedin.cola === null) void acrmLinkedinCargarCola();
-        document.getElementById("acrmLinkedinPanel")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-
-      // ── Prospectos de la hoja de prospección ─────────────────────────────────
-      // La prospección semanal se trabaja en una hoja de Google: empresas que pautan en Perú
-      // (comprobadas en el Centro de Transparencia de Google y en la Biblioteca de Anuncios de Meta)
-      // y, por cada una, su responsable. Esta es la puerta de esa hoja al ACRM: se pegan las filas
-      // tal como se copian —con su fila de títulos— y cada una entra como lead de origen «Ads
-      // Library» en «Sin tocar», con su empresa, dominio, cargo y rubro ya puestos. El alta la hace
-      // lr_acrm_prospecto; las columnas se leen por su título (acrm-leads.js), no por su posición.
-      const acrmProspectos = { abierto: false, texto: "", lectura: null, trabajando: false, hechos: [], hoja: null, hojaLeida: false, sincronizando: false };
-
-      // La hoja se sincroniza sola: pg_cron la descarga cada día a las 12:30 de Lima y compara su
-      // texto con el de la última vez, así que «modificada» quiere decir que sus filas son otras, no
-      // que alguien la abrió. El botón hace lo mismo al instante. La descarga pasa en la base: el
-      // navegador solo lee este resumen (lr_pros_hoja_estado) y el de lo que entró.
-      function acrmProspectosHojaHtml() {
-        const h = acrmProspectos.hoja;
-        const boton = (id, texto, clase = "btn") =>
-          `<button class="${clase}" type="button" id="${id}" ${acrmProspectos.sincronizando || acrmProspectos.trabajando ? "disabled" : ""}>${texto}</button>`;
-        if (!acrmProspectos.hojaLeida) return `<p class="small muted">Leyendo el estado de la hoja…</p>`;
-        if (!h)
-          return `<p class="small muted">La sincronización automática todavía no está instalada en Supabase: falta <code>prospeccion-hoja-sincronizar.sql</code>. Mientras tanto, pega las filas acá al lado.</p>`;
-        if (!h.configurada)
-          return `<p class="small err">La hoja no está dada de alta en Supabase (fila <code>prospeccion-hoja</code>): sin su identificador no hay nada que descargar.</p>`;
-        const cuando = h.sincronizado_en ? acrmFechaHora(h.sincronizado_en) : "";
-        const revisado = h.revisado_en ? acrmFechaHora(h.revisado_en) : "";
-        const errores = Array.isArray(h.errores) ? h.errores : [];
-        return `
-          ${h.aviso ? `<p class="small err">${escapeHtml(h.aviso)}</p>` : ""}
-          <p class="small">${
-            cuando
-              ? `Último cambio traído: <strong>${escapeHtml(cuando)}</strong> · ${fmtNumber(h.filas)} ${h.filas === 1 ? "fila" : "filas"} de la hoja${
-                  h.nuevos ? ` · ${fmtNumber(h.nuevos)} ${h.nuevos === 1 ? "lead nuevo" : "leads nuevos"}` : ""
-                }`
-              : "Todavía no se ha traído nada de la hoja."
-          }</p>
-          ${revisado && revisado !== cuando ? `<p class="small muted">Revisada sin cambios el ${escapeHtml(revisado)}.</p>` : ""}
-          ${errores.length ? `<p class="small err">${fmtNumber(errores.length)} ${errores.length === 1 ? "fila no entró" : "filas no entraron"}: ${escapeHtml(errores.map((e) => `${e.empresa || e.nombre || "sin nombre"} (${e.motivo})`).join(" · ").slice(0, 300))}</p>` : ""}
-          <div class="acrm-li-pasos">${boton("acrmProspectosSync", acrmProspectos.sincronizando ? "Sincronizando…" : "Sincronizar ahora", "btn primary")}${boton("acrmProspectosSyncForzar", "Volver a traer todo")}</div>
-          <p class="small muted">«Sincronizar ahora» trae la hoja solo si cambió. «Volver a traer todo» la vuelve a leer entera y rellena los huecos de los leads que ya existen, sin pisar lo que alguien corrigió en la tabla.</p>`;
-      }
-
-      function acrmProspectosLeer(texto) {
-        acrmProspectos.texto = texto;
-        acrmProspectos.lectura = window.LRACRMLeads?.prospectosDeTexto(texto) || null;
-        const resumen = document.getElementById("acrmProspectosResumen");
-        if (resumen) resumen.innerHTML = acrmProspectosResumenHtml();
-        const boton = document.getElementById("acrmProspectosCargar");
-        if (boton) {
-          const n = acrmProspectos.lectura?.filas.length || 0;
-          boton.disabled = !n || acrmProspectos.trabajando;
-          boton.textContent = acrmProspectos.trabajando
-            ? `Añadiendo… ${fmtNumber(acrmProspectos.hechos.length)} de ${fmtNumber(n)}`
-            : n
-              ? `Añadir ${fmtNumber(n)} ${n === 1 ? "prospecto" : "prospectos"}`
-              : "Añadir prospectos";
-        }
-      }
-
-      function acrmProspectosResumenHtml() {
-        const l = acrmProspectos.lectura;
-        if (!l || (!l.filas.length && !l.avisos.length))
-          return `<p class="small muted">Pega la fila de títulos y las filas de la hoja. Se leen por su título: Empresa, Dominio clave, Nombre público, Cargo publicado, Perfil LinkedIn, Rubro y Pregunta comercial; las demás columnas se ignoran.</p>`;
-        const n = l.filas.length;
-        const campos = l.campos.length ? `<p class="acrm-pros-campos">${l.campos.map((c) => `<span>${escapeHtml(c)}</span>`).join("")}</p>` : "";
-        return `${n ? `<p class="small"><strong>${fmtNumber(n)} ${n === 1 ? "prospecto listo" : "prospectos listos"}</strong> · ${fmtNumber(l.filas.filter((f) => f.linkedin).length)} con perfil de LinkedIn</p>` : ""}
-          ${campos}
-          ${l.avisos.map((a) => `<p class="small err">${escapeHtml(a)}</p>`).join("")}`;
-      }
-
-      function acrmProspectosBitacoraHtml() {
-        if (!acrmProspectos.hechos.length)
-          return `<p class="small muted">Lo que se añada aparece acá y, al terminar, en la tabla con el origen «Ads Library». Volver a cargar la misma hoja no duplica leads: lo que ya existe solo rellena sus huecos.</p>`;
-        const sello = { nuevo: ["", "Nuevo lead"], existia: ["seguimiento", "Ya estaba"], error: ["error", "No se añadió"] };
-        return `<ol class="acrm-li-bitacora">${acrmProspectos.hechos
-          .map((r) => {
-            const tipo = !r.ok ? "error" : r.nuevo ? "nuevo" : "existia";
-            const [clase, texto] = sello[tipo];
-            const quien = r.fila.nombre || r.fila.empresa || "Sin nombre";
-            return `<li class="${tipo === "error" ? "err" : ""}">
-              <span class="small muted"><span class="acrm-li-sello ${clase}">${texto}</span>${r.fila.empresa && r.fila.nombre ? ` · ${escapeHtml(r.fila.empresa)}` : ""}</span>
-              <strong>${escapeHtml(quien)}</strong>
-              <p class="acrm-li-texto">${escapeHtml(r.ok ? r.clave : r.error)}</p>
-            </li>`;
-          })
-          .join("")}</ol>`;
-      }
-
-      function acrmProspectosPanelHtml() {
-        return `
-          <div class="acrm-li">
-            <div class="acrm-li-cabeza">
-              <div>
-                <strong>Prospectos de la hoja de prospección</strong>
-                <p class="small">La pestaña <strong>Contactos</strong> de la hoja de prospección entra sola: la base la descarga cada día a las 12:30 de Lima —después de la revisión de los lunes— y, si sus filas cambiaron, da de alta las nuevas como leads de origen <strong>Ads Library</strong> en «Sin tocar», con su empresa, dominio, rubro y cargo. Acá se ve cuándo fue la última vez y se puede pedir al instante. Para unas pocas filas que no estén en la hoja, pégalas a la derecha.</p>
-              </div>
-              <div class="acrm-li-pasos">
-                <button class="btn" type="button" id="acrmProspectosCerrar">Cerrar</button>
-              </div>
-            </div>
-            <div class="acrm-li-cuerpo">
-              <div class="acrm-li-caja">
-                <p class="label">Sincronización con la hoja</p>
-                <div id="acrmProspectosHoja">${acrmProspectosHojaHtml()}</div>
-              </div>
-              <div class="acrm-li-caja">
-                <p class="label">O pegar filas a mano</p>
-                <textarea class="acrm-pros-texto" id="acrmProspectosTexto" spellcheck="false" aria-label="Filas de la hoja de prospección" placeholder="Empresa\tDominio clave\tNombre público\tCargo publicado\tPerfil LinkedIn\nDefontana\tdefontana.com\tRigoberto Caballero\tCountry Manager, Perú\thttps://www.linkedin.com/in/…"></textarea>
-                <div id="acrmProspectosResumen">${acrmProspectosResumenHtml()}</div>
-                <div class="quote-new-actions"><button class="btn primary" type="button" id="acrmProspectosCargar" disabled>Añadir prospectos</button></div>
-              </div>
-              <div class="acrm-li-caja">
-                <p class="label">Registro de esta carga</p>
-                ${acrmProspectosBitacoraHtml()}
-              </div>
-            </div>
-          </div>`;
-      }
-
-      function acrmProspectosPintar() {
-        const panel = document.getElementById("acrmProspectosPanel");
-        if (!panel) return;
-        panel.hidden = !acrmProspectos.abierto;
-        if (!acrmProspectos.abierto) {
-          panel.innerHTML = "";
-          return;
-        }
-        panel.innerHTML = acrmProspectosPanelHtml();
-        const caja = panel.querySelector("#acrmProspectosTexto");
-        if (caja) {
-          caja.value = acrmProspectos.texto;
-          caja.disabled = acrmProspectos.trabajando;
-          // Mientras se escribe solo se refrescan el resumen y el botón: repintar el panel entero
-          // se llevaría por delante lo que se está pegando.
-          caja.addEventListener("input", (event) => acrmProspectosLeer(event.target.value));
-        }
-        acrmProspectosLeer(acrmProspectos.texto);
-        panel.querySelector("#acrmProspectosSync")?.addEventListener("click", () => void acrmProspectosSincronizar(false));
-        panel.querySelector("#acrmProspectosSyncForzar")?.addEventListener("click", () => void acrmProspectosSincronizar(true));
-        panel.querySelector("#acrmProspectosCargar")?.addEventListener("click", () => void acrmProspectosCargar());
-        panel.querySelector("#acrmProspectosCerrar")?.addEventListener("click", () => {
-          acrmProspectos.abierto = false;
-          acrmProspectosPintar();
-        });
-      }
-
-      async function acrmProspectosCargar() {
-        const client = getSuiteAccessSession() ? ensureSharedPendingClient() : null;
-        if (!client) {
-          acrmLeadAviso("Inicia sesión en LR Suite para añadir prospectos.", true);
-          return;
-        }
-        const filas = acrmProspectos.lectura?.filas || [];
-        if (!filas.length) return;
-        acrmProspectos.trabajando = true;
-        acrmProspectos.hechos = [];
-        acrmProspectosPintar();
-        let hechos = [];
-        try {
-          hechos = await window.LRACRMLeads.importarProspectos(client, filas, {
-            alAvanzar: (r) => {
-              acrmProspectos.hechos = [...acrmProspectos.hechos, r];
-              const caja = document.getElementById("acrmProspectosPanel")?.querySelectorAll(".acrm-li-caja")[1];
-              if (caja) caja.innerHTML = `<p class="label">Registro de esta carga</p>${acrmProspectosBitacoraHtml()}`;
-              acrmProspectosLeer(acrmProspectos.texto);
-            },
-          });
-        } catch (error) {
-          acrmLeadAviso(error.message || String(error), true);
-        }
-        acrmProspectos.trabajando = false;
-        const nuevos = hechos.filter((r) => r.ok && r.nuevo).length;
-        const repetidos = hechos.filter((r) => r.ok && !r.nuevo).length;
-        const fallidos = hechos.filter((r) => !r.ok).length;
-        if (hechos.length)
-          acrmLeadAviso(
-            `${fmtNumber(nuevos)} ${nuevos === 1 ? "prospecto nuevo" : "prospectos nuevos"} en la tabla con origen Ads Library` +
-              `${repetidos ? ` · ${fmtNumber(repetidos)} ya estaban (se rellenaron sus huecos)` : ""}` +
-              `${fallidos ? ` · ${fmtNumber(fallidos)} sin añadir` : ""}.`,
-            fallidos > 0
-          );
-        acrmProspectosPintar();
-        await acrmLeadsCargar({ conResumen: true });
-      }
-
-      // El estado del último barrido: una fila pequeña, una sola vez por visita al módulo.
-      async function acrmProspectosCargarEstado() {
-        const client = getSuiteAccessSession() ? ensureSharedPendingClient() : null;
-        if (!client || !window.LRACRMLeads?.hojaEstado) return;
-        try {
-          acrmProspectos.hoja = await window.LRACRMLeads.hojaEstado(client);
-        } catch (error) {
-          acrmProspectos.hoja = null;
-          acrmLeadAviso(`No se pudo leer el estado de la hoja: ${error.message || error}`, true);
-        }
-        acrmProspectos.hojaLeida = true;
-        const caja = document.getElementById("acrmProspectosHoja");
-        if (caja) caja.innerHTML = acrmProspectosHojaHtml();
-        acrmProspectosPintar();
-      }
-
-      // Traer la hoja ahora. Sin «forzar» no escribe nada si su texto no cambió, que es lo normal
-      // entre lunes y lunes.
-      async function acrmProspectosSincronizar(forzar) {
-        const client = getSuiteAccessSession() ? ensureSharedPendingClient() : null;
-        if (!client) {
-          acrmLeadAviso("Inicia sesión en LR Suite para sincronizar la hoja.", true);
-          return;
-        }
-        acrmProspectos.sincronizando = true;
-        acrmProspectosPintar();
-        let r = null;
-        try {
-          r = await window.LRACRMLeads.hojaSincronizar(client, { forzar });
-          if (r.ok === false) acrmLeadAviso(r.aviso || "La hoja no se pudo leer.", true);
-          else if (!r.cambio) acrmLeadAviso(`La hoja no cambió desde la última vez: sigue con ${fmtNumber(r.filas || 0)} filas.`);
-          else
-            acrmLeadAviso(
-              `Hoja sincronizada: ${fmtNumber(r.nuevos || 0)} ${r.nuevos === 1 ? "lead nuevo" : "leads nuevos"} de ${fmtNumber(r.filas || 0)} filas` +
-                `${r.repetidos ? ` · ${fmtNumber(r.repetidos)} ya estaban` : ""}` +
-                `${Array.isArray(r.errores) && r.errores.length ? ` · ${fmtNumber(r.errores.length)} sin entrar` : ""}.`,
-              Array.isArray(r.errores) && r.errores.length > 0
-            );
-        } catch (error) {
-          acrmLeadAviso(error.message || String(error), true);
-        }
-        acrmProspectos.sincronizando = false;
-        await acrmProspectosCargarEstado();
-        if (r && r.cambio) await acrmLeadsCargar({ conResumen: true });
-      }
-
-      function acrmProspectosAbrir() {
-        acrmProspectos.abierto = !acrmProspectos.abierto;
-        acrmProspectosPintar();
-        if (acrmProspectos.abierto && !acrmProspectos.hojaLeida) void acrmProspectosCargarEstado();
-        if (!acrmProspectos.abierto) return;
-        document.getElementById("acrmProspectosPanel")?.scrollIntoView({ behavior: "smooth", block: "start" });
-        document.getElementById("acrmProspectosTexto")?.focus();
+      function acrmWaAbrir() {
+        acrmWa.abierto = !acrmWa.abierto;
+        acrmWaPintar();
+        if (!acrmWa.abierto) return;
+        document.getElementById("acrmWaPanel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (!acrmWa.leads.length) void acrmWaCargar();
       }
 
       function acrmLeadsModule() {
@@ -33067,8 +32743,9 @@
                   <button class="acrm-ico" id="quoteImportButton" type="button" title="Importar cotizaciones desde la hoja" aria-label="Importar cotizaciones desde la hoja">${icons.upload}</button>
                   <button class="acrm-ico" id="quoteExportButton" type="button" title="Exportar todas las cotizaciones" aria-label="Exportar todas las cotizaciones">${icons.download}</button>
                   <button class="acrm-ico" id="acrmLeadsSubir" type="button" title="Cargar el Connections.csv de LinkedIn" aria-label="Cargar el Connections.csv de LinkedIn">${icons.userPlus}</button>
-                  <button class="btn" id="acrmProspectosBoton" type="button" title="Pegar las filas de la hoja de prospección y añadirlas como leads de origen Ads Library">+ Prospectos de la hoja</button>
-                  <button class="btn" id="acrmLinkedinBoton" type="button" title="Preparar a Claude in Chrome para que acompañe tu navegación de LinkedIn y registre cada mensaje">${ACRM_ICONOS.linkedin} Acompañar en LinkedIn</button>
+                  <button class="btn acrm-agente-boton" id="acrmWaBoton" type="button" title="Las conversaciones de los leads que escribieron al WhatsApp de la agencia">
+                    <img src="assets/agentes/whatsapp.png" alt="" loading="lazy" /> Agente Lima Retail
+                  </button>
                 </div>
               </div>
               <div class="acrm-leads-filtros">
@@ -33112,8 +32789,7 @@
                    dibuja src/modules/prospeccion/acrm-mensajes.js. -->
               <div class="acrm-mensajes-vista" id="acrmMensajes" hidden></div>
             </div>
-            <div class="panel" id="acrmProspectosPanel" hidden></div>
-            <div class="panel" id="acrmLinkedinPanel" hidden></div>
+            <div class="panel" id="acrmWaPanel" hidden></div>
             <div class="panel" id="lrInvestigacionRoot" hidden></div>
             <details class="panel acrm-equipo-resumen"><summary>Equipo · metas y ranking del mes</summary><div class="acrm-equipo">
               <div id="lrAcrmResumen"></div>
@@ -33188,12 +32864,9 @@
           event.target.value = "";
           if (file) handleQuoteImport(file);
         });
-        // Acompañar en LinkedIn: el panel aparece al pedirlo y deja listo a Claude in Chrome.
-        document.getElementById("acrmLinkedinBoton")?.addEventListener("click", acrmLinkedinAbrir);
-        acrmLinkedinPintar();
-        // Los prospectos de la hoja: el panel también aparece al pedirlo.
-        document.getElementById("acrmProspectosBoton")?.addEventListener("click", acrmProspectosAbrir);
-        acrmProspectosPintar();
+        // El panel del agente: las conversaciones de WhatsApp, al lado de la cartera.
+        document.getElementById("acrmWaBoton")?.addEventListener("click", acrmWaAbrir);
+        acrmWaPintar();
         // La carga de Connections.csv vive en la lista compartida de LinkedIn: aparece al pedirla.
         document.getElementById("acrmLeadsSubir")?.addEventListener("click", () => {
           const lista = document.getElementById("lrInvestigacionRoot");
@@ -33308,7 +32981,6 @@
           conTiempo: false,
           apertura: "",
           sugerencias: [
-            "Preparar 10 perfiles de LinkedIn",
             "¿Cómo va el marcador?",
             "¿A quién contacto ahora?",
             "¿Dónde se rompe el embudo?",
@@ -35016,14 +34688,6 @@
       async function agenteEnviar(valor) {
         const mensaje = agenteLimpio(valor, AGENTE_LARGO_MENSAJE);
         if (!mensaje || agente.ocupado) return;
-        if (agentePerfil()?.id === "prospeccion" && mensaje === "Preparar 10 perfiles de LinkedIn") {
-          acrmLinkedin.abierto = true;
-          acrmLinkedinPintar();
-          agenteAbrir(false);
-          document.getElementById("acrmLinkedinPanel")?.scrollIntoView({ behavior: "smooth", block: "start" });
-          await acrmLinkedinCargarCola();
-          return;
-        }
         // Si había una acción esperando y la persona sigue escribiendo, esa acción queda sin
         // hacer: se le dice al modelo antes de pasarle el mensaje nuevo.
         if (agente.propuesta) {
@@ -35160,10 +34824,9 @@
             agenteBurbuja(
               "agente",
               perfil?.id === "prospeccion"
-                ? `Hola ${currentSuiteUserName()}. ¿Abrimos los perfiles de LinkedIn de 10 en 10?\n` +
-                    "Pulsa «Preparar 10 perfiles de LinkedIn» para ver tu lote y abrir los perfiles en pestañas nuevas.\n" +
-                    "Tú envías los mensajes en LinkedIn; copia las instrucciones del panel en Claude in Chrome para que registre cada mensaje enviado en el CRM. Después seguimos con el siguiente lote.\n" +
-                    "Abrir un perfil no lo marca como contactado."
+                ? `Hola ${currentSuiteUserName()}. Veo la cola de prospección que tienes en pantalla.\n` +
+                    "Puedo decirte a quién le toca respuesta hoy, dónde se está rompiendo el embudo y qué se puede cerrar.\n" +
+                    "Lo que mueva el marcador no se guarda sin que lo confirmes."
                 : perfil?.id === "gasto"
                 ? `Hola ${currentSuiteUserName()}. Veo el informe de gasto que tienes en pantalla.\n` +
                     "Puedo decirte qué marca se va a pasar, quién va a dejar presupuesto sin usar y qué tocar hoy.\n" +
