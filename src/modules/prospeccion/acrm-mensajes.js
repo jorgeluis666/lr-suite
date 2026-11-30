@@ -107,30 +107,35 @@ const PLANTILLAS_SEGMENTO = [
 // se mira desde ManyChat y esta app no habla con ninguno de los dos. Cuando una se apruebe, se
 // cambia su estado aquí.
 //
-// Al 30-11-2026 ninguna está cargada, y por un motivo que no se arregla escribiendo mejor: la
-// cuenta tiene «Mensajes de marketing para WhatsApp» en solicitud pendiente, así que al elegir la
-// categoría Marketing para una plantilla nueva, ManyChat pide completar la incorporación en Meta y
-// aceptar sus términos. Hasta que alguien de la casa lo haga, no se puede crear ninguna. Las 21
-// plantillas que ya existen en la cuenta sí son de Marketing y están aprobadas: son de antes del
-// cambio, y ninguna usa variables.
+// Las catorce se cargaron el 30-11-2026 y Meta las dejó activas el mismo día, sin una sola
+// rechazada. Viven en la cuenta «Agencia Digital Lima Retail», que es la que usa ManyChat, no en la
+// de «Lima Retail»: son cuentas distintas dentro del mismo negocio y es fácil mirar la equivocada y
+// no ver nada.
+//
+// Una nota para quien las vuelva a tocar: el formulario de ManyChat no deja elegir la categoría
+// Marketing mientras la cuenta tenga «Mensajes de marketing para WhatsApp» en solicitud pendiente,
+// pero eso es solo la pantalla. La API las acepta igual, y lo que pedía era el campo `example`: un
+// mapa del número de variable a su valor de muestra, que es lo que Meta exige para aprobarlas.
 const META_REVISADO = '30 de noviembre de 2026';
-const META_BLOQUEO = 'Ninguna está cargada todavía. La cuenta tiene «Mensajes de marketing para WhatsApp» en solicitud pendiente: al elegir la categoría Marketing, ManyChat pide completar la incorporación en Meta y aceptar sus términos. Eso lo tiene que hacer una persona de la casa; después se cargan las 14 y aquí aparece su estado.';
-const ESTADOS_META = { aprobada: 'Aprobada', pendiente: 'En revisión', rechazada: 'Rechazada', no_cargada: 'Sin cargar' };
+const META_NOTA = 'Activas en la cuenta «Agencia Digital Lima Retail», con la calidad todavía sin calificar porque ninguna se ha enviado. Las 21 plantillas anteriores de la cuenta siguen aparte: son de texto fijo, sin variables.';
+const ESTADOS_META = { aprobada: 'Activa', pendiente: 'En revisión', rechazada: 'Rechazada', no_cargada: 'Sin cargar' };
+// «14 activas», no «14 activa»: el plural de cada estado, que no todos lo forman igual.
+const ESTADOS_META_PLURAL = { aprobada: 'activas', pendiente: 'en revisión', rechazada: 'rechazadas', no_cargada: 'sin cargar' };
 const EN_META = {
- 'wa_lead_nuevo|A': { name: 'lr_lead_nuevo_a', estado: 'no_cargada' },
- 'wa_lead_nuevo|B': { name: 'lr_lead_nuevo_b', estado: 'no_cargada' },
- 'wa_react_curso_ads|A': { name: 'lr_curso_ads_a', estado: 'no_cargada' },
- 'wa_react_curso_ads|B': { name: 'lr_curso_ads_b', estado: 'no_cargada' },
- 'wa_react_consulta_sin_precio|A · pauta': { name: 'lr_consulta_precio_pauta', estado: 'no_cargada' },
- 'wa_react_consulta_sin_precio|A · web': { name: 'lr_consulta_precio_web', estado: 'no_cargada' },
- 'wa_react_consulta_sin_precio|B': { name: 'lr_consulta_precio_b', estado: 'no_cargada' },
- 'wa_react_reunion_pendiente|Única': { name: 'lr_reunion_pendiente', estado: 'no_cargada' },
- 'wa_react_cotizacion_enviada|A · pauta': { name: 'lr_cotizacion_pauta', estado: 'no_cargada' },
- 'wa_react_cotizacion_enviada|A · proyecto': { name: 'lr_cotizacion_proyecto', estado: 'no_cargada' },
- 'wa_frio_sin_contexto|A': { name: 'lr_frio_a', estado: 'no_cargada' },
- 'wa_frio_sin_contexto|B': { name: 'lr_frio_b', estado: 'no_cargada' },
- 'wa_aparcado_sin_respuesta|A · cierre': { name: 'lr_aparcado_cierre', estado: 'no_cargada' },
- 'wa_aparcado_sin_respuesta|B': { name: 'lr_aparcado_b', estado: 'no_cargada' }
+ 'wa_lead_nuevo|A': { name: 'lr_lead_nuevo_a', estado: 'aprobada' },
+ 'wa_lead_nuevo|B': { name: 'lr_lead_nuevo_b', estado: 'aprobada' },
+ 'wa_react_curso_ads|A': { name: 'lr_curso_ads_a', estado: 'aprobada' },
+ 'wa_react_curso_ads|B': { name: 'lr_curso_ads_b', estado: 'aprobada' },
+ 'wa_react_consulta_sin_precio|A · pauta': { name: 'lr_consulta_precio_pauta', estado: 'aprobada' },
+ 'wa_react_consulta_sin_precio|A · web': { name: 'lr_consulta_precio_web', estado: 'aprobada' },
+ 'wa_react_consulta_sin_precio|B': { name: 'lr_consulta_precio_b', estado: 'aprobada' },
+ 'wa_react_reunion_pendiente|Única': { name: 'lr_reunion_pendiente', estado: 'aprobada' },
+ 'wa_react_cotizacion_enviada|A · pauta': { name: 'lr_cotizacion_pauta', estado: 'aprobada' },
+ 'wa_react_cotizacion_enviada|A · proyecto': { name: 'lr_cotizacion_proyecto', estado: 'aprobada' },
+ 'wa_frio_sin_contexto|A': { name: 'lr_frio_a', estado: 'aprobada' },
+ 'wa_frio_sin_contexto|B': { name: 'lr_frio_b', estado: 'aprobada' },
+ 'wa_aparcado_sin_respuesta|A · cierre': { name: 'lr_aparcado_cierre', estado: 'aprobada' },
+ 'wa_aparcado_sin_respuesta|B': { name: 'lr_aparcado_b', estado: 'aprobada' }
 };
 const enMetaDe = (p) => EN_META[`${p.seg}|${p.v}`] || null;
 
@@ -483,11 +488,12 @@ function estrategiaHtml() {
    ${(() => {
     const cuenta = {};
     Object.values(EN_META).forEach((m) => { cuenta[m.estado] = (cuenta[m.estado] || 0) + 1; });
-    const resumen = Object.entries(cuenta).map(([e, n]) => `${n} ${(ESTADOS_META[e] || e).toLowerCase()}`).join(' · ');
-    const todasFuera = (cuenta.no_cargada || 0) === PLANTILLAS_SEGMENTO.length;
-    return `<p class="acrm-seg-meta-barra ${todasFuera ? 'alerta' : ''}">
+    const resumen = Object.entries(cuenta).map(([e, n]) =>
+     `${n} ${n === 1 ? (ESTADOS_META[e] || e).toLowerCase() : (ESTADOS_META_PLURAL[e] || (ESTADOS_META[e] || e).toLowerCase())}`).join(' · ');
+    const alerta = (cuenta.no_cargada || 0) + (cuenta.rechazada || 0) > 0;
+    return `<p class="acrm-seg-meta-barra ${alerta ? 'alerta' : 'bien'}">
      <strong>En Meta:</strong> ${esc(resumen)} · comprobado el ${esc(META_REVISADO)}
-     ${todasFuera ? `<span class="acrm-seg-meta-nota">${esc(META_BLOQUEO)}</span>` : ''}</p>`;
+     <span class="acrm-seg-meta-nota">${esc(META_NOTA)}</span></p>`;
    })()}
    ${plantillasSegmentoHtml()}
   </section>
