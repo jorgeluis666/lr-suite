@@ -29947,16 +29947,19 @@
                         </div>`)
                       .join("") || `<p class="empty">${agendaChat ? "Sin mensajes." : "Cargando…"}</p>`}
                   </div>
+                  ${agendaVentanaHtml()}
                   <div class="agenda-form" style="grid-template-columns:minmax(0,1fr)">
                     <label class="agenda-field">
                       <span>Responder a mano (sale del número de la agencia)</span>
                       <textarea class="agenda-area" id="agendaRespuesta" placeholder="Escribe la respuesta…"></textarea>
                     </label>
                     <div class="agenda-acciones" style="padding:0">
-                      <button class="btn primary" type="button" data-agenda-accion="enviar" data-wa="${escapeHtml(activo.wa_id)}" ${agendaOcupado === "enviar" ? "disabled" : ""}>
+                      <button class="btn primary" type="button" data-agenda-accion="enviar" data-wa="${escapeHtml(activo.wa_id)}" ${agendaOcupado === "enviar" || agendaVentanaCerrada() ? "disabled" : ""}>
                         ${agendaOcupado === "enviar" ? "Enviando…" : "Enviar por WhatsApp"}
                       </button>
-                      ${activo.estado === "humano" ? "" : `<span class="small muted">El asistente sigue respondiendo solo; tómala si quieres que deje de hacerlo.</span>`}
+                      ${agendaVentanaCerrada()
+                        ? ""
+                        : activo.estado === "humano" ? "" : `<span class="small muted">El asistente sigue respondiendo solo; tómala si quieres que deje de hacerlo.</span>`}
                     </div>
                   </div>
                   ${(agendaChat?.citas || []).length
@@ -29967,6 +29970,42 @@
                 : `<p class="empty">Elige una conversación.</p>`}
             </div>
           </div>`;
+      }
+
+      // La ventana de 24 horas de WhatsApp. Pasadas 24 horas desde el último mensaje del cliente,
+      // Meta solo acepta plantillas aprobadas y nosotros enviamos texto libre: el envío falla con
+      // un error suyo. Antes el botón se pulsaba igual y el fallo no se explicaba en ninguna
+      // parte; ahora se avisa antes y, cerrada la ventana, no se deja pulsar.
+      const AGENDA_VENTANA_MS = 24 * 60 * 60 * 1000;
+
+      function agendaUltimoDelCliente() {
+        const suyos = (agendaChat?.mensajes || [])
+          .filter((mensaje) => mensaje.rol === "cliente" && mensaje.creado_at)
+          .map((mensaje) => Date.parse(mensaje.creado_at))
+          .filter((fecha) => Number.isFinite(fecha));
+        // Por el máximo y no por el último de la lista: así da igual en qué orden vengan.
+        return suyos.length ? Math.max(...suyos) : null;
+      }
+
+      function agendaVentanaCerrada() {
+        const ultimo = agendaUltimoDelCliente();
+        // Sin ningún mensaje suyo no hay forma de saberlo, y bloquear a ciegas estorbaría más.
+        if (!ultimo) return false;
+        return Date.now() - ultimo > AGENDA_VENTANA_MS;
+      }
+
+      function agendaVentanaHtml() {
+        const ultimo = agendaUltimoDelCliente();
+        if (!ultimo) return "";
+        const restan = AGENDA_VENTANA_MS - (Date.now() - ultimo);
+        if (restan <= 0) {
+          return `<p class="agenda-estado">WhatsApp ya no deja escribirle: pasaron más de 24 horas desde su último mensaje, y fuera de esa ventana Meta solo acepta plantillas aprobadas, que todavía no tenemos. Hay que esperar a que escriba de nuevo o buscarlo por otro medio.</p>`;
+        }
+        if (restan < 4 * 60 * 60 * 1000) {
+          const horas = Math.max(1, Math.round(restan / (60 * 60 * 1000)));
+          return `<p class="agenda-estado">Quedan unas ${horas} ${horas === 1 ? "hora" : "horas"} para responderle: a las 24 horas de su último mensaje, WhatsApp cierra la ventana y ya no se le puede escribir.</p>`;
+        }
+        return "";
       }
 
       function agendaVistaReglasHtml() {
@@ -35439,6 +35478,10 @@
         ["regla", "Regla"]
       ];
 
+      // La misma frase que trae la Edge Function cuando nadie escribió otra
+      // (supabase/functions/_shared/asistente.ts). Aquí solo se enseña como ejemplo.
+      const AGENTES_WA_TRASPASO =
+        "Voy a transferir tu consulta a uno de nuestros asesores para que te atienda directamente.";
       let agentesWaEstandares = null;
       let agentesWaConocimiento = null;
       let agentesWaRevisiones = null;
@@ -35652,7 +35695,7 @@
               .limit(20),
             client
               .from("lr_suite_agenda_config")
-              .select("modelo_conversacion, modelo_validacion, bot_activo")
+              .select("modelo_conversacion, modelo_validacion, bot_activo, numeros_permitidos")
               .eq("app_id", "lr-suite-agenda")
               .maybeSingle()
           ]);
@@ -36571,9 +36614,32 @@
                 derivar_si: agendaLineas(document.getElementById("waDerivar")?.value),
                 requisitos_cita: agendaLineas(document.getElementById("waRequisitos")?.value),
                 respuesta_segura: agendaValor("waSegura") || "Lo reviso con el equipo y te confirmo en un momento.",
+                // Vacío a propósito cuando no se escribe nada: así la función usa la suya.
+                mensaje_traspaso: agendaValor("waTraspaso"),
                 updated_at: new Date().toISOString()
               }),
             "Guardado: ya sabe cuándo pasar la conversación."
+          );
+          return;
+        }
+
+        // La lista de prueba va en la fila de la Agenda, igual que los modelos: en su propio
+        // upsert, para no pisar el horario ni las reglas de reserva.
+        if (accion === "guardar-permitidos") {
+          const numeros = agendaLineas(document.getElementById("waPermitidos")?.value)
+            .map((linea) => linea.replace(/\D/g, ""))
+            .filter(Boolean);
+          await agentesWaEscribir(
+            "wa-permitidos",
+            (client) =>
+              client.from("lr_suite_agenda_config").upsert({
+                app_id: "lr-suite-agenda",
+                numeros_permitidos: numeros,
+                updated_at: new Date().toISOString()
+              }),
+            numeros.length
+              ? `Guardado: ahora solo contesta a ${numeros.length} ${numeros.length === 1 ? "número" : "números"}.`
+              : "Guardado: vuelve a contestar a cualquiera que escriba."
           );
           return;
         }
@@ -36756,15 +36822,20 @@
             <div class="panel-head">
               <strong>Cuándo lo deja en manos del equipo</strong>
               <p class="small">
-                Al derivar, el asistente envía una frase fija de la agencia y deja de responder en
-                esa conversación hasta que alguien la devuelva. La conversación aparece en Agenda,
-                en Conversaciones, marcada para revisar.
+                Al derivar, el asistente envía la frase de abajo —esa, tal cual, no una suya— y
+                deja de responder en esa conversación hasta que alguien la devuelva. La
+                conversación aparece en Agenda, en Conversaciones, marcada para revisar.
               </p>
             </div>
             <div class="agenda-form">
               <label class="agenda-field ancho">
                 <span>Derivar al equipo si… (una por línea)</span>
                 <textarea class="agenda-area" id="waDerivar">${escapeHtml(agendaTexto(e.derivar_si))}</textarea>
+              </label>
+              <label class="agenda-field ancho">
+                <span>Lo que recibe el cliente al derivar</span>
+                <input class="agenda-input" type="text" id="waTraspaso" value="${escapeHtml(e.mensaje_traspaso || "")}" placeholder="${escapeHtml(AGENTES_WA_TRASPASO)}" />
+                <span class="agentes-pista">Si se deja vacío se envía la de siempre: «${escapeHtml(AGENTES_WA_TRASPASO)}»</span>
               </label>
               <label class="agenda-field ancho">
                 <span>No agendar sin saber… (una por línea)</span>
@@ -36871,6 +36942,44 @@
                     : `<tr><td colspan="5"><p class="empty">Sin conocimiento cargado: el asistente dirá que no sabe y dejará la consulta al equipo.</p></td></tr>`}
                 </tbody>
               </table>
+            </div>
+          </div>
+        `;
+      }
+
+      // Prueba controlada: mientras la lista tenga números, el asistente solo contesta a esos.
+      // Es el escalón entre «apagado para todos» y «abierto a todos», y el que permite repartir
+      // el número a gente avisada sin exponerlo. Lo comprueba el servidor, no el modelo.
+      function agentesWaPermitidosHtml() {
+        if (agentesWaError || !agentesWaConfig) return "";
+        const lista = Array.isArray(agentesWaConfig.numeros_permitidos)
+          ? agentesWaConfig.numeros_permitidos
+          : [];
+        return `
+          <div class="panel">
+            <div class="panel-head">
+              <strong>A quién le contesta</strong>
+              ${lista.length
+                ? badge(`Solo ${fmtNumber(lista.length)} ${lista.length === 1 ? "número" : "números"}`, "amber")
+                : badge("Abierto a todos", "green")}
+              <p class="small">
+                ${lista.length
+                  ? "Hoy solo contesta a los números de abajo. A cualquier otro le guarda el mensaje sin responder y marca la conversación para que la vea una persona, en Agenda."
+                  : "Hoy contesta a cualquiera que escriba al número de la agencia. Para probar con gente avisada sin abrirlo del todo, pon aquí sus números: mientras haya alguno, el resto queda sin respuesta automática."}
+                Un número por línea, con el código del país y sin el signo más: 51987654321.
+              </p>
+            </div>
+            <div class="agenda-form" style="grid-template-columns:minmax(0,1fr)">
+              <label class="agenda-field ancho">
+                <span>Números que pueden conversar con el asistente</span>
+                <textarea class="agenda-area" id="waPermitidos" placeholder="51987654321">${escapeHtml(agendaTexto(lista))}</textarea>
+              </label>
+              <div class="agenda-acciones" style="padding:0">
+                <button class="btn primary" type="button" data-agentes-wa="guardar-permitidos" ${agentesOcupado === "wa-permitidos" ? "disabled" : ""}>
+                  ${agentesOcupado === "wa-permitidos" ? "Guardando…" : "Guardar la lista"}
+                </button>
+                ${lista.length ? `<span class="small muted">Vaciarla vuelve a abrirlo a todos.</span>` : ""}
+              </div>
             </div>
           </div>
         `;
@@ -37289,8 +37398,8 @@
             agentesPermisosHtml(), "Administrado desde código"],
           ["ag-derivacion", "Derivación", "Cuándo deja de contestar y lo pasa al equipo",
             esWa ? agentesWaDerivacionHtml() : "", "Configurable"],
-          ["ag-pruebas", "Pruebas", "Probar sin que le llegue a nadie",
-            esWa ? agentesWaPruebaHtml() : ""],
+          ["ag-pruebas", "Pruebas", "A quién le contesta y qué respondería",
+            esWa ? `${agentesWaPermitidosHtml()}${agentesWaPruebaHtml()}` : "", esWa ? "Configurable" : ""],
           ["ag-registro", "Registro", "Lo que ya hizo: gasto, llamadas y lo que frenó el filtro",
             `${esWa ? agentesWaRegistroHtml() : ""}${agentesGastoFichaHtml(fila)}${esWa ? agentesWaRevisionesHtml() : ""}`,
             "Solo informativo"]
