@@ -32893,8 +32893,18 @@
       function acrmWaAbrir() {
         acrmWa.abierto = !acrmWa.abierto;
         acrmWaPintar();
+        // Al cambiar de modo el contenido cambia de alto y la vista se queda donde estaba, que
+        // suele ser por debajo de la cabecera. Se sube para que siga viéndose de qué módulo es
+        // esto: el título, el estado del chatbot y el análisis de rubros no se van a ninguna parte.
+        acrmWaArriba();
         if (!acrmWa.abierto) return;
         if (!acrmWa.chats.length) void acrmWaCargar();
+      }
+
+      function acrmWaArriba() {
+        const cabecera = document.querySelector(".acrm-leads .clients-bar");
+        if (cabecera?.scrollIntoView) cabecera.scrollIntoView({ behavior: "smooth", block: "start" });
+        else window.scrollTo({ top: 0, behavior: "smooth" });
       }
 
       function acrmLeadsModule() {
