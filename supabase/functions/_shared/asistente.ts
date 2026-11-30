@@ -193,7 +193,15 @@ No escribas banderas como [FLAG: …]: las acciones se hacen con las herramienta
       : ""
   }
 
-# Lo que sabes del negocio
+${estandares.saludo ? `# Cómo abres una conversación nueva
+Si es el primer mensaje que te escriben, abre así —con tus palabras, no copiado letra por letra—:
+${estandares.saludo}
+
+` : ""}${estandares.ejemplos ? `# Ejemplos de cómo responder
+Son muestras de tono y de forma, no respuestas para repetir tal cual:
+${estandares.ejemplos}
+
+` : ""}# Lo que sabes del negocio
 ${bloqueConocimiento(ctx.conocimiento)}
 
 # Tipos de reunión

@@ -35500,6 +35500,7 @@
       let agentesWaRegistroWa = "";      // la conversación abierta; vacío, solo la lista
       let agentesWaRegistroPedido = "";
       let agentesWaRegistroError = "";
+      let agentesWaMedidas = null;      // las cuentas de «Cómo le va», calculadas con el registro
 
       // Dólares, que es la moneda en la que cobra Anthropic. Con cuatro decimales mientras sea
       // calderilla: a dos, media semana del agente de Pendientes se leería como «$0.00».
@@ -35724,6 +35725,152 @@
       //
       // Los errores del modelo, del filtro y del calendario se anotan sin número de teléfono, así
       // que no se pueden atar a una conversación: van aparte, al final, para que no se escondan.
+      // ── Cómo le va ───────────────────────────────────────────────────────
+      // Las cuentas que el documento de referencia pide y el panel no tenía: cuántas
+      // conversaciones hubo, cuántas acabaron en cita, cuántas se derivaron, cuántas se quedaron
+      // sin respuesta, y cuánto tarda en contestar.
+      //
+      // No se calcula una «tasa de resolución» de una cifra porque no está definido qué cuenta
+      // como resuelto: se enseña el desenlace de cada conversación y que cada quien saque la
+      // cuenta que le importe. Y se mide con nuestras propias tablas, sin pedirle nada a Meta.
+      async function agentesWaMedir(client) {
+        const desde = new Date(Date.now() - agentesDias * 86400000).toISOString();
+        const mes = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
+        try {
+          const [mensajes, citas, derivaciones, enviadosMes] = await Promise.all([
+            client
+              .from("lr_suite_agenda_mensajes")
+              .select("wa_id, rol, creado_at")
+              .gte("creado_at", desde)
+              .order("creado_at", { ascending: true })
+              .limit(2000),
+            client
+              .from("lr_suite_agenda_citas")
+              .select("wa_id, creado_at")
+              .eq("origen", "asistente")
+              .gte("creado_at", desde),
+            client
+              .from("lr_suite_agenda_solicitudes")
+              .select("wa_id, detalle, creado_at")
+              .gte("creado_at", desde),
+            // Lo que Meta cuenta para cobrar es lo que sale, no lo que entra.
+            client
+              .from("lr_suite_agenda_mensajes")
+              .select("id", { count: "exact", head: true })
+              .neq("rol", "cliente")
+              .gte("creado_at", mes)
+          ]);
+          for (const lectura of [mensajes, citas, derivaciones, enviadosMes]) {
+            if (lectura.error) throw lectura.error;
+          }
+
+          return agentesWaCuentas(
+            mensajes.data || [],
+            citas.data || [],
+            derivaciones.data || [],
+            Number(enviadosMes.count || 0)
+          );
+        } catch (error) {
+          return { error: error?.message || String(error) };
+        }
+      }
+
+      // Aparte de la lectura para poder comprobarla sin base de datos: entran filas, salen
+      // cuentas. Los mensajes tienen que venir ordenados por fecha.
+      function agentesWaCuentas(mensajes, citas, derivaciones, enviadosMes) {
+        const porChat = new Map();
+        for (const m of mensajes) {
+          if (!porChat.has(m.wa_id)) porChat.set(m.wa_id, []);
+          porChat.get(m.wa_id).push(m);
+        }
+
+        // Primera respuesta: por cada tanda de mensajes del cliente, cuánto tardó en salir la
+        // respuesta. Si una tanda se queda sin contestar al final del hilo, esa conversación
+        // cuenta como colgada.
+        const esperas = [];
+        let sinRespuesta = 0;
+        for (const hilo of porChat.values()) {
+          let pendienteDesde = null;
+          for (const m of hilo) {
+            if (m.rol === "cliente") {
+              if (pendienteDesde === null) pendienteDesde = Date.parse(m.creado_at);
+            } else if (pendienteDesde !== null) {
+              esperas.push(Date.parse(m.creado_at) - pendienteDesde);
+              pendienteDesde = null;
+            }
+          }
+          if (pendienteDesde !== null) sinRespuesta += 1;
+        }
+        esperas.sort((a, b) => a - b);
+
+        const transferidas = new Set(
+          derivaciones
+            .filter((s) => /transferid/i.test(String(s.detalle || "")))
+            .map((s) => s.wa_id)
+        );
+
+        return {
+          dias: agentesDias,
+          conversaciones: porChat.size,
+          conCita: new Set(citas.map((c) => c.wa_id)).size,
+          derivadas: transferidas.size,
+          sinRespuesta,
+          solicitudes: derivaciones.length,
+          medianaMs: esperas.length ? esperas[Math.floor(esperas.length / 2)] : null,
+          enviadosMes
+        };
+      }
+
+      function agentesWaMedidasHtml() {
+        const m = agentesWaMedidas;
+        if (!m) return "";
+        if (m.error) {
+          return `<div class="panel"><p class="empty">No se pudieron calcular las cuentas: ${escapeHtml(m.error)}</p></div>`;
+        }
+        const espera = m.medianaMs === null
+          ? "—"
+          : m.medianaMs < 60000
+            ? `${Math.max(1, Math.round(m.medianaMs / 1000))} s`
+            : `${Math.round(m.medianaMs / 60000)} min`;
+        const cifras = [
+          [fmtNumber(m.conversaciones), "Conversaciones"],
+          [fmtNumber(m.conCita), "Acabaron en cita"],
+          [fmtNumber(m.derivadas), "Pasaron al equipo"],
+          [fmtNumber(m.sinRespuesta), "Sin contestar"],
+          [espera, "Tarda en responder"]
+        ];
+        const gratis = 1000;
+        return `
+          <div class="panel">
+            <div class="panel-head">
+              <strong>Cómo le va</strong>
+              <p class="small">
+                Últimos ${escapeHtml(String(m.dias))} días. «Sin contestar» son las conversaciones
+                cuyo último mensaje es del cliente: o se derivaron y nadie respondió todavía, o el
+                envío falló. No se calcula una tasa de resolución porque no está definido qué
+                cuenta como resuelta; esto es el desenlace, en crudo.
+              </p>
+            </div>
+            <div class="agentes-grafico-ficha">
+              <span class="agentes-fila-kpis">
+                ${cifras.map(([valor, rotulo]) => `
+                  <span class="agentes-cifra"><strong>${escapeHtml(String(valor))}</strong><span>${escapeHtml(rotulo)}</span></span>
+                `).join("")}
+              </span>
+            </div>
+            <p class="agentes-nota">
+              Este mes salieron ${fmtNumber(m.enviadosMes)} mensajes del número de la agencia.
+              Desde octubre de 2026 Meta cobra los mensajes de servicio pasados los primeros
+              ${fmtNumber(gratis)} de cada mes por número, a la tarifa de utilidad del país, así
+              que ${m.enviadosMes >= gratis
+                ? "este mes ya se pasó del tramo gratis: lo que cueste hay que confirmarlo en la facturación de Meta."
+                : `quedan ${fmtNumber(gratis - m.enviadosMes)} antes de que empiece a costar.`}
+              Esta cuenta es nuestra, no la de Meta: sirve para saber por dónde va, no para cuadrar la factura.
+            </p>
+          </div>
+        `;
+      }
+
       async function agentesWaRegistroCargar(wa, forzar = false) {
         if (agentesAbierto !== AGENTES_WA) return;
         const pedido = wa || "(lista)";
@@ -35745,6 +35892,7 @@
             .limit(15);
           if (conversaciones.error) throw conversaciones.error;
           const lista = conversaciones.data || [];
+          agentesWaMedidas = await agentesWaMedir(client);
 
           // Sin conversación elegida se abre la última, que es la que casi siempre se quiere ver.
           const elegida = wa || lista[0]?.wa_id || "";
@@ -36596,6 +36744,9 @@
                 siempre: agendaLineas(document.getElementById("waSiempre")?.value),
                 nunca: agendaLineas(document.getElementById("waNunca")?.value),
                 limites,
+                // Texto libre, tal cual: el saludo y los ejemplos van al prompt sin trocear.
+                saludo: (document.getElementById("waSaludo")?.value || "").trim(),
+                ejemplos: (document.getElementById("waEjemplos")?.value || "").trim(),
                 updated_at: new Date().toISOString()
               }),
             "Guardado: el asistente ya responde con estas reglas."
@@ -36794,12 +36945,22 @@
                 )}</span>
               </label>
               <label class="agenda-field ancho">
+                <span>Cómo abre una conversación nueva</span>
+                <textarea class="agenda-area" id="waSaludo" placeholder="¡Hola! Gracias por escribir a Lima Retail. ¿A qué se dedica tu negocio?">${escapeHtml(e.saludo || "")}</textarea>
+                <span class="agentes-pista">Solo para el primer mensaje. Vacío, lo improvisa el modelo cada vez.</span>
+              </label>
+              <label class="agenda-field ancho">
                 <span>Siempre (una regla por línea)</span>
                 <textarea class="agenda-area" id="waSiempre">${escapeHtml(agendaTexto(e.siempre))}</textarea>
               </label>
               <label class="agenda-field ancho">
                 <span>Nunca (una regla por línea)</span>
                 <textarea class="agenda-area" id="waNunca">${escapeHtml(agendaTexto(e.nunca))}</textarea>
+              </label>
+              <label class="agenda-field ancho">
+                <span>Ejemplos de cómo responder</span>
+                <textarea class="agenda-area agentes-area-larga" id="waEjemplos" placeholder="Cliente: ¿cuánto cobran?&#10;Asistente: La inversión depende de la cuenta y del objetivo, así que no te puedo dar un número por aquí sin inventarlo. ¿Te parece si lo vemos en una llamada de media hora?">${escapeHtml(e.ejemplos || "")}</textarea>
+                <span class="agentes-pista">Enseñarle una conversación de muestra afina el tono y el largo mejor que una regla. No las repite tal cual.</span>
               </label>
               <div class="agenda-acciones" style="padding:0">
                 <button class="btn primary" type="button" data-agentes-wa="guardar-estandares" ${agentesOcupado === "wa-estandares" ? "disabled" : ""}>
@@ -37401,7 +37562,7 @@
           ["ag-pruebas", "Pruebas", "A quién le contesta y qué respondería",
             esWa ? `${agentesWaPermitidosHtml()}${agentesWaPruebaHtml()}` : "", esWa ? "Configurable" : ""],
           ["ag-registro", "Registro", "Lo que ya hizo: gasto, llamadas y lo que frenó el filtro",
-            `${esWa ? agentesWaRegistroHtml() : ""}${agentesGastoFichaHtml(fila)}${esWa ? agentesWaRevisionesHtml() : ""}`,
+            `${esWa ? `${agentesWaMedidasHtml()}${agentesWaRegistroHtml()}` : ""}${agentesGastoFichaHtml(fila)}${esWa ? agentesWaRevisionesHtml() : ""}`,
             "Solo informativo"]
         ].filter(([, , , cuerpo]) => cuerpo && String(cuerpo).trim());
 

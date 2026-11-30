@@ -39,6 +39,9 @@ export type Estandares = {
   respuesta_segura: string;
   // Lo que recibe el cliente al pasar la conversación a una persona. Vacío: la frase del código.
   mensaje_traspaso: string;
+  // Cómo abre una conversación nueva y ejemplos de cómo responder. Vacíos: no van al prompt.
+  saludo: string;
+  ejemplos: string;
 };
 
 export type Conocimiento = {
@@ -110,6 +113,8 @@ export async function leerEstandares(): Promise<Estandares> {
     requisitos_cita: lista(fila.requisitos_cita),
     respuesta_segura: fila.respuesta_segura || "Lo reviso con el equipo y te confirmo en un momento.",
     mensaje_traspaso: String(fila.mensaje_traspaso || "").trim(),
+    saludo: String(fila.saludo || "").trim(),
+    ejemplos: String(fila.ejemplos || "").trim(),
   };
 }
 
