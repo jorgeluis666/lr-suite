@@ -5,7 +5,13 @@
 // (aquí sí se exige JWT: solo Jorge Luis y Diego, comprobado contra las políticas RLS).
 import { anotar, db, json, secreto } from "../_shared/base.ts";
 import { createClient } from "@supabase/supabase-js";
-import { enviarTexto, estadoCanal } from "../_shared/whatsapp.ts";
+import {
+  enviarPlantilla,
+  enviarTexto,
+  estadoCanal,
+  plantillaRellenada,
+  plantillas,
+} from "../_shared/whatsapp.ts";
 import {
   guardarMensajePropio,
   historial,
@@ -202,6 +208,49 @@ Deno.serve(async (peticion) => {
       await marcarConversacion(waId, { atencion: null });
       await anotar("info", "panel", "mensaje enviado a mano", { por: correo }, waId);
       return respuesta({ ok: true, wa_message_id: id });
+    }
+
+    // Las plantillas aprobadas de la cuenta, tal como las ve Meta hoy. No se guardan en ninguna
+    // tabla nuestra: una aprobada ayer puede estar pausada por calidad esta mañana, y una copia
+    // nuestra ofrecería como disponible algo que el envío rechaza.
+    if (accion === "plantillas") {
+      const resultado = await plantillas();
+      if (!resultado.ok) return respuesta({ error: resultado.motivo || "No se pudo leer la lista" }, 502);
+      return respuesta({ ok: true, plantillas: resultado.lista });
+    }
+
+    // Enviar una plantilla es lo único que WhatsApp deja hacer pasadas 24 horas desde el último
+    // mensaje del cliente. Se comprueba contra la lista de Meta antes de enviar: así un nombre
+    // viejo o una plantilla pausada dan un aviso claro en vez del error de Graph.
+    if (accion === "enviar_plantilla") {
+      const waId = String(cuerpo.wa_id || "");
+      const nombre = String(cuerpo.plantilla || "").trim();
+      const variables = Array.isArray(cuerpo.variables)
+        ? cuerpo.variables.map((v: unknown) => String(v ?? "").trim())
+        : [];
+      if (!waId || !nombre) return respuesta({ error: "faltan wa_id o plantilla" }, 400);
+
+      const catalogo = await plantillas();
+      if (!catalogo.ok) return respuesta({ error: catalogo.motivo || "No se pudo leer la lista" }, 502);
+      const elegida = catalogo.lista.find((p) => p.nombre === nombre);
+      if (!elegida) {
+        return respuesta({ error: "Esa plantilla ya no está aprobada en Meta." }, 422);
+      }
+      if (variables.filter(Boolean).length < elegida.variables) {
+        return respuesta(
+          { error: `Esa plantilla necesita ${elegida.variables} dato(s) y llegaron ${variables.filter(Boolean).length}.` },
+          400,
+        );
+      }
+
+      const id = await enviarPlantilla(waId, elegida.nombre, elegida.idioma, variables.slice(0, elegida.variables));
+      // En el hilo se guarda el texto que recibió el cliente, no el nombre técnico: quien abra la
+      // conversación mañana tiene que poder leer lo que se envió.
+      const texto = plantillaRellenada(elegida, variables);
+      await guardarMensajePropio(waId, texto, "equipo", id, correo);
+      await marcarConversacion(waId, { atencion: null });
+      await anotar("info", "panel", "plantilla enviada", { por: correo, plantilla: elegida.nombre }, waId);
+      return respuesta({ ok: true, wa_message_id: id, texto });
     }
 
     if (accion === "tomar") {

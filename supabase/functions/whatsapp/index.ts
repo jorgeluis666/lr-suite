@@ -8,7 +8,14 @@
 // (tiene que ser pública: la llama Meta, no un usuario con sesión; la autenticidad se comprueba
 // con la firma del App Secret, no con JWT).
 import { anotar, corrida, db, erroresDesde, secreto } from "../_shared/base.ts";
-import { firmaValida, enviarTexto, mensajesEntrantes, type Entrante } from "../_shared/whatsapp.ts";
+import {
+  firmaValida,
+  enviarTexto,
+  guardarWaba,
+  mensajesEntrantes,
+  wabaDeWebhook,
+  type Entrante,
+} from "../_shared/whatsapp.ts";
 import {
   abrirConversacion,
   anotarEnAcrm,
@@ -171,6 +178,11 @@ async function atender(entrante: Entrante, inicio: number) {
 }
 
 async function procesar(payload: unknown) {
+  // Cada aviso de Meta trae en entry[].id la cuenta de WhatsApp a la que pertenece el número. Es
+  // el dato que hace falta para pedirle a Meta la lista de plantillas, y así se aprende solo, sin
+  // que nadie tenga que ir a buscarlo. Solo se escribe si la columna estaba vacía.
+  await guardarWaba(wabaDeWebhook(payload)).catch(() => {});
+
   for (const entrante of mensajesEntrantes(payload)) {
     const inicio = Date.now();
     try {

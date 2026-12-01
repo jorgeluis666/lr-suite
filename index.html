@@ -2507,6 +2507,11 @@
       .acrm-wa-chat .agenda-msg.asistente { background: #eef4ff; border-bottom-right-radius: 4px; }
       .acrm-wa-chat .agenda-msg.equipo { border: 1px solid var(--line); background: #fff; border-bottom-right-radius: 4px; }
       .acrm-wa-chat .agenda-msg-quien { margin-bottom: 1px; font-size: 10px; color: #94a3b8; }
+      /* La caja de plantillas sustituye a la de texto libre cuando la ventana de 24 horas se
+         cerró. La vista previa va en gris claro: es lo que recibe el cliente, no un campo. */
+      .acrm-wa-plantillas .empty { padding: 12px 0; text-align: left; }
+      .acrm-wa-previo { border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; background: #f8fafc; }
+      .acrm-wa-previo p { margin: 3px 0 0; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
       @media (max-width: 1100px) {
         .acrm-wa-cuerpo { grid-template-columns: minmax(0, 1fr); }
         .acrm-wa-carpetas { grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
@@ -32638,8 +32643,138 @@
         cerradas: false,   // abiertas (por defecto) o cerradas
         sinResponder: false,
         antiguas: false,   // orden
-        busqueda: ""
+        busqueda: "",
+        // Las plantillas aprobadas, para cuando la ventana de 24 horas se cerró. Se piden a Meta
+        // una vez por sesión, no por conversación: son las mismas para todas.
+        plantillas: null,
+        plantillasError: "",
+        plantillasPedido: false,
+        plantilla: "",     // la elegida
+        vars: []           // lo escrito en sus variables, para que un repintado no lo borre
       };
+
+      // ── La ventana de 24 horas ───────────────────────────────────────────
+      // WhatsApp solo deja escribir texto libre durante las 24 horas siguientes al último mensaje
+      // del cliente. Pasadas, únicamente una plantilla aprobada vuelve a abrir la conversación.
+      //
+      // Hasta ahora la Suite no lo sabía: el equipo escribía, Meta lo rechazaba y el aviso que
+      // salía era el error crudo de Graph, que no explica nada. Ahora se mira antes de ofrecer la
+      // caja de texto, y lo que se ofrece es lo que de verdad se puede enviar.
+      const ACRM_WA_VENTANA = 24 * 60 * 60 * 1000;
+
+      function acrmWaVentana() {
+        let ultimo = 0;
+        for (const mensaje of acrmWa.mensajes || []) {
+          if (mensaje.rol !== "cliente") continue;
+          const cuando = Date.parse(mensaje.creado_at || "") || 0;
+          if (cuando > ultimo) ultimo = cuando;
+        }
+        const restan = ultimo ? ACRM_WA_VENTANA - (Date.now() - ultimo) : 0;
+        return { abierta: restan > 0, nunca: !ultimo, restan };
+      }
+
+      function acrmWaRestan(ms) {
+        const minutos = Math.max(0, Math.round(ms / 60000));
+        if (minutos < 60) return `${fmtNumber(minutos)} min`;
+        const horas = Math.floor(minutos / 60);
+        return horas === 1 ? "1 hora" : `${fmtNumber(horas)} horas`;
+      }
+
+      async function acrmWaPlantillasCargar(forzar = false) {
+        if (acrmWa.plantillasPedido && !forzar) return;
+        acrmWa.plantillasPedido = true;
+        acrmWa.plantillasError = "";
+        try {
+          const salida = await agendaLlamar("plantillas", {});
+          acrmWa.plantillas = salida.plantillas || [];
+        } catch (error) {
+          acrmWa.plantillas = [];
+          acrmWa.plantillasError = String(error?.message || error);
+        }
+        acrmWaPintar();
+      }
+
+      // La caja de abajo del chat: texto libre mientras la ventana siga abierta, y la plantilla
+      // cuando se cerró. Nunca las dos: ofrecer una caja de texto que Meta va a rechazar es peor
+      // que no ofrecer nada.
+      function acrmWaEnviarHtml(humano) {
+        const ventana = acrmWaVentana();
+        if (ventana.abierta) {
+          return `
+            <div class="agenda-form" style="grid-template-columns:minmax(0,1fr)">
+              <label class="agenda-field">
+                <span>Responder a mano (sale del número de la agencia)</span>
+                <textarea class="agenda-area" id="acrmWaRespuesta" placeholder="Escribe la respuesta…"></textarea>
+              </label>
+              <div class="agenda-acciones" style="padding:0">
+                <button class="btn primary" type="button" data-acrm-wa-enviar ${acrmWa.ocupado === "enviar" ? "disabled" : ""}>
+                  ${acrmWa.ocupado === "enviar" ? "Enviando…" : "Enviar por WhatsApp"}
+                </button>
+                <span class="small muted">Quedan ${acrmWaRestan(ventana.restan)} para responder con texto libre.</span>
+                ${humano ? "" : `<span class="small muted">El asistente sigue respondiendo solo; tómala si quieres que deje de hacerlo.</span>`}
+              </div>
+            </div>
+          `;
+        }
+
+        const elegida = (acrmWa.plantillas || []).find((p) => p.nombre === acrmWa.plantilla) || null;
+        const motivo = ventana.nunca
+          ? "Este contacto nunca ha escrito, así que no hay ventana abierta."
+          : "Pasaron más de 24 horas desde su último mensaje.";
+        return `
+          <div class="agenda-form acrm-wa-plantillas" style="grid-template-columns:minmax(0,1fr)">
+            <p class="small muted" style="margin:0">
+              ${escapeHtml(motivo)} WhatsApp solo deja reabrir la conversación con una plantilla aprobada;
+              en cuanto conteste, vuelve el texto libre.
+            </p>
+            ${acrmWa.plantillas === null
+              ? `<p class="empty">Leyendo las plantillas aprobadas…</p>`
+              : acrmWa.plantillasError
+                ? `<div class="empty"><p>${escapeHtml(acrmWa.plantillasError)}</p>
+                     <button class="btn" type="button" data-acrm-wa-plantillas-reintentar>Reintentar</button></div>`
+                : !acrmWa.plantillas.length
+                  ? `<div class="empty"><p>La cuenta de WhatsApp de este número no tiene ninguna plantilla aprobada.</p>
+                       <p class="small">Las plantillas son de la cuenta, no del número: las que estén aprobadas en otra cuenta del negocio no sirven aquí.</p></div>`
+                  : `
+                    <label class="agenda-field">
+                      <span>Plantilla</span>
+                      <select class="agenda-select" data-acrm-wa-plantilla>
+                        <option value="">Elige una…</option>
+                        ${acrmWa.plantillas
+                          .map((p) => `<option value="${escapeHtml(p.nombre)}" ${p.nombre === acrmWa.plantilla ? "selected" : ""}>${escapeHtml(p.nombre)} · ${escapeHtml(p.idioma)}</option>`)
+                          .join("")}
+                      </select>
+                    </label>
+                    ${elegida
+                      ? `
+                        ${Array.from({ length: elegida.variables }, (_, i) => `
+                          <label class="agenda-field">
+                            <span>Dato ${fmtNumber(i + 1)} de la plantilla</span>
+                            <input class="agenda-input" type="text" data-acrm-wa-var="${i}" value="${escapeHtml(acrmWa.vars[i] || "")}" />
+                          </label>`).join("")}
+                        <div class="acrm-wa-previo">
+                          <span class="small muted">Lo que va a recibir</span>
+                          <p>${escapeHtml(acrmWaPrevio(elegida))}</p>
+                        </div>
+                        <div class="agenda-acciones" style="padding:0">
+                          <button class="btn primary" type="button" data-acrm-wa-enviar-plantilla ${acrmWa.ocupado === "plantilla" ? "disabled" : ""}>
+                            ${acrmWa.ocupado === "plantilla" ? "Enviando…" : "Enviar la plantilla"}
+                          </button>
+                        </div>`
+                      : ""}
+                  `}
+          </div>
+        `;
+      }
+
+      // El mismo relleno que hace la Edge Function, para enseñarlo antes de enviar. Lo que queda
+      // sin escribir se deja marcado: así se ve de un vistazo que falta un dato.
+      function acrmWaPrevio(plantilla) {
+        const partes = [plantilla.encabezado, plantilla.cuerpo, plantilla.pie].filter(Boolean);
+        return partes
+          .join("\n\n")
+          .replace(/\{\{\s*(\d+)\s*\}\}/g, (marca, n) => acrmWa.vars[Number(n) - 1] || marca);
+      }
 
       // Sin responder: la conversación está marcada para que alguien la mire. Lo pone el servidor
       // cuando el filtro frenó una respuesta, cuando el asistente derivó o cuando algo falló. No
@@ -32792,18 +32927,7 @@
                   .join("")
                 : `<p class="empty">Sin mensajes.</p>`}
           </div>
-          <div class="agenda-form" style="grid-template-columns:minmax(0,1fr)">
-            <label class="agenda-field">
-              <span>Responder a mano (sale del número de la agencia)</span>
-              <textarea class="agenda-area" id="acrmWaRespuesta" placeholder="Escribe la respuesta…"></textarea>
-            </label>
-            <div class="agenda-acciones" style="padding:0">
-              <button class="btn primary" type="button" data-acrm-wa-enviar ${acrmWa.ocupado === "enviar" ? "disabled" : ""}>
-                ${acrmWa.ocupado === "enviar" ? "Enviando…" : "Enviar por WhatsApp"}
-              </button>
-              ${humano ? "" : `<span class="small muted">El asistente sigue respondiendo solo; tómala si quieres que deje de hacerlo.</span>`}
-            </div>
-          </div>
+          ${acrmWaEnviarHtml(humano)}
         `;
       }
 
@@ -32942,6 +33066,60 @@
           } catch (error) {
             acrmWa.ocupado = "";
             acrmWa.error = `No se pudo cambiar quién atiende: ${error?.message || error}`;
+            acrmWaPintar();
+          }
+        });
+
+        // Las plantillas se piden solo cuando hacen falta: mientras la ventana esté abierta, la
+        // bandeja no gasta una llamada a Meta en algo que nadie va a usar.
+        if (acrmWa.wa && acrmWa.mensajes !== null && !acrmWaVentana().abierta && !acrmWa.plantillasPedido) {
+          void acrmWaPlantillasCargar();
+        }
+
+        caja.querySelector("[data-acrm-wa-plantillas-reintentar]")?.addEventListener("click", () => {
+          acrmWa.plantillas = null;
+          acrmWaPintar();
+          void acrmWaPlantillasCargar(true);
+        });
+
+        caja.querySelector("[data-acrm-wa-plantilla]")?.addEventListener("change", (evento) => {
+          acrmWa.plantilla = evento.currentTarget.value;
+          acrmWa.vars = [];
+          acrmWaPintar();
+        });
+
+        // Lo escrito se guarda en el estado a cada tecla, no al enviar: cualquier repintado
+        // —asignar, tomar la conversación— rehace la caja y si no se perdería.
+        caja.querySelectorAll("[data-acrm-wa-var]").forEach((campo) => {
+          campo.addEventListener("input", () => {
+            acrmWa.vars[Number(campo.dataset.acrmWaVar)] = campo.value;
+            const previo = caja.querySelector(".acrm-wa-previo p");
+            const elegida = (acrmWa.plantillas || []).find((p) => p.nombre === acrmWa.plantilla);
+            if (previo && elegida) previo.textContent = acrmWaPrevio(elegida);
+          });
+        });
+
+        caja.querySelector("[data-acrm-wa-enviar-plantilla]")?.addEventListener("click", async () => {
+          const elegida = (acrmWa.plantillas || []).find((p) => p.nombre === acrmWa.plantilla);
+          if (!elegida || acrmWa.ocupado) return;
+          const variables = Array.from({ length: elegida.variables }, (_, i) => (acrmWa.vars[i] || "").trim());
+          if (variables.some((v) => !v)) {
+            acrmWa.error = "Faltan datos de la plantilla: WhatsApp no acepta una variable vacía.";
+            acrmWaPintar();
+            return;
+          }
+          acrmWa.ocupado = "plantilla";
+          acrmWa.error = "";
+          acrmWaPintar();
+          try {
+            await agendaLlamar("enviar_plantilla", { wa_id: acrmWa.wa, plantilla: elegida.nombre, variables });
+            acrmWa.ocupado = "";
+            acrmWa.plantilla = "";
+            acrmWa.vars = [];
+            await acrmWaAbrirChat(acrmWa.wa);
+          } catch (error) {
+            acrmWa.ocupado = "";
+            acrmWa.error = `No se pudo enviar la plantilla: ${error?.message || error}`;
             acrmWaPintar();
           }
         });

@@ -1,5 +1,5 @@
 // WhatsApp Cloud API: comprobar que el webhook viene de Meta y enviar mensajes.
-import { secreto } from "./base.ts";
+import { db, secreto } from "./base.ts";
 
 const GRAPH = () => Deno.env.get("WHATSAPP_GRAPH_VERSION") || "v22.0";
 
@@ -128,6 +128,182 @@ export function mensajesEntrantes(payload: unknown): Entrante[] {
     }
   }
   return salida;
+}
+
+// ── Plantillas ─────────────────────────────────────────────────────────────
+// Pasadas 24 horas desde el último mensaje del cliente, WhatsApp no deja enviar texto libre: solo
+// una plantilla aprobada. Hasta ahora la Suite no sabía enviarlas, así que una conversación que
+// se enfriaba quedaba muerta —el equipo escribía, Meta lo rechazaba y el aviso no explicaba por
+// qué—. Esto es lo que faltaba para reabrirlas.
+//
+// La lista no se escribe a mano en el código: se le pregunta a Meta. Una plantilla aprobada hoy
+// puede estar pausada mañana por calidad, y una lista fija enseñaría como disponible algo que el
+// envío va a rechazar.
+
+// Las plantillas viven en la cuenta de WhatsApp (la WABA), no en el número, y el identificador de
+// la cuenta no se puede deducir del número con una llamada fiable. Se saca de tres sitios, en
+// este orden: el secreto, si alguien lo puso; lo que se aprendió de un webhook —cada aviso de
+// Meta trae la WABA en entry[].id— y quedó guardado; o preguntándole al número, que en algunas
+// versiones del Graph lo devuelve. Lo que se averigua se guarda para no volver a averiguarlo.
+export function wabaDeWebhook(payload: unknown): string {
+  const entradas = (payload as { entry?: { id?: unknown }[] })?.entry;
+  if (!Array.isArray(entradas)) return "";
+  return String(entradas[0]?.id || "").trim();
+}
+
+async function wabaId(): Promise<string> {
+  const delSecreto = (Deno.env.get("WHATSAPP_WABA_ID") || "").trim();
+  if (delSecreto) return delSecreto;
+
+  const { data } = await db()
+    .from("lr_suite_agenda_config")
+    .select("waba_id")
+    .eq("app_id", "lr-suite-agenda")
+    .maybeSingle();
+  const guardado = String(data?.waba_id || "").trim();
+  if (guardado) return guardado;
+
+  try {
+    const respuesta = await fetch(
+      `https://graph.facebook.com/${GRAPH()}/${secreto("WHATSAPP_PHONE_ID")}?fields=whatsapp_business_account`,
+      { headers: { authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}` } },
+    );
+    const cuerpo = await respuesta.json().catch(() => ({}));
+    const id = String(cuerpo?.whatsapp_business_account?.id || "").trim();
+    if (id) await guardarWaba(id);
+    return id;
+  } catch {
+    return "";
+  }
+}
+
+export async function guardarWaba(id: string): Promise<void> {
+  const limpio = String(id || "").trim();
+  if (!limpio) return;
+  await db()
+    .from("lr_suite_agenda_config")
+    .update({ waba_id: limpio })
+    .eq("app_id", "lr-suite-agenda")
+    .is("waba_id", null);
+}
+
+export type Plantilla = {
+  nombre: string;
+  idioma: string;
+  categoria: string;
+  estado: string;
+  encabezado: string;
+  cuerpo: string;
+  pie: string;
+  // Cuántas {{n}} hay que rellenar en el cuerpo. El panel pide una caja por cada una.
+  variables: number;
+};
+
+function cuentaVariables(texto: string): number {
+  const marcas = texto.match(/\{\{\s*(\d+)\s*\}\}/g) || [];
+  const numeros = marcas.map((m) => Number(m.replace(/\D/g, "")));
+  return numeros.length ? Math.max(...numeros) : 0;
+}
+
+export async function plantillas(): Promise<{ ok: boolean; motivo?: string; lista: Plantilla[] }> {
+  const waba = await wabaId();
+  if (!waba) {
+    return {
+      ok: false,
+      lista: [],
+      motivo:
+        "No se sabe a qué cuenta de WhatsApp pertenece el número. Se aprende sola con el primer " +
+        "mensaje que entre, o se puede poner el secreto WHATSAPP_WABA_ID.",
+    };
+  }
+  try {
+    const respuesta = await fetch(
+      `https://graph.facebook.com/${GRAPH()}/${waba}/message_templates` +
+        `?fields=name,language,status,category,components&limit=200`,
+      { headers: { authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}` } },
+    );
+    const cuerpo = await respuesta.json().catch(() => ({}));
+    if (!respuesta.ok) {
+      return { ok: false, lista: [], motivo: cuerpo?.error?.message || `HTTP ${respuesta.status}` };
+    }
+    const lista: Plantilla[] = (Array.isArray(cuerpo.data) ? cuerpo.data : [])
+      // Solo las aprobadas: ofrecer una pausada o en revisión es ofrecer un envío que falla.
+      .filter((p: Record<string, any>) => String(p.status || "").toUpperCase() === "APPROVED")
+      .map((p: Record<string, any>) => {
+        const partes = Array.isArray(p.components) ? p.components : [];
+        const de = (tipo: string) =>
+          String(
+            partes.find((c: Record<string, any>) => String(c.type || "").toUpperCase() === tipo)?.text || "",
+          );
+        const texto = de("BODY");
+        return {
+          nombre: String(p.name || ""),
+          idioma: String(p.language || ""),
+          categoria: String(p.category || ""),
+          estado: String(p.status || ""),
+          encabezado: de("HEADER"),
+          cuerpo: texto,
+          pie: de("FOOTER"),
+          variables: cuentaVariables(texto),
+        };
+      })
+      .sort((a: Plantilla, b: Plantilla) => a.nombre.localeCompare(b.nombre));
+    return { ok: true, lista };
+  } catch (error) {
+    return { ok: false, lista: [], motivo: String(error) };
+  }
+}
+
+// El texto que de verdad va a recibir el cliente, con las variables ya puestas. Se guarda esto en
+// el hilo y no «(plantilla lr_lead_nuevo_a)»: quien abra la conversación mañana tiene que leer lo
+// que se envió, no el nombre técnico de lo que se envió.
+export function plantillaRellenada(plantilla: Plantilla, variables: string[]): string {
+  const partes = [plantilla.encabezado, plantilla.cuerpo, plantilla.pie].filter(Boolean);
+  return partes
+    .join("\n\n")
+    .replace(/\{\{\s*(\d+)\s*\}\}/g, (marca, n) => variables[Number(n) - 1] ?? marca);
+}
+
+export async function enviarPlantilla(
+  waId: string,
+  nombre: string,
+  idioma: string,
+  variables: string[],
+): Promise<string | null> {
+  const componentes = variables.length
+    ? [{
+      type: "body",
+      parameters: variables.map((v) => ({ type: "text", text: String(v).slice(0, 1000) })),
+    }]
+    : [];
+  const respuesta = await fetch(
+    `https://graph.facebook.com/${GRAPH()}/${secreto("WHATSAPP_PHONE_ID")}/messages`,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: waId,
+        type: "template",
+        template: {
+          name: nombre,
+          language: { code: idioma || "es" },
+          ...(componentes.length ? { components: componentes } : {}),
+        },
+      }),
+    },
+  );
+
+  const cuerpo = await respuesta.json().catch(() => ({}));
+  if (!respuesta.ok) {
+    const detalle = cuerpo?.error?.message || `HTTP ${respuesta.status}`;
+    throw new Error(`WhatsApp rechazó la plantilla: ${detalle}`);
+  }
+  return cuerpo?.messages?.[0]?.id ?? null;
 }
 
 export async function enviarTexto(waId: string, texto: string): Promise<string | null> {
