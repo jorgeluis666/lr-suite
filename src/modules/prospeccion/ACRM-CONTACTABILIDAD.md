@@ -180,10 +180,15 @@ página.
   (3 de fábrica; un intento es un día con al menos un saliente posterior al último mensaje real
   del contacto) y espera entre tandas (21 días). La tanda de aparcados existe justo para
   escribirle a quien ya lleva tres intentos: se le pone 0 y pasa.
-- **La lista entra pegada**, desde una hoja (tabulaciones) o desde el CSV que ya se genera (comas
-  dentro de las frases, entre comillas). Las columnas se leen por su título —teléfono, nombre,
-  frase— y por su posición si no hay títulos. El número se normaliza como el de la captura y un
-  repetido no entra dos veces.
+- **La tanda nace de una etiqueta** (migración `20261201200000`): se elige la etiqueta y los
+  destinos son quien está hoy en ella, con el número que sale de su captura o de la clave de su
+  conversación. Cada etiqueta puede llevar su plantilla asignada, así no hay que elegirla cada
+  semana, y a una etiqueta marcada `fuera` la base no deja escribirle. Es lo que hace que la
+  segmentación dinámica sirva de algo: si la etiqueta se mueve con los días, la tanda también.
+- **También entra pegada**, cuando las frases se escriben a mano: desde una hoja (tabulaciones) o
+  desde un CSV (comas dentro de las frases, entre comillas). Las columnas se leen por su título
+  —teléfono, nombre, frase— y por su posición si no hay títulos. El número se normaliza como el
+  de la captura y un repetido no entra dos veces.
 - **El lead se resuelve al crear y se crea al enviar:** a quien se excluye no se le abre ficha. Al
   enviar, el que no era lead entra como `meta_whatsapp` con clave `wa:0:<número>`, y el texto que
   recibió queda en `lr_acrm_mensajes`, así que mueve el embudo y la Historia de Mensajes lo cuenta.
