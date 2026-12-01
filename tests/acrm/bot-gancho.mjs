@@ -40,7 +40,7 @@ const ctx = (config = {}, extra = {}) => ({
   config: {
     zona_horaria: 'America/Lima', tipos: [], duracion_default_min: 30,
     modelo_conversacion: 'm', modelo_validacion: 'm',
-    tope_respuestas: 0, modo_gancho: false, largo_gancho: 320, ...config
+    tope_respuestas: 0, modo_gancho: false, largo_gancho: 320, motivo_reunion: '', ...config
   },
   estandares: {idioma: 'español', largo_max: 700, requisitos_cita: [], siempre: [], nunca: [], derivar_si: [], tono: '', limites: {}, respuesta_segura: 'Te escribe una persona.'},
   conocimiento: [{tipo: 'servicio', titulo: 'Meta Ads', contenido: 'Campañas y reportes.'}],
@@ -102,8 +102,17 @@ assert.equal(A.etapaDeCierre(ctx({tope_respuestas: 4}, {respuestasDadas: 9})).qu
 // El prompt lo dice con palabras, para que el corte lo escriba el modelo y no suene a portazo.
 const prompt = A.promptSistema(ctx({tope_respuestas: 3, modo_gancho: true}, {respuestasDadas: 3}));
 assert.match(prompt, /# Cuánto cuentas por aquí/);
-assert.match(prompt, /no\nañades nada nuevo/);
+assert.match(prompt, /no añades nada nuevo,\npero tampoco te cierras en banda/);
 assert.match(prompt, /máximo 320 caracteres/);
+// El cierre persuade, no corta: lleva el motivo de la llamada y la orden de no sonar a portazo
+// ni repetir la misma frase. Sin esto el tope se nota como un muro.
+assert.match(prompt, /Por chat solo se puede hablar en general/);
+assert.match(prompt, /Nada de «no puedo darte esa información»/);
+assert.match(prompt, /cambia el ángulo/);
+// El motivo lo escribe el equipo en el panel; el del código es solo el de por defecto.
+const propio = ctx({tope_respuestas: 3, motivo_reunion: 'En la llamada te enseño la cuenta de un cliente parecido.'}, {respuestasDadas: 0});
+assert.match(A.promptSistema(propio), /te enseño la cuenta de un cliente parecido/);
+assert.equal(/Por chat solo se puede hablar en general/.test(A.promptSistema(propio)), false);
 // Y mientras quedan respuestas, dice cuántas en vez de mandar cerrar.
 assert.match(A.promptSistema(ctx({tope_respuestas: 3}, {respuestasDadas: 1})), /Te quedan 2 respuestas/);
 // Apagado, el bloque no aparece: quien no use el freno no paga sus líneas en cada mensaje.
@@ -126,6 +135,9 @@ globalThis.__claude = async (p) => { visto = p.system; return {stop_reason: 'end
 await A.revisar('Eso lo vemos en la llamada. ¿Jueves a las 10?', cerrando, [{rol: 'cliente', texto: 'Explícame cómo lo hacen'}]);
 assert.match(visto, /no responderla y llevar la conversación a la llamada es exactamente lo que se le pide/);
 assert.match(visto, /No rechaces un mensaje por quedarse corto/);
+// Y lo que el filtro de reglas duras no puede comprobar porque es tono: que no suene cortante.
+assert.match(visto, /Rechaza el mensaje si niega la información sin dar un motivo/);
+assert.match(visto, /repite palabra por palabra una frase de cierre/);
 // Con los dos frenos apagados, al revisor no se le dice nada de esto.
 visto = '';
 await A.revisar('Hola', ctx(), []);
