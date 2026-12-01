@@ -23,6 +23,13 @@ export type Config = {
   bot_activo: boolean;
   // Con números dentro, el asistente solo contesta a esos. Vacío: contesta a todos.
   numeros_permitidos: string[];
+  // Cuántas respuestas puede dar antes de dejar de informar y dedicarse a cerrar la reunión.
+  // 0: sin tope, se comporta como siempre.
+  tope_respuestas: number;
+  // Respuesta gancho: contesta en corto, lo justo para que se vea que la agencia sabe del tema,
+  // y propone la llamada. El detalle se ve en la reunión, no por WhatsApp.
+  modo_gancho: boolean;
+  largo_gancho: number;
   modelo_conversacion?: string;
   modelo_validacion?: string;
 };
@@ -94,6 +101,11 @@ export async function leerConfig(): Promise<Config> {
     // Se normalizan a dígitos: en el panel se escriben como vengan y aquí se comparan igual que
     // los manda Meta, sin «+», espacios ni guiones.
     numeros_permitidos: lista(fila.numeros_permitidos).map((n) => n.replace(/\D/g, "")).filter(Boolean),
+    tope_respuestas: Math.max(0, Number(fila.tope_respuestas ?? 0)),
+    modo_gancho: fila.modo_gancho === true,
+    // 320 caracteres son dos o tres frases de WhatsApp: suficiente para responder y proponer,
+    // corto para que no quepa una explicación entera.
+    largo_gancho: Math.max(80, Number(fila.largo_gancho ?? 320)),
     // El panel puede cambiar de modelo sin desplegar: Haiku para conversar, Sonnet si hace
     // falta más criterio. Si la fila no trae nada, mandan estos.
     modelo_conversacion: fila.modelo_conversacion || "claude-haiku-5-5",

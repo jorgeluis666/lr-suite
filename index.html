@@ -36124,6 +36124,9 @@
       // El mensaje de prueba se guarda aquí porque probar repinta el módulo: si no, la caja se
       // queda vacía justo cuando se quiere cambiar una palabra y volver a probar.
       let agentesWaPruebaMensaje = "";
+      // Con qué número de respuesta se prueba, para ver qué diría pasado el tope sin tener que
+      // mantener una conversación entera. Vive fuera del dibujo por lo mismo que el mensaje.
+      let agentesWaPruebaRespuestas = 0;
       let agentesWaError = "";
       // Igual que agentesPedido: se pide una vez por ficha abierta. Sin esto cada dibujo volvería a
       // pedir las cuatro lecturas, y un fallo entraría en bucle borrándose a sí mismo.
@@ -36335,7 +36338,7 @@
               .limit(20),
             client
               .from("lr_suite_agenda_config")
-              .select("modelo_conversacion, modelo_validacion, bot_activo, numeros_permitidos")
+              .select("modelo_conversacion, modelo_validacion, bot_activo, numeros_permitidos, tope_respuestas, modo_gancho, largo_gancho")
               .eq("app_id", "lr-suite-agenda")
               .maybeSingle(),
             client
@@ -37499,6 +37502,22 @@
           return;
         }
 
+        if (accion === "guardar-cierre") {
+          await agentesWaEscribir(
+            "wa-cierre",
+            (client) =>
+              client.from("lr_suite_agenda_config").upsert({
+                app_id: "lr-suite-agenda",
+                modo_gancho: document.getElementById("waModoGancho")?.checked === true,
+                largo_gancho: Math.min(2000, Math.max(80, Number(agendaValor("waLargoGancho")) || 320)),
+                tope_respuestas: Math.min(50, Math.max(0, Number(agendaValor("waTopeRespuestas")) || 0)),
+                updated_at: new Date().toISOString()
+              }),
+            "Guardado. Vale desde la siguiente respuesta."
+          );
+          return;
+        }
+
         if (accion === "añadir-conocimiento") {
           const titulo = agendaValor("waNuevoTitulo");
           const contenido = agendaValor("waNuevoContenido");
@@ -37648,12 +37667,13 @@
             return;
           }
           agentesWaPruebaMensaje = mensaje;
+          agentesWaPruebaRespuestas = Math.min(50, Math.max(0, Number(agendaValor("waPruebaRespuestas")) || 0));
           agentesWaPrueba = null;
           agentesAviso = "";
           agentesOcupado = "wa-probar";
           render();
           try {
-            agentesWaPrueba = await agendaLlamar("probar", { mensaje });
+            agentesWaPrueba = await agendaLlamar("probar", { mensaje, respuestas: agentesWaPruebaRespuestas });
           } catch (error) {
             agentesAviso = `No se pudo probar: ${error?.message || error}`;
           }
@@ -37858,6 +37878,57 @@
               <div class="agenda-acciones" style="padding:0">
                 <button class="btn primary" type="button" data-agentes-wa="guardar-modelos" ${agentesOcupado === "wa-modelos" ? "disabled" : ""}>
                   ${agentesOcupado === "wa-modelos" ? "Guardando…" : "Guardar los modelos"}
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // Cuánto cuenta antes de pedir la reunión.
+      //
+      // El asistente sabe casi todo lo que sabe la agencia, y eso tiene un precio que no se ve: el
+      // prospecto se va satisfecho y sin reunión. Aquí se decide cuánto suelta por WhatsApp y
+      // cuándo deja de informar para dedicarse a cerrar la llamada.
+      //
+      // Las dos cosas las comprueba el filtro en código, no son un consejo al modelo: en modo
+      // gancho un mensaje largo se frena, y pasado el tope se frena el que no proponga la reunión.
+      function agentesWaCierreHtml() {
+        if (agentesWaError || !agentesWaConfig) return "";
+        const tope = Number(agentesWaConfig.tope_respuestas ?? 0);
+        const gancho = agentesWaConfig.modo_gancho === true;
+        return `
+          <div class="panel">
+            <div class="panel-head">
+              <strong>Cuánto cuenta antes de la cita</strong>
+              ${gancho || tope ? badge(gancho && tope ? `Gancho · ${fmtNumber(tope)} respuestas` : gancho ? "Gancho" : `${fmtNumber(tope)} respuestas`, "green") : badge("Responde sin tope", "")}
+              <p class="small">
+                Contesta tan bien que el prospecto se va satisfecho y sin reunión: la conversación
+                se resuelve sola y la llamada, que es lo que vende, no llega a proponerse en serio.
+                Esto pone el freno. Lo comprueba el filtro, no es un consejo al modelo.
+              </p>
+            </div>
+            <div class="agenda-form">
+              <label class="agenda-field ancho acrm-ficha-auto" style="display:flex;align-items:center;gap:8px">
+                <input type="checkbox" id="waModoGancho" ${gancho ? "checked" : ""} />
+                Respuestas gancho: contesta en corto, dice qué hacemos y para quién funciona, y abre la llamada. El cómo se ve en la reunión.
+              </label>
+              <label class="agenda-field">
+                <span>Largo de una respuesta gancho</span>
+                <input class="agenda-input" type="number" min="80" max="2000" step="10" id="waLargoGancho" value="${Number(agentesWaConfig.largo_gancho ?? 320)}" />
+              </label>
+              <label class="agenda-field">
+                <span>Respuestas con información antes de cerrar (0: sin tope)</span>
+                <input class="agenda-input" type="number" min="0" max="50" step="1" id="waTopeRespuestas" value="${tope}" />
+              </label>
+              <p class="small muted" style="grid-column:1/-1;margin:0">
+                ${tope
+                  ? `A partir de la respuesta ${fmtNumber(tope + 1)} no añade información nueva: reconoce lo que le preguntan y propone dos horarios. Si le dicen que no dos veces, pasa la conversación al equipo.`
+                  : "Sin tope, responde todas las veces que haga falta. El tope se cuenta por conversación y se reinicia con cada contacto nuevo."}
+              </p>
+              <div class="agenda-acciones" style="padding:0">
+                <button class="btn primary" type="button" data-agentes-wa="guardar-cierre" ${agentesOcupado === "wa-cierre" ? "disabled" : ""}>
+                  ${agentesOcupado === "wa-cierre" ? "Guardando…" : "Guardar"}
                 </button>
               </div>
             </div>
@@ -38098,6 +38169,13 @@
                 <span>Mensaje de un cliente</span>
                 <textarea class="agenda-area" id="waPruebaMensaje" placeholder="Hola, ¿cuánto cobran por manejar mis redes?">${escapeHtml(agentesWaPruebaMensaje)}</textarea>
               </label>
+              ${Number(agentesWaConfig?.tope_respuestas ?? 0)
+                ? `<label class="agenda-field">
+                     <span>Como si ya hubiera contestado… veces</span>
+                     <input class="agenda-input" type="number" min="0" max="50" step="1" id="waPruebaRespuestas" value="${fmtNumber(agentesWaPruebaRespuestas)}" />
+                     <span class="small muted">Con ${fmtNumber(Number(agentesWaConfig.tope_respuestas))} o más, se prueba lo que diría cuando ya solo le toca cerrar la reunión.</span>
+                   </label>`
+                : ""}
               <div class="agenda-acciones" style="padding:0">
                 <button class="btn" type="button" data-agentes-wa="probar" ${agentesOcupado === "wa-probar" ? "disabled" : ""}>
                   ${agentesOcupado === "wa-probar" ? "Probando…" : "Ver qué responderías"}
@@ -38486,7 +38564,7 @@
             `${esWa ? agentesWaCanalHtml() : ""}${agentesFichaCabeceraHtml(fila, agente)}${esWa ? agentesWaModelosHtml() : ""}`,
             esWa ? "Configurable" : "Solo informativo"],
           ["ag-instrucciones", "Instrucciones", "Las reglas con las que redacta cada respuesta",
-            esWa ? agentesWaEstandaresHtml() : agentesMarcoHtml(agente), "Configurable"],
+            esWa ? `${agentesWaEstandaresHtml()}${agentesWaCierreHtml()}` : agentesMarcoHtml(agente), "Configurable"],
           ["ag-conocimiento", "Conocimiento", "Lo que sabe del negocio y puede decir",
             `${esWa ? agentesWaConocimientoHtml() : ""}${agentesRecursosHtml()}`, "Configurable"],
           ["ag-herramientas", "Herramientas", "Lo que puede hacer además de escribir",

@@ -60,6 +60,9 @@ export type Contexto = {
   conocimiento: Conocimiento[];
   // Afinación de criterio: respuestas pulidas por el equipo, con la regla que las explica.
   criterios?: Criterio[];
+  // Cuántas respuestas lleva dadas el asistente en esta conversación, contando la que está a
+  // punto de escribir. Con ella sabe en qué momento está: informando, o ya cerrando.
+  respuestasDadas?: number;
   // Lo que pasó mientras se redactaba: el filtro lo usa para no dejar pasar un «ya quedó
   // agendado» cuando no se agendó nada.
   citaCreada: null | { inicio: string; etiqueta: string; meet: string | null };
@@ -161,6 +164,52 @@ ${ejemplos}
 `;
 }
 
+// ── Cuánto puede contar antes de pedir la reunión ──────────────────────────
+// El asistente sabe casi todo lo que sabe la agencia, y eso tiene un precio que no se ve: el
+// prospecto se va satisfecho y sin reunión. La conversación se resolvió sola y la llamada, que es
+// lo que vende, no llegó a proponerse en serio.
+//
+// Por eso la cuenta de turnos. No es un adorno del prompt: el filtro comprueba en código que, a
+// partir del tope, la respuesta proponga la reunión, y que en modo gancho no se pase de largo.
+// Lo que el modelo recibe aquí es en qué momento está, para que lo escriba él y no suene a corte.
+export function etapaDeCierre(ctx: Contexto): { gancho: boolean; cerrando: boolean; quedan: number } {
+  const tope = Number(ctx.config.tope_respuestas || 0);
+  const dadas = Number(ctx.respuestasDadas || 0);
+  // Con una cita ya hecha no hay nada que cerrar: la conversación sigue con normalidad.
+  const cerrando = tope > 0 && dadas >= tope && !ctx.citaCreada;
+  return { gancho: ctx.config.modo_gancho === true, cerrando, quedan: tope ? Math.max(0, tope - dadas) : 0 };
+}
+
+function bloqueCierre(ctx: Contexto): string {
+  const { gancho, cerrando, quedan } = etapaDeCierre(ctx);
+  if (!gancho && !ctx.config.tope_respuestas) return "";
+
+  const partes: string[] = ["# Cuánto cuentas por aquí"];
+  if (gancho) {
+    partes.push(
+      `Respondes en corto: una o dos frases, como máximo ${ctx.config.largo_gancho} caracteres. Dices QUÉ
+hacemos y para quién funciona, nunca el CÓMO —ni pasos, ni listas de lo que incluye, ni cómo se
+monta—. Eso es justo lo que se ve en la reunión, y decirlo aquí la deja sin motivo. Cada respuesta
+termina abriendo la llamada con ${ASESOR}.`,
+    );
+  }
+  if (cerrando) {
+    partes.push(
+      `Ya diste las respuestas de información que te tocaban en esta conversación. A partir de ahora no
+añades nada nuevo: contestas con una frase que reconozca lo que pregunta y propones la reunión con
+dos horarios concretos de ver_huecos. Si insiste en que le expliques más por aquí, dile con
+amabilidad que eso se ve mejor en la llamada, y ofrécela otra vez. Si ya la rechazó dos veces,
+usa transferir_a_humano.`,
+    );
+  } else if (ctx.config.tope_respuestas) {
+    partes.push(
+      `Te quedan ${quedan} ${quedan === 1 ? "respuesta" : "respuestas"} con información antes de dedicarte solo a
+cerrar la reunión. Aprovéchalas: no las gastes en explicar de más.`,
+    );
+  }
+  return partes.join("\n") + "\n\n";
+}
+
 export function promptSistema(ctx: Contexto): string {
   const { config, estandares, conversacion } = ctx;
   const tipos = config.tipos.length
@@ -230,7 +279,7 @@ ${estandares.saludo}
 Son muestras de tono y de forma, no respuestas para repetir tal cual:
 ${estandares.ejemplos}
 
-` : ""}${bloqueCriterio(ctx.criterios)}# Lo que sabes del negocio
+` : ""}${bloqueCierre(ctx)}${bloqueCriterio(ctx.criterios)}# Lo que sabes del negocio
 ${bloqueConocimiento(ctx.conocimiento)}
 
 # Tipos de reunión
@@ -762,10 +811,29 @@ export function reglasDuras(borrador: string, ctx: Contexto): string[] {
 
   if (!borrador.trim()) return ["El borrador está vacío."];
 
-  if (borrador.length > estandares.largo_max) {
+  // El largo: el de los estándares, o el del modo gancho si está encendido, que es más corto.
+  // Es la parte comprobable de «no lo cuentes todo por WhatsApp»: una explicación entera no cabe
+  // en dos frases, así que el tope de caracteres hace de verdad lo que el prompt pide.
+  const { gancho, cerrando } = etapaDeCierre(ctx);
+  const largoMax = gancho ? Math.min(estandares.largo_max, ctx.config.largo_gancho) : estandares.largo_max;
+  if (borrador.length > largoMax) {
     observaciones.push(
-      `El mensaje tiene ${borrador.length} caracteres y el máximo es ${estandares.largo_max}.`,
+      `El mensaje tiene ${borrador.length} caracteres y el máximo es ${largoMax}` +
+        `${gancho && largoMax !== estandares.largo_max ? " (respuesta gancho)" : ""}.`,
     );
+  }
+
+  // Pasado el tope, una respuesta que no lleva a la reunión no sale. Se da por buena de tres
+  // maneras, porque el cierre no siempre se escribe igual: ya se reservó, se ofrecieron huecos
+  // reales en este turno, o el texto nombra la llamada. Sin ninguna de las tres, el asistente
+  // estaría siguiendo la conversación justo cuando debía cerrarla.
+  if (cerrando) {
+    const nombraLaCita = /reuni[oó]n|llamada|agendar|agendamos|cita|horario|videollamada|meet/i.test(borrador);
+    if (!ctx.citaCreada && !ctx.huecosOfrecidos.length && !nombraLaCita) {
+      observaciones.push(
+        "Ya pasó el tope de respuestas con información y este mensaje no propone la reunión.",
+      );
+    }
   }
 
   // Precios: todo monto que diga tiene que estar en el conocimiento. Se compara la parte entera

@@ -121,6 +121,12 @@ async function atender(entrante: Entrante, inicio: number) {
   };
 
   const previos = await historial(entrante.waId, 20);
+  // Cuántas veces ha contestado ya el asistente aquí. Se cuenta sobre los últimos 20 mensajes y
+  // no sobre la conversación entera: con un tope de tres o cuatro, que es para lo que sirve, los
+  // veinte últimos lo cubren de sobra, y en una conversación más larga la cuenta se queda corta
+  // por arriba —sigue por encima del tope—, que es el lado seguro.
+  ctx.respuestasDadas = previos.filter((m) => m.rol === "asistente").length;
+
   const resultado = await responder(ctx, previos);
 
   const waMessageId = await enviarTexto(entrante.waId, resultado.texto);

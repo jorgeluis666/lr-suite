@@ -415,6 +415,12 @@ Deno.serve(async (peticion) => {
       const waId = String(cuerpo.wa_id || "prueba");
       const ctx = { ...(await contexto(waId)), prueba: true };
       const previos = cuerpo.wa_id ? await historial(waId, 10) : [];
+      // Con qué número de respuesta se prueba. Sirve para ver qué diría pasado el tope sin tener
+      // que mantener una conversación de cuatro mensajes: en una conversación real se cuenta
+      // sola, aquí se dice. Sobre la conversación real manda lo que haya en el hilo.
+      ctx.respuestasDadas = cuerpo.wa_id
+        ? previos.filter((m) => m.rol === "asistente").length
+        : Math.max(0, Number(cuerpo.respuestas ?? 0));
 
       // Se prueba por responder(), el mismo camino que recorre un mensaje de WhatsApp de verdad.
       // Antes la prueba redactaba y filtraba por su cuenta, y por eso enseñaba otra cosa que la que

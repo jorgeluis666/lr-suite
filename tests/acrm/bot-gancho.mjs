@@ -1,0 +1,104 @@
+// El freno que impide que el asistente resuelva la consulta y se quede sin reunión.
+//
+// Dos reglas, las dos comprobadas en código y no sugeridas al modelo:
+//   · modo gancho: la respuesta no puede pasarse del largo corto, que es lo que hace imposible
+//     meter una explicación entera en un mensaje;
+//   · tope de respuestas: pasado el tope, un mensaje que no lleva a la reunión no sale.
+//
+// asistente.ts es de Deno; se empaqueta con esbuild con Claude y Supabase de mentira, igual que
+// bot-formato.mjs, para probar el código real sin llamar a nadie.
+import {build} from 'esbuild';
+import {mkdtempSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import assert from 'node:assert/strict';
+
+const dir = mkdtempSync(join(tmpdir(), 'bot-gancho-'));
+writeFileSync(join(dir, 'anthropic.js'), `export default class { constructor(){ this.messages = {create: (p) => globalThis.__claude(p)}; } }`);
+writeFileSync(join(dir, 'supabase.js'), `export function createClient(){ return globalThis.__db; }`);
+const salida = join(dir, 'asistente.mjs');
+await build({
+  entryPoints: [fileURLToPath(new URL('../../supabase/functions/_shared/asistente.ts', import.meta.url))],
+  bundle: true, format: 'esm', platform: 'neutral', outfile: salida, logLevel: 'silent',
+  alias: {'@anthropic-ai/sdk': join(dir, 'anthropic.js'), '@supabase/supabase-js': join(dir, 'supabase.js')}
+});
+globalThis.Deno = {env: {get: (k) => ({ANTHROPIC_API_KEY: 'x', SUPABASE_URL: 'https://p.test', SUPABASE_SERVICE_ROLE_KEY: 'k'})[k]}};
+globalThis.__db = {from: () => ({select: () => ({eq: () => ({maybeSingle: async () => ({data: null, error: null})})})}), rpc: async () => ({data: null, error: null})};
+const A = await import(pathToFileURL(salida).href);
+
+const ctx = (config = {}, extra = {}) => ({
+  conversacion: {wa_id: '51987654321', etapa: 'diagnostico', resumen: '', estado: 'bot'},
+  config: {
+    zona_horaria: 'America/Lima', tipos: [], duracion_default_min: 30,
+    modelo_conversacion: 'm', modelo_validacion: 'm',
+    tope_respuestas: 0, modo_gancho: false, largo_gancho: 320, ...config
+  },
+  estandares: {idioma: 'español', largo_max: 700, requisitos_cita: [], siempre: [], nunca: [], derivar_si: [], tono: '', limites: {}, respuesta_segura: 'Te escribe una persona.'},
+  conocimiento: [{tipo: 'servicio', titulo: 'Meta Ads', contenido: 'Campañas y reportes.'}],
+  citaCreada: null, huecosOfrecidos: [], ...extra
+});
+
+const largo = (n) => 'Te cuento cómo lo hacemos paso a paso. '.repeat(Math.ceil(n / 38)).slice(0, n);
+const cierreDe = (o) => o.find((x) => /no propone la reuni/.test(x));
+const largoDe = (o) => o.find((x) => /caracteres y el m[aá]ximo/.test(x));
+
+// ── Modo gancho: el largo ─────────────────────────────────────────────────
+// Sin el modo, 400 caracteres entran de sobra: el tope de los estándares es 700.
+assert.equal(largoDe(A.reglasDuras(largo(400), ctx())), undefined);
+// Con el modo encendido, no. Es la parte comprobable de «no lo expliques todo por WhatsApp».
+const corto = A.reglasDuras(largo(400), ctx({modo_gancho: true}));
+assert.match(largoDe(corto), /el máximo es 320 \(respuesta gancho\)/);
+// Y una respuesta de dos frases pasa.
+assert.equal(largoDe(A.reglasDuras('Llevamos campañas de Meta Ads para marcas como la tuya. ¿Te va una llamada corta esta semana?', ctx({modo_gancho: true}))), undefined);
+// El gancho nunca alarga: si los estándares piden menos, manda el de los estándares.
+const ctxCorto = ctx({modo_gancho: true, largo_gancho: 900});
+ctxCorto.estandares.largo_max = 200;
+assert.match(largoDe(A.reglasDuras(largo(400), ctxCorto)), /el máximo es 200/);
+
+// ── El tope de respuestas ─────────────────────────────────────────────────
+const sinCita = 'Depende mucho del rubro y de lo que ya tengas montado.';
+// Sin tope configurado, el freno no existe: se comporta como siempre.
+assert.equal(cierreDe(A.reglasDuras(sinCita, ctx({tope_respuestas: 0}, {respuestasDadas: 9}))), undefined);
+// Con tope 3 y dos respuestas dadas, todavía está informando.
+assert.equal(cierreDe(A.reglasDuras(sinCita, ctx({tope_respuestas: 3}, {respuestasDadas: 2}))), undefined);
+// Con las tres dadas, una respuesta que sigue la conversación sin proponer nada no sale.
+assert.match(
+  cierreDe(A.reglasDuras(sinCita, ctx({tope_respuestas: 3}, {respuestasDadas: 3}))),
+  /no propone la reunión/
+);
+// Nombrar la llamada basta: el cierre no siempre se escribe ofreciendo horas.
+assert.equal(
+  cierreDe(A.reglasDuras('Eso lo vemos mejor en una llamada corta con Diego, ¿te parece?', ctx({tope_respuestas: 3}, {respuestasDadas: 3}))),
+  undefined
+);
+// Haber ofrecido huecos reales también, aunque el texto no diga la palabra.
+assert.equal(
+  cierreDe(A.reglasDuras('¿El jueves a las 10 o el viernes a las 4?', ctx({tope_respuestas: 3}, {respuestasDadas: 3, huecosOfrecidos: ['2026-12-03T15:00:00Z']}))),
+  undefined
+);
+// Y con la cita ya hecha no hay nada que cerrar: la conversación sigue con normalidad.
+assert.equal(
+  cierreDe(A.reglasDuras(sinCita, ctx({tope_respuestas: 3}, {respuestasDadas: 8, citaCreada: {inicio: 'x', etiqueta: 'jueves', meet: null}}))),
+  undefined
+);
+
+// ── La etapa que ve el modelo ─────────────────────────────────────────────
+assert.deepEqual(
+  A.etapaDeCierre(ctx({tope_respuestas: 4, modo_gancho: true}, {respuestasDadas: 1})),
+  {gancho: true, cerrando: false, quedan: 3}
+);
+assert.equal(A.etapaDeCierre(ctx({tope_respuestas: 4}, {respuestasDadas: 4})).cerrando, true);
+assert.equal(A.etapaDeCierre(ctx({tope_respuestas: 4}, {respuestasDadas: 9})).quedan, 0);
+
+// El prompt lo dice con palabras, para que el corte lo escriba el modelo y no suene a portazo.
+const prompt = A.promptSistema(ctx({tope_respuestas: 3, modo_gancho: true}, {respuestasDadas: 3}));
+assert.match(prompt, /# Cuánto cuentas por aquí/);
+assert.match(prompt, /no\nañades nada nuevo/);
+assert.match(prompt, /máximo 320 caracteres/);
+// Y mientras quedan respuestas, dice cuántas en vez de mandar cerrar.
+assert.match(A.promptSistema(ctx({tope_respuestas: 3}, {respuestasDadas: 1})), /Te quedan 2 respuestas/);
+// Apagado, el bloque no aparece: quien no use el freno no paga sus líneas en cada mensaje.
+assert.equal(/# Cuánto cuentas por aquí/.test(A.promptSistema(ctx())), false);
+
+console.log('✓ gancho: el largo corto y el cierre obligado pasado el tope, comprobados en código');
