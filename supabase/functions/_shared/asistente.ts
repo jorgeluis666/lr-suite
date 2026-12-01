@@ -1039,7 +1039,12 @@ export async function revisar(
     `comprobar con eso. En concreto: si el mensaje llama a la persona por su nombre, dalo por ` +
     `bueno salvo que el último mensaje diga otra cosa; y las horas listadas abajo las devolvió la ` +
     `agenda de verdad en este turno, así que ofrecerlas —con cifras de reloj, que es como se ` +
-    `eligen— es correcto.\n\n` +
+    `eligen— es correcto.\n` +
+    // La fecha de hoy la tiene el que redacta y no la tenía el que revisa, así que un «hoy,
+    // martes» correcto se devolvía por «ese dato no está en el contexto». Costaba un intento y
+    // dejaba la frase peor: «el martes 1 de diciembre» donde cabía «hoy».
+    `Hoy es ${hoyEn(ctx.config.zona_horaria)} en hora de Lima: decir «hoy», «mañana» o el día de ` +
+    `la semana que corresponda a esa fecha es correcto y no hay que rechazarlo.\n\n` +
     `# Último mensaje del cliente\n${ultimoCliente || "(no disponible)"}\n\n` +
     `# Horas que la agenda devolvió en este turno\n${
       huecos || "(ninguna: el asistente no consultó la agenda)"

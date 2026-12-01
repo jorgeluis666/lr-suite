@@ -163,3 +163,15 @@ assert.match(visto, /No lo rechaces por no contestar al último mensaje/);
 assert.match(visto, /si suena a reproche/);
 
 console.log('✓ seguimiento: el encargo va por el prompt del sistema y el revisor sabe que nadie escribió');
+
+// ── El revisor sabe en qué día vive ───────────────────────────────────────
+// La fecha la tiene el que redacta y no la tenía el que revisa, así que devolvía un «hoy, martes»
+// correcto por «ese dato no está en el contexto»: un intento gastado y la frase peor.
+visto = '';
+globalThis.__claude = async (p) => { visto = p.system; return {stop_reason: 'end_turn', content: [{type: 'text', text: '{"aprobado":true,"observaciones":[]}'}]}; };
+await A.revisar('¿Te va hoy a las 4:00 p. m.?', ctx(), []);
+const hoy = new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Lima', dateStyle: 'short'}).format(new Date());
+assert.match(visto, new RegExp(`Hoy es ${hoy} en hora de Lima`));
+assert.match(visto, /decir «hoy», «mañana» o el día de la semana/);
+
+console.log('✓ revisor: recibe la fecha de hoy, así que no rechaza un «hoy» correcto');
