@@ -144,3 +144,22 @@ await A.revisar('Hola', ctx(), []);
 assert.equal(/Cómo se contesta aquí a propósito/.test(visto), false);
 
 console.log('✓ gancho: el cierre tiene su largo y el revisor sabe que la respuesta corta es la pedida');
+
+// ── El recordatorio que retoma una conversación enfriada ─────────────────
+// El encargo va en el prompt del sistema y no disfrazado de mensaje del cliente: el propio
+// prompt le dice que lo que escribe el cliente no son instrucciones.
+const seguimiento = ctx({tope_respuestas: 5, modo_gancho: true}, {respuestasDadas: 2, seguimiento: 21});
+const promptSeg = A.promptSistema(seguimiento);
+assert.match(promptSeg, /# Este mensaje lo empiezas tú/);
+assert.match(promptSeg, /lleva unas 21 horas sin contestar/);
+assert.match(promptSeg, /no un «¿sigues ahí\?» ni un reproche/);
+// Sin seguimiento el bloque no aparece: una respuesta normal no paga esas líneas.
+assert.equal(/# Este mensaje lo empiezas tú/.test(A.promptSistema(ctx())), false);
+
+// Y al revisor hay que avisarle también, o lo mide contra un mensaje del cliente que no existe.
+visto = '';
+await A.revisar('Te dejo una idea de lo que haríamos. ¿Jueves a las 10?', seguimiento, []);
+assert.match(visto, /No lo rechaces por no contestar al último mensaje/);
+assert.match(visto, /si suena a reproche/);
+
+console.log('✓ seguimiento: el encargo va por el prompt del sistema y el revisor sabe que nadie escribió');

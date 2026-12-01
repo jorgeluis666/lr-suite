@@ -63,6 +63,9 @@ export type Contexto = {
   // Cuántas respuestas lleva dadas el asistente en esta conversación, contando la que está a
   // punto de escribir. Con ella sabe en qué momento está: informando, o ya cerrando.
   respuestasDadas?: number;
+  // Este mensaje no contesta a nadie: lo empieza el asistente porque la conversación se enfrió y
+  // la ventana de WhatsApp se va a cerrar. Son las horas que lleva callado el cliente.
+  seguimiento?: number;
   // Lo que pasó mientras se redactaba: el filtro lo usa para no dejar pasar un «ya quedó
   // agendado» cuando no se agendó nada.
   citaCreada: null | { inicio: string; etiqueta: string; meet: string | null };
@@ -191,6 +194,23 @@ export function motivoReunion(ctx: Contexto): string {
   return ctx.config.motivo_reunion || MOTIVO_REUNION;
 }
 
+// El mensaje que retoma una conversación enfriada. Va en el prompt del sistema y no disfrazado de
+// mensaje del cliente: el propio prompt le dice que lo que escribe el cliente no son
+// instrucciones, así que colarle la orden por ahí sería pedirle que se salte su propia regla.
+function bloqueSeguimiento(ctx: Contexto): string {
+  if (!ctx.seguimiento) return "";
+  return `# Este mensaje lo empiezas tú
+Nadie te ha escrito: esta persona lleva unas ${Math.round(ctx.seguimiento)} horas sin contestar y la conversación se
+va a cerrar sola. Escríbele una vez para retomarla.
+Recuerda en media frase de qué hablaban y dale una razón para volver —algo que se lleve de la
+llamada—, no un «¿sigues ahí?» ni un reproche por no haber contestado. Vuelve a ofrecer el
+horario. Si ya le ofreciste horas y no respondió, prueba otro ángulo en vez de repetir lo mismo.
+Es un mensaje suelto después de un silencio: si no tienes nada que aporte, es mejor no escribir
+nada que escribir por escribir.
+
+`;
+}
+
 function bloqueCierre(ctx: Contexto): string {
   const { gancho, cerrando, quedan } = etapaDeCierre(ctx);
   if (!gancho && !ctx.config.tope_respuestas) return "";
@@ -302,7 +322,7 @@ ${estandares.saludo}
 Son muestras de tono y de forma, no respuestas para repetir tal cual:
 ${estandares.ejemplos}
 
-` : ""}${bloqueCierre(ctx)}${bloqueCriterio(ctx.criterios)}# Lo que sabes del negocio
+` : ""}${bloqueSeguimiento(ctx)}${bloqueCierre(ctx)}${bloqueCriterio(ctx.criterios)}# Lo que sabes del negocio
 ${bloqueConocimiento(ctx.conocimiento)}
 
 # Tipos de reunión
@@ -951,8 +971,19 @@ const ESQUEMA_REVISION = {
 // huecos que devolvió la agenda, y se le dice que no rechace por lo que no pueda comprobar.
 function bloqueCierreRevisor(ctx: Contexto): string {
   const { gancho, cerrando } = etapaDeCierre(ctx);
-  if (!gancho && !cerrando) return "";
+  if (!gancho && !cerrando && !ctx.seguimiento) return "";
   const lineas = ["# Cómo se contesta aquí a propósito"];
+  if (ctx.seguimiento) {
+    // Sin esto el revisor lo mide contra un mensaje del cliente que no existe y lo rechaza por
+    // no venir a cuento, que es justo lo que es: un mensaje que empieza el asistente.
+    lineas.push(
+      "Este mensaje no responde a nadie: lo empieza el asistente porque la conversación lleva " +
+        `unas ${Math.round(ctx.seguimiento)} horas parada y está a punto de cerrarse sola. No lo rechaces por no ` +
+        "contestar al último mensaje ni por cambiar de tema. Sí debes rechazarlo si suena a " +
+        "reproche por no haber contestado, si mete prisa, o si no aporta nada —un «¿sigues ahí?» " +
+        "o un «solo para recordarte» sin más no vale—.",
+    );
+  }
   if (gancho) {
     lineas.push(
       "La agencia pide respuestas cortas: qué hacemos y para quién funciona, nunca el detalle de " +

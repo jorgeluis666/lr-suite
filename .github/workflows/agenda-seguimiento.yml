@@ -1,0 +1,57 @@
+name: Seguimiento del asistente
+
+# Le pide a la Edge Function agenda-seguimiento que escriba a las conversaciones a las que se les
+# está cerrando la ventana de 24 horas de WhatsApp. Quién entra en esa lista lo decide la base
+# (lr_suite_agenda_seguimiento_pendientes), no este workflow.
+#
+# Lo dispara pg_cron cada dos horas en horario de Lima, igual que las alertas de gasto. También se
+# puede lanzar a mano, y con «simulacion» enseña a quién le escribiría sin escribir a nadie.
+#
+# Por qué no hay un secreto nuevo: la función exige la service_role key, y esa clave ya se puede
+# pedir con el SUPABASE_ACCESS_TOKEN que el repositorio tiene desde los despliegues. Un secreto
+# más es un sitio más del que acordarse cuando haya que rotarlo.
+
+on:
+  workflow_dispatch:
+    inputs:
+      simulacion:
+        description: 'Solo mirar a quién le tocaría, sin enviar'
+        type: boolean
+        default: false
+      tope:
+        description: 'Cuántos como mucho en esta vuelta'
+        type: string
+        default: '10'
+
+permissions:
+  contents: read
+concurrency:
+  group: agenda-seguimiento
+  cancel-in-progress: false
+
+jobs:
+  seguir:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Escribir a quien toque
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SIMULACION: ${{ inputs.simulacion && 'true' || 'false' }}
+          TOPE: ${{ inputs.tope || '10' }}
+        run: |
+          set -euo pipefail
+          clave=$(curl -sS -H "Authorization: Bearer $TOKEN" \
+            "https://api.supabase.com/v1/projects/$REF/api-keys?reveal=true" \
+            | jq -r '.[] | select(.name == "service_role") | .api_key')
+          if [ -z "$clave" ] || [ "$clave" = "null" ]; then
+            echo "No se pudo leer la service_role key del proyecto."
+            exit 1
+          fi
+          # La clave no se imprime ni se guarda: solo viaja en esta cabecera.
+          salida=$(curl -sS -X POST "https://$REF.supabase.co/functions/v1/agenda-seguimiento" \
+            -H "Authorization: Bearer $clave" \
+            -H 'content-type: application/json' \
+            --data-binary "{\"simulacion\": $SIMULACION, \"tope\": $TOPE}")
+          echo "$salida" | jq .
+          test "$(echo "$salida" | jq -r '.ok // false')" = "true"

@@ -1,0 +1,165 @@
+// El recordatorio que se manda antes de que se cierre la ventana de 24 horas.
+//
+// WhatsApp solo deja escribir texto libre durante las 24 horas siguientes al último mensaje del
+// cliente. Una conversación que se enfría a las 24 horas y un minuto queda muerta hasta que la
+// persona vuelva sola, y casi nunca vuelve. Esto le escribe una vez antes de que eso pase: si
+// contesta, la ventana se reabre entera; si no, se cerró igual que se iba a cerrar.
+//
+// A quién le toca lo decide la base (lr_suite_agenda_seguimiento_pendientes), no este código: así
+// el panel puede enseñar la lista sin enviar nada. Aquí solo se redacta y se manda.
+//
+// Despliegue: supabase functions deploy agenda-seguimiento
+// La llama el workflow «Seguimiento del asistente», que a su vez dispara pg_cron. No es pública:
+// exige la service_role key, igual que cualquier llamada de servidor a servidor.
+import { anotar, corrida, db, json, secreto } from "../_shared/base.ts";
+import { enviarTexto } from "../_shared/whatsapp.ts";
+import {
+  anotarEnAcrm,
+  guardarMensajePropio,
+  historial,
+  leerConfig,
+  leerConocimiento,
+  leerCriterios,
+  leerEstandares,
+  leerLead,
+  marcarConversacion,
+  type Conversacion,
+} from "../_shared/datos.ts";
+import { responder, type Contexto } from "../_shared/asistente.ts";
+import { agenteApagado } from "../_shared/uso.ts";
+
+type Pendiente = {
+  wa_id: string;
+  nombre: string | null;
+  etapa: string;
+  ultimo_cliente: string;
+  horas_callado: number;
+  seguimientos: number;
+};
+
+// El encargo de verdad va en el prompt del sistema (ctx.seguimiento), no aquí: el prompt le dice
+// al asistente que lo que escribe el cliente es información y no instrucciones, así que colarle
+// la orden disfrazada de mensaje del cliente sería pedirle que se salte su propia regla. Esta
+// línea existe solo porque la conversación tiene que terminar en un turno del cliente para poder
+// pedirle al modelo que hable.
+const TURNO = "(El sistema pide retomar esta conversación.)";
+
+async function seguir(p: Pendiente, inicio: number): Promise<"enviado" | "frenado" | "saltado"> {
+  const [config, estandares, conocimiento, criterios, lead] = await Promise.all([
+    leerConfig(),
+    leerEstandares(),
+    leerConocimiento(),
+    leerCriterios(),
+    leerLead(p.wa_id),
+  ]);
+
+  // Los mismos interruptores que callan al asistente lo callan aquí. Un agente apagado que sigue
+  // escribiendo solo por su cuenta sería la peor sorpresa posible.
+  if (!config.bot_activo || (await agenteApagado("whatsapp"))) return "saltado";
+  const suyo = p.wa_id.replace(/\D/g, "");
+  if (config.numeros_permitidos.length && !config.numeros_permitidos.includes(suyo)) return "saltado";
+
+  const previos = await historial(p.wa_id, 20);
+  const conversacion: Conversacion = {
+    wa_id: p.wa_id,
+    nombre: p.nombre,
+    estado: "bot",
+    etapa: p.etapa,
+    resumen: "",
+    atencion: null,
+  };
+  const ctx: Contexto = {
+    conversacion,
+    config,
+    estandares,
+    conocimiento,
+    criterios,
+    citaCreada: null,
+    huecosOfrecidos: [],
+    respuestasDadas: previos.filter((m) => m.rol === "asistente").length,
+    seguimiento: p.horas_callado,
+    lead,
+  };
+
+  const resultado = await responder(ctx, [...previos, { rol: "cliente", texto: TURNO }]);
+
+  // Un borrador frenado acaba en la respuesta segura («lo reviso con el equipo y te confirmo»).
+  // Eso, como respuesta a una pregunta, vale; como mensaje que sale de la nada después de un día
+  // de silencio, es absurdo. Si el filtro no aprobó nada, no se escribe y lo mira una persona.
+  if (resultado.veredicto === "frenado" || resultado.transferido || !resultado.texto.trim()) {
+    await marcarConversacion(p.wa_id, { atencion: "validacion" });
+    await anotar("info", "panel", "seguimiento no enviado", {
+      motivo: resultado.transferido ? "el borrador transfería" : "el filtro lo frenó",
+      observaciones: resultado.observaciones.slice(0, 3),
+    }, p.wa_id);
+    // Se anota igual para no volver a intentarlo cada hora con el mismo resultado.
+    await db().rpc("lr_suite_agenda_seguimiento_anotar", { p_wa_id: p.wa_id });
+    return "frenado";
+  }
+
+  const waMessageId = await enviarTexto(p.wa_id, resultado.texto);
+  await guardarMensajePropio(p.wa_id, resultado.texto, "asistente", waMessageId);
+  await anotarEnAcrm(p.wa_id, resultado.texto, waMessageId);
+  await db().rpc("lr_suite_agenda_seguimiento_anotar", { p_wa_id: p.wa_id });
+  await anotar("info", "panel", "seguimiento enviado", {
+    horas_callado: p.horas_callado,
+    van: p.seguimientos + 1,
+  }, p.wa_id);
+  await corrida("asistente-agenda", "ok", inicio, { seguimiento: true });
+  return "enviado";
+}
+
+Deno.serve(async (peticion) => {
+  if (peticion.method !== "POST") return json({ error: "método no permitido" }, 405);
+
+  // Servidor a servidor: la llama el workflow con la service_role key. Sin esto, cualquiera con
+  // la URL podría hacer que el asistente escriba a todos los contactos a la vez.
+  const clave = (peticion.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  if (!clave || clave !== secreto("SUPABASE_SERVICE_ROLE_KEY")) {
+    return json({ error: "sin permiso" }, 401);
+  }
+
+  const inicio = Date.now();
+  let cuerpo: Record<string, unknown> = {};
+  try {
+    cuerpo = await peticion.json();
+  } catch {
+    cuerpo = {};
+  }
+  // Simulación: devuelve a quién se le escribiría sin escribir a nadie.
+  const simulacion = cuerpo.simulacion === true;
+  // De a pocos: un número que de pronto suelta cincuenta mensajes seguidos es la forma más rápida
+  // de que WhatsApp lo limite. Las que no entren en esta vuelta entran en la siguiente.
+  const tope = Math.min(Math.max(Number(cuerpo.tope ?? 10) || 10, 1), 30);
+
+  try {
+    const { data, error } = await db().rpc("lr_suite_agenda_seguimiento_pendientes", { p_tope: tope });
+    if (error) throw new Error(error.message);
+    const pendientes = (data ?? []) as Pendiente[];
+
+    if (simulacion) {
+      return json({ ok: true, simulacion: true, pendientes });
+    }
+
+    let enviados = 0, frenados = 0, saltados = 0;
+    for (const pendiente of pendientes) {
+      try {
+        const salida = await seguir(pendiente, inicio);
+        if (salida === "enviado") enviados += 1;
+        else if (salida === "frenado") frenados += 1;
+        else saltados += 1;
+      } catch (fallo) {
+        frenados += 1;
+        await anotar("error", "panel", "no se pudo enviar el seguimiento", {
+          error: String(fallo),
+        }, pendiente.wa_id);
+      }
+    }
+
+    return json({ ok: true, revisados: pendientes.length, enviados, frenados, saltados });
+  } catch (error) {
+    await anotar("error", "panel", "el seguimiento falló entero", { error: String(error) });
+    await corrida("asistente-agenda", "error", inicio, { seguimiento: true }, String(error).slice(0, 300));
+    return json({ error: String(error) }, 500);
+  }
+});

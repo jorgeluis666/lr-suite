@@ -33,6 +33,10 @@ export type Config = {
   // Por qué la llamada le sirve más al cliente que seguir por chat. Sin esto, «eso lo vemos en la
   // reunión» suena a negativa: con el motivo, es una razón.
   motivo_reunion: string;
+  // El recordatorio antes de que caduque la ventana de 24 horas de WhatsApp.
+  seguimiento_activo: boolean;
+  seguimiento_horas: number;
+  seguimiento_max: number;
   modelo_conversacion?: string;
   modelo_validacion?: string;
 };
@@ -110,6 +114,9 @@ export async function leerConfig(): Promise<Config> {
     // corto para que no quepa una explicación entera.
     largo_gancho: Math.max(80, Number(fila.largo_gancho ?? 320)),
     motivo_reunion: String(fila.motivo_reunion || "").trim(),
+    seguimiento_activo: fila.seguimiento_activo === true,
+    seguimiento_horas: Math.min(20, Math.max(1, Number(fila.seguimiento_horas ?? 4))),
+    seguimiento_max: Math.min(5, Math.max(0, Number(fila.seguimiento_max ?? 1))),
     // El panel puede cambiar de modelo sin desplegar: Haiku para conversar, Sonnet si hace
     // falta más criterio. Si la fila no trae nada, mandan estos.
     modelo_conversacion: fila.modelo_conversacion || "claude-haiku-5-5",

@@ -29,6 +29,7 @@ on:
           - acrm-ficha
           - acrm-priorizar
           - agenda-panel
+          - agenda-seguimiento
           - cobranzas-apertura
           - reglas-analisis
           - whatsapp

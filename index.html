@@ -36133,6 +36133,8 @@
       // Con qué número de respuesta se prueba, para ver qué diría pasado el tope sin tener que
       // mantener una conversación entera. Vive fuera del dibujo por lo mismo que el mensaje.
       let agentesWaPruebaRespuestas = 0;
+      // A quién le tocaría el recordatorio ahora mismo. null: no se ha mirado todavía.
+      let agentesWaSeguimientoLista = null;
       let agentesWaError = "";
       // Igual que agentesPedido: se pide una vez por ficha abierta. Sin esto cada dibujo volvería a
       // pedir las cuatro lecturas, y un fallo entraría en bucle borrándose a sí mismo.
@@ -36344,7 +36346,7 @@
               .limit(20),
             client
               .from("lr_suite_agenda_config")
-              .select("modelo_conversacion, modelo_validacion, bot_activo, numeros_permitidos, tope_respuestas, modo_gancho, largo_gancho, motivo_reunion")
+              .select("modelo_conversacion, modelo_validacion, bot_activo, numeros_permitidos, tope_respuestas, modo_gancho, largo_gancho, motivo_reunion, seguimiento_activo, seguimiento_horas, seguimiento_max")
               .eq("app_id", "lr-suite-agenda")
               .maybeSingle(),
             client
@@ -37508,6 +37510,41 @@
           return;
         }
 
+        if (accion === "guardar-seguimiento") {
+          await agentesWaEscribir(
+            "wa-seguimiento",
+            (client) =>
+              client.from("lr_suite_agenda_config").upsert({
+                app_id: "lr-suite-agenda",
+                seguimiento_activo: document.getElementById("waSeguimientoActivo")?.checked === true,
+                seguimiento_horas: Math.min(20, Math.max(1, Number(agendaValor("waSeguimientoHoras")) || 4)),
+                seguimiento_max: Math.min(5, Math.max(0, Number(agendaValor("waSeguimientoMax")) || 0)),
+                updated_at: new Date().toISOString()
+              }),
+            "Guardado. La próxima pasada lo usa."
+          );
+          return;
+        }
+
+        // Mirar no envía: la misma consulta que usa el envío, en seco.
+        if (accion === "ver-seguimiento") {
+          if (agentesOcupado) return;
+          agentesOcupado = "wa-seguimiento-ver";
+          agentesAviso = "";
+          render();
+          try {
+            const client = ensureSharedPendingClient();
+            const { data, error } = await client.rpc("lr_suite_agenda_seguimiento_pendientes", { p_tope: 20 });
+            if (error) throw error;
+            agentesWaSeguimientoLista = data || [];
+          } catch (error) {
+            agentesAviso = `No se pudo mirar: ${error?.message || error}`;
+          }
+          agentesOcupado = "";
+          render();
+          return;
+        }
+
         if (accion === "guardar-cierre") {
           await agentesWaEscribir(
             "wa-cierre",
@@ -37944,6 +37981,82 @@
                 </button>
               </div>
             </div>
+          </div>
+        `;
+      }
+
+      // El recordatorio antes de que caduque la ventana de 24 horas.
+      //
+      // Una conversación que se enfría a las 24 horas y un minuto queda muerta: pasada la ventana
+      // WhatsApp solo deja plantillas, y las nuestras están en otra cuenta. Esto le escribe una
+      // vez antes de que pase. Si contesta, la ventana se reabre entera.
+      //
+      // La lista de a quién le toca sale de la base, no de aquí, y el botón de abajo la enseña
+      // sin enviar nada: es la forma de ver qué haría antes de dejarlo suelto.
+      function agentesWaSeguimientoHtml() {
+        if (agentesWaError || !agentesWaConfig) return "";
+        const activo = agentesWaConfig.seguimiento_activo === true;
+        const horas = Number(agentesWaConfig.seguimiento_horas ?? 4);
+        const max = Number(agentesWaConfig.seguimiento_max ?? 1);
+        return `
+          <div class="panel">
+            <div class="panel-head">
+              <strong>Recordatorio antes de que se cierre el chat</strong>
+              ${activo ? badge(`A las ${fmtNumber(24 - horas)} horas de silencio`, "green") : badge("Apagado", "")}
+              <p class="small">
+                WhatsApp solo deja escribir texto libre durante las 24 horas siguientes al último
+                mensaje del cliente. Pasadas, hace falta una plantilla aprobada. Esto le escribe
+                una vez antes de que se cierre: si contesta, la ventana vuelve a empezar.
+              </p>
+            </div>
+            <div class="agenda-form">
+              <label class="agenda-field ancho acrm-ficha-auto" style="display:flex;align-items:center;gap:8px">
+                <input type="checkbox" id="waSeguimientoActivo" ${activo ? "checked" : ""} />
+                Escribir solo a quien lleva horas callado y está a punto de cerrarse su ventana
+              </label>
+              <label class="agenda-field">
+                <span>Cuántas horas antes del cierre</span>
+                <input class="agenda-input" type="number" min="1" max="20" step="1" id="waSeguimientoHoras" value="${horas}" />
+              </label>
+              <label class="agenda-field">
+                <span>Como mucho, por conversación</span>
+                <input class="agenda-input" type="number" min="0" max="5" step="1" id="waSeguimientoMax" value="${max}" />
+              </label>
+              <p class="small muted" style="grid-column:1/-1;margin:0">
+                No le escribe a quien tomó una persona, a quien ya tiene cita, a quien está cerrado
+                ni a quien nos debe respuesta —si el último mensaje es suyo, lo que falta es
+                contestarle—. Y nunca de madrugada: el reloj va de 6 de la mañana a 8 de la noche.
+                El mensaje lo redacta el asistente y pasa el mismo filtro; si no lo aprueba, no se
+                envía nada y la conversación queda marcada.
+              </p>
+              <div class="agenda-acciones" style="padding:0">
+                <button class="btn primary" type="button" data-agentes-wa="guardar-seguimiento" ${agentesOcupado === "wa-seguimiento" ? "disabled" : ""}>
+                  ${agentesOcupado === "wa-seguimiento" ? "Guardando…" : "Guardar"}
+                </button>
+                <button class="btn" type="button" data-agentes-wa="ver-seguimiento" ${agentesOcupado === "wa-seguimiento-ver" ? "disabled" : ""}>
+                  ${agentesOcupado === "wa-seguimiento-ver" ? "Mirando…" : "¿A quién le tocaría ahora?"}
+                </button>
+              </div>
+            </div>
+            ${agentesWaSeguimientoLista === null
+              ? ""
+              : agentesWaSeguimientoLista.length
+                ? `<div class="table-wrap">
+                    <table>
+                      <thead><tr><th>Conversación</th><th>Etapa</th><th class="right">Callado</th><th class="right">Ya enviados</th></tr></thead>
+                      <tbody>
+                        ${agentesWaSeguimientoLista
+                          .map((f) => `<tr>
+                            <td>${escapeHtml(f.nombre || `+${f.wa_id}`)}</td>
+                            <td><span class="badge">${escapeHtml(f.etapa || "")}</span></td>
+                            <td class="right">${fmtNumber(Number(f.horas_callado || 0))} h</td>
+                            <td class="right">${fmtNumber(Number(f.seguimientos || 0))}</td>
+                          </tr>`)
+                          .join("")}
+                      </tbody>
+                    </table>
+                  </div>`
+                : `<div class="empty"><p>Ahora mismo no le tocaría a nadie.</p></div>`}
           </div>
         `;
       }
@@ -38576,7 +38689,7 @@
             `${esWa ? agentesWaCanalHtml() : ""}${agentesFichaCabeceraHtml(fila, agente)}${esWa ? agentesWaModelosHtml() : ""}`,
             esWa ? "Configurable" : "Solo informativo"],
           ["ag-instrucciones", "Instrucciones", "Las reglas con las que redacta cada respuesta",
-            esWa ? `${agentesWaEstandaresHtml()}${agentesWaCierreHtml()}` : agentesMarcoHtml(agente), "Configurable"],
+            esWa ? `${agentesWaEstandaresHtml()}${agentesWaCierreHtml()}${agentesWaSeguimientoHtml()}` : agentesMarcoHtml(agente), "Configurable"],
           ["ag-conocimiento", "Conocimiento", "Lo que sabe del negocio y puede decir",
             `${esWa ? agentesWaConocimientoHtml() : ""}${agentesRecursosHtml()}`, "Configurable"],
           ["ag-herramientas", "Herramientas", "Lo que puede hacer además de escribir",
