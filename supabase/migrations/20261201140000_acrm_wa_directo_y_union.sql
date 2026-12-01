@@ -53,11 +53,16 @@ BEGIN
     );
     v_nueva := true;
   ELSE
-    -- El nombre del perfil de WhatsApp llega después del primer mensaje: si la captura entró sin
+    -- Las capturas que crea acrm-meta llevan el número solo dentro de la clave y dejan la columna
+    -- vacía. Rellenarla es lo que permite cruzarlas por teléfono con el lead del demo.
+    UPDATE public.lr_acrm_capturas
+    SET telefono = v_tel
+    WHERE clave = p_clave AND coalesce(telefono, '') = '';
+
+    -- El nombre del perfil de WhatsApp llega con el primer mensaje: si la captura entró sin
     -- nombre —o con el número por rótulo— se completa, pero nunca se reemplaza uno escrito.
     UPDATE public.lr_acrm_capturas
-    SET nombre = v_nombre,
-        telefono = CASE WHEN coalesce(telefono, '') = '' THEN v_tel ELSE telefono END
+    SET nombre = v_nombre
     WHERE clave = p_clave
       AND v_nombre <> ''
       AND (coalesce(nombre, '') = '' OR nombre = '+' || v_tel);
@@ -96,8 +101,13 @@ BEGIN
    ORDER BY capturado_en LIMIT 1;
   IF v_web IS NULL THEN RETURN jsonb_build_object('ok', true, 'unidos', 0); END IF;
 
+  -- El número puede estar en la columna o solo dentro de la clave: las capturas que crea
+  -- acrm-meta se llaman wa:<número del negocio>:<cliente> y dejan la columna vacía. Mirar solo la
+  -- columna era no encontrar nunca al de WhatsApp, que es justo con quien hay que unir.
   SELECT clave INTO v_queda FROM public.lr_acrm_capturas
-   WHERE clave NOT LIKE 'web:%' AND regexp_replace(coalesce(telefono, ''), '[^0-9]', '', 'g') = v_tel
+   WHERE clave NOT LIKE 'web:%'
+     AND (regexp_replace(coalesce(telefono, ''), '[^0-9]', '', 'g') = v_tel
+          OR (clave LIKE 'wa:%' AND split_part(clave, ':', 3) = v_tel))
    ORDER BY (clave LIKE 'wa:%') DESC, capturado_en LIMIT 1;
   IF v_queda IS NULL THEN RETURN jsonb_build_object('ok', true, 'unidos', 0); END IF;
 
