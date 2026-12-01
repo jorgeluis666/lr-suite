@@ -180,6 +180,13 @@ página.
   (3 de fábrica; un intento es un día con al menos un saliente posterior al último mensaje real
   del contacto) y espera entre tandas (21 días). La tanda de aparcados existe justo para
   escribirle a quien ya lleva tres intentos: se le pone 0 y pasa.
+- **Antes de la tanda, el mensaje de la etiqueta** (migración `20261201220000`). En Envíos hay una
+  fila por etiqueta con a cuántos alcanza, el mensaje que le toca —la casa sugiere uno y se puede
+  cambiar—, si está aprobado y el cambio que alguien proponga. Es el paso que faltaba: una
+  etiqueta es gente en la misma situación y su mensaje se decide una vez, no cada semana ni lead
+  a lead. Cambiar el mensaje deshace su aprobación, igual que la huella de las tandas y por el
+  mismo motivo. Sin mensaje aprobado la base no deja armar la tanda, así que el orden —etiqueta →
+  mensaje → aprobación → tanda → aprobación por contacto → envío— está escrito donde se cumple.
 - **La tanda nace de una etiqueta** (migración `20261201200000`): se elige la etiqueta y los
   destinos son quien está hoy en ella, con el número que sale de su captura o de la clave de su
   conversación. Cada etiqueta puede llevar su plantilla asignada, así no hay que elegirla cada
