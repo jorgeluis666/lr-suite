@@ -103,9 +103,16 @@ Pruebas: `tests/acrm/bot.mjs` (base de datos), `tests/acrm/relay.mjs` (el reenv�
 ## Tandas de WhatsApp: escribirle a un segmento con aprobación previa
 
 Diciembre de 2026 (migración `20261201120000_acrm_tandas.sql`, módulo `acrm-tandas.js`, acción
-`tanda_enviar` de `agenda-panel`). La tercera vista del popover de Historia de Mensajes, al lado
-del calendario y de la estrategia de segmentos: la estrategia dice a quién habría que escribirle,
-esto es escribirle.
+`tanda_enviar` de `agenda-panel`). Viven en **Agentes IA → Asistente de WhatsApp → Envíos a
+segmentos**: salen por el número del asistente y con su token, y mientras una tanda está viva es a
+él a quien le contestan. Desde CRM → Historia de Mensajes → «Tandas de envío» se llega de un clic
+y la ficha aterriza en esa sección, porque el camino natural es mirar la estrategia de segmentos
+—que dice a quién habría que escribirle— y querer escribirle; pero el panel tiene un solo sitio.
+
+El panel se reengancha cuando la ficha se repinta en vez de volver a montarse: la ficha se
+redibuja sola con cada evento y eso no puede costar la lista a medio pegar ni cortar un envío.
+Se desmonta de verdad al salir de Agentes IA, y un envío en curso se detiene si su nodo deja la
+página.
 
 - **Se aprueba la frase, no el mensaje.** El cuerpo de la plantilla ya pasó por Meta y es el mismo
   para todo el segmento. Lo que nadie revisaba nunca es el `{{2}}` —«Te pasamos el costo de tu
