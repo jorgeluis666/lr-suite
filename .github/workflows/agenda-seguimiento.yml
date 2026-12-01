@@ -7,9 +7,11 @@ name: Seguimiento del asistente
 # Lo dispara pg_cron cada dos horas en horario de Lima, igual que las alertas de gasto. También se
 # puede lanzar a mano, y con «simulacion» enseña a quién le escribiría sin escribir a nadie.
 #
-# Por qué no hay un secreto nuevo: la función exige la service_role key, y esa clave ya se puede
-# pedir con el SUPABASE_ACCESS_TOKEN que el repositorio tiene desde los despliegues. Un secreto
-# más es un sitio más del que acordarse cuando haya que rotarlo.
+# Hace falta un secreto del repositorio, SUPABASE_SERVICE_ROLE_KEY: la función exige esa clave,
+# que es la que distingue una llamada nuestra de cualquiera que conozca la URL. Se copia de
+# Supabase → Project Settings → API Keys y se pega en Ajustes del repositorio → Secrets and
+# variables → Actions. Intentamos antes pedírsela a la API de gestión con el token de despliegue
+# que ya había, pero ese token no tiene permiso para leer las claves del proyecto.
 
 on:
   workflow_dispatch:
@@ -35,29 +37,19 @@ jobs:
     steps:
       - name: Escribir a quien toque
         env:
-          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          CLAVE: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           SIMULACION: ${{ inputs.simulacion && 'true' || 'false' }}
           TOPE: ${{ inputs.tope || '10' }}
         run: |
           set -euo pipefail
-          respuesta=$(curl -sS -H "Authorization: Bearer $TOKEN" \
-            "https://api.supabase.com/v1/projects/$REF/api-keys?reveal=true")
-          # La forma de esta respuesta ha cambiado entre versiones de la API: a veces es una lista
-          # de claves con su nombre, a veces un objeto con una por campo. Se prueban las dos.
-          clave=$(echo "$respuesta" | jq -r '
-            if type == "array" then ((.[] | select(.name == "service_role") | .api_key) // empty)
-            elif type == "object" then (.service_role // .serviceRole // empty)
-            else empty end' | head -1)
-          if [ -z "$clave" ] || [ "$clave" = "null" ]; then
-            # Solo los nombres de los campos, nunca sus valores: esto queda en el registro público.
-            echo "No se pudo leer la service_role key. La respuesta trajo:"
-            echo "$respuesta" | jq -r 'if type == "object" then (keys | join(", ")) elif type == "array" then ("lista de " + (length | tostring) + ": " + ([.[].name // "sin nombre"] | join(", "))) else type end'
+          if [ -z "${CLAVE:-}" ]; then
+            echo "Falta el secreto SUPABASE_SERVICE_ROLE_KEY en este repositorio."
+            echo "Se copia de Supabase → Project Settings → API Keys → service_role."
             exit 1
           fi
-          # La clave no se imprime ni se guarda: solo viaja en esta cabecera.
           salida=$(curl -sS -X POST "https://$REF.supabase.co/functions/v1/agenda-seguimiento" \
-            -H "Authorization: Bearer $clave" \
+            -H "Authorization: Bearer $CLAVE" \
             -H 'content-type: application/json' \
             --data-binary "{\"simulacion\": $SIMULACION, \"tope\": $TOPE}")
           echo "$salida" | jq .
