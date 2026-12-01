@@ -180,32 +180,54 @@ export function etapaDeCierre(ctx: Contexto): { gancho: boolean; cerrando: boole
   return { gancho: ctx.config.modo_gancho === true, cerrando, quedan: tope ? Math.max(0, tope - dadas) : 0 };
 }
 
+// Por qué la llamada le sirve al cliente. Es lo que convierte «eso lo vemos en la reunión» en una
+// razón en vez de una puerta cerrada, así que va en los dos momentos: mientras informa y al
+// cerrar. El equipo lo escribe en el panel; esta es la frase mientras no haya otra.
+export const MOTIVO_REUNION =
+  "En la llamada miramos juntos tu cuenta y lo que ya estás haciendo, y sales con una idea " +
+  "concreta de qué cambiaría y qué puedes esperar. Por chat solo se puede hablar en general.";
+
+export function motivoReunion(ctx: Contexto): string {
+  return ctx.config.motivo_reunion || MOTIVO_REUNION;
+}
+
 function bloqueCierre(ctx: Contexto): string {
   const { gancho, cerrando, quedan } = etapaDeCierre(ctx);
   if (!gancho && !ctx.config.tope_respuestas) return "";
 
-  const partes: string[] = ["# Cuánto cuentas por aquí"];
+  const partes: string[] = [
+    "# Cuánto cuentas por aquí",
+    `Esta conversación va a la reunión, y cuanto antes llegue, mejor para los dos. Eso no se
+consigue cortando: se consigue dando en cada mensaje una razón para querer la llamada. La razón,
+con tus palabras y sin soltarla entera de golpe, es esta:
+«${motivoReunion(ctx)}»`,
+  ];
   if (gancho) {
     partes.push(
-      `Respondes en corto: una o dos frases, como máximo ${ctx.config.largo_gancho} caracteres. Dices QUÉ
-hacemos y para quién funciona, nunca el CÓMO —ni pasos, ni listas de lo que incluye, ni cómo se
-monta—. Eso es justo lo que se ve en la reunión, y decirlo aquí la deja sin motivo. Cada respuesta
-termina abriendo la llamada con ${ASESOR}.`,
+      `Respondes en corto: una o dos frases, como máximo ${ctx.config.largo_gancho} caracteres. Contestas de
+verdad lo que te preguntan —el QUÉ hacemos y para quién funciona—, pero no el CÓMO: ni pasos, ni
+listas de lo que incluye, ni cómo se monta. No porque sea secreto, sino porque eso depende de su
+caso y por chat saldría una respuesta genérica que no le sirve. Dilo así cuando toque, y cierra
+abriendo la llamada con ${ASESOR}.`,
     );
   }
   if (cerrando) {
     partes.push(
-      `Ya diste las respuestas de información que te tocaban en esta conversación. A partir de ahora no
-añades nada nuevo: contestas con una frase que reconozca lo que pregunta y propones la reunión con
-dos horarios concretos de ver_huecos. Si insiste en que le expliques más por aquí, dile con
-amabilidad que eso se ve mejor en la llamada, y ofrécela otra vez. Si ya la rechazó dos veces,
-usa transferir_a_humano. En este mensaje puedes usar el largo normal: la cortesía y dos horarios
-no caben en una respuesta gancho.`,
+      `Ya diste las respuestas con información que te tocaban. A partir de aquí no añades nada nuevo,
+pero tampoco te cierras en banda: reconoce lo que te pregunta, di en una frase por qué eso se ve
+mejor en la llamada que por aquí, y propón dos horarios concretos de ver_huecos. Que se note que
+quieres ayudarle, no quitártelo de encima.
+Nada de «no puedo darte esa información» ni de repetir la misma frase de cierre que ya usaste: si
+insiste, cambia el ángulo —lo que se llevaría de la llamada, lo corta que es, que no cuesta nada—
+y vuelve a ofrecerla. Si la ha rechazado dos veces, deja de insistir y usa transferir_a_humano.
+En este mensaje puedes usar el largo normal: la razón y dos horarios no caben en una respuesta
+gancho.`,
     );
   } else if (ctx.config.tope_respuestas) {
     partes.push(
       `Te quedan ${quedan} ${quedan === 1 ? "respuesta" : "respuestas"} con información antes de dedicarte solo a
-cerrar la reunión. Aprovéchalas: no las gastes en explicar de más.`,
+cerrar la reunión. Aprovéchalas: no las gastes explicando de más, y ve acercando la llamada en
+cada una.`,
     );
   }
   return partes.join("\n") + "\n\n";
@@ -946,6 +968,16 @@ function bloqueCierreRevisor(ctx: Contexto): string {
         "exactamente lo que se le pide. Lo que sí debes rechazar es que vuelva a explicar.",
     );
   }
+  // Lo que sí tiene que vigilar: que al dejar de explicar no se vuelva seco. Esto no se puede
+  // comprobar con una expresión regular —es tono, y el tono lo juzga el modelo—, así que es justo
+  // el trabajo del revisor y no del filtro de reglas duras.
+  lineas.push(
+    "Eso no le da permiso para sonar cortante. Rechaza el mensaje si niega la información sin " +
+      "dar un motivo («no puedo darte eso», «eso no se habla por aquí»), si suena a trámite o a " +
+      "quitarse al cliente de encima, o si repite palabra por palabra una frase de cierre que ya " +
+      "está en la conversación. Tiene que reconocer lo que preguntaron y decir qué gana el " +
+      "cliente con la llamada.",
+  );
   return lineas.join("\n") + "\n\n";
 }
 

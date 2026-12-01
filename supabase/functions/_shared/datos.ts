@@ -30,6 +30,9 @@ export type Config = {
   // y propone la llamada. El detalle se ve en la reunión, no por WhatsApp.
   modo_gancho: boolean;
   largo_gancho: number;
+  // Por qué la llamada le sirve más al cliente que seguir por chat. Sin esto, «eso lo vemos en la
+  // reunión» suena a negativa: con el motivo, es una razón.
+  motivo_reunion: string;
   modelo_conversacion?: string;
   modelo_validacion?: string;
 };
@@ -106,6 +109,7 @@ export async function leerConfig(): Promise<Config> {
     // 320 caracteres son dos o tres frases de WhatsApp: suficiente para responder y proponer,
     // corto para que no quepa una explicación entera.
     largo_gancho: Math.max(80, Number(fila.largo_gancho ?? 320)),
+    motivo_reunion: String(fila.motivo_reunion || "").trim(),
     // El panel puede cambiar de modelo sin desplegar: Haiku para conversar, Sonnet si hace
     // falta más criterio. Si la fila no trae nada, mandan estos.
     modelo_conversacion: fila.modelo_conversacion || "claude-haiku-5-5",

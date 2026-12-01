@@ -36338,7 +36338,7 @@
               .limit(20),
             client
               .from("lr_suite_agenda_config")
-              .select("modelo_conversacion, modelo_validacion, bot_activo, numeros_permitidos, tope_respuestas, modo_gancho, largo_gancho")
+              .select("modelo_conversacion, modelo_validacion, bot_activo, numeros_permitidos, tope_respuestas, modo_gancho, largo_gancho, motivo_reunion")
               .eq("app_id", "lr-suite-agenda")
               .maybeSingle(),
             client
@@ -37511,6 +37511,7 @@
                 modo_gancho: document.getElementById("waModoGancho")?.checked === true,
                 largo_gancho: Math.min(2000, Math.max(80, Number(agendaValor("waLargoGancho")) || 320)),
                 tope_respuestas: Math.min(50, Math.max(0, Number(agendaValor("waTopeRespuestas")) || 0)),
+                motivo_reunion: agendaValor("waMotivoReunion").slice(0, 600),
                 updated_at: new Date().toISOString()
               }),
             "Guardado. Vale desde la siguiente respuesta."
@@ -37920,6 +37921,11 @@
               <label class="agenda-field">
                 <span>Respuestas con información antes de cerrar (0: sin tope)</span>
                 <input class="agenda-input" type="number" min="0" max="50" step="1" id="waTopeRespuestas" value="${tope}" />
+              </label>
+              <label class="agenda-field ancho">
+                <span>Por qué la llamada le sirve más que el chat</span>
+                <textarea class="agenda-area" id="waMotivoReunion" placeholder="En la llamada miramos juntos tu cuenta y sales con una idea concreta de qué cambiaría. Por chat solo se puede hablar en general.">${escapeHtml(agentesWaConfig.motivo_reunion || "")}</textarea>
+                <span class="small muted">Es lo que convierte «eso lo vemos en la reunión» en una razón y no en una puerta cerrada. Lo dice con sus palabras, nunca copiado entero.</span>
               </label>
               <p class="small muted" style="grid-column:1/-1;margin:0">
                 ${tope
