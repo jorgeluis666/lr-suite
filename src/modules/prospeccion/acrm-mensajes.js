@@ -340,11 +340,12 @@ const resumenDe = (mensajes) => ({
 let root = null, client = null, epoch = 0;
 let mes = mesDeHoy(), dia = '', datos = null, equipo = new Map(), error = '', cargando = false, cargado = '';
 let tipos = [], tipoSel = '', editando = null, guardando = false, errorTipo = '', quienSoy = '', alVolver = () => {};
-// Las otras dos pantallas de esta vista: la estrategia de segmentos con las plantillas que ya
-// existen, y las tandas de envío, que viven en su propio módulo (acrm-tandas.js) dentro del nodo
-// que esta pantalla le presta.
+// La segunda pantalla de esta vista: la estrategia de segmentos y las plantillas que ya existen.
+// Las tandas de envío no viven acá: son del asistente de WhatsApp y se configuran en su ficha,
+// dentro de Agentes IA. Desde acá solo se va hasta allá, que es el camino natural —se mira la
+// estrategia y se quiere mandar—, pero el panel tiene un solo sitio.
 let vista = 'calendario', plantillas = null, cargandoPl = false, errorPl = '';
-let llamar = null, tandasRaiz = null;
+let alTandas = null;
 
 const tipoDe = (id) => tipos.find((t) => t.id === id) || null;
 const colorDe = (id) => COLORES[Math.max(0, tipos.findIndex((t) => t.id === id)) % COLORES.length];
@@ -537,11 +538,11 @@ function render() {
    <div><strong>Historia de mensajes</strong><p class="small">Lo que salió de casa, por tipo de mensaje y por día</p></div>
    <div class="acrm-msg-head-botones">
     <button class="btn ${vista === 'estrategia' ? 'primary' : ''}" type="button" data-mensajes-estrategia aria-pressed="${vista === 'estrategia'}">${vista === 'estrategia' ? 'Volver al calendario' : 'Estrategia de segmentos'}</button>
-    <button class="btn ${vista === 'tandas' ? 'primary' : ''}" type="button" data-mensajes-tandas aria-pressed="${vista === 'tandas'}">${vista === 'tandas' ? 'Volver al calendario' : 'Tandas de envío'}</button>
+    ${alTandas ? '<button class="btn" type="button" data-mensajes-tandas>Tandas de envío</button>' : ''}
     <button class="btn" type="button" id="acrmMensajesVolver" data-mensajes-volver>Volver a leads</button>
    </div>
   </div>
-  ${vista === 'tandas' ? '<div data-tandas-raiz></div>' : vista === 'estrategia' ? estrategiaHtml() : `
+  ${vista === 'estrategia' ? estrategiaHtml() : `
   <div class="acrm-msg-cuerpo">
    ${tiposHtml(todos)}
    <div class="acrm-msg-vista">
@@ -564,18 +565,6 @@ function render() {
    </div>
   </div>`}`;
 
- // Las tandas son un módulo aparte con su propio estado: se monta al entrar en su vista y se
- // desmonta al salir. Mientras está puesta, esta pantalla no se vuelve a pintar sola (`cargar` se
- // calla), porque repintar le arrancaría de debajo el nodo donde vive.
- const raizTandas = root.querySelector('[data-tandas-raiz]');
- if (vista === 'tandas' && raizTandas && raizTandas !== tandasRaiz) {
-  tandasRaiz = raizTandas;
-  window.LRACRMTandas?.mount(raizTandas, client, { llamar });
- } else if (vista !== 'tandas' && tandasRaiz) {
-  window.LRACRMTandas?.unmount();
-  tandasRaiz = null;
- }
-
  const estrategia = root.querySelector('[data-mensajes-estrategia]');
  if (estrategia) estrategia.onclick = () => {
   vista = vista === 'estrategia' ? 'calendario' : 'estrategia';
@@ -583,10 +572,7 @@ function render() {
   if (vista === 'estrategia') void cargarPlantillas();
  };
  const tandas = root.querySelector('[data-mensajes-tandas]');
- if (tandas) tandas.onclick = () => {
-  vista = vista === 'tandas' ? 'calendario' : 'tandas';
-  render();
- };
+ if (tandas) tandas.onclick = () => { if (alTandas) alTandas(); };
  const refrescarPl = root.querySelector('[data-seg-refrescar]');
  if (refrescarPl) refrescarPl.onclick = () => void cargarPlantillas(true);
 
@@ -718,17 +704,15 @@ async function cargar(forzar = false) {
   if (!activo()) return;
   error = 'No se pudo leer la historia de mensajes: ' + e.message;
  } finally {
-  // Con las tandas en pantalla no se repinta: el mes leído espera a que se vuelva al calendario.
-  if (epoch === generacion) { cargando = false; if (vista !== 'tandas') render(); }
+  if (epoch === generacion) { cargando = false; render(); }
  }
 }
 
 function unmount() {
  epoch += 1;
- if (tandasRaiz) { window.LRACRMTandas?.unmount(); tandasRaiz = null; }
  root = null; client = null; datos = null; error = ''; cargando = false; cargado = ''; dia = '';
  tipos = []; tipoSel = ''; editando = null; guardando = false; errorTipo = ''; quienSoy = '';
- vista = 'calendario'; plantillas = null; cargandoPl = false; errorPl = ''; llamar = null;
+ vista = 'calendario'; plantillas = null; cargandoPl = false; errorPl = ''; alTandas = null;
  alVolver = () => {};
  mes = mesDeHoy();
 }
@@ -737,12 +721,11 @@ function unmount() {
 // es lo que llama el botón de la barra superior. Entrar al CRM no cuesta esta consulta.
 // `inicial` fija el mes que se abre, `quien` firma lo que se guarde y `alVolver` es lo que hace el
 // botón «Volver a leads». La prueba usa `inicial` para no depender del reloj.
-function mount(element, db, { inicial, quien = '', alVolver: volver, llamar: fn } = {}) {
+function mount(element, db, { inicial, quien = '', alVolver: volver, alTandas: aTandas } = {}) {
  unmount();
  root = element; client = db; quienSoy = limpio(quien, 120);
- // Lo único que esta vista no puede hacer sola: hablar con la función del servidor. Se lo pasa a
- // las tandas, que es lo que envía.
- llamar = typeof fn === 'function' ? fn : null;
+ // Sin este atajo el botón no se dibuja: no se ofrece un camino que no lleva a ningún sitio.
+ alTandas = typeof aTandas === 'function' ? aTandas : null;
  if (typeof volver === 'function') alVolver = volver;
  if (inicial?.anio && inicial?.mes) mes = { anio: Number(inicial.anio), mes: Number(inicial.mes) };
  if (!root) return;

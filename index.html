@@ -65,10 +65,10 @@
     <script src="./src/modules/prospeccion/acrm-leads.js?v=14"></script>
     <script src="./src/modules/prospeccion/acrm-rubros.js?v=1"></script>
     <link rel="stylesheet" href="./src/modules/prospeccion/acrm-rubros.css?v=1" />
-    <script src="./src/modules/prospeccion/acrm-mensajes.js?v=9"></script>
-    <link rel="stylesheet" href="./src/modules/prospeccion/acrm-mensajes.css?v=9" />
-    <script src="./src/modules/prospeccion/acrm-tandas.js?v=1"></script>
-    <link rel="stylesheet" href="./src/modules/prospeccion/acrm-tandas.css?v=1" />
+    <script src="./src/modules/prospeccion/acrm-mensajes.js?v=10"></script>
+    <link rel="stylesheet" href="./src/modules/prospeccion/acrm-mensajes.css?v=10" />
+    <script src="./src/modules/prospeccion/acrm-tandas.js?v=2"></script>
+    <link rel="stylesheet" href="./src/modules/prospeccion/acrm-tandas.css?v=2" />
     <script src="./src/modules/prospeccion/acrm-ficha.js?v=2"></script>
     <script src="./src/modules/prospeccion/acrm-plantillas.js?v=1"></script>
     <link rel="stylesheet" href="./src/modules/prospeccion/acrm-panel.css?v=9">
@@ -11860,6 +11860,10 @@
         window.LRACRM?.unmount();
         window.LRACRMRubros?.unmount();
         window.LRACRMMensajes?.unmount();
+        // Las tandas sí sobreviven al repintado de su ficha —se reenganchan al nodo nuevo sin
+        // perder la lista a medio pegar ni cortar un envío—, así que solo se desmontan al salir
+        // de Agentes IA de verdad.
+        if (state.active !== "agentes") window.LRACRMTandas?.unmount();
         if (!leadsVisibles()) window.LRACRMCotizaciones?.dejar();
         window.LRProsContactosPropios?.unmount();
         const visibleModules = currentSuiteUserModules();
@@ -33258,10 +33262,17 @@
         window.LRACRMMensajes?.mount(document.getElementById("acrmMensajes"), client, {
           quien: currentSuiteUserName(),
           alVolver: () => acrmMensajesCambiarVista(false),
-          // Las tandas necesitan hablar con agenda-panel: es lo único de esa vista que no se
-          // resuelve con la sesión del navegador contra la base. Va envuelta y no por su nombre
-          // para que montar el CRM no dependa de que esa función ya esté definida.
-          llamar: (accion, cuerpo) => agendaLlamar(accion, cuerpo)
+          // Las tandas se aprueban en la ficha del asistente de WhatsApp, que es de quien son.
+          // Desde la estrategia de segmentos se llega de un clic, que es el camino natural: se
+          // mira a quién habría que escribirle y se quiere escribirle.
+          alTandas: () => {
+            state.active = "agentes";
+            agentesAbierto = AGENTES_WA;
+            agentesFicha = null;
+            agentesFichaPedida = "";
+            agentesIrA = "ag-envios";
+            render();
+          }
         });
         const mensajesAbrir = document.getElementById("acrmMensajesAbrir");
         if (mensajesAbrir) mensajesAbrir.onclick = () => acrmMensajesCambiarVista(!acrmLeads.mensajesAbierto, false);
@@ -36080,6 +36091,10 @@
 
       // La ficha del agente abierto. Vacío = la lista.
       let agentesAbierto = "";
+      // Una sección a la que ir dentro de la ficha, para quien llega desde otro módulo y no tiene
+      // por qué aterrizar arriba del todo. Se consume en cuanto esa sección existe en la página:
+      // la ficha se lee después de pintarse, así que el primer repintado puede no tenerla aún.
+      let agentesIrA = "";
       let agentesFicha = null;
       let agentesFichaCargando = false;
       let agentesFichaError = "";
@@ -38666,6 +38681,29 @@
         `;
       }
 
+      // Las tandas: escribirle a un segmento entero con una plantilla aprobada por Meta, leyendo
+      // antes lo que le llega a cada uno. Va en la ficha del asistente porque sale por su número
+      // y con su token, y porque mientras una tanda está viva es a él a quien le contestan.
+      //
+      // Acá solo está el hueco y la explicación; lo que se dibuja dentro lo pone acrm-tandas.js.
+      function agentesWaTandasHtml() {
+        return `
+          <div class="panel">
+            <p class="small">
+              Lo que se aprueba es la frase de cada contacto, no el mensaje entero: el cuerpo de la
+              plantilla ya pasó por Meta y es el mismo para todo el segmento. Aprobar deja huella,
+              y corregir el texto después devuelve la fila a «sin revisar».
+            </p>
+            <p class="small">
+              A quien escriba después de que aprueben su mensaje no le sale nada: esa conversación
+              la atiende una persona. Los otros dos frenos —tres intentos y veintiún días— se
+              eligen al crear la tanda y se pueden apagar.
+            </p>
+            <div id="agentesTandas"></div>
+          </div>
+        `;
+      }
+
       function agentesFichaHtml() {
         if (agentesFichaError) {
           return `<div class="panel"><div class="empty"><p>${escapeHtml(agentesFichaError)}</p></div></div>`;
@@ -38700,6 +38738,8 @@
             esWa ? agentesWaDerivacionHtml() : "", "Configurable"],
           ["ag-pruebas", "Pruebas", "A quién le contesta y qué respondería",
             esWa ? `${agentesWaPermitidosHtml()}${agentesWaPruebaHtml()}` : "", esWa ? "Configurable" : ""],
+          ["ag-envios", "Envíos a segmentos", "Las tandas que salen por su número, y quién aprobó cada mensaje",
+            esWa ? agentesWaTandasHtml() : "", esWa ? "Configurable" : ""],
           ["ag-registro", "Registro", "Lo que ya hizo: gasto, llamadas y lo que frenó el filtro",
             `${esWa ? `${agentesWaMedidasHtml()}${agentesWaRegistroHtml()}` : ""}${agentesGastoFichaHtml(fila)}${esWa ? agentesWaRevisionesHtml() : ""}`,
             "Solo informativo"],
@@ -38874,6 +38914,23 @@
           agentesWaFiltroTipo = evento.target.value;
           render();
         });
+
+        // El panel de tandas es un módulo con su propio estado; se le presta este nodo y él se
+        // reengancha solo cuando la ficha se repinta.
+        const tandas = document.getElementById("agentesTandas");
+        if (tandas) {
+          window.LRACRMTandas?.mount(tandas, getSuiteAccessSession() ? ensureSharedPendingClient() : null, {
+            llamar: (accion, cuerpo) => agendaLlamar(accion, cuerpo)
+          });
+        }
+
+        if (agentesIrA) {
+          const destino = document.getElementById(agentesIrA);
+          if (destino) {
+            agentesIrA = "";
+            destino.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        }
 
         // El índice no usa anclas (#) para no tocar la URL de la Suite: desplaza a mano.
         document.querySelectorAll("[data-agentes-ir]").forEach((boton) => {

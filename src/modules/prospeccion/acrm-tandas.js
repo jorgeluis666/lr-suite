@@ -447,7 +447,9 @@ async function enviar() {
  try {
   for (let vuelta = 0; vuelta < 30; vuelta += 1) {
    const r = await llamar('tanda_enviar', { tanda, tope: 20 });
-   if (!activo(n) || sel !== tanda) return;
+   // Se para si la vista se fue de la pantalla. Un repintado del anfitrión no cuenta: ahí el
+   // panel se reengancha a su nodo nuevo y sigue.
+   if (!activo(n) || sel !== tanda || !root || !root.isConnected) return;
    enviados += Number(r?.enviados || 0);
    fallos += Number(r?.fallos || 0);
    destinos = await leerDestinos(tanda);
@@ -475,9 +477,15 @@ function unmount() {
  cargando = false; error = ''; aviso = ''; enviando = false; nueva = null; editando = null;
 }
 
+// La ficha que la aloja se repinta por su cuenta —un evento de Realtime, cambiar el periodo— y
+// cada repintado rehace su DOM. Volver a montar en el nodo nuevo no puede costar perder la lista
+// a medio pegar ni cortar un envío en curso: si es el mismo cliente, esto solo se reengancha.
 function mount(element, db, { llamar: fn } = {}) {
+ if (typeof fn === 'function') llamar = fn;
+ if (root && element && client === db) { root = element; render(); return; }
  unmount();
- root = element; client = db; llamar = typeof fn === 'function' ? fn : null;
+ if (typeof fn === 'function') llamar = fn;
+ root = element; client = db;
  if (!root) return;
  render();
  void cargar();
