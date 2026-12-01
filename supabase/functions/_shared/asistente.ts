@@ -199,7 +199,8 @@ termina abriendo la llamada con ${ASESOR}.`,
 añades nada nuevo: contestas con una frase que reconozca lo que pregunta y propones la reunión con
 dos horarios concretos de ver_huecos. Si insiste en que le expliques más por aquí, dile con
 amabilidad que eso se ve mejor en la llamada, y ofrécela otra vez. Si ya la rechazó dos veces,
-usa transferir_a_humano.`,
+usa transferir_a_humano. En este mensaje puedes usar el largo normal: la cortesía y dos horarios
+no caben en una respuesta gancho.`,
     );
   } else if (ctx.config.tope_respuestas) {
     partes.push(
@@ -814,8 +815,14 @@ export function reglasDuras(borrador: string, ctx: Contexto): string[] {
   // El largo: el de los estándares, o el del modo gancho si está encendido, que es más corto.
   // Es la parte comprobable de «no lo cuentes todo por WhatsApp»: una explicación entera no cabe
   // en dos frases, así que el tope de caracteres hace de verdad lo que el prompt pide.
+  // El mensaje de cierre se rige por el largo normal aunque el gancho esté encendido: tiene que
+  // llevar la cortesía y dos horarios concretos, y con el tope corto no cabían —se frenaba el
+  // cierre bien escrito por 19 caracteres—. El gancho acorta las respuestas que informan, que es
+  // de lo que se trata; la que cierra no informa de nada.
   const { gancho, cerrando } = etapaDeCierre(ctx);
-  const largoMax = gancho ? Math.min(estandares.largo_max, ctx.config.largo_gancho) : estandares.largo_max;
+  const largoMax = gancho && !cerrando
+    ? Math.min(estandares.largo_max, ctx.config.largo_gancho)
+    : estandares.largo_max;
   if (borrador.length > largoMax) {
     observaciones.push(
       `El mensaje tiene ${borrador.length} caracteres y el máximo es ${largoMax}` +
@@ -920,6 +927,28 @@ const ESQUEMA_REVISION = {
 // había devuelto, pero él tampoco lo veía). Cada rechazo así cuesta un intento, y dos seguidos
 // matan la conversación con la respuesta segura. Ahora recibe el último mensaje del cliente y los
 // huecos que devolvió la agenda, y se le dice que no rechace por lo que no pueda comprobar.
+function bloqueCierreRevisor(ctx: Contexto): string {
+  const { gancho, cerrando } = etapaDeCierre(ctx);
+  if (!gancho && !cerrando) return "";
+  const lineas = ["# Cómo se contesta aquí a propósito"];
+  if (gancho) {
+    lineas.push(
+      "La agencia pide respuestas cortas: qué hacemos y para quién funciona, nunca el detalle de " +
+        "cómo se hace, que es lo que se ve en la reunión. No rechaces un mensaje por quedarse " +
+        "corto, por no entrar en detalle o por no explicar el procedimiento: eso es lo pedido.",
+    );
+  }
+  if (cerrando) {
+    lineas.push(
+      "Además, esta conversación ya pasó su tope de respuestas con información: ahora toca cerrar " +
+        "la reunión. NO rechaces el mensaje por no responder lo que preguntó el cliente ni por " +
+        "«esquivar la pregunta»: no responderla y llevar la conversación a la llamada es " +
+        "exactamente lo que se le pide. Lo que sí debes rechazar es que vuelva a explicar.",
+    );
+  }
+  return lineas.join("\n") + "\n\n";
+}
+
 export async function revisar(
   borrador: string,
   ctx: Contexto,
@@ -938,6 +967,10 @@ export async function revisar(
     `un «nunca»; no cumple un «siempre» que corresponda a este mensaje; cambia de idioma; o ` +
     `trata al cliente con un tono distinto al pedido.\n` +
     `No rechaces por estilo si cumple los estándares, ni pidas más información de la necesaria.\n\n` +
+    // Sin esto el revisor pelea contra el freno: su regla de siempre es «responde lo que te
+    // preguntaron», así que daba por esquiva justo la respuesta corta que la agencia pide, y
+    // frenaba el cierre que acababa de redactar bien. Se lo decimos antes de que juzgue.
+    bloqueCierreRevisor(ctx) +
     `# Lo que no ves\n` +
     `No recibes la conversación entera: solo lo de abajo. No rechaces nada que no puedas ` +
     `comprobar con eso. En concreto: si el mensaje llama a la persona por su nombre, dalo por ` +

@@ -24,7 +24,15 @@ await build({
   alias: {'@anthropic-ai/sdk': join(dir, 'anthropic.js'), '@supabase/supabase-js': join(dir, 'supabase.js')}
 });
 globalThis.Deno = {env: {get: (k) => ({ANTHROPIC_API_KEY: 'x', SUPABASE_URL: 'https://p.test', SUPABASE_SERVICE_ROLE_KEY: 'k'})[k]}};
-globalThis.__db = {from: () => ({select: () => ({eq: () => ({maybeSingle: async () => ({data: null, error: null})})})}), rpc: async () => ({data: null, error: null})};
+// Un Supabase que traga todo: aquí no se prueba lo que se escribe, sino lo que se deja pasar.
+globalThis.__db = {
+  from: () => ({
+    select: () => ({eq: () => ({maybeSingle: async () => ({data: null, error: null})})}),
+    insert: async () => ({error: null}),
+    update: () => ({eq: async () => ({error: null})})
+  }),
+  rpc: async () => ({data: null, error: null})
+};
 const A = await import(pathToFileURL(salida).href);
 
 const ctx = (config = {}, extra = {}) => ({
@@ -102,3 +110,25 @@ assert.match(A.promptSistema(ctx({tope_respuestas: 3}, {respuestasDadas: 1})), /
 assert.equal(/# Cuánto cuentas por aquí/.test(A.promptSistema(ctx())), false);
 
 console.log('✓ gancho: el largo corto y el cierre obligado pasado el tope, comprobados en código');
+
+// ── El cierre no se frena por largo ni lo pelea el revisor ────────────────
+// El mensaje que cierra lleva la cortesía y dos horarios, y con el tope corto no cabía: se
+// frenaba por diecinueve caracteres un cierre bien escrito. Pasado el tope manda el largo normal.
+const cerrando = ctx({tope_respuestas: 3, modo_gancho: true}, {respuestasDadas: 3});
+assert.equal(largoDe(A.reglasDuras(largo(400) + ' ¿Te va el jueves a las 10 o el viernes a las 4?', cerrando)), undefined);
+// Y mientras informa, el gancho sigue apretando.
+assert.match(largoDe(A.reglasDuras(largo(400), ctx({tope_respuestas: 3, modo_gancho: true}, {respuestasDadas: 1}))), /320 \(respuesta gancho\)/);
+
+// Al revisor hay que avisarle, o da por «esquiva» la respuesta corta que la agencia pide y frena
+// el cierre que acaba de redactar bien. Se comprueba sobre el prompt que recibe.
+let visto = '';
+globalThis.__claude = async (p) => { visto = p.system; return {stop_reason: 'end_turn', content: [{type: 'text', text: '{"aprobado":true,"observaciones":[]}'}]}; };
+await A.revisar('Eso lo vemos en la llamada. ¿Jueves a las 10?', cerrando, [{rol: 'cliente', texto: 'Explícame cómo lo hacen'}]);
+assert.match(visto, /no responderla y llevar la conversación a la llamada es exactamente lo que se le pide/);
+assert.match(visto, /No rechaces un mensaje por quedarse corto/);
+// Con los dos frenos apagados, al revisor no se le dice nada de esto.
+visto = '';
+await A.revisar('Hola', ctx(), []);
+assert.equal(/Cómo se contesta aquí a propósito/.test(visto), false);
+
+console.log('✓ gancho: el cierre tiene su largo y el revisor sabe que la respuesta corta es la pedida');
