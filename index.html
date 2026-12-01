@@ -31371,6 +31371,10 @@
                 ${lead.linkedin ? acrmIcoEnlace("linkedin", "Abrir el perfil de LinkedIn", lead.linkedin) : ""}
                 ${window.LRACRMLeads.waDe(telefono) ? "" : acrmIco("nota", "Registrar contacto", 'data-lead-form="contacto"')}
                 ${quote || lead.etapa === "perdido" ? "" : acrmIco("dinero", "Cotizar", 'data-lead-form="cotizacion"')}
+                ${/* Borrar va al final y en rojo: es la única acción de esta fila que no se
+                      deshace. «Perdido» saca al lead del embudo pero lo deja en la tabla, que
+                      sirve para un cliente que no compró y no para limpiar una prueba. */ ""}
+                ${acrmIco("papelera", "Borrar este lead", `data-lead-borrar="${escapeHtml(lead.captura)}"`, "peligro")}
               </div>
               ${acrmLeadWhatsappHtml(lead, telefono)}
               ${acrmLeadFormularioFuera(formulario)}
@@ -31405,7 +31409,8 @@
         whatsapp: ACRM_SVG('<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path>'),
         copiar: ACRM_SVG('<rect width="14" height="14" x="8" y="8" rx="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>'),
         dinero: ACRM_SVG('<line x1="12" x2="12" y1="2" y2="22"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>'),
-        nota: ACRM_SVG('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path><path d="M12 7v6"></path><path d="M9 10h6"></path>')
+        nota: ACRM_SVG('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path><path d="M12 7v6"></path><path d="M9 10h6"></path>'),
+        papelera: ACRM_SVG('<path d="M3 6h18"></path><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path>')
       };
       function acrmIco(icono, titulo, atributos = "", clase = "", tipo = "button") {
         return `<button class="acrm-ico ${clase}" type="${tipo}" title="${escapeHtml(titulo)}" aria-label="${escapeHtml(titulo)}" ${atributos}>${ACRM_ICONOS[icono]}</button>`;
@@ -32327,6 +32332,43 @@
           acrmLeads.abierto = "";
           acrmLeads.devuelto = "";
           acrmLeadsPintar();
+        });
+
+        // Borrar el lead. Dos preguntas y no una: la primera es por el lead, y la segunda solo
+        // sale cuando es de WhatsApp, porque borrar su ficha no borra lo que el asistente
+        // recuerda de esa persona —y en una prueba eso se nota cuando el mismo número vuelve a
+        // escribir y el asistente sigue a mitad de la conversación anterior—.
+        cajon.querySelector("[data-lead-borrar]")?.addEventListener("click", async (evento) => {
+          const clave = evento.currentTarget.dataset.leadBorrar;
+          const quien = lead?.nombre || "este lead";
+          if (!window.confirm(`¿Borrar ${quien}? Se van su ficha, su hilo de mensajes y sus cotizaciones. No se puede deshacer.`)) return;
+          const esWhatsapp = String(clave || "").startsWith("wa:");
+          const conConversacion = esWhatsapp && window.confirm(
+            "¿Borrar también la conversación de WhatsApp?\n\n" +
+            "Aceptar: el asistente olvida lo que habló con esa persona y la próxima vez empieza de cero.\n" +
+            "Cancelar: la conversación se queda en la Agenda y el asistente seguirá recordándola.\n\n" +
+            "Las citas ya agendadas no se tocan: siguen en Google Calendar."
+          );
+          const client = ensureSharedPendingClient();
+          if (!client) {
+            acrmLeadAviso(motivoSinLibreria() || "Sin conexión con Supabase.", true);
+            return;
+          }
+          try {
+            const { data, error } = await client.rpc("lr_acrm_lead_borrar", {
+              p_clave: clave,
+              p_con_conversacion: conConversacion
+            });
+            if (error) throw error;
+            acrmLeads.abierto = "";
+            acrmLeads.devuelto = "";
+            acrmLeadAviso(
+              `Borrado: ${data?.nombre || quien}${data?.conversacion_borrada ? ", con su conversación" : ""}.`
+            );
+            await acrmLeadsCargar({ conResumen: true });
+          } catch (error) {
+            acrmLeadAviso(`No se pudo borrar: ${error?.message || error}`, true);
+          }
         });
         // Volver a «Sin tocar»: deshace la marca que puso abrir la ficha cuando el mensaje no salió.
         cajon.querySelector("[data-lead-devolver]")?.addEventListener("click", () => {
