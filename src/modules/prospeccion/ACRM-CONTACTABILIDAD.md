@@ -100,6 +100,41 @@ Meta ─webhook firmado─> acrm-meta ──1. guarda el lead (lr_acrm_recibir_m
 
 Pruebas: `tests/acrm/bot.mjs` (base de datos), `tests/acrm/relay.mjs` (el reenvío del webhook) y `tests/acrm/bot-formato.mjs` (prompt, banderas, transferencia y filtro).
 
+## Segmentación dinámica: la etiqueta que le toca a cada lead hoy
+
+Diciembre de 2026 (migración `20261201160000_acrm_etiquetas.sql`). Los segmentos vivían en dos
+sitios donde no se podían consultar: como etiquetas dentro de ManyChat y como diez constantes
+escritas a mano en `acrm-mensajes.js`, con su fecha de corte bien visible precisamente por eso.
+
+El problema de fondo no era dónde se guardaban. Una etiqueta no es un hecho fijo: «lead nuevo»
+deja de serlo a los tres días, quien no contestó dos veces no está donde estaba al tercer intento,
+y quien respondió ayer es una conversación viva aunque lleve meses en la lista. Las respuestas no
+son inmediatas y los días siguen pasando, así que la etiqueta tiene que moverse sola.
+
+- **Tres tablas:** `lr_acrm_etiquetas` (el catálogo, con su estado `envio` / `mano` / `fuera` y la
+  plantilla que le toca), `lr_acrm_lead_etiqueta` (dónde está cada lead, con su motivo y desde
+  cuándo) y `lr_acrm_etiqueta_historia`, que guarda los cambios y no las pasadas.
+- **Quién la puso importa tanto como cuál es.** `regla` la calculó `lr_acrm_resegmentar` contando
+  días; `agente` la propuso el Agente CRM · Supervisor leyendo lo que la persona escribió;
+  `persona` la puso alguien del equipo, y esa no la mueve nada. Ese es el freno que sostiene
+  `descartado_no_contactar`.
+- **Las reglas resuelven lo que se puede contar**, en este orden: contestó y la respuesta es
+  nuestra → conversación viva (manda sobre todo: escribirle una reactivación a quien acaba de
+  preguntar algo es el peor error del catálogo); tres intentos sin respuesta → aparcado si hay
+  cotización o reunión detrás, agotado si no; cotización viva o reunión por rehacer → su segmento
+  de reactivación; ningún saliente → lead nuevo; nunca dijo nada → frío.
+- **Lo que las fechas no ven queda sin etiqueta.** Distinguir «consultó por el curso» de «pidió
+  precio y no lo recibió» exige leer la conversación. `lr_acrm_etiquetas_dudosas` devuelve solo
+  esos, con sus últimos doce mensajes: es lo que se le da al modelo, y nada más. Mandarle los
+  cuatro mil leads sería pagar por releer cada día lo que una cuenta ya resolvió.
+- **`lr_acrm_resegmentar(simulacion)`** cuenta lo que movería sin escribir nada, y aplicado mueve
+  lo mismo. Correrlo dos veces el mismo día no mueve nada ni ensucia la historia.
+
+Falta: el botón «Actualización de Etiquetas» en la ficha del Agente CRM · Supervisor
+(`acrm-agente`), que una tanda se arme eligiendo una etiqueta, y asignar plantilla por etiqueta.
+
+Prueba: `tests/acrm/etiquetas.mjs`.
+
 ## Tandas de WhatsApp: escribirle a un segmento con aprobación previa
 
 Diciembre de 2026 (migración `20261201120000_acrm_tandas.sql`, módulo `acrm-tandas.js`, acción
