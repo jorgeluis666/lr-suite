@@ -3,15 +3,15 @@
 -- En limaretail.com/agentes-ia-whatsapp hay dos formas de empezar una conversación: la caja del
 -- demo y el botón flotante de WhatsApp. Las dos tenían que acabar en el CRM, y no era así:
 --
---   · Quien escribe por WhatsApp sin venir de un anuncio no tenía lead. El webhook guardaba la
---     conversación en la Agenda y, al anotarla en el CRM, lr_acrm_bot_respondio contestaba
---     «sin_captura» y no pasaba nada. Solo los de pauta entraban, porque a esos los da de alta
---     acrm-meta. De las tres conversaciones que había el 1-12-2026, dos no tenían lead.
---   · Y quien deja sus datos en el demo entraba con la clave web:<sesión>, de manera que la misma
---     persona que prueba el demo y luego escribe por WhatsApp salía dos veces en la tabla.
+-- El que faltaba de verdad era el segundo: quien deja sus datos en el demo entra con la clave
+-- web:<sesión> y quien escribe por WhatsApp con wa:<negocio>:<cliente>, así que la misma persona
+-- que prueba el demo y luego escribe salía dos veces en la tabla. Eso es lo que une
+-- lr_acrm_unir_demo, por teléfono.
 --
--- Aquí van las dos piezas que faltaban: dar de alta al que escribe directo, y unir por teléfono
--- el lead del demo con el de WhatsApp cuando son la misma persona.
+-- Lo primero, lr_acrm_wa_captura, es una red: hoy el alta la hace acrm-meta, que recibe todos los
+-- webhooks de Meta —vengan de pauta o no— y da de alta antes de pasarle el mensaje al asistente.
+-- Pero la función whatsapp admite también la llamada directa de Meta, y por ahí no pasaría nadie
+-- por acrm-meta. Si la captura ya existe no toca nada, salvo rellenar el teléfono.
 
 BEGIN;
 
