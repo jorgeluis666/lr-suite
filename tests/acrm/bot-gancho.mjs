@@ -178,3 +178,16 @@ assert.match(visto, new RegExp(`Hoy es ${hoy} en hora de Lima`));
 assert.match(visto, /decir «hoy», «mañana» o el día de la semana/);
 
 console.log('✓ revisor: recibe la fecha de hoy, así que no rechaza un «hoy» correcto');
+
+// ── El revisor conoce la reserva en dos pasos ────────────────────────────
+// La primera llamada a reservar_cita no reserva: devuelve el resumen para enseñarlo y pedir
+// confirmación. Sin avisarle, el revisor leía ese mensaje —«el jueves a las 9 está disponible,
+// ¿te lo confirmo?»— como dar la cita por hecha, y frenaba justo el turno que lleva a agendar.
+visto = '';
+globalThis.__claude = async (p) => { visto = p.system; return {stop_reason: 'end_turn', content: [{type: 'text', text: '{"aprobado":true,"observaciones":[]}'}]}; };
+await A.revisar('El jueves a las 9:00 a. m. está disponible. ¿Te lo confirmo?', ctx(), []);
+assert.match(visto, /# Cómo se reserva aquí/);
+assert.match(visto, /NO está dando la cita por hecha: no lo rechaces por eso/);
+assert.match(visto, /Rechaza solo si afirma que la reunión ya quedó agendada/);
+
+console.log('✓ revisor: la propuesta de horario no es una cita dada por hecha');

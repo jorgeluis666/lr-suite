@@ -1066,10 +1066,20 @@ export async function revisar(
     `Nunca:\n${estandares.nunca.map((r) => `- ${r}`).join("\n") || "- (nada)"}\n` +
     `Límites: ${JSON.stringify(estandares.limites)}\n\n` +
     `# Conocimiento disponible\n${bloqueConocimiento(ctx.conocimiento)}\n\n` +
+    // Sin esto el revisor frena el paso intermedio de la reserva. La primera llamada a
+    // reservar_cita no reserva: devuelve el resumen para que el asistente lo enseñe y pida
+    // confirmación. Ese mensaje —«el jueves a las 9 está disponible, ¿te lo confirmo?»— le
+    // parecía dar la cita por hecha, y frenaba justo el turno que lleva a agendar.
+    `# Cómo se reserva aquí\n` +
+    `La reserva va en dos pasos a propósito. Primero el asistente comprueba el horario y se lo ` +
+    `enseña al cliente pidiéndole que lo confirme; solo en el mensaje siguiente, con el sí, ` +
+    `reserva de verdad. Un mensaje que dice que una hora está libre y pregunta si la confirma es ` +
+    `correcto y NO está dando la cita por hecha: no lo rechaces por eso. Rechaza solo si afirma ` +
+    `que la reunión ya quedó agendada, o si promete un enlace de Meet que todavía no existe.\n\n` +
     `# Contexto\n${
       ctx.citaCreada
         ? `Se acaba de reservar una cita: ${ctx.citaCreada.etiqueta}.`
-        : "En este turno NO se reservó ninguna cita."
+        : "En este turno NO se reservó ninguna cita, así que todavía no está agendada."
     }`;
 
   try {
