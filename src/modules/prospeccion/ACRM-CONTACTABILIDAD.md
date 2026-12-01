@@ -216,9 +216,11 @@ página.
 - **El envío va de a veinte con pausa**, y la pantalla vuelve a llamar mientras queden. Cerrar la
   vista detiene la tanda en vez de dejarla corriendo a ciegas.
 
-Pendiente: los segmentos siguen viviendo como etiquetas en ManyChat, no en esta base, así que la
-lista se pega. Y si los envíos salen por acá, ManyChat deja de enterarse: o se le escribe de vuelta
-por su API, o la verdad de los envíos pasa a ser `lr_acrm_mensajes`. Análisis en
+**Las fuentes están separadas a propósito** (decidido el 1-12-2026). Las 518 conversaciones de
+ManyChat se quedan en ManyChat: el CRM trabaja solo con los leads que captura él. Eso significa
+que lo que el Agente CRM · Supervisor tiene para leer sale únicamente de lo que entra por
+`acrm-meta`, y que ese material se acumula con el tiempo en vez de llegar de golpe. No es un
+pendiente: es la decisión. Análisis previo —que recomendaba lo contrario— en
 `private/analisis-aprobacion-envios.md`.
 
 Prueba: `tests/acrm/tandas.mjs`.
