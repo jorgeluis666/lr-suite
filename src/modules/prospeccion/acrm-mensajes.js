@@ -738,6 +738,9 @@ window.LRACRMMensajes = {
  mount, unmount, abrir, celdas, rangoMes, porDia, resumenDe, enlacesDe, esPdf, textoHtml, diaLima, horaLima, mesVecino, mensajesDelMes,
  normalizarTipo, fusionarTipos, senaChocaCon, esDelTipo, delTipo, contarPorTipo, leerTipos, guardarTipo, borrarTipo,
  sumaDe, SEGMENTOS, GRUPOS, FATIGA, CORTE,
+ // Las usa el panel de tandas para saber qué plantillas tiene la casa y cuáles faltan por crear
+ // en la cuenta del número.
+ PLANTILLAS_SEGMENTO, EN_META, enMetaDe,
  TOPE, TABLA, CLAVE, LIMITE_TIPOS
 };
 })();

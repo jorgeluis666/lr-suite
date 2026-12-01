@@ -6,6 +6,7 @@
 import { anotar, db, json, secreto } from "../_shared/base.ts";
 import { createClient } from "@supabase/supabase-js";
 import {
+  crearPlantilla,
   enviarPlantilla,
   enviarTexto,
   estadoCanal,
@@ -251,6 +252,32 @@ Deno.serve(async (peticion) => {
       await marcarConversacion(waId, { atencion: null });
       await anotar("info", "panel", "plantilla enviada", { por: correo, plantilla: elegida.nombre }, waId);
       return respuesta({ ok: true, wa_message_id: id, texto });
+    }
+
+    // Subir una plantilla a Meta. Es lo que faltaba para que el ciclo se cierre dentro de la
+    // Suite: etiqueta nueva → mensaje → aprobación de Meta → tanda. Meta tarda de minutos a
+    // horas en aprobarla, así que lo que se devuelve es el estado con el que nació, no un
+    // permiso para enviar: eso lo dice la lista de aprobadas, que se consulta aparte.
+    if (accion === "crear_plantilla") {
+      const nombre = String(cuerpo.nombre || "").trim().toLowerCase();
+      if (!/^[a-z0-9_]{3,60}$/.test(nombre)) {
+        return respuesta({ error: "El nombre técnico solo admite minúsculas, números y guion bajo." }, 400);
+      }
+      const texto = String(cuerpo.cuerpo || "").trim();
+      if (texto.length < 10) return respuesta({ error: "Falta el cuerpo del mensaje." }, 400);
+
+      const hecho = await crearPlantilla({
+        nombre,
+        idioma: String(cuerpo.idioma || "es"),
+        categoria: String(cuerpo.categoria || "MARKETING"),
+        cuerpo: texto,
+        pie: String(cuerpo.pie || "").trim() || undefined,
+        botones: Array.isArray(cuerpo.botones) ? cuerpo.botones.map((b: unknown) => String(b ?? "")) : [],
+        ejemplo: Array.isArray(cuerpo.ejemplo) ? cuerpo.ejemplo.map((b: unknown) => String(b ?? "")) : [],
+      });
+      if (!hecho.ok) return respuesta({ error: hecho.motivo || "Meta la rechazó" }, 422);
+      await anotar("info", "panel", "plantilla creada en Meta", { por: correo, plantilla: nombre, estado: hecho.estado });
+      return respuesta({ ok: true, nombre, id: hecho.id, estado: hecho.estado });
     }
 
     // Una tanda del CRM: la misma plantilla a varios contactos, con la frase de cada uno. Lo que

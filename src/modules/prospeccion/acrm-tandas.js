@@ -130,6 +130,8 @@ let destinos = [];
 let catalogo = null;      // las plantillas aprobadas en Meta, o null si todavía no se pidieron
 let errorCatalogo = '';
 let etiquetas = null;     // el catálogo de etiquetas con su alcance, o null si no se ha leído
+let subiendo = '';        // el nombre de la plantilla que se está subiendo a Meta
+let errorPl = '';
 let cargando = false;
 let error = '';
 let aviso = '';
@@ -240,6 +242,80 @@ async function hacer(accion, datos, despues) {
   render();
   return null;
  }
+}
+
+// ── Las plantillas de la casa ─────────────────────────────────────────────
+// Los catorce mensajes de reactivación que ya están escritos y aprobados por Meta… en la otra
+// cuenta. Las plantillas son de la cuenta de WhatsApp, no del número, y la del agente es otra:
+// ahí no hay ninguna. Esto dice cuáles faltan y las sube.
+const PIE_DE = (seg) => (seg === 'wa_react_curso_ads' ? 'adsacademy.pe' : 'www.limaretail.com');
+const EJEMPLO = ['Marisa', 'Nos consultaste por conexiones entre plataformas y quedó pendiente.'];
+
+function plantillasCasa() {
+ const M = window.LRACRMMensajes;
+ if (!M?.PLANTILLAS_SEGMENTO) return [];
+ return M.PLANTILLAS_SEGMENTO.map((p) => {
+  const meta = M.EN_META?.[`${p.seg}|${p.v}`] || null;
+  const nombre = meta?.name || '';
+  return {
+   seg: p.seg, v: p.v, nombre, cuerpo: p.cuerpo,
+   pie: PIE_DE(p.seg),
+   botones: String(p.botones || '').split('·').map((b) => b.trim()).filter(Boolean),
+   enCuenta: Boolean(nombre && plantillaDe(nombre))
+  };
+ }).filter((p) => p.nombre);
+}
+
+function plantillasCasaHtml() {
+ const lista = plantillasCasa();
+ if (!lista.length) return '';
+ const faltan = lista.filter((p) => !p.enCuenta);
+ return `<div class="acrm-tanda-casa">
+  <p class="label">Plantillas de la casa</p>
+  <p class="small">Son de la cuenta de WhatsApp, no del número. ${catalogo
+   ? `${lista.length - faltan.length} de ${lista.length} están en la cuenta de este número.`
+   : 'Leyendo lo que hay en Meta…'}</p>
+  ${errorPl ? `<p class="acrm-msg-error" role="alert">${esc(errorPl)}</p>` : ''}
+  <ul class="acrm-tanda-casa-lista">${lista.map((p) => `
+   <li>
+    <code>${esc(p.nombre)}</code>
+    <span class="small">${esc(p.seg)} · ${esc(p.v)}</span>
+    <span class="acrm-tanda-estado ${p.enCuenta ? 'enviado' : 'pendiente'}">${p.enCuenta ? 'En la cuenta' : 'Falta'}</span>
+   </li>`).join('')}</ul>
+  ${faltan.length ? `<div class="acrm-tanda-acciones">
+   <button class="btn primary" type="button" data-tanda-subir ${subiendo ? 'disabled' : ''}>
+    ${subiendo ? `Subiendo… ${subiendo}` : `Crear en Meta las ${faltan.length} que faltan`}</button>
+  </div>
+  <p class="small">Meta las revisa en minutos. Hasta que las apruebe no se pueden usar, y la lista de arriba lo dirá sola al actualizar.</p>` : ''}
+ </div>`;
+}
+
+async function subirPlantillas() {
+ if (!llamar || subiendo) return;
+ const n = epoch;
+ const faltan = plantillasCasa().filter((p) => !p.enCuenta);
+ let hechas = 0;
+ const fallos = [];
+ for (const p of faltan) {
+  if (!activo(n)) return;
+  subiendo = p.nombre;
+  errorPl = '';
+  render();
+  try {
+   await llamar('crear_plantilla', {
+    nombre: p.nombre, idioma: 'es', categoria: 'MARKETING',
+    cuerpo: p.cuerpo, pie: p.pie, botones: p.botones, ejemplo: EJEMPLO
+   });
+   hechas += 1;
+  } catch (e) {
+   fallos.push(`${p.nombre}: ${e.message}`);
+  }
+ }
+ if (!activo(n)) return;
+ subiendo = '';
+ aviso = `${hechas} plantilla${hechas === 1 ? '' : 's'} enviada${hechas === 1 ? '' : 's'} a Meta.`;
+ errorPl = fallos.length ? fallos.slice(0, 3).join(' · ') : '';
+ await cargarCatalogo(true);
 }
 
 // ── Pintar ────────────────────────────────────────────────────────────────
@@ -391,7 +467,10 @@ function render() {
     ${listaHtml()}
    </div>
    <div class="acrm-tanda-vista">
-    ${nueva ? formularioHtml() : (sel ? detalleHtml() : `<p class="acrm-tanda-vacio">${cargando ? 'Leyendo las tandas…' : 'Elige una tanda o crea una nueva.'}</p>`)}
+    ${nueva ? formularioHtml() : (sel ? detalleHtml() : `
+     <p class="acrm-tanda-vacio">${cargando ? 'Leyendo las tandas…' : 'Elige una tanda o crea una nueva.'}</p>
+     ${aviso ? `<p class="acrm-tanda-ok" role="status">${esc(aviso)}</p>` : ''}
+     ${plantillasCasaHtml()}`)}
     ${!nueva && !sel && error ? `<p class="acrm-msg-error" role="alert">${esc(error)}</p>` : ''}
    </div>
   </div>`;
@@ -403,6 +482,7 @@ function enlazar() {
 
  on('[data-tanda]', (el) => { sel = el.dataset.tanda; nueva = null; editando = null; aviso = ''; void cargar(); });
  on('[data-tanda-refrescar]', () => void cargar());
+ on('[data-tanda-subir]', () => void subirPlantillas());
 
  on('[data-tanda-nueva]', () => {
   nueva = { modo: 'etiqueta', etiqueta: '', nombre: '', segmento: '', plantilla: '', tope_intentos: 3, espera_dias: 21, pegado: '', leidos: null };
@@ -549,6 +629,7 @@ function unmount() {
  root = null; client = null; llamar = null;
  tandas = []; sel = ''; destinos = []; catalogo = null; errorCatalogo = ''; etiquetas = null;
  cargando = false; error = ''; aviso = ''; enviando = false; nueva = null; editando = null;
+ subiendo = ''; errorPl = '';
 }
 
 // La ficha que la aloja se repinta por su cuenta —un evento de Realtime, cambiar el periodo— y

@@ -177,6 +177,67 @@ async function wabaId(): Promise<string> {
   }
 }
 
+// Crear una plantilla en la cuenta del número, sin pasar por el Administrador de Meta.
+//
+// Hace falta porque las plantillas son de la cuenta, y la del agente no es la misma donde se
+// cargaron las de reactivación: ahí no hay ninguna aprobada y sin plantilla no sale ninguna tanda.
+// Crearlas a mano en el Administrador es catorce formularios y, cuando una cuenta tiene los
+// mensajes de marketing en solicitud pendiente, la pantalla ni siquiera deja elegir esa categoría.
+// La API sí.
+//
+// El campo que casi nadie documenta es `example`: Meta rechaza una plantilla con variables si no
+// se le enseña con qué se van a rellenar. Va una muestra por cada {{n}}, en orden.
+export async function crearPlantilla(p: {
+  nombre: string;
+  idioma: string;
+  categoria: string;
+  cuerpo: string;
+  pie?: string;
+  botones?: string[];
+  ejemplo?: string[];
+}): Promise<{ ok: boolean; id?: string; estado?: string; motivo?: string }> {
+  const waba = await wabaId();
+  if (!waba) return { ok: false, motivo: "No se sabe a qué cuenta de WhatsApp pertenece el número." };
+
+  const variables = cuentaVariables(p.cuerpo);
+  if (variables > 0 && (p.ejemplo || []).filter((v) => String(v || "").trim()).length < variables) {
+    return { ok: false, motivo: `Esa plantilla tiene ${variables} variable(s) y Meta exige una muestra de cada una.` };
+  }
+
+  const componentes: Record<string, unknown>[] = [{
+    type: "BODY",
+    text: p.cuerpo,
+    ...(variables > 0 ? { example: { body_text: [(p.ejemplo || []).slice(0, variables)] } } : {}),
+  }];
+  if (p.pie) componentes.push({ type: "FOOTER", text: p.pie });
+  const botones = (p.botones || []).map((t) => String(t || "").trim()).filter(Boolean).slice(0, 3);
+  if (botones.length) {
+    componentes.push({ type: "BUTTONS", buttons: botones.map((text) => ({ type: "QUICK_REPLY", text })) });
+  }
+
+  const respuesta = await fetch(
+    `https://graph.facebook.com/${GRAPH()}/${waba}/message_templates`,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        name: p.nombre,
+        language: p.idioma || "es",
+        category: (p.categoria || "MARKETING").toUpperCase(),
+        components: componentes,
+      }),
+    },
+  );
+  const cuerpo = await respuesta.json().catch(() => ({}));
+  if (!respuesta.ok) {
+    return { ok: false, motivo: cuerpo?.error?.error_user_msg || cuerpo?.error?.message || `HTTP ${respuesta.status}` };
+  }
+  return { ok: true, id: String(cuerpo?.id || ""), estado: String(cuerpo?.status || "") };
+}
+
 export async function guardarWaba(id: string): Promise<void> {
   const limpio = String(id || "").trim();
   if (!limpio) return;
