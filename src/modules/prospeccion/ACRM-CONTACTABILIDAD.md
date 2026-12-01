@@ -141,6 +141,15 @@ son inmediatas y los días siguen pasando, así que la etiqueta tiene que movers
   cuatro mil leads sería pagar por releer cada día lo que una cuenta ya resolvió.
 - **`lr_acrm_resegmentar(simulacion)`** cuenta lo que movería sin escribir nada, y aplicado mueve
   lo mismo. Correrlo dos veces el mismo día no mueve nada ni ensucia la historia.
+- **El botón «Actualización de etiquetas»** (módulo `acrm-resegmentar.js`) vive en Agentes IA, en
+  la ficha del **Agente CRM · Supervisor** (`prospeccion` / `acrm-agente`), y es quien dispara las
+  dos mitades: primero la simulación de las reglas con el reparto por etiqueta y su botón de
+  aplicar, y después «que el agente lea los dudosos», que le manda solo esos —con su conversación
+  recortada y sin un dato más de la ficha— y devuelve una propuesta por lead con Aplicar o
+  Descartar. Lo que el modelo conteste se comprueba contra lo que se le mandó: una etiqueta fuera
+  del catálogo o un lead que no se le pasó no entran. Desde el panel se etiqueta como `agente` o
+  como `persona`, nunca como `regla` (migración `20261202010000`): si no, una decisión a mano
+  quedaría disfrazada de cálculo y la siguiente pasada la pisaría sin avisar.
 
 Falta: el botón «Actualización de Etiquetas» en la ficha del Agente CRM · Supervisor
 (`acrm-agente`), que una tanda se arme eligiendo una etiqueta, y asignar plantilla por etiqueta.
