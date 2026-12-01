@@ -124,6 +124,9 @@ BEGIN
       empresa = CASE WHEN coalesce(d.empresa, '') = '' THEN w.empresa ELSE d.empresa END,
       email   = CASE WHEN coalesce(d.email, '') = '' THEN w.email ELSE d.email END,
       consulta = CASE WHEN coalesce(d.consulta, '') = '' THEN w.consulta ELSE d.consulta END,
+      -- El teléfono también: las capturas de acrm-meta lo llevan solo en la clave, y dejarlo
+      -- escrito es lo que hace que el siguiente cruce no tenga que destripar la clave.
+      telefono = CASE WHEN coalesce(d.telefono, '') = '' THEN v_tel ELSE d.telefono END,
       capturado_en = least(d.capturado_en, w.capturado_en)
   FROM public.lr_acrm_capturas w
   WHERE d.clave = v_queda AND w.clave = v_web;
