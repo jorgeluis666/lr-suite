@@ -225,6 +225,11 @@ Deno.serve(async (peticion) => {
         await anotar("error", "panel", "el demo no pudo crear el lead", { error: error.message });
         return responder({ error: "no se pudo guardar" }, origen, 500);
       }
+      // Si esta persona ya había escrito por WhatsApp, es el mismo lead y no dos: el teléfono que
+      // acaba de dejar es lo que los une. Si falla, el lead del demo queda igual y se unirá la
+      // próxima vez que escriba por WhatsApp; no es motivo para decirle que no se guardó.
+      const { error: union } = await db().rpc("lr_acrm_unir_demo", { p_telefono: datos.telefono });
+      if (union) await anotar("error", "panel", "no se pudo unir el lead del demo", { error: union.message });
       return responder({ ok: true }, origen);
     }
 

@@ -20,6 +20,7 @@ import {
   abrirConversacion,
   anotarEnAcrm,
   anotarRevision,
+  asegurarLeadAcrm,
   leerLead,
   guardarMensajeCliente,
   guardarMensajePropio,
@@ -68,6 +69,11 @@ async function atender(entrante: Entrante, inicio: number) {
     return;
   }
   await corrida("asistente-webhook", "ok", inicio, { mensaje: "texto" });
+
+  // Antes de contestar, que exista en el CRM. Se hace aquí y no al final para que esté también
+  // cuando el asistente esté apagado o el número no sea de la lista de prueba: el lead no depende
+  // de que le contestemos.
+  await asegurarLeadAcrm(entrante.waId, entrante.nombre, entrante.texto);
 
   const [config, estandares, conocimiento, criterios, lead] = await Promise.all([
     leerConfig(),

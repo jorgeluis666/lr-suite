@@ -278,6 +278,34 @@ export function claveAcrm(waId: string): string {
   return `wa:${Deno.env.get("WHATSAPP_PHONE_ID") ?? ""}:${waId}`;
 }
 
+// Quien escribe por WhatsApp es un lead del CRM, venga o no de un anuncio.
+//
+// Antes solo entraban los de pauta, que los da de alta acrm-meta: a quien pulsaba el botón
+// flotante de la web se le guardaba la conversación en la Agenda y en el CRM no aparecía. Las dos
+// puertas de la landing —el demo y ese botón— tienen que acabar en el mismo sitio.
+//
+// Si ya existe la captura no se toca: su anuncio y su atribución se quedan como estaban. Y
+// después se mira si la misma persona había dejado sus datos en el demo, para no tenerla dos
+// veces. Si algo de esto falla, la conversación sigue: el CRM es registro, no atención.
+export async function asegurarLeadAcrm(waId: string, nombre: string | null, consulta: string): Promise<void> {
+  try {
+    const { error } = await db().rpc("lr_acrm_wa_captura", {
+      p_clave: claveAcrm(waId),
+      p_telefono: waId,
+      p_nombre: nombre ?? "",
+      p_consulta: consulta.slice(0, 2000),
+    });
+    if (error) {
+      await anotar("error", "webhook", "no se pudo crear el lead en el ACRM", { error: error.message }, waId);
+      return;
+    }
+    const { error: fallo } = await db().rpc("lr_acrm_unir_demo", { p_telefono: waId });
+    if (fallo) await anotar("error", "webhook", "no se pudo unir el lead del demo", { error: fallo.message }, waId);
+  } catch (error) {
+    await anotar("error", "webhook", "no se pudo crear el lead en el ACRM", { error: String(error) }, waId);
+  }
+}
+
 // Lo que el ACRM sabe del contacto, si es un lead. Sin la migración del ACRM o sin captura,
 // null: el asistente atiende como siempre.
 export async function leerLead(waId: string): Promise<{ anuncio: string | null; consulta: string; etapa: string } | null> {
