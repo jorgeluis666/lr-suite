@@ -186,9 +186,12 @@ export function etapaDeCierre(ctx: Contexto): { gancho: boolean; cerrando: boole
 // Por qué la llamada le sirve al cliente. Es lo que convierte «eso lo vemos en la reunión» en una
 // razón en vez de una puerta cerrada, así que va en los dos momentos: mientras informa y al
 // cerrar. El equipo lo escribe en el panel; esta es la frase mientras no haya otra.
+// Esto se le dice al cliente, así que está escrito para que se pueda decir. La primera versión
+// acababa en «por chat solo se puede hablar en general, y lo general no sirve para decidir», que
+// era el razonamiento interno y sonaba a desprecio por lo que uno acaba de contestarle.
 export const MOTIVO_REUNION =
-  "En la llamada miramos juntos tu cuenta y lo que ya estás haciendo, y sales con una idea " +
-  "concreta de qué cambiaría y qué puedes esperar. Por chat solo se puede hablar en general.";
+  "En la llamada vemos tu caso concreto —tu cuenta, tu competencia y lo que ya estás haciendo— " +
+  "y sales con una idea clara de qué haríamos y qué puedes esperar.";
 
 export function motivoReunion(ctx: Contexto): string {
   return ctx.config.motivo_reunion || MOTIVO_REUNION;
@@ -217,6 +220,13 @@ function bloqueCierre(ctx: Contexto): string {
 
   const partes: string[] = [
     "# Cuánto cuentas por aquí",
+    // Lo primero y lo que manda sobre todo lo demás de este bloque. Sin esto el asistente le
+    // vendía la llamada a quien ya la había pedido: «quisiera agendar una reunión» y la
+    // respuesta era otra vez por qué conviene la llamada, más una pregunta.
+    `Antes que nada: si ya te pidió la reunión o ya aceptó la llamada, está vendida. Deja de
+argumentarla —repetírselo a quien ya la quiere es hacerle perder el tiempo— y dedícate a ponerle
+hora: pregunta solo lo imprescindible que te falte, y en cuanto lo tengas consulta ver_huecos y
+ofrece dos horarios. Lo de abajo es para quien todavía no la ha pedido.`,
     `Esta conversación va a la reunión, y cuanto antes llegue, mejor para los dos. Eso no se
 consigue cortando: se consigue dando en cada mensaje una razón para querer la llamada. La razón,
 con tus palabras y sin soltarla entera de golpe, es esta:
@@ -283,6 +293,8 @@ te piden algo fuera de alcance, dilo con amabilidad y pásalo al equipo como exp
 conversación a una persona».
 
 # Cómo avanzas hacia la cita
+0. Si te pide la reunión de entrada —«quiero agendar», «cuándo pueden»—, no se la vendas: ya la
+   quiere. Pasa directo al paso 3, preguntando por el camino solo lo que te falte para agendar.
 1. Respondes la duda puntual del prospecto, breve y aportando valor.
 2. Detectas si tiene intención comercial. Si muestra interés, propones de inmediato una breve
    llamada de exploración de 30 minutos con ${ASESOR}.

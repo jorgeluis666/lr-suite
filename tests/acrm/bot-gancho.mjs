@@ -102,17 +102,20 @@ assert.equal(A.etapaDeCierre(ctx({tope_respuestas: 4}, {respuestasDadas: 9})).qu
 // El prompt lo dice con palabras, para que el corte lo escriba el modelo y no suene a portazo.
 const prompt = A.promptSistema(ctx({tope_respuestas: 3, modo_gancho: true}, {respuestasDadas: 3}));
 assert.match(prompt, /# Cuánto cuentas por aquí/);
+// Lo primero del bloque: a quien ya pidió la reunión no se le vuelve a vender.
+assert.match(prompt, /si ya te pidió la reunión o ya aceptó la llamada, está vendida/);
+assert.match(A.promptSistema(ctx()), /no se la vendas: ya la[\s\S]{0,5}quiere/);
 assert.match(prompt, /no añades nada nuevo,\npero tampoco te cierras en banda/);
 assert.match(prompt, /máximo 320 caracteres/);
 // El cierre persuade, no corta: lleva el motivo de la llamada y la orden de no sonar a portazo
 // ni repetir la misma frase. Sin esto el tope se nota como un muro.
-assert.match(prompt, /Por chat solo se puede hablar en general/);
+assert.match(prompt, /sales con una idea clara de qué haríamos/);
 assert.match(prompt, /Nada de «no puedo darte esa información»/);
 assert.match(prompt, /cambia el ángulo/);
 // El motivo lo escribe el equipo en el panel; el del código es solo el de por defecto.
 const propio = ctx({tope_respuestas: 3, motivo_reunion: 'En la llamada te enseño la cuenta de un cliente parecido.'}, {respuestasDadas: 0});
 assert.match(A.promptSistema(propio), /te enseño la cuenta de un cliente parecido/);
-assert.equal(/Por chat solo se puede hablar en general/.test(A.promptSistema(propio)), false);
+assert.equal(/sales con una idea clara de qué haríamos/.test(A.promptSistema(propio)), false);
 // Y mientras quedan respuestas, dice cuántas en vez de mandar cerrar.
 assert.match(A.promptSistema(ctx({tope_respuestas: 3}, {respuestasDadas: 1})), /Te quedan 2 respuestas/);
 // Apagado, el bloque no aparece: quien no use el freno no paga sus líneas en cada mensaje.
