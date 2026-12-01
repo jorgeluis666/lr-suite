@@ -10143,6 +10143,76 @@
         min-height: 72px;
       }
 
+      /* El filtro de la tabla de conocimiento ocupa el sitio del rótulo «TIPO», así que se viste
+         como encabezado y no como campo: sin fondo ni borde propios, con la letra de th, y solo al
+         pasar el ratón se ve que es un control. Va después de la regla de .agenda-select de arriba
+         a propósito: comparten especificidad y gana la última. */
+      .agentes-config .agentes-wa-filtro {
+        width: auto;
+        max-width: 100%;
+        margin: -4px 0;
+        padding: 4px 6px;
+        border-color: transparent;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--subtle);
+        font-size: 12px;
+        font-weight: 500;
+        text-transform: uppercase;
+        cursor: pointer;
+      }
+
+      .agentes-config .agentes-wa-filtro:hover {
+        border-color: var(--line);
+        background: #fff;
+      }
+
+      .agentes-config .agentes-wa-filtro:focus {
+        background: #fff;
+      }
+
+      /* Los ejemplos de la Afinación de criterio. Cuatro textos por ejemplo no caben en una tabla
+         sin que todo quede ilegible, así que cada uno va en su propia ficha. */
+      .agentes-criterio-lista {
+        display: grid;
+        gap: 10px;
+        padding: 0 18px 16px;
+      }
+
+      .agentes-criterio-item {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 12px 14px 14px;
+      }
+
+      .agentes-criterio-item.apagado {
+        background: #fafbfd;
+      }
+
+      .agentes-criterio-item.apagado .agenda-input,
+      .agentes-criterio-item.apagado .agenda-area {
+        color: var(--subtle);
+      }
+
+      .agentes-criterio-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+
+      .agentes-criterio-top strong {
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .agentes-criterio-botones {
+        display: flex;
+        gap: 6px;
+        margin-left: auto;
+      }
+
       /* La fila de botones ocupa el ancho entero: antes «Guardar la ficha» caía en la columna de
          al lado del último campo y parecía parte de él. */
       .agentes-config .agenda-acciones {
@@ -35869,6 +35939,8 @@
       let agentesWaEstandares = null;
       let agentesWaConocimiento = null;
       let agentesWaRevisiones = null;
+      let agentesWaCriterio = null;   // los ejemplos de la Afinación de criterio
+      let agentesWaCriterioError = "";
       let agentesWaConfig = null;
       let agentesWaPrueba = null;
       // El mensaje de prueba se guarda aquí porque probar repinta el módulo: si no, la caja se
@@ -35884,6 +35956,10 @@
       let agentesWaRegistroWa = "";      // la conversación abierta; vacío, solo la lista
       let agentesWaRegistroPedido = "";
       let agentesWaRegistroError = "";
+      // El tipo por el que está filtrada la tabla de conocimiento. Vive fuera del dibujo porque
+      // guardar una pieza repinta el módulo entero: si viviera en el <select>, el filtro se
+      // perdería en cada guardado, justo cuando se está repasando un tipo pieza por pieza.
+      let agentesWaFiltroTipo = "";
       let agentesWaMedidas = null;      // las cuentas de «Cómo le va», calculadas con el registro
       let agentesWaCanal = null;        // cómo ve Meta el número; se pide a mano, no se guarda
 
@@ -36063,7 +36139,7 @@
         }
 
         try {
-          const [estandares, conocimiento, revisiones, config] = await Promise.all([
+          const [estandares, conocimiento, revisiones, config, criterio] = await Promise.all([
             client
               .from("lr_suite_agenda_estandares")
               .select("*")
@@ -36083,7 +36159,12 @@
               .from("lr_suite_agenda_config")
               .select("modelo_conversacion, modelo_validacion, bot_activo, numeros_permitidos")
               .eq("app_id", "lr-suite-agenda")
-              .maybeSingle()
+              .maybeSingle(),
+            client
+              .from("lr_suite_agenda_criterio")
+              .select("id, pregunta, respuesta_cruda, respuesta_pulida, criterio, orden, activo")
+              .order("orden", { ascending: true })
+              .order("creado_at", { ascending: true })
           ]);
           for (const lectura of [estandares, conocimiento, revisiones, config]) {
             if (lectura.error) throw lectura.error;
@@ -36092,6 +36173,13 @@
           agentesWaConocimiento = conocimiento.data || [];
           agentesWaRevisiones = revisiones.data || [];
           agentesWaConfig = config.data || {};
+          // Los ejemplos van aparte y su fallo no cuenta: son la última tabla que llegó y, si se
+          // metiera en la cuenta de arriba, mientras su migración no esté aplicada la ficha
+          // entera se quedaría en blanco —instrucciones, conocimiento y todo— por una sección.
+          agentesWaCriterio = criterio.error ? [] : (criterio.data || []);
+          agentesWaCriterioError = criterio.error
+            ? `No se pudieron leer los ejemplos: ${criterio.error.message || criterio.error}`
+            : "";
           agentesWaError = "";
         } catch (error) {
           agentesWaError = `No se pudieron leer las reglas del asistente: ${error?.message || error}`;
@@ -36130,10 +36218,13 @@
               .order("creado_at", { ascending: true })
               .limit(2000),
             client
+              // Esta tabla es la única de la Agenda cuya columna se llama created_at, en inglés.
+              // Pedirla como «creado_at», igual que las demás, devolvía un error y dejaba «Cómo le
+              // va» sin ninguna cuenta.
               .from("lr_suite_agenda_citas")
-              .select("wa_id, creado_at")
+              .select("wa_id, created_at")
               .eq("origen", "asistente")
-              .gte("creado_at", desde),
+              .gte("created_at", desde),
             client
               .from("lr_suite_agenda_solicitudes")
               .select("wa_id, detalle, creado_at")
@@ -36309,7 +36400,7 @@
               .limit(60),
             client
               .from("lr_suite_agenda_citas")
-              .select("id, inicio, fin, tipo, estado, google_event_id, creado_at")
+              .select("id, inicio, fin, tipo, estado, google_event_id, created_at")
               .eq("wa_id", elegida)
               .order("inicio", { ascending: false })
               .limit(10),
@@ -36377,7 +36468,7 @@
         }
         for (const c of citas) {
           eventos.push({
-            cuando: c.creado_at || c.inicio,
+            cuando: c.created_at || c.inicio,
             quien: "Cita",
             tono: c.estado === "confirmada" ? "green" : "amber",
             que: `${String(c.tipo || "reunión")} · ${fmtDateTime(c.inicio)} · ${c.estado}${c.google_event_id ? " · en el calendario de Google" : " · sin evento en Google"}`
@@ -37291,6 +37382,85 @@
           return;
         }
 
+        // ── Afinación de criterio ──────────────────────────────────────────
+        if (accion === "añadir-criterio") {
+          const pregunta = agendaValor("waCriterioPregunta");
+          const pulida = agendaValor("waCriterioPulida");
+          if (!pregunta || !pulida) {
+            agentesAviso = "Hacen falta la pregunta del cliente y la respuesta que debía dar.";
+            render();
+            return;
+          }
+          // El orden deja el ejemplo nuevo al final de la lista: el equipo decide luego si lo
+          // sube. Y es lo que recorta la lectura cuando hay más de doce.
+          const orden = 100 + (agentesWaCriterio?.length || 0);
+          await agentesWaEscribir(
+            "wa-criterio-nuevo",
+            (client) =>
+              client.from("lr_suite_agenda_criterio").insert({
+                pregunta,
+                respuesta_cruda: agendaValor("waCriterioCruda"),
+                respuesta_pulida: pulida,
+                criterio: agendaValor("waCriterioRegla"),
+                orden
+              }),
+            "Ejemplo añadido. Entra en la próxima conversación."
+          );
+          return;
+        }
+
+        if (accion === "guardar-criterio") {
+          const leer = (campo) =>
+            document.querySelector(`[data-wa-criterio-${campo}="${id}"]`)?.value?.trim() || "";
+          const pregunta = leer("pregunta");
+          const pulida = leer("pulida");
+          if (!pregunta || !pulida) {
+            agentesAviso = "Un ejemplo necesita la pregunta y la respuesta que debía dar.";
+            render();
+            return;
+          }
+          await agentesWaEscribir(
+            `wa-criterio:${id}`,
+            (client) =>
+              client
+                .from("lr_suite_agenda_criterio")
+                .update({
+                  pregunta,
+                  respuesta_cruda: leer("cruda"),
+                  respuesta_pulida: pulida,
+                  criterio: leer("regla"),
+                  updated_at: new Date().toISOString()
+                })
+                .eq("id", id),
+            "Guardado."
+          );
+          return;
+        }
+
+        if (accion === "activar-criterio") {
+          const encender = boton.dataset.valor === "on";
+          await agentesWaEscribir(
+            `wa-criterio:${id}`,
+            (client) =>
+              client
+                .from("lr_suite_agenda_criterio")
+                .update({ activo: encender, updated_at: new Date().toISOString() })
+                .eq("id", id),
+            encender ? "Activado: vuelve a entrar en las conversaciones." : "Apagado: deja de entrar en las conversaciones."
+          );
+          return;
+        }
+
+        if (accion === "borrar-criterio") {
+          if (!window.confirm("¿Borrar este ejemplo? El asistente deja de aprender de él.")) return;
+          await agentesWaEscribir(
+            `wa-criterio:${id}`,
+            (client) => client.from("lr_suite_agenda_criterio").delete().eq("id", id),
+            "Borrado."
+          );
+          return;
+        }
+
         if (accion === "probar") {
           if (agentesOcupado) return;
           const mensaje = document.getElementById("waPruebaMensaje")?.value?.trim() || "";
@@ -37519,6 +37689,14 @@
 
       function agentesWaConocimientoHtml() {
         if (agentesWaError || !agentesWaConocimiento) return "";
+        // Si el tipo filtrado se queda sin piezas —porque se borró la última— el filtro se suelta
+        // solo: una tabla vacía sin explicación parecería que se perdió el conocimiento.
+        if (agentesWaFiltroTipo && !agentesWaConocimiento.some((f) => f.tipo === agentesWaFiltroTipo)) {
+          agentesWaFiltroTipo = "";
+        }
+        const conocimiento = agentesWaFiltroTipo
+          ? agentesWaConocimiento.filter((fila) => fila.tipo === agentesWaFiltroTipo)
+          : agentesWaConocimiento;
         return `
           <div class="panel">
             <div class="panel-head">
@@ -37552,11 +37730,22 @@
             <div class="table-wrap">
               <table>
                 <thead>
-                  <tr><th>Tipo</th><th>Título</th><th>Contenido</th><th>Estado</th><th></th></tr>
+                  <tr>
+                    <th>
+                      <select class="agenda-select agentes-wa-filtro" data-agentes-wa-tipo aria-label="Filtrar por tipo">
+                        <option value="">Tipo · todos (${fmtNumber(agentesWaConocimiento.length)})</option>
+                        ${AGENTES_WA_TIPOS.map(([valor, etiqueta]) => {
+                          const n = agentesWaConocimiento.filter((f) => f.tipo === valor).length;
+                          return n ? `<option value="${valor}" ${agentesWaFiltroTipo === valor ? "selected" : ""}>${etiqueta} (${fmtNumber(n)})</option>` : "";
+                        }).join("")}
+                      </select>
+                    </th>
+                    <th>Título</th><th>Contenido</th><th>Estado</th><th></th>
+                  </tr>
                 </thead>
                 <tbody>
-                  ${agentesWaConocimiento.length
-                    ? agentesWaConocimiento
+                  ${conocimiento.length
+                    ? conocimiento
                       .map((fila) => `
                         <tr>
                           <td><span class="badge">${escapeHtml(fila.tipo)}</span></td>
@@ -37570,10 +37759,109 @@
                           </td>
                         </tr>`)
                       .join("")
-                    : `<tr><td colspan="5"><p class="empty">Sin conocimiento cargado: el asistente dirá que no sabe y dejará la consulta al equipo.</p></td></tr>`}
+                    : `<tr><td colspan="5"><p class="empty">${agentesWaConocimiento.length
+                        ? "Ninguna pieza de ese tipo."
+                        : "Sin conocimiento cargado: el asistente dirá que no sabe y dejará la consulta al equipo."}</p></td></tr>`}
                 </tbody>
               </table>
             </div>
+          </div>
+        `;
+      }
+
+      // ── Afinación de criterio ────────────────────────────────────────────
+      // Enseñarle cómo se contesta con ejemplos, en vez de describirlo con adjetivos.
+      //
+      // Las otras dos formas de corregirlo siguen ahí y hacen otra cosa: el conocimiento cambia
+      // QUÉ puede decir y los estándares, el tono y los «nunca». Esto cambia la forma: el modelo
+      // ve una respuesta buena en vez de leer su descripción, que es de lo que más aprende.
+      //
+      // La respuesta cruda se guarda pero no viaja al prompt: mostrarle lo que estuvo mal es la
+      // manera más corta de que lo repita. Queda aquí para saber de dónde salió la corrección.
+      function agentesWaCriterioHtml() {
+        if (agentesWaError || !agentesWaCriterio) return "";
+        const activos = agentesWaCriterio.filter((fila) => fila.activo).length;
+        return `
+          <div class="panel">
+            <div class="panel-head">
+              <strong>Afinación de criterio</strong>
+              ${activos ? badge(`${fmtNumber(activos)} ${activos === 1 ? "ejemplo activo" : "ejemplos activos"}`, "green") : badge("Sin ejemplos", "")}
+              <p class="small">
+                Cuando el asistente contesta algo correcto pero mal dicho, se arregla aquí: su
+                respuesta, la que debía dar y la regla detrás. Los ejemplos activos entran en cada
+                conversación. La regla es lo que de verdad enseña: sin ella copia el ejemplo en
+                casos que solo se parecen.
+              </p>
+              <p class="small">
+                Un ejemplo no le da permiso para decir algo nuevo. Si su respuesta buena lleva un
+                precio o una condición que no esté en «Lo que sabe y puede decir», el filtro la
+                frena igual: eso se añade al conocimiento, no aquí.
+              </p>
+            </div>
+            ${agentesWaCriterioError
+              ? `<div class="empty"><p>${escapeHtml(agentesWaCriterioError)}</p>
+                  <p class="small">Mientras no se pueda leer la tabla, el asistente responde como antes: con sus instrucciones y su conocimiento.</p></div>`
+              : `
+            <div class="agenda-form">
+              <label class="agenda-field ancho">
+                <span>Pregunta del cliente</span>
+                <input class="agenda-input" type="text" id="waCriterioPregunta" placeholder="Ej.: ¿Cuánto cobran por manejar Meta Ads?" />
+              </label>
+              <label class="agenda-field">
+                <span>Lo que contestó (opcional)</span>
+                <textarea class="agenda-area" id="waCriterioCruda" placeholder="Pégalo del registro. No se le enseña al modelo: queda para saber qué se corrigió."></textarea>
+              </label>
+              <label class="agenda-field">
+                <span>Lo que debía contestar</span>
+                <textarea class="agenda-area" id="waCriterioPulida"></textarea>
+              </label>
+              <label class="agenda-field ancho">
+                <span>La regla detrás</span>
+                <input class="agenda-input" type="text" id="waCriterioRegla" placeholder="Ej.: nunca da cifras; invita a una llamada para cotizar según la inversión" />
+              </label>
+              <div class="agenda-acciones" style="padding:0">
+                <button class="btn primary" type="button" data-agentes-wa="añadir-criterio" ${agentesOcupado === "wa-criterio-nuevo" ? "disabled" : ""}>
+                  ${agentesOcupado === "wa-criterio-nuevo" ? "Añadiendo…" : "Añadir el ejemplo"}
+                </button>
+              </div>
+            </div>
+            ${agentesWaCriterio.length
+              ? `<div class="agentes-criterio-lista">
+                  ${agentesWaCriterio
+                    .map((fila, i) => `
+                      <div class="agentes-criterio-item${fila.activo ? "" : " apagado"}">
+                        <div class="agentes-criterio-top">
+                          <strong>Ejemplo ${fmtNumber(i + 1)}</strong>
+                          ${fila.activo ? badge("Activo", "green") : badge("Apagado", "")}
+                          <div class="agentes-criterio-botones">
+                            <button class="btn" type="button" data-agentes-wa="guardar-criterio" data-id="${fila.id}">Guardar</button>
+                            <button class="btn" type="button" data-agentes-wa="activar-criterio" data-id="${fila.id}" data-valor="${fila.activo ? "off" : "on"}">${fila.activo ? "Apagar" : "Activar"}</button>
+                            <button class="btn" type="button" data-agentes-wa="borrar-criterio" data-id="${fila.id}">${icons.trash}</button>
+                          </div>
+                        </div>
+                        <div class="agenda-form" style="padding:0">
+                          <label class="agenda-field ancho">
+                            <span>Pregunta del cliente</span>
+                            <input class="agenda-input" type="text" value="${escapeHtml(fila.pregunta || "")}" data-wa-criterio-pregunta="${fila.id}" />
+                          </label>
+                          <label class="agenda-field">
+                            <span>Lo que contestó (no se le enseña)</span>
+                            <textarea class="agenda-area" data-wa-criterio-cruda="${fila.id}">${escapeHtml(fila.respuesta_cruda || "")}</textarea>
+                          </label>
+                          <label class="agenda-field">
+                            <span>Lo que debía contestar</span>
+                            <textarea class="agenda-area" data-wa-criterio-pulida="${fila.id}">${escapeHtml(fila.respuesta_pulida || "")}</textarea>
+                          </label>
+                          <label class="agenda-field ancho">
+                            <span>La regla detrás</span>
+                            <input class="agenda-input" type="text" value="${escapeHtml(fila.criterio || "")}" data-wa-criterio-regla="${fila.id}" />
+                          </label>
+                        </div>
+                      </div>`)
+                    .join("")}
+                </div>`
+              : `<div class="empty"><p>Todavía no hay ejemplos. Mientras no haya ninguno, el asistente responde solo con sus instrucciones y su conocimiento, igual que antes.</p></div>`}
+            `}
           </div>
         `;
       }
@@ -38033,7 +38321,11 @@
             esWa ? `${agentesWaPermitidosHtml()}${agentesWaPruebaHtml()}` : "", esWa ? "Configurable" : ""],
           ["ag-registro", "Registro", "Lo que ya hizo: gasto, llamadas y lo que frenó el filtro",
             `${esWa ? `${agentesWaMedidasHtml()}${agentesWaRegistroHtml()}` : ""}${agentesGastoFichaHtml(fila)}${esWa ? agentesWaRevisionesHtml() : ""}`,
-            "Solo informativo"]
+            "Solo informativo"],
+          // Va al final a propósito: se llena con lo que se ve en el Registro, leyendo una
+          // respuesta que salió torcida y escribiendo al lado la que debía salir.
+          ["ag-criterio", "Afinación de criterio", "Ejemplos de respuesta con los que aprende la forma",
+            esWa ? agentesWaCriterioHtml() : "", "Configurable"]
         ].filter(([, , , cuerpo]) => cuerpo && String(cuerpo).trim());
 
         return `
@@ -38193,6 +38485,13 @@
               render();
             }
           });
+        });
+
+        // El filtro de la tabla de conocimiento. Repinta en vez de esconder filas porque la tabla
+        // se dibuja desde el estado: esconderlas las dejaría cargadas y el contador mentiría.
+        document.querySelector("[data-agentes-wa-tipo]")?.addEventListener("change", (evento) => {
+          agentesWaFiltroTipo = evento.target.value;
+          render();
         });
 
         // El índice no usa anclas (#) para no tocar la URL de la Suite: desplaza a mano.

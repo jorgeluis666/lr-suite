@@ -50,6 +50,14 @@ export type Conocimiento = {
   contenido: string;
 };
 
+// Un ejemplo de la Afinación de criterio. La respuesta cruda no viaja: al prompt va la buena y la
+// regla que la explica, nunca la que estuvo mal.
+export type Criterio = {
+  pregunta: string;
+  respuesta_pulida: string;
+  criterio: string;
+};
+
 export type Conversacion = {
   wa_id: string;
   nombre: string | null;
@@ -127,6 +135,29 @@ export async function leerConocimiento(): Promise<Conocimiento[]> {
     .order("orden", { ascending: true });
   if (error) throw new Error(`No se pudo leer el conocimiento: ${error.message}`);
   return (data ?? []) as Conocimiento[];
+}
+
+// Los ejemplos de la Afinación de criterio, en el orden en que los puso el equipo.
+//
+// Se topa en 12: cada ejemplo son tres párrafos dentro del prompt de cada mensaje, y una lista
+// que crece sin freno encarecería todas las conversaciones por una corrección de hace meses. Si
+// hay más, los primeros doce son los que el equipo dejó arriba.
+export async function leerCriterios(): Promise<Criterio[]> {
+  const { data, error } = await db()
+    .from("lr_suite_agenda_criterio")
+    .select("pregunta, respuesta_pulida, criterio")
+    .eq("activo", true)
+    .order("orden", { ascending: true })
+    .limit(12);
+  // A diferencia del conocimiento, esto no tumba la conversación: son ejemplos, no datos. Si la
+  // tabla falla, el asistente contesta como antes de tenerlos.
+  if (error) {
+    await anotar("error", "datos", "no se pudieron leer los ejemplos de criterio", {
+      error: error.message,
+    });
+    return [];
+  }
+  return (data ?? []) as Criterio[];
 }
 
 // Crea la conversación la primera vez que escribe un número.

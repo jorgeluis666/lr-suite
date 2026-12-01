@@ -11,6 +11,7 @@ import {
   historial,
   leerConfig,
   leerConocimiento,
+  leerCriterios,
   leerEstandares,
   marcarConversacion,
 } from "../_shared/datos.ts";
@@ -56,10 +57,11 @@ async function quien(peticion: Request): Promise<string | null> {
 }
 
 async function contexto(waId: string, nombre: string | null = null): Promise<Contexto> {
-  const [config, estandares, conocimiento] = await Promise.all([
+  const [config, estandares, conocimiento, criterios] = await Promise.all([
     leerConfig(),
     leerEstandares(),
     leerConocimiento(),
+    leerCriterios(),
   ]);
   return {
     conversacion: {
@@ -73,6 +75,7 @@ async function contexto(waId: string, nombre: string | null = null): Promise<Con
     config,
     estandares,
     conocimiento,
+    criterios,
     citaCreada: null,
     huecosOfrecidos: [],
   };

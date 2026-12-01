@@ -19,6 +19,7 @@ import {
   historial,
   leerConfig,
   leerConocimiento,
+  leerCriterios,
   leerEstandares,
   marcarConversacion,
 } from "../_shared/datos.ts";
@@ -61,10 +62,11 @@ async function atender(entrante: Entrante, inicio: number) {
   }
   await corrida("asistente-webhook", "ok", inicio, { mensaje: "texto" });
 
-  const [config, estandares, conocimiento, lead] = await Promise.all([
+  const [config, estandares, conocimiento, criterios, lead] = await Promise.all([
     leerConfig(),
     leerEstandares(),
     leerConocimiento(),
+    leerCriterios(),
     leerLead(entrante.waId),
   ]);
 
@@ -102,6 +104,7 @@ async function atender(entrante: Entrante, inicio: number) {
     config,
     estandares,
     conocimiento,
+    criterios,
     citaCreada: null,
     huecosOfrecidos: [],
     // El id de este mensaje identifica el turno: una reserva propuesta aquí solo puede

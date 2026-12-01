@@ -15,6 +15,7 @@ import {
   type Config,
   type Conocimiento,
   type Conversacion,
+  type Criterio,
   type Estandares,
   type Mensaje,
 } from "./datos.ts";
@@ -57,6 +58,8 @@ export type Contexto = {
   config: Config;
   estandares: Estandares;
   conocimiento: Conocimiento[];
+  // Afinación de criterio: respuestas pulidas por el equipo, con la regla que las explica.
+  criterios?: Criterio[];
   // Lo que pasó mientras se redactaba: el filtro lo usa para no dejar pasar un «ya quedó
   // agendado» cuando no se agendó nada.
   citaCreada: null | { inicio: string; etiqueta: string; meet: string | null };
@@ -132,6 +135,32 @@ function bloqueConocimiento(conocimiento: Conocimiento[]): string {
     .join("\n\n");
 }
 
+// La Afinación de criterio. Enseña con ejemplos en vez de describir con adjetivos: el modelo ve
+// la forma de la respuesta buena y la regla que la explica.
+//
+// Dos cosas a propósito. La respuesta cruda no aparece: mostrarle lo que estuvo mal es la manera
+// más corta de que lo repita. Y el criterio va pegado a cada ejemplo, no al final, porque sin él
+// el modelo copia el ejemplo palabra por palabra en un caso que solo se parece.
+function bloqueCriterio(criterios: Criterio[] | undefined): string {
+  if (!criterios?.length) return "";
+  const ejemplos = criterios
+    .map((c, i) =>
+      `## Ejemplo ${i + 1}\n` +
+      `Cliente: «${c.pregunta}»\n` +
+      `Así se responde: «${c.respuesta_pulida}»` +
+      (c.criterio ? `\nPor qué: ${c.criterio}` : "")
+    )
+    .join("\n\n");
+  return `# Cómo se responde aquí
+Estas son respuestas que el equipo dio por buenas, con el criterio detrás de cada una. Aplica el
+criterio, no la letra: no copies estas respuestas si la pregunta no es la misma, y no uses sus
+cifras ni sus nombres en otros casos.
+
+${ejemplos}
+
+`;
+}
+
 export function promptSistema(ctx: Contexto): string {
   const { config, estandares, conversacion } = ctx;
   const tipos = config.tipos.length
@@ -201,7 +230,7 @@ ${estandares.saludo}
 Son muestras de tono y de forma, no respuestas para repetir tal cual:
 ${estandares.ejemplos}
 
-` : ""}# Lo que sabes del negocio
+` : ""}${bloqueCriterio(ctx.criterios)}# Lo que sabes del negocio
 ${bloqueConocimiento(ctx.conocimiento)}
 
 # Tipos de reunión
