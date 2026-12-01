@@ -50,6 +50,11 @@
 .acrm-tanda-edita{width:100%;padding:7px 9px;border:1px solid #2563eb;border-radius:7px;background:#fff;
  font:inherit;font-size:11px;line-height:1.5;color:var(--ink);resize:vertical}
 
+.acrm-tanda-modo{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.acrm-tanda-modo .label{margin:0 auto 0 0}
+.acrm-tanda-que{margin:0;grid-column:1/-1;font-size:11px;color:var(--muted)}
+.acrm-tanda-seg{padding:1px 7px;border-radius:999px;background:#e0e7ff;color:#3730a3;font-size:9px;font-weight:700}
+
 .acrm-tanda-estado{margin-left:auto;padding:1px 7px;border-radius:999px;font-size:9px;font-weight:700;letter-spacing:.02em}
 .acrm-tanda-estado.pendiente{background:#0f172a0f;color:var(--subtle)}
 .acrm-tanda-estado.aprobado{background:#dcfce7;color:#166534}

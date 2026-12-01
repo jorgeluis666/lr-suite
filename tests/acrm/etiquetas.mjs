@@ -224,6 +224,48 @@ assert.equal(await etiquetaDe('li:https://www.linkedin.com/in/importado'), null,
   'un contacto importado de LinkedIn, sin teléfono ni conversación, no se segmenta');
 assert.ok(acotado.mirados >= 10 && acotado.mirados < 100, 'y la pasada dice a cuántos miró');
 
+// ── Una tanda que nace de una etiqueta ──────────────────────────────────
+// Es lo que hace que la segmentación dinámica sirva de algo: si la etiqueta se mueve con los
+// días, la tanda que sale de ella también.
+await db.exec('RESET ROLE;');
+await db.exec(readFileSync('../../supabase/migrations/20261201120000_acrm_tandas.sql', 'utf8'));
+await db.exec(readFileSync('../../supabase/migrations/20261201200000_acrm_tanda_de_etiqueta.sql', 'utf8'));
+await db.exec(`SELECT set_config('request.jwt.claim.sub','${uid(1)}',false); SET ROLE authenticated;`);
+
+const alcance = (await db.query(`SELECT public.lr_acrm_etiqueta_alcance('wa_lead_nuevo') AS r`)).rows[0].r;
+assert.ok(alcance.leads > 0, 'la etiqueta tiene gente');
+assert.equal(alcance.con_telefono, alcance.leads,
+  'y a todos se les puede escribir: el número sale de la clave de su conversación');
+
+// Sin mensaje asignado no se puede armar nada: es el enganche entre etiqueta y mensaje aprobado.
+await assert.rejects(
+  db.query(`SELECT public.lr_acrm_tanda('crear_de_etiqueta', $1)`, [JSON.stringify({etiqueta: 'wa_lead_nuevo'})]),
+  /no tiene un mensaje asignado/);
+
+await db.query(`SELECT public.lr_acrm_tanda('plantilla_de_etiqueta', $1)`,
+  [JSON.stringify({etiqueta: 'wa_lead_nuevo', plantilla: 'lr_lead_nuevo_b'})]);
+const deEtiqueta = (await db.query(`SELECT public.lr_acrm_tanda('crear_de_etiqueta', $1) AS r`,
+  [JSON.stringify({etiqueta: 'wa_lead_nuevo'})])).rows[0].r;
+assert.ok(deEtiqueta.creados > 0, 'los destinos salen de quién está hoy en la etiqueta');
+
+const armada = (await db.query(
+  `SELECT t.segmento, t.plantilla, count(d.id) AS n
+   FROM public.lr_acrm_tandas t JOIN public.lr_acrm_tanda_destinos d ON d.tanda=t.id
+   WHERE t.id=$1 GROUP BY 1,2`, [deEtiqueta.id])).rows[0];
+assert.equal(armada.segmento, 'wa_lead_nuevo', 'la tanda queda marcada con su etiqueta');
+assert.equal(armada.plantilla, 'lr_lead_nuevo_b', 'y con el mensaje que la etiqueta tenía asignado');
+assert.equal(Number(armada.n), deEtiqueta.creados);
+assert.ok((await db.query(
+  'SELECT count(*) n FROM public.lr_acrm_tanda_destinos WHERE tanda=$1 AND captura IS NOT NULL',
+  [deEtiqueta.id])).rows[0].n > 0, 'cada destino sabe de qué lead salió');
+
+// A una etiqueta marcada «fuera» no se le escribe, y la base no deja intentarlo.
+await db.query(`SELECT public.lr_acrm_tanda('plantilla_de_etiqueta', $1)`,
+  [JSON.stringify({etiqueta: 'wa_agotado_no_enviar', plantilla: 'lr_frio_a'})]);
+await assert.rejects(
+  db.query(`SELECT public.lr_acrm_tanda('crear_de_etiqueta', $1)`, [JSON.stringify({etiqueta: 'wa_agotado_no_enviar'})]),
+  /fuera de los env/);
+
 // Una cuenta de fuera del equipo no resegmenta nada.
 await db.exec(`SELECT set_config('request.jwt.claim.sub','${uid(9)}',false);`);
 await assert.rejects(db.query('SELECT public.lr_acrm_resegmentar(false)'), /no autorizada/);
