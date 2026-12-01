@@ -472,6 +472,93 @@ Deno.serve(async (peticion) => {
     return respuesta({ error: "cuerpo inválido" }, 400);
   }
 
+  // ── La segmentación del día ───────────────────────────────────────────
+  // Una tarea aparte, sin conversación: se le dan los leads que las reglas no pudieron decidir
+  // —con su conversación recortada— y el catálogo de etiquetas, y devuelve una propuesta por
+  // lead. No escribe nada: aplicar lo decide quien lo lea, igual que el resto de este agente.
+  //
+  // Va antes de la rama de chat a propósito: lo que llega acá no es una conversación y no tiene
+  // por qué pasar por sus límites de longitud ni por su prompt.
+  if (String(cuerpo.tarea ?? "") === "etiquetar") {
+    const leads = (Array.isArray(cuerpo.leads) ? cuerpo.leads : []).slice(0, 40);
+    const catalogo = (Array.isArray(cuerpo.etiquetas) ? cuerpo.etiquetas : []).slice(0, 40)
+      .map((e: Record<string, unknown>) => ({ id: String(e?.id ?? ""), que: String(e?.que ?? "") }))
+      .filter((e: { id: string }) => e.id);
+    if (!leads.length || !catalogo.length) return respuesta({ ok: true, propuestas: [] });
+
+    const permitidas = new Set(catalogo.map((e: { id: string }) => e.id));
+    const conocidas = new Set(leads.map((l: Record<string, unknown>) => String(l?.captura ?? "")));
+
+    const herramienta = {
+      name: "proponer_etiqueta",
+      description:
+        "Propone en qué etiqueta va un lead hoy, leyendo su conversación. Una llamada por lead. " +
+        "Si la conversación no alcanza para decidirlo, no lo propongas: es preferible dejarlo sin " +
+        "etiqueta que inventarle una.",
+      input_schema: {
+        type: "object",
+        properties: {
+          captura: { type: "string", description: "la clave del lead, tal como viene" },
+          etiqueta: { type: "string", description: "el id de una de las etiquetas del catálogo" },
+          motivo: { type: "string", description: "en una línea, qué de la conversación lo dice" },
+        },
+        required: ["captura", "etiqueta", "motivo"],
+      },
+    };
+
+    const instruccion =
+      "Eres el supervisor del CRM de una agencia de marketing en Lima. Tu única tarea ahora es " +
+      "clasificar leads de WhatsApp en una etiqueta, leyendo lo que la persona escribió.
+
+" +
+      "Las fechas y los conteos ya los resolvió una regla; estos son los que no pudo, porque lo " +
+      "que los distingue es de qué hablaron. Fíjate en eso y en nada más.
+
+" +
+      "Etiquetas posibles:
+" +
+      catalogo.map((e: { id: string; que: string }) => `- ${e.id}: ${e.que}`).join("
+") +
+      "
+
+Leads:
+" + JSON.stringify(leads).slice(0, 60_000) +
+      "
+
+Llama a proponer_etiqueta una vez por lead que tengas claro. No expliques nada fuera " +
+      "de las llamadas. Ante la duda, deja el lead fuera.";
+
+    const salida = (await new Anthropic({ apiKey: secreto("ANTHROPIC_API_KEY") }).messages.create({
+      model: MODELO,
+      max_tokens: 8000,
+      system: await contextoDe("prospeccion"),
+      messages: [{ role: "user", content: instruccion }],
+      tools: [herramienta],
+      output_config: { effort: ESFUERZO },
+    } as any)) as Anthropic.Message;
+
+    await registrarUso("prospeccion", {
+      modelo: MODELO,
+      uso: (salida as any).usage,
+      usuario: correo,
+      motivo: motivoModelo(salida),
+    });
+
+    // Lo que el modelo diga se comprueba contra lo que se le mandó: una etiqueta que no está en
+    // el catálogo o un lead que no se le pasó no entran, aunque los haya escrito con confianza.
+    const propuestas = (salida.content || [])
+      .filter((b: any) => b?.type === "tool_use" && b?.name === "proponer_etiqueta")
+      .map((b: any) => ({
+        captura: String(b.input?.captura ?? ""),
+        etiqueta: String(b.input?.etiqueta ?? ""),
+        motivo: String(b.input?.motivo ?? "").slice(0, 300),
+      }))
+      .filter((p: { captura: string; etiqueta: string }) =>
+        conocidas.has(p.captura) && permitidas.has(p.etiqueta));
+
+    return respuesta({ ok: true, propuestas, leidos: leads.length });
+  }
+
   const mensajes = limpiarMensajes(cuerpo.mensajes);
   if (!mensajes.length) return respuesta({ error: "no hay nada que responder" }, 400);
   if (JSON.stringify(mensajes).length > MAX_CARACTERES) {

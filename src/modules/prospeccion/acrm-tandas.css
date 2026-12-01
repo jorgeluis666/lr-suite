@@ -58,6 +58,20 @@
 .acrm-tanda-casa-lista code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;color:var(--ink)}
 .acrm-tanda-casa-lista .small{font-size:10px;color:var(--subtle)}
 
+/* «Actualización de etiquetas», en la ficha del Agente CRM · Supervisor (acrm-resegmentar.js). */
+.acrm-res{display:grid;gap:10px}
+.acrm-res-bloque{display:grid;gap:8px;padding-top:10px;border-top:1px solid var(--line-soft,#e2e8f0)}
+.acrm-res-reparto{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.acrm-res-reparto > li{display:flex;align-items:center;gap:6px;padding:4px 9px;border:1px solid var(--line-soft,#e2e8f0);
+ border-radius:999px;background:#fff;font-size:11px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.acrm-res-props{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:420px;overflow:auto}
+.acrm-res-props > li{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--line-soft,#e2e8f0);
+ border-radius:9px;background:#fff}
+.acrm-res-props > li.aplicada{border-color:#bbf7d0;background:#f6fefa}
+.acrm-res-props > li.descartada{background:var(--soft,#f8fafc)}
+.acrm-res-props > li.descartada .acrm-tanda-texto{color:var(--subtle)}
+.acrm-res-props strong{font-size:11px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);overflow-wrap:anywhere}
+
 .acrm-tanda-eti{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .acrm-tanda-eti > li{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--line-soft,#e2e8f0);
  border-radius:9px;background:#fff}

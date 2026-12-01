@@ -67,6 +67,7 @@
     <link rel="stylesheet" href="./src/modules/prospeccion/acrm-rubros.css?v=1" />
     <script src="./src/modules/prospeccion/acrm-mensajes.js?v=11"></script>
     <link rel="stylesheet" href="./src/modules/prospeccion/acrm-mensajes.css?v=11" />
+    <script src="./src/modules/prospeccion/acrm-resegmentar.js?v=1"></script>
     <script src="./src/modules/prospeccion/acrm-tandas.js?v=5"></script>
     <link rel="stylesheet" href="./src/modules/prospeccion/acrm-tandas.css?v=5" />
     <script src="./src/modules/prospeccion/acrm-ficha.js?v=2"></script>
@@ -10220,6 +10221,82 @@
         margin-left: auto;
       }
 
+      /* La cola: la pregunta y la respuesta de verdad, una encima de otra, como se leyeron en
+         WhatsApp. Los colores son los de las burbujas del chat para que se reconozcan de un
+         vistazo cuál es de quién. */
+      .agentes-cola {
+        display: grid;
+        gap: 10px;
+        padding: 0 18px 16px;
+      }
+
+      .agentes-cola-rotulo {
+        margin: 0;
+      }
+
+      .agentes-cola-item {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 12px 14px 14px;
+      }
+
+      .agentes-cola-item.abierta {
+        border-color: var(--brand);
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
+      }
+
+      .agentes-cola-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+
+      .agentes-cola-top strong {
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .agentes-cola-pregunta,
+      .agentes-cola-respuesta {
+        margin: 0 0 6px;
+        padding: 8px 11px;
+        border-radius: 10px;
+        font-size: 13px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+      }
+
+      .agentes-cola-pregunta {
+        background: #f1f5f9;
+        border-bottom-left-radius: 4px;
+      }
+
+      .agentes-cola-respuesta {
+        background: #eef4ff;
+        border-bottom-right-radius: 4px;
+      }
+
+      .agentes-cola-botones {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 10px;
+      }
+
+      /* El formulario a mano se queda, plegado: ya casi nunca hace falta, pero sirve para un
+         ejemplo que no salió de ninguna conversación. */
+      .agentes-criterio-manual {
+        margin: 0 18px 14px;
+      }
+
+      .agentes-criterio-manual > summary {
+        cursor: pointer;
+        font-size: 13px;
+        color: var(--subtle);
+      }
+
       /* La fila de botones ocupa el ancho entero: antes «Guardar la ficha» caía en la columna de
          al lado del último campo y parecía parte de él. */
       .agentes-config .agenda-acciones {
@@ -11864,6 +11941,7 @@
         // perder la lista a medio pegar ni cortar un envío—, así que solo se desmontan al salir
         // de Agentes IA de verdad.
         if (state.active !== "agentes") window.LRACRMTandas?.unmount();
+        if (state.active !== "agentes") window.LRACRMResegmentar?.unmount();
         if (!leadsVisibles()) window.LRACRMCotizaciones?.dejar();
         window.LRProsContactosPropios?.unmount();
         const visibleModules = currentSuiteUserModules();
@@ -29951,6 +30029,25 @@
         if (hasSuiteAccess() && state.active === "agenda") agendaModule();
       }
 
+      // Llamar a una Edge Function cualquiera con la sesión de quien está delante. agendaLlamar
+      // hace lo mismo pero solo contra agenda-panel; esto hacía falta para el agente del CRM.
+      async function funcionLlamar(funcion, cuerpo = {}) {
+        const client = ensureSharedPendingClient();
+        if (!client) throw new Error("Sin conexión con Supabase.");
+        const { data: sesion } = await client.auth.getSession();
+        const token = sesion?.session?.access_token;
+        if (!token) throw new Error("La sesión caducó: vuelve a iniciar sesión.");
+        const config = sharedPendingConfig();
+        const r = await fetch(`${config.url}/functions/v1/${funcion}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${token}`, apikey: config.anonKey },
+          body: JSON.stringify(cuerpo)
+        });
+        const salida = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(salida?.error || `La función respondió ${r.status}`);
+        return salida;
+      }
+
       async function agendaLlamar(accion, cuerpo = {}) {
         const client = ensureSharedPendingClient();
         if (!client) throw new Error("Sin conexión con Supabase.");
@@ -36182,6 +36279,14 @@
       let agentesWaRevisiones = null;
       let agentesWaCriterio = null;   // los ejemplos de la Afinación de criterio
       let agentesWaCriterioError = "";
+      // La cola de revisión: respuestas reales del asistente esperando que alguien las apruebe o
+      // las corrija. null hasta que se piden.
+      let agentesWaCola = null;
+      let agentesWaColaError = "";
+      // La que se está corrigiendo ahora, y lo escrito en su caja, para que un repintado no lo
+      // borre: corregir una respuesta es escribir dos párrafos y no se puede perder a la mitad.
+      let agentesWaCorrigiendo = 0;
+      let agentesWaCorreccion = { pulida: "", criterio: "" };
       let agentesWaConfig = null;
       let agentesWaPrueba = null;
       // El mensaje de prueba se guarda aquí porque probar repinta el módulo: si no, la caja se
@@ -36423,6 +36528,11 @@
           // metiera en la cuenta de arriba, mientras su migración no esté aplicada la ficha
           // entera se quedaría en blanco —instrucciones, conocimiento y todo— por una sección.
           agentesWaCriterio = criterio.error ? [] : (criterio.data || []);
+          // La cola va con la ficha: es lo primero que se mira de esta sección, y pedirla aparte
+          // obligaría a pulsar un botón para ver lo que hay que hacer.
+          const cola = await client.rpc("lr_suite_agenda_criterio_cola", { p_tope: 15 });
+          agentesWaCola = cola.error ? [] : (cola.data || []);
+          agentesWaColaError = cola.error ? `No se pudo leer la cola: ${cola.error.message}` : "";
           agentesWaCriterioError = criterio.error
             ? `No se pudieron leer los ejemplos: ${criterio.error.message || criterio.error}`
             : "";
@@ -37680,6 +37790,76 @@
           return;
         }
 
+        // ── La cola de la Afinación de criterio ────────────────────────────
+        // Corregir abre la caja con la respuesta que salió ya dentro: casi siempre lo que hay
+        // que arreglar es una palabra, y volver a escribirla entera es trabajo tirado.
+        if (accion === "cola-corregir") {
+          const fila = (agentesWaCola || []).find((f) => String(f.mensaje) === String(id));
+          agentesWaCorrigiendo = Number(id);
+          agentesWaCorreccion = { pulida: fila?.respuesta || "", criterio: "" };
+          agentesAviso = "";
+          render();
+          return;
+        }
+
+        if (accion === "cola-cancelar") {
+          agentesWaCorrigiendo = 0;
+          agentesWaCorreccion = { pulida: "", criterio: "" };
+          render();
+          return;
+        }
+
+        if (accion === "cola-aprobar" || accion === "cola-descartar" || accion === "cola-guardar") {
+          if (agentesOcupado) return;
+          const veredicto = accion === "cola-aprobar"
+            ? "aprobado"
+            : accion === "cola-descartar" ? "descartado" : "corregido";
+          const pulida = document.querySelector("[data-wa-cola-pulida]")?.value?.trim() || "";
+          const criterio = document.querySelector("[data-wa-cola-criterio]")?.value?.trim() || "";
+          if (veredicto === "corregido" && !pulida) {
+            agentesAviso = "Escribe la respuesta que debía dar.";
+            render();
+            return;
+          }
+          if (veredicto === "corregido" && !criterio) {
+            agentesAviso = "Falta la regla: sin ella el modelo copia el ejemplo en casos que solo se parecen.";
+            render();
+            return;
+          }
+          const client = ensureSharedPendingClient();
+          if (!client) {
+            agentesAviso = motivoSinLibreria() || "Sin conexión con Supabase.";
+            render();
+            return;
+          }
+          agentesOcupado = `cola:${id}`;
+          agentesAviso = "";
+          render();
+          try {
+            const { error } = await client.rpc("lr_suite_agenda_criterio_revisar", {
+              p_mensaje: Number(id),
+              p_veredicto: veredicto,
+              p_pulida: veredicto === "corregido" ? pulida : null,
+              p_criterio: veredicto === "corregido" ? criterio : null
+            });
+            if (error) throw error;
+            agentesOcupado = "";
+            agentesWaCorrigiendo = 0;
+            agentesWaCorreccion = { pulida: "", criterio: "" };
+            agentesAviso = veredicto === "corregido"
+              ? "Guardado como ejemplo. Entra en la próxima conversación."
+              : veredicto === "aprobado" ? "Marcada como buena." : "Fuera de la cola.";
+            // Se vuelve a leer todo: la cola pierde esta fila y, si se corrigió, la lista de
+            // ejemplos gana una.
+            await agentesWaCargar(true);
+          } catch (error) {
+            agentesOcupado = "";
+            agentesAviso = `No se pudo guardar: ${error?.message || error}`;
+            render();
+          }
+          return;
+        }
+
         // ── Afinación de criterio ──────────────────────────────────────────
         if (accion === "añadir-criterio") {
           const pregunta = agendaValor("waCriterioPregunta");
@@ -38209,6 +38389,75 @@
       //
       // La respuesta cruda se guarda pero no viaja al prompt: mostrarle lo que estuvo mal es la
       // manera más corta de que lo repita. Queda aquí para saber de dónde salió la corrección.
+      // La cola: lo que el asistente contestó de verdad, esperando que alguien lo mire.
+      //
+      // Antes esta sección era un formulario en blanco, y para cargar un ejemplo había que ir al
+      // Registro, buscar una respuesta torcida, copiarla y volver. Eso no lo hace nadie dos
+      // veces. Aquí se ve la pregunta del cliente y la respuesta que salió, y se decide en un
+      // clic: está bien, no aplica, o se corrige y esa corrección es el ejemplo.
+      //
+      // Las que el filtro tuvo que corregir o frenar van primero: es donde suele estar lo que
+      // hay que arreglar, y así la primera pantalla es la que más enseña.
+      function agentesWaColaHtml() {
+        if (agentesWaColaError) {
+          return `<div class="empty"><p>${escapeHtml(agentesWaColaError)}</p></div>`;
+        }
+        if (agentesWaCola === null) return `<div class="empty"><p>Leyendo las conversaciones…</p></div>`;
+        if (!agentesWaCola.length) {
+          return `<div class="empty">
+                    <p>No queda ninguna respuesta por mirar.</p>
+                    <p class="small">Aquí van apareciendo las que el asistente va dando. Vuelve después de unas conversaciones.</p>
+                  </div>`;
+        }
+        return `
+          <div class="agentes-cola">
+            <p class="small muted agentes-cola-rotulo">
+              ${fmtNumber(agentesWaCola.length)} ${agentesWaCola.length === 1 ? "respuesta sin mirar" : "respuestas sin mirar"}.
+              Las que el filtro tuvo que corregir o frenar salen primero.
+            </p>
+            ${agentesWaCola
+              .map((fila) => {
+                const corrigiendo = agentesWaCorrigiendo === fila.mensaje;
+                return `
+                  <div class="agentes-cola-item${corrigiendo ? " abierta" : ""}">
+                    <div class="agentes-cola-top">
+                      <strong>${escapeHtml(fila.nombre || "")}</strong>
+                      <span class="small muted">${escapeHtml(fmtDateTime(fila.cuando))}</span>
+                      ${fila.veredicto === "aprobado" ? "" : agendaBadgeVeredicto(fila.veredicto)}
+                    </div>
+                    <p class="agentes-cola-pregunta">${escapeHtml(fila.pregunta || "")}</p>
+                    <p class="agentes-cola-respuesta">${escapeHtml(fila.respuesta || "")}</p>
+                    ${corrigiendo
+                      ? `
+                        <div class="agenda-form" style="grid-template-columns:minmax(0,1fr);padding:0">
+                          <label class="agenda-field">
+                            <span>Lo que debía contestar</span>
+                            <textarea class="agenda-area" data-wa-cola-pulida>${escapeHtml(agentesWaCorreccion.pulida)}</textarea>
+                          </label>
+                          <label class="agenda-field">
+                            <span>La regla detrás · es lo que de verdad enseña</span>
+                            <input class="agenda-input" type="text" data-wa-cola-criterio value="${escapeHtml(agentesWaCorreccion.criterio)}" placeholder="Ej.: al negocio del cliente se le dice «tu marca», nunca «tu sello»" />
+                          </label>
+                          <div class="agenda-acciones" style="padding:0">
+                            <button class="btn primary" type="button" data-agentes-wa="cola-guardar" data-id="${fila.mensaje}" ${agentesOcupado === `cola:${fila.mensaje}` ? "disabled" : ""}>
+                              ${agentesOcupado === `cola:${fila.mensaje}` ? "Guardando…" : "Guardar la corrección"}
+                            </button>
+                            <button class="btn" type="button" data-agentes-wa="cola-cancelar">Cancelar</button>
+                          </div>
+                        </div>`
+                      : `
+                        <div class="agentes-cola-botones">
+                          <button class="btn" type="button" data-agentes-wa="cola-aprobar" data-id="${fila.mensaje}" ${agentesOcupado ? "disabled" : ""}>Está bien</button>
+                          <button class="btn primary" type="button" data-agentes-wa="cola-corregir" data-id="${fila.mensaje}" ${agentesOcupado ? "disabled" : ""}>Corregir</button>
+                          <button class="btn" type="button" data-agentes-wa="cola-descartar" data-id="${fila.mensaje}" ${agentesOcupado ? "disabled" : ""}>No aplica</button>
+                        </div>`}
+                  </div>`;
+              })
+              .join("")}
+          </div>
+        `;
+      }
+
       function agentesWaCriterioHtml() {
         if (agentesWaError || !agentesWaCriterio) return "";
         const activos = agentesWaCriterio.filter((fila) => fila.activo).length;
@@ -38233,6 +38482,9 @@
               ? `<div class="empty"><p>${escapeHtml(agentesWaCriterioError)}</p>
                   <p class="small">Mientras no se pueda leer la tabla, el asistente responde como antes: con sus instrucciones y su conocimiento.</p></div>`
               : `
+            ${agentesWaColaHtml()}
+            <details class="agentes-criterio-manual">
+              <summary>Escribir un ejemplo a mano</summary>
             <div class="agenda-form">
               <label class="agenda-field ancho">
                 <span>Pregunta del cliente</span>
@@ -38256,6 +38508,7 @@
                 </button>
               </div>
             </div>
+            </details>
             ${agentesWaCriterio.length
               ? `<div class="agentes-criterio-lista">
                   ${agentesWaCriterio
@@ -38746,6 +38999,17 @@
         `;
       }
 
+      // El botón que reubica a cada lead en la etiqueta que le toca hoy. Vive en la ficha de este
+      // agente porque es su trabajo: las reglas le quitan de encima lo que se puede contar, y él
+      // lee las conversaciones que quedan.
+      function agentesCrmEtiquetasHtml() {
+        return `
+          <div class="panel">
+            <div id="agentesEtiquetas"></div>
+          </div>
+        `;
+      }
+
       function agentesFichaHtml() {
         if (agentesFichaError) {
           return `<div class="panel"><div class="empty"><p>${escapeHtml(agentesFichaError)}</p></div></div>`;
@@ -38782,6 +39046,9 @@
             esWa ? `${agentesWaPermitidosHtml()}${agentesWaPruebaHtml()}` : "", esWa ? "Configurable" : ""],
           ["ag-envios", "Envíos a segmentos", "Las tandas que salen por su número, y quién aprobó cada mensaje",
             esWa ? agentesWaTandasHtml() : "", esWa ? "Configurable" : ""],
+          ["ag-etiquetas", "Actualización de etiquetas", "La segmentación del día: dónde va cada lead hoy",
+            agentesAbierto === "prospeccion" ? agentesCrmEtiquetasHtml() : "",
+            agentesAbierto === "prospeccion" ? "Configurable" : ""],
           ["ag-registro", "Registro", "Lo que ya hizo: gasto, llamadas y lo que frenó el filtro",
             `${esWa ? `${agentesWaMedidasHtml()}${agentesWaRegistroHtml()}` : ""}${agentesGastoFichaHtml(fila)}${esWa ? agentesWaRevisionesHtml() : ""}`,
             "Solo informativo"],
@@ -38959,6 +39226,13 @@
 
         // El panel de tandas es un módulo con su propio estado; se le presta este nodo y él se
         // reengancha solo cuando la ficha se repinta.
+        const etiquetas = document.getElementById("agentesEtiquetas");
+        if (etiquetas) {
+          window.LRACRMResegmentar?.mount(etiquetas, getSuiteAccessSession() ? ensureSharedPendingClient() : null, {
+            llamar: (funcion, cuerpo) => funcionLlamar(funcion, cuerpo)
+          });
+        }
+
         const tandas = document.getElementById("agentesTandas");
         if (tandas) {
           window.LRACRMTandas?.mount(tandas, getSuiteAccessSession() ? ensureSharedPendingClient() : null, {
