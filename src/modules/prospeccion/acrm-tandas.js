@@ -1,0 +1,492 @@
+// Tandas de WhatsApp: escribirle a un segmento entero con una plantilla, leyendo antes lo que le
+// va a llegar a cada uno.
+//
+// Es la tercera vista del popover de Historia de Mensajes, al lado del calendario y la estrategia
+// de segmentos. La estrategia dice a quién habría que escribirle; esto es escribirle.
+//
+// Lo que se aprueba no es el mensaje entero: el cuerpo de la plantilla ya pasó por Meta y es el
+// mismo para todo el segmento. Lo que se lee y se aprueba es la frase variable de cada contacto
+// —el {{2}}—, que es la que lleva cifras y recuerdos de conversaciones viejas y la que nadie había
+// revisado nunca. La pantalla muestra el mensaje completo para poder juzgarla en contexto.
+//
+// Editar la frase o el nombre devuelve la fila a pendiente. Ese es el seguro que una hoja de
+// cálculo no puede dar: aprobar y después cambiar el texto deja de ser una forma de mandar algo
+// que nadie leyó.
+//
+// Este archivo no envía nada. El envío lo hace la función agenda-panel con la clave de servicio,
+// y lo que decide a quién se le manda sale de la base (lr_acrm_tanda_siguiente), no de acá.
+// Migración: 20261201120000_acrm_tandas.sql. Prueba: tests/acrm/tandas.mjs.
+(function () {
+"use strict";
+
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const limpio = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n);
+// El número como lo guarda el resto del ACRM: solo dígitos, con el 51 de los celulares peruanos.
+// Es la misma regla que private.lr_acrm_tel, repetida acá para avisar antes de mandar la lista.
+const tel = (v) => {
+ const d = String(v ?? '').replace(/[^0-9]/g, '');
+ if (/^9[0-9]{8}$/.test(d)) return '51' + d;
+ return /^[0-9]{7,20}$/.test(d) ? d : '';
+};
+
+const ESTADOS = {
+ pendiente: 'Sin revisar', aprobado: 'Aprobado', excluido: 'Excluido',
+ frenado: 'Frenado', enviado: 'Enviado', fallo: 'Falló'
+};
+// Lo que cuesta una conversación de marketing en Perú, para que el número de antes de enviar no
+// sea una sorpresa en la factura. Es una referencia: Meta la cambia y no se consulta desde acá.
+const COSTO_USD = 0.0493;
+
+// ── Leer la lista pegada ──────────────────────────────────────────────────
+// Se pega desde una hoja (tabulaciones) o desde el CSV que ya se genera (comas y comillas). Las
+// frases llevan comas dentro, así que el separador no se puede adivinar por línea: si el texto
+// tiene tabulaciones, manda la tabulación.
+function filasDeTexto(texto) {
+ const crudo = String(texto ?? '').replace(/\r\n/g, '\n').replace(/^﻿/, '').trim();
+ if (!crudo) return [];
+ if (crudo.includes('\t')) return crudo.split('\n').filter((l) => l.trim()).map((l) => l.split('\t'));
+ // CSV con comillas: una coma dentro de comillas es parte del texto, no un separador.
+ const filas = [];
+ let campo = '';
+ let fila = [];
+ let dentro = false;
+ for (let i = 0; i < crudo.length; i += 1) {
+  const c = crudo[i];
+  if (dentro) {
+   if (c === '"' && crudo[i + 1] === '"') { campo += '"'; i += 1; }
+   else if (c === '"') dentro = false;
+   else campo += c;
+  } else if (c === '"') dentro = true;
+  else if (c === ',') { fila.push(campo); campo = ''; }
+  else if (c === '\n') { fila.push(campo); filas.push(fila); fila = []; campo = ''; }
+  else campo += c;
+ }
+ fila.push(campo);
+ filas.push(fila);
+ return filas.filter((f) => f.some((c) => String(c).trim()));
+}
+
+const norm = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+// Los destinos de lo pegado. Las columnas se leen por su título cuando hay títulos —la hoja tiene
+// más columnas de las que hacen falta y no siempre en el mismo orden— y por su posición cuando no.
+function destinosDeTexto(texto) {
+ const filas = filasDeTexto(texto);
+ if (!filas.length) return { destinos: [], sinNumero: 0 };
+ const cabecera = filas[0].map(norm);
+ const busca = (...nombres) => cabecera.findIndex((c) => nombres.includes(c));
+ const iTel = busca('telefono', 'tel', 'numero', 'celular', 'whatsapp');
+ const iNom = busca('nombre', 'contacto', 'saludo');
+ const iFra = busca('frase', 'mensaje personalizado', 'mensaje', 'personalizado');
+ const conTitulos = iTel >= 0;
+ const cuerpo = conTitulos ? filas.slice(1) : filas;
+ const col = conTitulos
+  ? { t: iTel, n: iNom >= 0 ? iNom : -1, f: iFra >= 0 ? iFra : -1 }
+  : { t: 0, n: 1, f: 2 };
+
+ const destinos = [];
+ const vistos = new Set();
+ let sinNumero = 0;
+ for (const fila of cuerpo) {
+  const numero = tel(fila[col.t]);
+  if (!numero) { sinNumero += 1; continue; }
+  if (vistos.has(numero)) { sinNumero += 1; continue; }
+  vistos.add(numero);
+  destinos.push({
+   telefono: numero,
+   nombre: limpio(col.n >= 0 ? fila[col.n] : '', 300),
+   frase: limpio(col.f >= 0 ? fila[col.f] : '', 600)
+  });
+ }
+ return { destinos, sinNumero };
+}
+
+// El texto que recibiría el contacto, igual que lo arma el servidor antes de guardarlo en el hilo.
+function rellenar(plantilla, variables) {
+ const partes = [plantilla?.encabezado, plantilla?.cuerpo, plantilla?.pie].filter(Boolean);
+ return partes.join('\n\n').replace(/\{\{\s*(\d+)\s*\}\}/g, (marca, n) => variables[Number(n) - 1] ?? marca);
+}
+
+const resumenDe = (destinos) => {
+ const r = { total: 0, pendiente: 0, aprobado: 0, excluido: 0, frenado: 0, enviado: 0, fallo: 0, sinNombre: 0 };
+ for (const d of destinos || []) {
+  r.total += 1;
+  if (r[d.estado] !== undefined) r[d.estado] += 1;
+  if (d.estado === 'pendiente' && !String(d.nombre || '').trim()) r.sinNombre += 1;
+ }
+ return r;
+};
+
+const costoDe = (cuantos) => (cuantos * COSTO_USD);
+
+// ── Estado de la vista ────────────────────────────────────────────────────
+let root = null;
+let client = null;
+let llamar = null;
+let epoch = 0;
+let tandas = [];
+let sel = '';
+let destinos = [];
+let catalogo = null;      // las plantillas aprobadas en Meta, o null si todavía no se pidieron
+let errorCatalogo = '';
+let cargando = false;
+let error = '';
+let aviso = '';
+let enviando = false;
+let nueva = null;         // el formulario de tanda nueva, mientras está abierto
+let editando = null;      // {id, campo:'frase'|'nombre', valor}
+
+const activo = (n) => n === epoch;
+
+async function leerTandas() {
+ const r = await client.from('lr_acrm_tandas')
+  .select('id,nombre,segmento,plantilla,idioma,estado,tope_intentos,espera_dias,creada_en')
+  .order('creada_en', { ascending: false }).limit(50);
+ if (r.error) throw new Error(r.error.message);
+ return r.data || [];
+}
+
+async function leerDestinos(tanda) {
+ const r = await client.from('lr_acrm_tanda_destinos')
+  .select('id,telefono,nombre,frase,estado,motivo,captura,enviado_en')
+  .eq('tanda', tanda).order('estado').order('nombre').limit(600);
+ if (r.error) throw new Error(r.error.message);
+ return r.data || [];
+}
+
+async function cargar() {
+ if (!client) { error = 'Sin sesión: entra a la Suite para ver las tandas.'; render(); return; }
+ const n = epoch;
+ cargando = true; error = ''; render();
+ try {
+  tandas = await leerTandas();
+  if (sel && !tandas.some((t) => t.id === sel)) sel = '';
+  destinos = sel ? await leerDestinos(sel) : [];
+ } catch (e) {
+  if (!activo(n)) return;
+  error = 'No se pudieron leer las tandas: ' + e.message;
+ } finally {
+  if (activo(n)) { cargando = false; render(); }
+ }
+}
+
+// Las plantillas vivas de Meta. No se guardan: una aprobada ayer puede estar pausada hoy, y
+// ofrecerla sería ofrecer un envío que falla.
+async function cargarCatalogo(forzar) {
+ if (catalogo && !forzar) return;
+ if (!llamar) { errorCatalogo = 'Esta pantalla no puede hablar con el servidor.'; render(); return; }
+ const n = epoch;
+ errorCatalogo = '';
+ try {
+  const r = await llamar('plantillas');
+  if (!activo(n)) return;
+  catalogo = Array.isArray(r?.plantillas) ? r.plantillas : [];
+ } catch (e) {
+  if (!activo(n)) return;
+  errorCatalogo = 'No se pudo leer la lista de plantillas de Meta: ' + e.message;
+ }
+ if (activo(n)) render();
+}
+
+const plantillaDe = (nombre) => (catalogo || []).find((p) => p.nombre === nombre) || null;
+const tandaDe = (id) => tandas.find((t) => t.id === id) || null;
+
+async function operar(accion, datos) {
+ const r = await client.rpc('lr_acrm_tanda', { p_accion: accion, p_datos: datos });
+ if (r.error) throw new Error(r.error.message);
+ return r.data;
+}
+
+async function hacer(accion, datos, despues) {
+ const n = epoch;
+ error = ''; aviso = '';
+ try {
+  const salida = await operar(accion, datos);
+  if (!activo(n)) return null;
+  if (typeof despues === 'function') despues(salida);
+  destinos = sel ? await leerDestinos(sel) : [];
+  if (activo(n)) render();
+  return salida;
+ } catch (e) {
+  if (!activo(n)) return null;
+  error = e.message;
+  render();
+  return null;
+ }
+}
+
+// ── Pintar ────────────────────────────────────────────────────────────────
+function listaHtml() {
+ if (!tandas.length) {
+  return `<p class="acrm-tanda-vacio">Todavía no hay ninguna tanda. La primera se arma pegando la lista de contactos con su frase.</p>`;
+ }
+ return `<ul class="acrm-tanda-lista">${tandas.map((t) => `
+  <li><button type="button" class="acrm-tanda-item ${t.id === sel ? 'sel' : ''}" data-tanda="${esc(t.id)}" aria-pressed="${t.id === sel}">
+   <strong>${esc(t.nombre)}</strong>
+   <span class="small">${esc(t.plantilla)}${t.segmento ? ' · ' + esc(t.segmento) : ''}</span>
+  </button></li>`).join('')}</ul>`;
+}
+
+function formularioHtml() {
+ const opciones = (catalogo || []).map((p) =>
+  `<option value="${esc(p.nombre)}" ${nueva.plantilla === p.nombre ? 'selected' : ''}>${esc(p.nombre)} · ${p.variables} variable${p.variables === 1 ? '' : 's'}</option>`).join('');
+ const elegida = plantillaDe(nueva.plantilla);
+ return `<div class="acrm-tanda-form">
+  <p class="label">Tanda nueva</p>
+  <div class="acrm-tanda-campos">
+   <label>Nombre<input type="text" data-tanda-campo="nombre" value="${esc(nueva.nombre)}" placeholder="Reactivación leads nuevos" maxlength="120"></label>
+   <label>Segmento<input type="text" data-tanda-campo="segmento" value="${esc(nueva.segmento)}" placeholder="wa_lead_nuevo" maxlength="60"></label>
+   <label>Plantilla
+    <select data-tanda-campo="plantilla" ${catalogo ? '' : 'disabled'}>
+     <option value="">${catalogo ? 'Elige una' : 'Leyendo las de Meta…'}</option>${opciones}
+    </select>
+   </label>
+   <label>Tope de intentos<input type="number" min="0" max="20" data-tanda-campo="tope_intentos" value="${esc(nueva.tope_intentos)}"></label>
+   <label>Días de espera<input type="number" min="0" max="365" data-tanda-campo="espera_dias" value="${esc(nueva.espera_dias)}"></label>
+  </div>
+  <p class="small">Los dos frenos de la derecha se pueden poner en cero: la tanda de aparcados existe justo para escribirle a quien ya lleva tres intentos. El freno que no se apaga es otro: a quien escriba después de que aprueben su mensaje no le sale nada.</p>
+  ${errorCatalogo ? `<p class="acrm-msg-error" role="alert">${esc(errorCatalogo)}</p>` : ''}
+  ${elegida ? `<pre class="acrm-tanda-muestra">${esc(rellenar(elegida, ['Nombre', 'La frase de cada uno.']))}</pre>` : ''}
+  <label class="acrm-tanda-pegar">Pega la lista: teléfono, nombre y frase
+   <textarea rows="6" data-tanda-campo="pegado" placeholder="telefono	nombre	frase">${esc(nueva.pegado)}</textarea>
+  </label>
+  ${nueva.leidos ? `<p class="small">${nueva.leidos.destinos.length} contacto${nueva.leidos.destinos.length === 1 ? '' : 's'} con número${nueva.leidos.sinNumero ? ` · ${nueva.leidos.sinNumero} descartado${nueva.leidos.sinNumero === 1 ? '' : 's'} por repetido o sin número` : ''}</p>` : ''}
+  <div class="acrm-tanda-acciones">
+   <button class="btn" type="button" data-tanda-leer>Revisar la lista</button>
+   <button class="btn primary" type="button" data-tanda-crear ${nueva.leidos?.destinos.length && nueva.nombre.trim() && nueva.plantilla ? '' : 'disabled'}>Crear la tanda</button>
+   <button class="btn" type="button" data-tanda-cancelar>Cancelar</button>
+  </div>
+ </div>`;
+}
+
+function filaHtml(d, plantilla) {
+ const variables = [d.nombre || '', d.frase || ''];
+ const texto = plantilla ? rellenar(plantilla, variables) : '';
+ const editaFrase = editando?.id === d.id && editando.campo === 'frase';
+ const editaNombre = editando?.id === d.id && editando.campo === 'nombre';
+ const bloqueado = d.estado === 'enviado' || d.estado === 'fallo';
+ const sinNombre = !String(d.nombre || '').trim();
+ return `<li class="acrm-tanda-fila ${esc(d.estado)}">
+  <div class="acrm-tanda-fila-cab">
+   ${editaNombre
+    ? `<input type="text" class="acrm-tanda-edita" data-tanda-valor value="${esc(editando.valor)}" maxlength="300" aria-label="Nombre del contacto">`
+    : `<strong>${sinNombre ? '<em>sin nombre</em>' : esc(d.nombre)}</strong>`}
+   <span class="small">${esc(d.telefono)}${d.captura ? '' : ' · todavía no es un lead'}</span>
+   <span class="acrm-tanda-estado ${esc(d.estado)}">${esc(ESTADOS[d.estado] || d.estado)}</span>
+  </div>
+  ${d.motivo ? `<p class="acrm-tanda-motivo">${esc(d.motivo)}</p>` : ''}
+  ${editaFrase
+   ? `<textarea class="acrm-tanda-edita" rows="3" data-tanda-valor aria-label="Frase del contacto" maxlength="600">${esc(editando.valor)}</textarea>`
+   : `<p class="acrm-tanda-texto">${esc(texto || d.frase)}</p>`}
+  <div class="acrm-tanda-fila-acciones">
+   ${editaFrase || editaNombre
+    ? `<button class="btn primary" type="button" data-tanda-guardar="${esc(d.id)}">Guardar</button>
+       <button class="btn" type="button" data-tanda-cancelar-edicion>Cancelar</button>`
+    : `${bloqueado ? '' : `
+       <button class="btn ${d.estado === 'pendiente' ? 'primary' : ''}" type="button" data-tanda-aprobar="${esc(d.id)}" ${d.estado === 'aprobado' || sinNombre ? 'disabled' : ''}>Aprobar</button>
+       <button class="btn" type="button" data-tanda-excluir="${esc(d.id)}" ${d.estado === 'excluido' ? 'disabled' : ''}>Excluir</button>
+       <button class="btn" type="button" data-tanda-editar="${esc(d.id)}|frase">Editar frase</button>
+       <button class="btn" type="button" data-tanda-editar="${esc(d.id)}|nombre">Editar nombre</button>`}`}
+  </div>
+  ${sinNombre && !bloqueado ? `<p class="small acrm-tanda-aviso">Meta no acepta una variable vacía: sin nombre esta plantilla no sale. Escríbele uno o exclúyelo y mándaselo a mano.</p>` : ''}
+ </li>`;
+}
+
+function detalleHtml() {
+ const t = tandaDe(sel);
+ if (!t) return '';
+ const plantilla = plantillaDe(t.plantilla);
+ const r = resumenDe(destinos);
+ const costo = costoDe(r.aprobado);
+ return `<div class="acrm-tanda-detalle">
+  <div class="acrm-tanda-detalle-cab">
+   <div>
+    <strong>${esc(t.nombre)}</strong>
+    <p class="small">Plantilla ${esc(t.plantilla)}${plantilla ? '' : ' · no está entre las aprobadas de Meta'} ·
+     ${t.tope_intentos ? `tope de ${t.tope_intentos} intentos` : 'sin tope de intentos'} ·
+     ${t.espera_dias ? `${t.espera_dias} días de espera` : 'sin espera entre tandas'}</p>
+   </div>
+   <button class="btn" type="button" data-tanda-refrescar ${cargando ? 'disabled' : ''}>${cargando ? 'Cargando…' : 'Actualizar'}</button>
+  </div>
+  <p class="acrm-tanda-cifras" role="status">
+   ${r.total} contacto${r.total === 1 ? '' : 's'} ·
+   <strong>${r.aprobado} aprobado${r.aprobado === 1 ? '' : 's'}</strong> ·
+   ${r.pendiente} sin revisar · ${r.excluido} excluido${r.excluido === 1 ? '' : 's'} ·
+   ${r.frenado} frenado${r.frenado === 1 ? '' : 's'} · ${r.enviado} enviado${r.enviado === 1 ? '' : 's'}${r.fallo ? ` · ${r.fallo} con fallo` : ''}
+  </p>
+  <p class="small">Enviar los ${r.aprobado} aprobados abre ${r.aprobado} conversación${r.aprobado === 1 ? '' : 'es'} de marketing: unos ${costo.toFixed(2)} dólares.${r.sinNombre ? ` ${r.sinNombre} no se pueden aprobar porque no tienen nombre.` : ''}</p>
+  ${!plantilla && catalogo ? `<p class="acrm-msg-error" role="alert">La plantilla «${esc(t.plantilla)}» no está entre las aprobadas de la cuenta. Mientras siga así, el envío va a rechazar cada destino.</p>` : ''}
+  ${error ? `<p class="acrm-msg-error" role="alert">${esc(error)}</p>` : ''}
+  ${aviso ? `<p class="acrm-tanda-ok" role="status">${esc(aviso)}</p>` : ''}
+  <div class="acrm-tanda-acciones">
+   <button class="btn" type="button" data-tanda-aprobar-todos ${r.pendiente ? '' : 'disabled'}>Aprobar los ${r.pendiente} sin revisar</button>
+   <button class="btn primary" type="button" data-tanda-enviar ${r.aprobado && !enviando && plantilla ? '' : 'disabled'}>${enviando ? 'Enviando…' : `Enviar los ${r.aprobado} aprobados`}</button>
+  </div>
+  <ul class="acrm-tanda-filas">${destinos.map((d) => filaHtml(d, plantilla)).join('')}</ul>
+ </div>`;
+}
+
+function render() {
+ if (!root) return;
+ root.innerHTML = `
+  <div class="acrm-tanda-cuerpo">
+   <div class="acrm-tanda-col">
+    <div class="acrm-tanda-col-cab">
+     <p class="label">Tandas</p>
+     <button class="btn" type="button" data-tanda-nueva ${nueva ? 'disabled' : ''}>Nueva</button>
+    </div>
+    ${listaHtml()}
+   </div>
+   <div class="acrm-tanda-vista">
+    ${nueva ? formularioHtml() : (sel ? detalleHtml() : `<p class="acrm-tanda-vacio">${cargando ? 'Leyendo las tandas…' : 'Elige una tanda o crea una nueva.'}</p>`)}
+    ${!nueva && !sel && error ? `<p class="acrm-msg-error" role="alert">${esc(error)}</p>` : ''}
+   </div>
+  </div>`;
+ enlazar();
+}
+
+function enlazar() {
+ const on = (sel2, fn) => root.querySelectorAll(sel2).forEach((el) => { el.onclick = () => fn(el); });
+
+ on('[data-tanda]', (el) => { sel = el.dataset.tanda; nueva = null; editando = null; aviso = ''; void cargar(); });
+ on('[data-tanda-refrescar]', () => void cargar());
+
+ on('[data-tanda-nueva]', () => {
+  nueva = { nombre: '', segmento: '', plantilla: '', tope_intentos: 3, espera_dias: 21, pegado: '', leidos: null };
+  sel = ''; error = ''; aviso = '';
+  render();
+  void cargarCatalogo();
+ });
+ on('[data-tanda-cancelar]', () => { nueva = null; render(); });
+
+ root.querySelectorAll('[data-tanda-campo]').forEach((el) => {
+  el.oninput = () => {
+   if (!nueva) return;
+   const campo = el.dataset.tandaCampo;
+   nueva[campo] = el.type === 'number' ? Number(el.value) : el.value;
+   // Cambiar la plantilla cambia la muestra; lo demás no necesita repintar y repintar borraría
+   // lo que se está escribiendo.
+   if (campo === 'plantilla') render();
+  };
+  if (el.tagName === 'SELECT') el.onchange = () => { if (nueva) { nueva.plantilla = el.value; render(); } };
+ });
+
+ on('[data-tanda-leer]', () => {
+  if (!nueva) return;
+  const caja = root.querySelector('[data-tanda-campo="pegado"]');
+  if (caja) nueva.pegado = caja.value;
+  nueva.leidos = destinosDeTexto(nueva.pegado);
+  render();
+ });
+
+ on('[data-tanda-crear]', async () => {
+  if (!nueva?.leidos?.destinos.length) return;
+  const salida = await hacer('crear', {
+   nombre: nueva.nombre, segmento: nueva.segmento, plantilla: nueva.plantilla,
+   idioma: plantillaDe(nueva.plantilla)?.idioma || 'es',
+   tope_intentos: Number(nueva.tope_intentos) || 0,
+   espera_dias: Number(nueva.espera_dias) || 0,
+   destinos: nueva.leidos.destinos
+  });
+  if (!salida?.id) return;
+  sel = salida.id; nueva = null;
+  aviso = `Tanda creada con ${salida.creados} contacto${salida.creados === 1 ? '' : 's'}.`;
+  await cargar();
+ });
+
+ on('[data-tanda-aprobar]', (el) => void hacer('aprobar', { id: el.dataset.tandaAprobar }));
+ on('[data-tanda-excluir]', (el) => void hacer('excluir', { id: el.dataset.tandaExcluir, motivo: 'Excluido a mano' }));
+ on('[data-tanda-aprobar-todos]', () => void hacer('aprobar_todos', { tanda: sel }, (s) => {
+  aviso = `${s.aprobados} aprobado${s.aprobados === 1 ? '' : 's'}.` + (s.sin_nombre ? ` ${s.sin_nombre} se quedaron sin aprobar por no tener nombre.` : '');
+ }));
+
+ on('[data-tanda-editar]', (el) => {
+  const [id, campo] = String(el.dataset.tandaEditar).split('|');
+  const d = destinos.find((x) => x.id === id);
+  if (!d) return;
+  editando = { id, campo, valor: campo === 'frase' ? (d.frase || '') : (d.nombre || '') };
+  render();
+ });
+ on('[data-tanda-cancelar-edicion]', () => { editando = null; render(); });
+ on('[data-tanda-guardar]', async (el) => {
+  if (!editando) return;
+  const caja = root.querySelector('[data-tanda-valor]');
+  const valor = caja ? caja.value : editando.valor;
+  const campo = editando.campo;
+  editando = null;
+  await hacer(campo, { id: el.dataset.tandaGuardar, [campo]: valor });
+ });
+
+ on('[data-tanda-enviar]', async () => {
+  const r = resumenDe(destinos);
+  const t = tandaDe(sel);
+  if (!r.aprobado || !t) return;
+  const pregunta = `Van a salir ${r.aprobado} mensaje${r.aprobado === 1 ? '' : 's'} con la plantilla «${t.plantilla}». `
+   + `Son unos ${costoDe(r.aprobado).toFixed(2)} dólares en conversaciones de marketing y no se pueden deshacer. ¿Enviar?`;
+  if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(pregunta)) return;
+  await enviar();
+ });
+
+ const valor = root.querySelector('[data-tanda-valor]');
+ if (valor) {
+  valor.oninput = () => { if (editando) editando.valor = valor.value; };
+  valor.focus();
+ }
+}
+
+// El envío va de a poco: la función manda un puñado por llamada y dice si quedan. Se vuelve a
+// llamar mientras queden y mientras la vista siga abierta, que es lo que hace que cerrarla pare
+// la tanda en vez de dejarla corriendo a ciegas.
+async function enviar() {
+ if (!llamar || enviando) return;
+ const n = epoch;
+ const tanda = sel;
+ enviando = true; error = ''; aviso = ''; render();
+ let enviados = 0;
+ let fallos = 0;
+ try {
+  for (let vuelta = 0; vuelta < 30; vuelta += 1) {
+   const r = await llamar('tanda_enviar', { tanda, tope: 20 });
+   if (!activo(n) || sel !== tanda) return;
+   enviados += Number(r?.enviados || 0);
+   fallos += Number(r?.fallos || 0);
+   destinos = await leerDestinos(tanda);
+   aviso = `${enviados} enviado${enviados === 1 ? '' : 's'}${fallos ? `, ${fallos} con fallo` : ''}…`;
+   render();
+   if (!r?.quedan) break;
+  }
+  aviso = `Listo: ${enviados} enviado${enviados === 1 ? '' : 's'}${fallos ? `, ${fallos} con fallo` : ''}.`;
+ } catch (e) {
+  if (!activo(n)) return;
+  error = 'El envío se detuvo: ' + e.message;
+ } finally {
+  if (activo(n)) {
+   enviando = false;
+   try { destinos = sel ? await leerDestinos(sel) : []; } catch (_) { /* el aviso ya está puesto */ }
+   render();
+  }
+ }
+}
+
+function unmount() {
+ epoch += 1;
+ root = null; client = null; llamar = null;
+ tandas = []; sel = ''; destinos = []; catalogo = null; errorCatalogo = '';
+ cargando = false; error = ''; aviso = ''; enviando = false; nueva = null; editando = null;
+}
+
+function mount(element, db, { llamar: fn } = {}) {
+ unmount();
+ root = element; client = db; llamar = typeof fn === 'function' ? fn : null;
+ if (!root) return;
+ render();
+ void cargar();
+ void cargarCatalogo();
+}
+
+window.LRACRMTandas = {
+ mount, unmount, render,
+ filasDeTexto, destinosDeTexto, rellenar, resumenDe, costoDe, tel,
+ ESTADOS, COSTO_USD
+};
+})();

@@ -253,6 +253,86 @@ Deno.serve(async (peticion) => {
       return respuesta({ ok: true, wa_message_id: id, texto });
     }
 
+    // Una tanda del CRM: la misma plantilla a varios contactos, con la frase de cada uno. Lo que
+    // decide a quién se le manda no llega en la petición —llegaría lo que el navegador quiera—,
+    // sino de lr_acrm_tanda_siguiente, que solo devuelve destinos aprobados cuyo texto no cambió
+    // desde que alguien los leyó y a los que ningún freno alcanza.
+    //
+    // Se envía de a pocos y con pausa: un número que nunca mandó plantillas y de pronto suelta
+    // doscientas es la forma más rápida de que WhatsApp lo limite. La pantalla vuelve a llamar
+    // mientras queden, así que una tanda larga son varias vueltas y no una función colgada.
+    if (accion === "tanda_enviar") {
+      const tanda = String(cuerpo.tanda || "");
+      const tope = Math.min(Math.max(Number(cuerpo.tope ?? 20) || 20, 1), 40);
+      if (!tanda) return respuesta({ error: "falta tanda" }, 400);
+
+      const catalogo = await plantillas();
+      if (!catalogo.ok) return respuesta({ error: catalogo.motivo || "No se pudo leer la lista" }, 502);
+
+      let enviados = 0;
+      let fallos = 0;
+      let quedan = false;
+      for (let i = 0; i < tope; i++) {
+        const { data, error } = await db().rpc("lr_acrm_tanda_siguiente", { p_tanda: tanda });
+        if (error) throw new Error(error.message);
+        if (!data) break;
+
+        const destino = String(data.destino);
+        const elegida = catalogo.lista.find((p) => p.nombre === data.plantilla);
+        if (!elegida) {
+          // Pausada o retirada en Meta a mitad de la tanda. No tiene sentido seguir intentando
+          // con las demás: fallarían todas igual.
+          await db().rpc("lr_acrm_tanda_fallo", {
+            p_destino: destino,
+            p_motivo: `La plantilla «${data.plantilla}» ya no está aprobada en Meta.`,
+          });
+          fallos += 1;
+          quedan = true;
+          break;
+        }
+
+        const variables = [String(data.nombre || ""), String(data.frase || "")].slice(0, elegida.variables);
+        if (variables.some((v) => v.trim() === "")) {
+          await db().rpc("lr_acrm_tanda_fallo", {
+            p_destino: destino,
+            p_motivo: `La plantilla necesita ${elegida.variables} dato(s) y este contacto no los tiene.`,
+          });
+          fallos += 1;
+          continue;
+        }
+
+        try {
+          if (i > 0) await new Promise((listo) => setTimeout(listo, 1200));
+          const waMessageId = await enviarPlantilla(
+            String(data.telefono),
+            elegida.nombre,
+            elegida.idioma,
+            variables,
+          );
+          const texto = plantillaRellenada(elegida, variables);
+          await db().rpc("lr_acrm_tanda_enviado", {
+            p_destino: destino,
+            p_texto: texto,
+            p_wa: waMessageId,
+          });
+          enviados += 1;
+        } catch (e) {
+          await db().rpc("lr_acrm_tanda_fallo", {
+            p_destino: destino,
+            p_motivo: String((e as Error)?.message || e).slice(0, 300),
+          });
+          fallos += 1;
+        }
+      }
+
+      if (!quedan) {
+        const { data } = await db().rpc("lr_acrm_tanda_siguiente", { p_tanda: tanda });
+        quedan = Boolean(data);
+      }
+      await anotar("info", "panel", "tanda enviada", { por: correo, tanda, enviados, fallos });
+      return respuesta({ ok: true, enviados, fallos, quedan });
+    }
+
     if (accion === "tomar") {
       const waId = String(cuerpo.wa_id || "");
       const estado = cuerpo.estado === "humano" ? "humano" : "bot";

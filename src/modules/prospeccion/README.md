@@ -12,6 +12,7 @@ tabla maestra de leads con la ficha de cada uno (acciones, cotización, hilo y s
 | `acrm-ficha.js` | Protocolo del agente de la ficha de cada lead (función `acrm-ficha`): la ficha que se le cuenta, lectura y validación de sus propuestas, y el turno siguiente. |
 | `acrm-cotizaciones.js` | Puente entre `lr_acrm_cotizaciones` y la sección Cotizaciones (la pantalla sigue en `quotesModule()` del `index.html`). |
 | `acrm-plantillas.js` | Las plantillas de mensaje del equipo (fila compartida `lr_suite_private_data`, clave `acrm-plantillas`): leer, guardar sin duplicar y borrar. El selector lo dibuja la ficha. |
+| `acrm-tandas.js` / `.css` | Tandas de WhatsApp: escribirle a un segmento entero con una plantilla aprobada por Meta, aprobando antes la frase de cada contacto. Tercera vista del popover de Historia de Mensajes. |
 | `investigacion-integrada.css` | Estilos `research-*` que usan la lista y la cola. |
 
 Los leads llegan por seis canales: LinkedIn, Meta Ads / WhatsApp, Ads Library, los dos que trae Nexus

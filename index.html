@@ -65,8 +65,10 @@
     <script src="./src/modules/prospeccion/acrm-leads.js?v=14"></script>
     <script src="./src/modules/prospeccion/acrm-rubros.js?v=1"></script>
     <link rel="stylesheet" href="./src/modules/prospeccion/acrm-rubros.css?v=1" />
-    <script src="./src/modules/prospeccion/acrm-mensajes.js?v=8"></script>
-    <link rel="stylesheet" href="./src/modules/prospeccion/acrm-mensajes.css?v=8" />
+    <script src="./src/modules/prospeccion/acrm-mensajes.js?v=9"></script>
+    <link rel="stylesheet" href="./src/modules/prospeccion/acrm-mensajes.css?v=9" />
+    <script src="./src/modules/prospeccion/acrm-tandas.js?v=1"></script>
+    <link rel="stylesheet" href="./src/modules/prospeccion/acrm-tandas.css?v=1" />
     <script src="./src/modules/prospeccion/acrm-ficha.js?v=2"></script>
     <script src="./src/modules/prospeccion/acrm-plantillas.js?v=1"></script>
     <link rel="stylesheet" href="./src/modules/prospeccion/acrm-panel.css?v=9">
@@ -33255,7 +33257,11 @@
         // se monta acá porque el botón que lo abre solo existe mientras se mira el CRM.
         window.LRACRMMensajes?.mount(document.getElementById("acrmMensajes"), client, {
           quien: currentSuiteUserName(),
-          alVolver: () => acrmMensajesCambiarVista(false)
+          alVolver: () => acrmMensajesCambiarVista(false),
+          // Las tandas necesitan hablar con agenda-panel: es lo único de esa vista que no se
+          // resuelve con la sesión del navegador contra la base. Va envuelta y no por su nombre
+          // para que montar el CRM no dependa de que esa función ya esté definida.
+          llamar: (accion, cuerpo) => agendaLlamar(accion, cuerpo)
         });
         const mensajesAbrir = document.getElementById("acrmMensajesAbrir");
         if (mensajesAbrir) mensajesAbrir.onclick = () => acrmMensajesCambiarVista(!acrmLeads.mensajesAbierto, false);

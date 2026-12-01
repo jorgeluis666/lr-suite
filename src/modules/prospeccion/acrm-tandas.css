@@ -1,0 +1,65 @@
+/* Tandas de WhatsApp: la tercera vista del popover de Historia de Mensajes.
+   Tarjetas blancas con borde fino y el azul de la casa, como el resto del CRM. */
+
+.acrm-tanda-cuerpo{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;align-items:start}
+.acrm-tanda-col{padding-right:14px;border-right:1px solid var(--line)}
+.acrm-tanda-col-cab{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.acrm-tanda-col-cab .label{margin:0}
+.acrm-tanda-vista{min-width:0}
+
+.acrm-tanda-lista{list-style:none;margin:0;padding:0;display:grid;gap:5px;max-height:460px;overflow:auto}
+.acrm-tanda-item{display:grid;gap:2px;width:100%;padding:8px 10px;border:1px solid var(--line-soft,#e2e8f0);border-radius:8px;background:#fff;text-align:left;cursor:pointer}
+.acrm-tanda-item:hover{border-color:#cbd5e1}
+.acrm-tanda-item.sel{border-color:#2563eb;background:#eff6ff}
+.acrm-tanda-item strong{font-size:12px;color:var(--ink);overflow-wrap:anywhere}
+.acrm-tanda-item .small{font-size:10px;color:var(--subtle);overflow-wrap:anywhere}
+.acrm-tanda-vacio{margin:0;padding:18px 0;font-size:12px;color:var(--muted)}
+
+.acrm-tanda-form{display:grid;gap:10px}
+.acrm-tanda-campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.acrm-tanda-campos label,.acrm-tanda-pegar{display:grid;gap:4px;font-size:11px;font-weight:600;color:var(--subtle)}
+.acrm-tanda-campos input,.acrm-tanda-campos select,.acrm-tanda-pegar textarea{
+ width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:#fff;
+ font:inherit;font-size:12px;font-weight:400;color:var(--ink)}
+.acrm-tanda-pegar textarea{resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.5}
+.acrm-tanda-muestra{margin:0;padding:10px 12px;border:1px solid var(--line-soft,#e2e8f0);border-radius:8px;
+ background:var(--soft,#f8fafc);font:inherit;font-size:11px;line-height:1.55;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.acrm-tanda-acciones{display:flex;flex-wrap:wrap;gap:8px}
+
+.acrm-tanda-detalle{display:grid;gap:10px}
+.acrm-tanda-detalle-cab{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px}
+.acrm-tanda-detalle-cab strong{font-size:13px;color:var(--ink)}
+.acrm-tanda-detalle-cab .small{margin:2px 0 0;font-size:10px;color:var(--subtle)}
+.acrm-tanda-cifras{margin:0;padding:9px 11px;border:1px solid var(--line-soft,#e2e8f0);border-radius:8px;
+ background:var(--soft,#f8fafc);font-size:11px;line-height:1.5;color:var(--muted)}
+.acrm-tanda-cifras strong{color:var(--ink)}
+.acrm-tanda-ok{margin:0;padding:8px 11px;border:1px solid #bbf7d0;border-radius:8px;background:#f0fdf4;font-size:11px;color:#166534}
+
+.acrm-tanda-filas{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:430px;overflow:auto}
+.acrm-tanda-fila{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--line-soft,#e2e8f0);border-radius:9px;background:#fff}
+.acrm-tanda-fila.excluido,.acrm-tanda-fila.frenado{background:var(--soft,#f8fafc)}
+.acrm-tanda-fila.excluido .acrm-tanda-texto,.acrm-tanda-fila.frenado .acrm-tanda-texto{color:var(--subtle)}
+.acrm-tanda-fila-cab{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.acrm-tanda-fila-cab strong{font-size:12px;color:var(--ink);overflow-wrap:anywhere}
+.acrm-tanda-fila-cab em{font-style:italic;font-weight:400;color:var(--subtle)}
+.acrm-tanda-fila-cab .small{font-size:10px;color:var(--subtle);font-variant-numeric:tabular-nums}
+.acrm-tanda-texto{margin:0;font-size:11px;line-height:1.55;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.acrm-tanda-motivo{margin:0;font-size:10px;line-height:1.5;color:#92400e}
+.acrm-tanda-aviso{margin:0;font-size:10px;line-height:1.5;color:#92400e}
+.acrm-tanda-fila-acciones{display:flex;flex-wrap:wrap;gap:6px}
+.acrm-tanda-edita{width:100%;padding:7px 9px;border:1px solid #2563eb;border-radius:7px;background:#fff;
+ font:inherit;font-size:11px;line-height:1.5;color:var(--ink);resize:vertical}
+
+.acrm-tanda-estado{margin-left:auto;padding:1px 7px;border-radius:999px;font-size:9px;font-weight:700;letter-spacing:.02em}
+.acrm-tanda-estado.pendiente{background:#0f172a0f;color:var(--subtle)}
+.acrm-tanda-estado.aprobado{background:#dcfce7;color:#166534}
+.acrm-tanda-estado.excluido{background:#e2e8f0;color:#475569}
+.acrm-tanda-estado.frenado{background:#fef3c7;color:#92400e}
+.acrm-tanda-estado.enviado{background:#dbeafe;color:#1e40af}
+.acrm-tanda-estado.fallo{background:#fee2e2;color:#b91c1c}
+
+@media(max-width:860px){
+ .acrm-tanda-cuerpo{grid-template-columns:1fr}
+ .acrm-tanda-col{padding:0 0 12px;border-right:0;border-bottom:1px solid var(--line)}
+ .acrm-tanda-lista{max-height:none}
+}

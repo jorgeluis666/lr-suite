@@ -40,6 +40,9 @@ const c = vm.createContext({
   icons: {}, ACRM_ICONOS: {}, ACRM_LEADS_FILTROS: [['todos','Todos'], ['nuevo','Sin tocar'], ['contactado','Contactados'], ['respondio','Respondieron'], ['cotizados','Con cotización'], ['ganado','Ganados']],
   acrmLeadsCargar: () => {}, acrmPlantillasCargar: () => {},
   acrmLinkedinPintar: () => {}, acrmProspectosPintar: () => {}, acrmLinkedinAbrir: () => {}, acrmProspectosAbrir: () => {}, exportQuotesXls: () => {},
+  // El panel de la conversación de WhatsApp vive en su propio trozo del index.html; acá solo
+  // importa que montar el CRM no se caiga por él.
+  acrmWaAbrir: () => {}, acrmWaPintar: () => {}, agendaLlamar: async () => ({}),
   shell: content => {
     // La barra superior se toma de shell: los indicadores deben vivir junto a Notificaciones.
     const topbar = source('shell').slice(source('shell').indexOf('<div class="topbar '), source('shell').indexOf('<div class="content-body">'));

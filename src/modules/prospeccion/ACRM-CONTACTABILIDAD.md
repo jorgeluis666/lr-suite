@@ -100,6 +100,54 @@ Meta ─webhook firmado─> acrm-meta ──1. guarda el lead (lr_acrm_recibir_m
 
 Pruebas: `tests/acrm/bot.mjs` (base de datos), `tests/acrm/relay.mjs` (el reenvío del webhook) y `tests/acrm/bot-formato.mjs` (prompt, banderas, transferencia y filtro).
 
+## Tandas de WhatsApp: escribirle a un segmento con aprobación previa
+
+Diciembre de 2026 (migración `20261201120000_acrm_tandas.sql`, módulo `acrm-tandas.js`, acción
+`tanda_enviar` de `agenda-panel`). La tercera vista del popover de Historia de Mensajes, al lado
+del calendario y de la estrategia de segmentos: la estrategia dice a quién habría que escribirle,
+esto es escribirle.
+
+- **Se aprueba la frase, no el mensaje.** El cuerpo de la plantilla ya pasó por Meta y es el mismo
+  para todo el segmento. Lo que nadie revisaba nunca es el `{{2}}` —«Te pasamos el costo de tu
+  tienda online, S/950 + IGV»—, que lleva cifras y recuerdos de conversaciones viejas. La pantalla
+  enseña el mensaje completo para juzgarla en contexto, pero lo que queda aprobado es la frase.
+- **La aprobación deja huella** (un md5 de plantilla + nombre + frase). Editar cualquiera de los
+  tres devuelve la fila a «sin revisar». Es lo que una hoja de cálculo no puede dar: aprobar y
+  después cambiar el texto deja de ser una forma de mandar algo que nadie leyó.
+- **Dos mitades con permisos distintos.** `lr_acrm_tanda(accion, datos)` la llama el navegador con
+  la sesión de una persona: crea, aprueba, excluye y corrige. `lr_acrm_tanda_siguiente`,
+  `_enviado` y `_fallo` solo las puede llamar la clave de servicio desde `agenda-panel`. Quien
+  aprueba no envía por la misma puerta por la que aprobó, y lo que decide a quién se le manda sale
+  de la base, no de lo que mande el navegador.
+- **El freno que no se apaga:** a quien escribió después de que aprobaran su mensaje no le sale
+  nada; queda «frenado» con su motivo y lo atiende una persona. Es el peor error posible y es el
+  que una hoja no puede ver, porque pasa entre la aprobación y el envío.
+- **Los dos que sí se apagan,** porque son del armado de la lista y no del envío: tope de intentos
+  (3 de fábrica; un intento es un día con al menos un saliente posterior al último mensaje real
+  del contacto) y espera entre tandas (21 días). La tanda de aparcados existe justo para
+  escribirle a quien ya lleva tres intentos: se le pone 0 y pasa.
+- **La lista entra pegada**, desde una hoja (tabulaciones) o desde el CSV que ya se genera (comas
+  dentro de las frases, entre comillas). Las columnas se leen por su título —teléfono, nombre,
+  frase— y por su posición si no hay títulos. El número se normaliza como el de la captura y un
+  repetido no entra dos veces.
+- **El lead se resuelve al crear y se crea al enviar:** a quien se excluye no se le abre ficha. Al
+  enviar, el que no era lead entra como `meta_whatsapp` con clave `wa:0:<número>`, y el texto que
+  recibió queda en `lr_acrm_mensajes`, así que mueve el embudo y la Historia de Mensajes lo cuenta.
+- **Meta no acepta una variable vacía:** un contacto sin nombre no se puede aprobar. El panel deja
+  escribirle uno; si no hay ninguno razonable —hay contactos que en WhatsApp se llaman «👽»—, se
+  excluye y se le escribe a mano.
+- **Antes de enviar se dice cuánto cuesta:** cada plantilla de marketing abre una conversación
+  facturada, y el botón lo muestra junto al número de aprobados.
+- **El envío va de a veinte con pausa**, y la pantalla vuelve a llamar mientras queden. Cerrar la
+  vista detiene la tanda en vez de dejarla corriendo a ciegas.
+
+Pendiente: los segmentos siguen viviendo como etiquetas en ManyChat, no en esta base, así que la
+lista se pega. Y si los envíos salen por acá, ManyChat deja de enterarse: o se le escribe de vuelta
+por su API, o la verdad de los envíos pasa a ser `lr_acrm_mensajes`. Análisis en
+`private/analisis-aprobacion-envios.md`.
+
+Prueba: `tests/acrm/tandas.mjs`.
+
 ## Siguiente alcance de producto
 
 1. Mensajes editables de cada hito y ejecución de envíos con deduplicación.
