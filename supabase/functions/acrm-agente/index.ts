@@ -506,27 +506,22 @@ Deno.serve(async (peticion) => {
       },
     };
 
-    const instruccion =
-      "Eres el supervisor del CRM de una agencia de marketing en Lima. Tu única tarea ahora es " +
-      "clasificar leads de WhatsApp en una etiqueta, leyendo lo que la persona escribió.
-
-" +
-      "Las fechas y los conteos ya los resolvió una regla; estos son los que no pudo, porque lo " +
-      "que los distingue es de qué hablaron. Fíjate en eso y en nada más.
-
-" +
-      "Etiquetas posibles:
-" +
-      catalogo.map((e: { id: string; que: string }) => `- ${e.id}: ${e.que}`).join("
-") +
-      "
-
-Leads:
-" + JSON.stringify(leads).slice(0, 60_000) +
-      "
-
-Llama a proponer_etiqueta una vez por lead que tengas claro. No expliques nada fuera " +
-      "de las llamadas. Ante la duda, deja el lead fuera.";
+    const instruccion = [
+      "Eres el supervisor del CRM de una agencia de marketing en Lima. Tu única tarea ahora es",
+      "clasificar leads de WhatsApp en una etiqueta, leyendo lo que la persona escribió.",
+      "",
+      "Las fechas y los conteos ya los resolvió una regla; estos son los que no pudo, porque lo",
+      "que los distingue es de qué hablaron. Fíjate en eso y en nada más.",
+      "",
+      "Etiquetas posibles:",
+      ...catalogo.map((e: { id: string; que: string }) => `- ${e.id}: ${e.que}`),
+      "",
+      "Leads:",
+      JSON.stringify(leads).slice(0, 60_000),
+      "",
+      "Llama a proponer_etiqueta una vez por lead que tengas claro. No expliques nada fuera",
+      "de las llamadas. Ante la duda, deja el lead fuera.",
+    ].join("\n");
 
     const salida = (await new Anthropic({ apiKey: secreto("ANTHROPIC_API_KEY") }).messages.create({
       model: MODELO,
