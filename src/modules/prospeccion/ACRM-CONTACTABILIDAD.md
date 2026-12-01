@@ -118,8 +118,20 @@ son inmediatas y los días siguen pasando, así que la etiqueta tiene que movers
   días; `agente` la propuso el Agente CRM · Supervisor leyendo lo que la persona escribió;
   `persona` la puso alguien del equipo, y esa no la mueve nada. Ese es el freno que sostiene
   `descartado_no_contactar`.
-- **Las reglas resuelven lo que se puede contar**, en este orden: contestó y la respuesta es
-  nuestra → conversación viva (manda sobre todo: escribirle una reactivación a quien acaba de
+- **Solo entran los que tienen teléfono o conversación.** La primera pasada sobre los leads reales
+  devolvió 5.657 «lead nuevo»: casi seis mil contactos importados de los `Connections.csv` y
+  prospectos de la hoja, que nunca fueron leads de WhatsApp. «Nadie le ha escrito» era cierto y
+  no decía nada.
+- **La respuesta del bot no cuenta como atención nuestra**, ni para «conversación viva» ni para
+  los intentos (migración `20261201180000`). La misma pasada devolvió **cero** conversaciones
+  vivas, que es imposible: la regla preguntaba quién habló último, y acá el bot contesta siempre
+  y al instante, así que el último mensaje es nuestro. La pregunta buena es si hay algo que una
+  **persona** le debe: escribió, y desde entonces solo salió la respuesta automática. Con ventana
+  de siete días, porque lo de hace tres semanas ya no se atiende hoy, se reactiva. Por el mismo
+  motivo un mensaje del bot no gasta un intento: contestar no es salir a buscar a alguien, y
+  contarlo inflaba los intentos justo de quien sí había respondido.
+- **Las reglas resuelven lo que se puede contar**, en este orden: escribió y solo le contestó el
+  bot → conversación viva (manda sobre todo: escribirle una reactivación a quien acaba de
   preguntar algo es el peor error del catálogo); tres intentos sin respuesta → aparcado si hay
   cotización o reunión detrás, agotado si no; cotización viva o reunión por rehacer → su segmento
   de reactivación; ningún saliente → lead nuevo; nunca dijo nada → frío.
