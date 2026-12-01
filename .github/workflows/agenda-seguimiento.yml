@@ -41,11 +41,18 @@ jobs:
           TOPE: ${{ inputs.tope || '10' }}
         run: |
           set -euo pipefail
-          clave=$(curl -sS -H "Authorization: Bearer $TOKEN" \
-            "https://api.supabase.com/v1/projects/$REF/api-keys?reveal=true" \
-            | jq -r '.[] | select(.name == "service_role") | .api_key')
+          respuesta=$(curl -sS -H "Authorization: Bearer $TOKEN" \
+            "https://api.supabase.com/v1/projects/$REF/api-keys?reveal=true")
+          # La forma de esta respuesta ha cambiado entre versiones de la API: a veces es una lista
+          # de claves con su nombre, a veces un objeto con una por campo. Se prueban las dos.
+          clave=$(echo "$respuesta" | jq -r '
+            if type == "array" then ((.[] | select(.name == "service_role") | .api_key) // empty)
+            elif type == "object" then (.service_role // .serviceRole // empty)
+            else empty end' | head -1)
           if [ -z "$clave" ] || [ "$clave" = "null" ]; then
-            echo "No se pudo leer la service_role key del proyecto."
+            # Solo los nombres de los campos, nunca sus valores: esto queda en el registro público.
+            echo "No se pudo leer la service_role key. La respuesta trajo:"
+            echo "$respuesta" | jq -r 'if type == "object" then (keys | join(", ")) elif type == "array" then ("lista de " + (length | tostring) + ": " + ([.[].name // "sin nombre"] | join(", "))) else type end'
             exit 1
           fi
           # La clave no se imprime ni se guarda: solo viaja en esta cabecera.
