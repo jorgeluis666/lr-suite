@@ -66,6 +66,9 @@ export type Contexto = {
   // Este mensaje no contesta a nadie: lo empieza el asistente porque la conversación se enfrió y
   // la ventana de WhatsApp se va a cerrar. Son las horas que lleva callado el cliente.
   seguimiento?: number;
+  // La imagen o el sticker que acaba de mandar el cliente, ya descargada. Va pegada a su último
+  // mensaje para que el modelo la mire junto con lo que escribió.
+  imagen?: { base64: string; mime: string };
   // Lo que pasó mientras se redactaba: el filtro lo usa para no dejar pasar un «ya quedó
   // agendado» cuando no se agendó nada.
   citaCreada: null | { inicio: string; etiqueta: string; meet: string | null };
@@ -787,6 +790,20 @@ export async function redactar(
     role: m.rol === "cliente" ? "user" : "assistant",
     content: m.texto,
   }));
+
+  // La imagen va pegada al último mensaje del cliente, que es el que la trajo: así el modelo la
+  // mira junto con el pie de foto en vez de recibirla suelta. Solo la del turno de ahora; las de
+  // mensajes anteriores no se vuelven a subir, que se pagan cada vez.
+  const ultimo = mensajes[mensajes.length - 1];
+  if (ctx.imagen && ultimo?.role === "user" && typeof ultimo.content === "string") {
+    ultimo.content = [
+      {
+        type: "image",
+        source: { type: "base64", media_type: ctx.imagen.mime as any, data: ctx.imagen.base64 },
+      },
+      { type: "text", text: ultimo.content },
+    ];
+  }
 
   // El reintento no inventa turnos del asistente: la corrección entra como una instrucción más
   // de la agencia, al final de la conversación.

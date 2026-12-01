@@ -87,7 +87,75 @@ export type Entrante = {
   nombre: string | null;
   texto: string;
   waMessageId: string;
+  // Lo que vino que no es texto. La imagen y el sticker los lee el modelo; de los demás solo se
+  // sabe que llegaron, y eso ya es más que el «(adjunto)» de antes.
+  media?: {
+    id: string;
+    clase: "imagen" | "sticker" | "documento" | "audio" | "video" | "otro";
+    mime: string;
+    // El pie de foto, si lo escribió. En una imagen suele ser la mitad del mensaje.
+    pie: string;
+    // El nombre del archivo, en los documentos.
+    archivo: string;
+  };
 };
+
+// Cómo se nombra cada cosa cuando hay que escribirla en el hilo o contársela a alguien.
+export const CLASE_TEXTO: Record<string, string> = {
+  imagen: "una imagen",
+  sticker: "un sticker",
+  documento: "un documento",
+  audio: "una nota de voz",
+  video: "un video",
+  otro: "un archivo",
+};
+
+// Los que el modelo puede mirar. El resto se reconoce y se dice, pero no se lee.
+const MIME_QUE_VE = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+export function elModeloLoPuedeVer(media: Entrante["media"]): boolean {
+  if (!media) return false;
+  if (media.clase !== "imagen" && media.clase !== "sticker") return false;
+  return MIME_QUE_VE.has(media.mime.toLowerCase().split(";")[0].trim());
+}
+
+// Bajar el archivo de Meta. Son dos llamadas: la primera da una URL temporal y la segunda la
+// descarga con el mismo token. Va en base64 porque es lo que recibe el modelo.
+//
+// Tope de 4 MB: una foto de celular ronda los 2, y lo que pase de ahí es casi seguro algo que no
+// vale lo que cuesta mirar. Si falla, se devuelve null y la conversación sigue sin la imagen.
+const MEDIA_MAX = 4 * 1024 * 1024;
+
+export async function descargarMedia(
+  id: string,
+): Promise<{ base64: string; mime: string } | null> {
+  try {
+    const ficha = await fetch(`https://graph.facebook.com/${GRAPH()}/${id}`, {
+      headers: { authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}` },
+    });
+    if (!ficha.ok) return null;
+    const datos = await ficha.json().catch(() => ({}));
+    const url = String(datos?.url || "");
+    const mime = String(datos?.mime_type || "").split(";")[0].trim();
+    if (!url) return null;
+    if (Number(datos?.file_size || 0) > MEDIA_MAX) return null;
+
+    // La URL de descarga también exige el token: sin él Meta devuelve 401.
+    const archivo = await fetch(url, {
+      headers: { authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}` },
+    });
+    if (!archivo.ok) return null;
+    const bytes = new Uint8Array(await archivo.arrayBuffer());
+    if (bytes.byteLength > MEDIA_MAX) return null;
+
+    let binario = "";
+    for (let i = 0; i < bytes.length; i += 8192) {
+      binario += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    }
+    return { base64: btoa(binario), mime };
+  } catch {
+    return null;
+  }
+}
 
 // Del payload de Meta solo nos interesan los mensajes de texto. Los estados de entrega
 // (sent/delivered/read) y los adjuntos se ignoran, pero se reconocen para no tratarlos como error.
@@ -123,7 +191,29 @@ export function mensajesEntrantes(payload: unknown): Entrante[] {
           (contactos[0] as Record<string, any>)?.profile?.name || "",
         ).trim() || null;
 
-        salida.push({ waId, nombre, texto, waMessageId });
+        // Lo que no es texto. Antes se ignoraba entero y el cliente recibía «solo puedo leer
+        // mensajes de texto» incluso cuando había mandado una captura de su cuenta de anuncios,
+        // que es justo lo que hay que mirar.
+        const clases: Record<string, Entrante["media"]["clase"]> = {
+          image: "imagen",
+          sticker: "sticker",
+          document: "documento",
+          audio: "audio",
+          video: "video",
+        };
+        const clase = clases[String(m.type)] ?? null;
+        const adjunto = clase ? (m[String(m.type)] as Record<string, any>) ?? {} : null;
+        const media = clase && adjunto?.id
+          ? {
+            id: String(adjunto.id),
+            clase,
+            mime: String(adjunto.mime_type || ""),
+            pie: String(adjunto.caption || "").trim(),
+            archivo: String(adjunto.filename || "").trim(),
+          }
+          : undefined;
+
+        salida.push({ waId, nombre, texto, waMessageId, media });
       }
     }
   }

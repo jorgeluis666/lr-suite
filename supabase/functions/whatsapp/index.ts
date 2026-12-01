@@ -9,6 +9,9 @@
 // con la firma del App Secret, no con JWT).
 import { anotar, corrida, db, erroresDesde, secreto } from "../_shared/base.ts";
 import {
+  CLASE_TEXTO,
+  descargarMedia,
+  elModeloLoPuedeVer,
   firmaValida,
   enviarTexto,
   guardarWaba,
@@ -34,31 +37,60 @@ import {
 import { responder, type Contexto } from "../_shared/asistente.ts";
 import { agenteApagado } from "../_shared/uso.ts";
 
-const SIN_TEXTO =
-  "Por ahora solo puedo leer mensajes de texto. Cuéntame en un mensaje qué necesitas y te ayudo; " +
-  "si es un archivo, lo revisa alguien del equipo.";
+// Lo que se responde a lo que no se puede leer. Dice qué llegó, para que no parezca que el
+// mensaje se perdió, y qué hacer para avanzar igual.
+const sinLeer = (que: string) =>
+  `Recibí ${que}, pero todavía no puedo abrirlo. Si me lo cuentas en un mensaje avanzamos ahora ` +
+  `mismo; si hace falta verlo, lo revisa alguien del equipo.`;
 
 // inicio: el reloj de esta atención. Con él se miden las corridas que ve el Control de
 // Automatización y se sabe qué errores de la bitácora son de este mensaje y no de otro.
 async function atender(entrante: Entrante, inicio: number) {
   const conversacion = await abrirConversacion(entrante.waId, entrante.nombre);
 
-  // Mensaje que no es texto: se guarda, se responde con una línea nuestra y lo ve una persona.
-  if (!entrante.texto) {
-    const nuevo = await guardarMensajeCliente(entrante.waId, "(adjunto)", entrante.waMessageId);
-    if (!nuevo) return;
-    await corrida("asistente-webhook", "ok", inicio, { mensaje: "adjunto" });
-    await db().from("lr_suite_agenda_solicitudes").insert({
-      wa_id: entrante.waId,
-      tipo: "otro",
-      detalle: "Envió un archivo o nota de voz; el asistente no los lee.",
-    });
-    await marcarConversacion(entrante.waId, { atencion: "solicitud" });
-    const id = await enviarTexto(entrante.waId, SIN_TEXTO);
-    await guardarMensajePropio(entrante.waId, SIN_TEXTO, "asistente", id);
-    await anotarEnAcrm(entrante.waId, SIN_TEXTO, id);
-    return;
+  // Lo que vino sin ser texto. Una imagen o un sticker los mira el modelo; lo demás —una nota de
+  // voz, un video, un PDF— se reconoce, se dice qué llegó y lo ve una persona.
+  //
+  // Esto importa más de lo que parece: un prospecto que manda la captura de su cuenta de
+  // anuncios está enseñando justo lo que hay que mirar, y hasta ahora recibía «solo puedo leer
+  // mensajes de texto».
+  let imagen: { base64: string; mime: string } | undefined;
+  if (entrante.media) {
+    if (elModeloLoPuedeVer(entrante.media)) {
+      const bajada = await descargarMedia(entrante.media.id);
+      if (bajada) {
+        imagen = bajada;
+        // Lo que se guarda en el hilo es el pie de foto, o una marca: el hilo es texto.
+        entrante.texto = entrante.media.pie ||
+          (entrante.media.clase === "sticker" ? "(sticker)" : "(imagen)");
+      }
+    }
+    if (!imagen) {
+      const que = entrante.media.archivo
+        ? `${CLASE_TEXTO[entrante.media.clase]} («${entrante.media.archivo}»)`
+        : CLASE_TEXTO[entrante.media.clase];
+      const aviso = sinLeer(que);
+      const nuevo = await guardarMensajeCliente(
+        entrante.waId,
+        entrante.media.pie || `(${entrante.media.clase})`,
+        entrante.waMessageId,
+      );
+      if (!nuevo) return;
+      await corrida("asistente-webhook", "ok", inicio, { mensaje: entrante.media.clase });
+      await db().from("lr_suite_agenda_solicitudes").insert({
+        wa_id: entrante.waId,
+        tipo: "otro",
+        detalle: `Envió ${que} y el asistente no lo lee.`,
+      });
+      await marcarConversacion(entrante.waId, { atencion: "solicitud" });
+      const id = await enviarTexto(entrante.waId, aviso);
+      await guardarMensajePropio(entrante.waId, aviso, "asistente", id);
+      await anotarEnAcrm(entrante.waId, aviso, id);
+      return;
+    }
   }
+
+  if (!entrante.texto) return;
 
   // Idempotencia: Meta reintenta el mismo webhook y no se contesta dos veces lo mismo.
   const nuevo = await guardarMensajeCliente(entrante.waId, entrante.texto, entrante.waMessageId);
@@ -123,6 +155,7 @@ async function atender(entrante: Entrante, inicio: number) {
     // El id de este mensaje identifica el turno: una reserva propuesta aquí solo puede
     // confirmarse en otro mensaje, nunca en este.
     turno: entrante.waMessageId,
+    imagen,
     lead,
   };
 
