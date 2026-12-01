@@ -35,6 +35,9 @@ CREATE TABLE public.lr_acrm_acciones(id uuid PRIMARY KEY DEFAULT gen_random_uuid
 GRANT SELECT ON public.lr_acrm_capturas, public.lr_acrm_mensajes TO authenticated;`);
 
 await db.exec(readFileSync('../../supabase/migrations/20261201160000_acrm_etiquetas.sql', 'utf8'));
+// La segunda afina la primera con lo que enseñaron los leads de verdad: acota la población y
+// deja de contar la respuesta del bot como si fuera atención nuestra.
+await db.exec(readFileSync('../../supabase/migrations/20261201180000_acrm_etiquetas_afinar.sql', 'utf8'));
 
 const lead = async (clave, nombre) =>
   db.query('INSERT INTO public.lr_acrm_capturas(clave,nombre,ultimo_mensaje_en) VALUES($1,$2,now())', [clave, nombre]);
@@ -174,6 +177,52 @@ assert.equal(dudosas.leads.length, 1, 'solo los que una cuenta no resuelve');
 assert.equal(dudosas.leads[0].captura, 'wa:0:51900000008');
 assert.ok(dudosas.leads[0].conversacion.length >= 3, 'y van con su conversación para poder leerla');
 assert.match(JSON.stringify(dudosas.leads[0].conversacion), /curso de Meta Ads/);
+
+// ── El bot contesta, pero eso no es atender ─────────────────────────────
+// Lo que destapó la primera pasada sobre los leads de verdad: cero «conversación viva», porque
+// el bot responde siempre y al instante, así que el último mensaje nunca es del cliente.
+await db.exec('RESET ROLE;');
+const conBot = 'wa:0:51900000010';
+await lead(conBot, 'Le contestó el bot');
+await db.query(`INSERT INTO public.lr_acrm_mensajes(captura,direccion,texto,enviado_en,origen)
+                VALUES($1,'recibido','¿cuánto cuesta la web?',now()-make_interval(days=>1),'webhook')`, [conBot]);
+await db.query(`INSERT INTO public.lr_acrm_mensajes(captura,direccion,texto,enviado_en,origen)
+                VALUES($1,'enviado','Hola, te cuento en qué consiste',now()-make_interval(hours=>20),'agente')`, [conBot]);
+const viva = await regla(conBot);
+assert.equal(viva.etiqueta, 'wa_conversacion_viva', 'si solo le contestó el bot, sigue esperando a una persona');
+assert.match(viva.motivo, /solo le contest/, 'y el motivo lo dice');
+
+// La respuesta del bot tampoco gasta un intento: contestar no es salir a buscar a alguien.
+const soloBot = 'wa:0:51900000011';
+await lead(soloBot, 'Tres respuestas del bot');
+await db.query(`INSERT INTO public.lr_acrm_mensajes(captura,direccion,texto,enviado_en,origen)
+                VALUES($1,'recibido','hola',now()-make_interval(days=>10),'webhook')`, [soloBot]);
+for (const d of [9, 8, 7]) {
+  await db.query(`INSERT INTO public.lr_acrm_mensajes(captura,direccion,texto,enviado_en,origen)
+                  VALUES($1,'enviado','respuesta automática',now()-make_interval(days=>$2),'agente')`, [soloBot, d]);
+}
+const pulso = (await db.query('SELECT * FROM private.lr_acrm_pulso($1)', [soloBot])).rows[0];
+assert.equal(pulso.intentos, 0, 'tres respuestas del bot son cero intentos');
+assert.equal(pulso.ultimo_saliente_humano, null, 'y nadie del equipo le ha escrito');
+assert.equal((await regla(soloBot)).etiqueta, 'wa_lead_nuevo',
+  'que el bot le haya contestado no lo deja contactado');
+
+// Una conversación de hace tres semanas ya no está viva: cae a las reglas de reactivación.
+const vieja = 'wa:0:51900000012';
+await lead(vieja, 'Escribió hace tres semanas');
+await db.query(`INSERT INTO public.lr_acrm_mensajes(captura,direccion,texto,enviado_en,origen)
+                VALUES($1,'recibido','me interesa',now()-make_interval(days=>21),'webhook')`, [vieja]);
+assert.notEqual((await regla(vieja)).etiqueta, 'wa_conversacion_viva',
+  'lo de hace tres semanas no es algo que atender hoy');
+
+// ── Quién entra en la segmentación ──────────────────────────────────────
+await db.query(`INSERT INTO public.lr_acrm_capturas(clave,canal,nombre) VALUES($1,'linkedin','Contacto de un CSV ajeno')`,
+  ['li:https://www.linkedin.com/in/importado']);
+await db.exec(`SELECT set_config('request.jwt.claim.sub','${uid(1)}',false); SET ROLE authenticated;`);
+const acotado = (await db.query('SELECT public.lr_acrm_resegmentar(false) AS r')).rows[0].r;
+assert.equal(await etiquetaDe('li:https://www.linkedin.com/in/importado'), null,
+  'un contacto importado de LinkedIn, sin teléfono ni conversación, no se segmenta');
+assert.ok(acotado.mirados >= 10 && acotado.mirados < 100, 'y la pasada dice a cuántos miró');
 
 // Una cuenta de fuera del equipo no resegmenta nada.
 await db.exec(`SELECT set_config('request.jwt.claim.sub','${uid(9)}',false);`);
