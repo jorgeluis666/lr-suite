@@ -1,35 +1,34 @@
 # LR Suite
 
-LR Suite es una aplicación operativa para gestión financiera, comercial y de performance. El proyecto combina una app Next.js con Supabase y un `index.html` estático de acceso rápido.
+LR Suite es la aplicación operativa interna de Lima Retail: gestión financiera, comercial y de
+performance. Es un `index.html` estático —sin framework, sin compilación— que GitHub Pages sirve en
+`suite.limaretail.com`, con Supabase detrás (migraciones, Edge Functions y `pg_cron`) y los
+workflows de `.github/workflows/` como procesos programados. Hubo una app Next.js y se retiró: no
+queda nada de ella en el repositorio.
 
 ## Estructura Principal
 
 ```txt
-src/
-  app/
-    layout.tsx
-    page.tsx
-    globals.css
-  lib/
-    supabase.ts
-  modules/
-    control-roas/
-      BBDD/
-      types.ts
-      utils.ts
-    estado-perdidas-ganancias/
-      BBDD/
-    seguimiento-cotizaciones/
-      BBDD/
-    lista-pendientes/
-      BBDD/
+index.html              La aplicación entera: estilos, módulos y lógica
+lr-suite-config.js      URL y clave anónima de Supabase
+recuperar.html          Recuperación de contraseña, fuera del login
+privacidad.html         Política de privacidad (la exige Meta)
+assets/                 Imágenes e iconos
+src/modules/<modulo>/   El JS y el CSS que el index.html carga aparte
+  BBDD/                 Esquema, SQL y notas de ese módulo
+supabase/migrations/    El esquema de la base
+supabase/functions/     Edge Functions
+scripts/                Node para los workflows (correo, agenda, acrm)
+tests/                  Pruebas que se corren con node --test
+.github/workflows/      Publicación y procesos programados
+private/                Datos y planes privados. Ignorada por git
 ```
 
 ## Módulos
 
 ### `control-roas`
 
-Módulo activo de la app Next.js. Gestiona registros ROAS, costos, empresas, workspaces, miembros del equipo, filtros y reportes.
+Era el módulo de la app Next.js que se retiró. No se referencia en `index.html`: de él quedan su carpeta `BBDD/` con el esquema y las notas de ROAS, costos, empresas, workspaces y miembros del equipo, conservadas para retomarlo.
 
 ### `estado-perdidas-ganancias`
 
@@ -97,7 +96,7 @@ Generador de URLs con parámetros UTM para campañas.
 
 ### `clientes`
 
-Tablero de accesos. Reúne todos los proyectos de GitHub del equipo con su enlace al dashboard publicado en GitHub Pages y a su repositorio, agrupados por cliente. El catálogo vive en `src/modules/clientes/data.ts`.
+Tablero de accesos. Reúne todos los proyectos de GitHub del equipo con su enlace al dashboard publicado en GitHub Pages y a su repositorio, agrupados por cliente. Añade la pestaña «Ficha e ingreso» con responsable, contacto, objetivos, servicios y un checklist de seis etapas. Persiste en `lr_suite_private_data` y la interfaz se carga desde `ingreso.js` e `ingreso.css`. Ver `src/modules/clientes/README.md`.
 
 ### `agenda`
 
@@ -135,25 +134,31 @@ Esto evita que la información generada por cada módulo quede dispersa o se pie
 
 ## Archivos Importantes
 
-- `src/app/page.tsx`: pantalla principal actual. Sigue concentrando la UI del módulo `control-roas`, pero ahora consume tipos y utilidades desde `src/modules/control-roas`.
-- `src/lib/supabase.ts`: cliente compartido de Supabase.
-- `src/modules/control-roas/types.ts`: tipos principales del módulo activo.
-- `src/modules/control-roas/utils.ts`: helpers de fechas, moneda, ROAS y errores Supabase.
-- `index.html`: versión estática autónoma de LR Suite para abrir en navegador sin servidor local.
-
-## Limpieza Realizada
-
-- Se centralizó el cliente Supabase fuera de `src/app`.
-- Se separaron tipos y utilidades repetibles del módulo ROAS.
-- Se creó `src/modules` con carpeta `BBDD` por módulo.
-- Se eliminaron assets SVG de plantilla de Next que no estaban siendo usados.
-- Se documentó la estructura modular esperada.
+- `index.html`: la aplicación. Todo lo que ve el usuario sale de aquí, y aquí se construyen los
+  módulos nuevos.
+- `lr-suite-config.js`: URL y clave anónima del proyecto de Supabase. Cambiar de proyecto obliga a
+  cambiar también la Content-Security-Policy del `<head>` de `index.html`, o el login y el tiempo
+  real dejan de funcionar.
+- `src/modules/<modulo>/README.md`: cómo funciona cada módulo. Es la documentación que se mantiene
+  al día; este archivo solo da el mapa.
+- `supabase/migrations/`: el esquema de la base. Se aplica con el workflow «Aplicar una migración».
+- `.github/workflows/publicar.yml`: verifica que compile, publica en Pages y comprueba que el sitio
+  en vivo corresponde a ese commit.
 
 ## Comandos
 
+No hay instalación ni compilación: no existe `package.json` en la raíz. Lo que se corre es la
+verificación.
+
 ```bash
-npm run dev
-npm run build
-npm run lint
+node scripts/check-index.js                 # index.html y sus módulos compilan
+node --test tests/financial/monthly.cjs     # una suite concreta
 ```
+
+`publicar.yml` corre el verificador y todas las suites de `tests/` en cada push y en cada pull
+request, y lo que no compila no se publica. Para la vista previa basta un servidor estático sobre la
+carpeta; conviene detenerlo antes de un `git switch`, porque en Windows bloquea `index.html`.
+
+Los scripts de `scripts/correo/` sí tienen dependencias (`nodemailer`, `pg`) y su propio
+`package.json`: se instalan solo dentro del workflow que los usa.
 
