@@ -12,6 +12,7 @@ import {
   estadoCanal,
   plantillaRellenada,
   plantillas,
+  plantillasTodas,
 } from "../_shared/whatsapp.ts";
 import {
   guardarMensajePropio,
@@ -252,6 +253,14 @@ Deno.serve(async (peticion) => {
       await marcarConversacion(waId, { atencion: null });
       await anotar("info", "panel", "plantilla enviada", { por: correo, plantilla: elegida.nombre }, waId);
       return respuesta({ ok: true, wa_message_id: id, texto });
+    }
+
+    // La lista con su estado, sin filtrar por aprobadas: para saber si una que falta está en
+    // revisión o es que no existe.
+    if (accion === "plantillas_todas") {
+      const r = await plantillasTodas();
+      if (!r.ok) return respuesta({ error: r.motivo || "No se pudo leer la lista" }, 502);
+      return respuesta({ ok: true, plantillas: r.lista });
     }
 
     // Subir una plantilla a Meta. Es lo que faltaba para que el ciclo se cierre dentro de la

@@ -177,6 +177,36 @@ async function wabaId(): Promise<string> {
   }
 }
 
+// La lista sin filtrar, con el estado de cada una tal como lo ve Meta. `plantillas()` solo
+// devuelve las aprobadas, que es lo correcto para ofrecer un envío; pero cuando la lista sale
+// vacía hay que poder distinguir «no hay ninguna» de «las hay y están en revisión o pausadas»,
+// que llevan a sitios opuestos: esperar o volver a crearlas.
+export async function plantillasTodas(): Promise<
+  { ok: boolean; motivo?: string; lista: { nombre: string; idioma: string; estado: string; categoria: string }[] }
+> {
+  const waba = await wabaId();
+  if (!waba) return { ok: false, lista: [], motivo: "No se sabe a qué cuenta de WhatsApp pertenece el número." };
+  try {
+    const respuesta = await fetch(
+      `https://graph.facebook.com/${GRAPH()}/${waba}/message_templates?fields=name,language,status,category&limit=200`,
+      { headers: { authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}` } },
+    );
+    const cuerpo = await respuesta.json().catch(() => ({}));
+    if (!respuesta.ok) return { ok: false, lista: [], motivo: cuerpo?.error?.message || `HTTP ${respuesta.status}` };
+    return {
+      ok: true,
+      lista: (Array.isArray(cuerpo.data) ? cuerpo.data : []).map((p: Record<string, unknown>) => ({
+        nombre: String(p.name || ""),
+        idioma: String(p.language || ""),
+        estado: String(p.status || ""),
+        categoria: String(p.category || ""),
+      })),
+    };
+  } catch (error) {
+    return { ok: false, lista: [], motivo: String(error) };
+  }
+}
+
 // Crear una plantilla en la cuenta del número, sin pasar por el Administrador de Meta.
 //
 // Hace falta porque las plantillas son de la cuenta, y la del agente no es la misma donde se
