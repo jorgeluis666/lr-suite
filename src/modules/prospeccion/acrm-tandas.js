@@ -131,6 +131,7 @@ let catalogo = null;      // las plantillas aprobadas en Meta, o null si todaví
 let errorCatalogo = '';
 let etiquetas = null;     // el catálogo de etiquetas con su alcance, o null si no se ha leído
 let subiendo = '';        // el nombre de la plantilla que se está subiendo a Meta
+let editandoNota = '';    // la etiqueta cuyo «cambio propuesto» se está escribiendo
 let errorPl = '';
 let cargando = false;
 let error = '';
@@ -198,7 +199,8 @@ async function cargarEtiquetas() {
  const n = epoch;
  try {
   const r = await client.from('lr_acrm_etiquetas')
-   .select('id,nombre,que,estado,plantilla').eq('activa', true).order('orden');
+   .select('id,nombre,que,estado,plantilla,plantilla_aprobada,aprobada_en,nota')
+   .eq('activa', true).order('orden');
   if (r.error) throw new Error(r.error.message);
   const lista = (r.data || []).filter((e) => e.estado !== 'fuera');
   const alcances = await Promise.all(lista.map((e) =>
@@ -207,7 +209,9 @@ async function cargarEtiquetas() {
   etiquetas = lista.map((e, i) => ({
    ...e,
    leads: Number(alcances[i]?.data?.leads || 0),
-   conTelefono: Number(alcances[i]?.data?.con_telefono || 0)
+   conTelefono: Number(alcances[i]?.data?.con_telefono || 0),
+   // Aprobada quiere decir: lo aprobado es lo que dice hoy. Cambiar el mensaje la deshace.
+   aprobada: Boolean(e.aprobada_en && e.plantilla && e.plantilla === e.plantilla_aprobada)
   }));
  } catch (e) {
   if (!activo(n)) return;
@@ -224,6 +228,25 @@ async function operar(accion, datos) {
  const r = await client.rpc('lr_acrm_tanda', { p_accion: accion, p_datos: datos });
  if (r.error) throw new Error(r.error.message);
  return r.data;
+}
+
+// Las acciones sobre el mensaje de una etiqueta. Releen el catálogo de etiquetas, que es lo que
+// la tabla pinta: aprobar o cambiar el mensaje tiene que verse en el acto.
+async function conEtiquetas(accion, datos, fn = 'tanda') {
+ const n = epoch;
+ error = ''; aviso = '';
+ try {
+  const r = await client.rpc(fn === 'mensaje' ? 'lr_acrm_etiqueta_mensaje' : 'lr_acrm_tanda',
+   fn === 'mensaje' ? { p_accion: accion, p_datos: datos } : { p_accion: accion, p_datos: datos });
+  if (r.error) throw new Error(r.error.message);
+  if (!activo(n)) return;
+  etiquetas = null;
+  await cargarEtiquetas();
+ } catch (e) {
+  if (!activo(n)) return;
+  error = e.message;
+  render();
+ }
 }
 
 async function hacer(accion, datos, despues) {
@@ -264,6 +287,61 @@ function plantillasCasa() {
    enCuenta: Boolean(nombre && plantillaDe(nombre))
   };
  }).filter((p) => p.nombre);
+}
+
+// El mensaje que la casa sugiere para una etiqueta: su variante A, o la única que tenga. Es una
+// sugerencia, no una regla; el selector deja cambiarla y lo que manda es lo aprobado.
+function sugeridaPara(id) {
+ const M = window.LRACRMMensajes;
+ const clave = Object.keys(M?.EN_META || {}).find((k) => k.split('|')[0] === id);
+ return clave ? M.EN_META[clave].name : '';
+}
+
+// La tabla que se pedía: una fila por etiqueta, con a cuántos alcanza, el mensaje que le toca,
+// la columna de aprobación y el cambio propuesto. Es el paso de antes de la tanda: aquí se
+// decide qué se le dice a un grupo, y en la tanda quién lo recibe.
+function etiquetasHtml() {
+ if (!etiquetas) return `<p class="acrm-tanda-vacio">Leyendo las etiquetas…</p>`;
+ if (!etiquetas.length) return `<p class="acrm-tanda-vacio">Todavía no hay etiquetas con gente dentro.</p>`;
+ return `<div class="acrm-tanda-casa">
+  <p class="label">Mensaje por etiqueta</p>
+  <p class="small">Lo que se aprueba acá es qué se le dice a cada grupo. Cambiar el mensaje deshace su aprobación, y sin mensaje aprobado no se puede armar la tanda.</p>
+  <ul class="acrm-tanda-eti">${etiquetas.map((e) => {
+   const nombre = e.plantilla || sugeridaPara(e.id);
+   const pl = plantillaDe(nombre);
+   const sugerida = !e.plantilla && nombre;
+   const opciones = (catalogo || []).map((p) =>
+    `<option value="${esc(p.nombre)}" ${p.nombre === nombre ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('');
+   const editaNota = editandoNota === e.id;
+   return `<li class="${e.aprobada ? 'aprobada' : ''}">
+    <div class="acrm-tanda-eti-cab">
+     <strong>${esc(e.nombre)}</strong>
+     <span class="acrm-tanda-seg">${esc(e.id)}</span>
+     <span class="small">${e.conTelefono} con número${e.leads !== e.conTelefono ? ` de ${e.leads}` : ''}</span>
+     <span class="acrm-tanda-estado ${e.aprobada ? 'aprobado' : 'pendiente'}">${e.aprobada ? 'Aprobado' : 'Sin aprobar'}</span>
+    </div>
+    <label class="acrm-tanda-eti-pl">Mensaje
+     <select data-eti-plantilla="${esc(e.id)}" ${catalogo ? '' : 'disabled'}>
+      <option value="">${catalogo ? 'Elige uno' : 'Leyendo…'}</option>${opciones}
+     </select>
+    </label>
+    ${sugerida ? `<p class="small">Sugerido por la casa para este grupo. Apruébalo o cambia el mensaje.</p>` : ''}
+    ${pl ? `<p class="acrm-tanda-texto">${esc(rellenar(pl, ['Nombre', 'La frase de cada uno.']))}</p>`
+         : nombre ? `<p class="acrm-tanda-motivo">«${esc(nombre)}» no está entre las aprobadas de Meta.</p>` : ''}
+    ${editaNota
+     ? `<textarea class="acrm-tanda-edita" rows="2" data-eti-nota-valor maxlength="600" aria-label="Cambio propuesto">${esc(e.nota || '')}</textarea>`
+     : e.nota ? `<p class="acrm-tanda-motivo">Cambio propuesto: ${esc(e.nota)}</p>` : ''}
+    <div class="acrm-tanda-fila-acciones">
+     ${editaNota
+      ? `<button class="btn primary" type="button" data-eti-nota-guardar="${esc(e.id)}">Guardar</button>
+         <button class="btn" type="button" data-eti-nota-cancelar>Cancelar</button>`
+      : `<button class="btn ${e.aprobada ? '' : 'primary'}" type="button" data-eti-aprobar="${esc(e.id)}" ${e.aprobada || !nombre ? 'disabled' : ''}>Aprobar</button>
+         <button class="btn" type="button" data-eti-nota="${esc(e.id)}">${e.nota ? 'Editar el cambio' : 'Proponer un cambio'}</button>
+         <button class="btn" type="button" data-eti-tanda="${esc(e.id)}" ${e.aprobada && e.conTelefono ? '' : 'disabled'}>Armar la tanda</button>`}
+    </div>
+   </li>`;
+  }).join('')}</ul>
+ </div>`;
 }
 
 function plantillasCasaHtml() {
@@ -468,8 +546,9 @@ function render() {
    </div>
    <div class="acrm-tanda-vista">
     ${nueva ? formularioHtml() : (sel ? detalleHtml() : `
-     <p class="acrm-tanda-vacio">${cargando ? 'Leyendo las tandas…' : 'Elige una tanda o crea una nueva.'}</p>
      ${aviso ? `<p class="acrm-tanda-ok" role="status">${esc(aviso)}</p>` : ''}
+     ${error ? `<p class="acrm-msg-error" role="alert">${esc(error)}</p>` : ''}
+     ${etiquetasHtml()}
      ${plantillasCasaHtml()}`)}
     ${!nueva && !sel && error ? `<p class="acrm-msg-error" role="alert">${esc(error)}</p>` : ''}
    </div>
@@ -483,6 +562,30 @@ function enlazar() {
  on('[data-tanda]', (el) => { sel = el.dataset.tanda; nueva = null; editando = null; aviso = ''; void cargar(); });
  on('[data-tanda-refrescar]', () => void cargar());
  on('[data-tanda-subir]', () => void subirPlantillas());
+
+ // ── La tabla de etiquetas ──
+ root.querySelectorAll('[data-eti-plantilla]').forEach((el) => {
+  el.onchange = () => void conEtiquetas('plantilla_de_etiqueta',
+   { etiqueta: el.dataset.etiPlantilla, plantilla: el.value });
+ });
+ on('[data-eti-aprobar]', (el) => void conEtiquetas('aprobar', { etiqueta: el.dataset.etiAprobar }, 'mensaje'));
+ on('[data-eti-nota]', (el) => { editandoNota = el.dataset.etiNota; render(); });
+ on('[data-eti-nota-cancelar]', () => { editandoNota = ''; render(); });
+ on('[data-eti-nota-guardar]', (el) => {
+  const caja = root.querySelector('[data-eti-nota-valor]');
+  const nota = caja ? caja.value : '';
+  editandoNota = '';
+  void conEtiquetas('nota', { etiqueta: el.dataset.etiNotaGuardar, nota }, 'mensaje');
+ });
+ on('[data-eti-tanda]', (el) => {
+  const e = etiquetaDe(el.dataset.etiTanda);
+  if (!e) return;
+  nueva = { modo: 'etiqueta', etiqueta: e.id, nombre: e.nombre, segmento: '', plantilla: e.plantilla,
+            tope_intentos: 3, espera_dias: 21, pegado: '', leidos: null };
+  sel = ''; error = ''; aviso = '';
+  render();
+  void cargarCatalogo();
+ });
 
  on('[data-tanda-nueva]', () => {
   nueva = { modo: 'etiqueta', etiqueta: '', nombre: '', segmento: '', plantilla: '', tope_intentos: 3, espera_dias: 21, pegado: '', leidos: null };
@@ -586,6 +689,8 @@ function enlazar() {
   valor.oninput = () => { if (editando) editando.valor = valor.value; };
   valor.focus();
  }
+ const nota = root.querySelector('[data-eti-nota-valor]');
+ if (nota) nota.focus();
 }
 
 // El envío va de a poco: la función manda un puñado por llamada y dice si quedan. Se vuelve a
@@ -629,7 +734,7 @@ function unmount() {
  root = null; client = null; llamar = null;
  tandas = []; sel = ''; destinos = []; catalogo = null; errorCatalogo = ''; etiquetas = null;
  cargando = false; error = ''; aviso = ''; enviando = false; nueva = null; editando = null;
- subiendo = ''; errorPl = '';
+ subiendo = ''; errorPl = ''; editandoNota = '';
 }
 
 // La ficha que la aloja se repinta por su cuenta —un evento de Realtime, cambiar el periodo— y

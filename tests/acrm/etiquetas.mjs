@@ -230,6 +230,7 @@ assert.ok(acotado.mirados >= 10 && acotado.mirados < 100, 'y la pasada dice a cu
 await db.exec('RESET ROLE;');
 await db.exec(readFileSync('../../supabase/migrations/20261201120000_acrm_tandas.sql', 'utf8'));
 await db.exec(readFileSync('../../supabase/migrations/20261201200000_acrm_tanda_de_etiqueta.sql', 'utf8'));
+await db.exec(readFileSync('../../supabase/migrations/20261201220000_acrm_etiqueta_mensaje.sql', 'utf8'));
 await db.exec(`SELECT set_config('request.jwt.claim.sub','${uid(1)}',false); SET ROLE authenticated;`);
 
 const alcance = (await db.query(`SELECT public.lr_acrm_etiqueta_alcance('wa_lead_nuevo') AS r`)).rows[0].r;
@@ -237,13 +238,45 @@ assert.ok(alcance.leads > 0, 'la etiqueta tiene gente');
 assert.equal(alcance.con_telefono, alcance.leads,
   'y a todos se les puede escribir: el número sale de la clave de su conversación');
 
-// Sin mensaje asignado no se puede armar nada: es el enganche entre etiqueta y mensaje aprobado.
+// Sin mensaje aprobado no se puede armar nada: es el enganche entre etiqueta y mensaje.
 await assert.rejects(
   db.query(`SELECT public.lr_acrm_tanda('crear_de_etiqueta', $1)`, [JSON.stringify({etiqueta: 'wa_lead_nuevo'})]),
-  /no tiene un mensaje asignado/);
+  /todavía no está aprobado/);
+await assert.rejects(
+  db.query(`SELECT public.lr_acrm_etiqueta_mensaje('aprobar', $1)`, [JSON.stringify({etiqueta: 'wa_lead_nuevo'})]),
+  /Elige primero qué mensaje/, 'y no se aprueba un mensaje que no se ha elegido');
 
 await db.query(`SELECT public.lr_acrm_tanda('plantilla_de_etiqueta', $1)`,
   [JSON.stringify({etiqueta: 'wa_lead_nuevo', plantilla: 'lr_lead_nuevo_b'})]);
+
+// Elegir el mensaje no es aprobarlo: sin aprobación no hay tanda.
+await assert.rejects(
+  db.query(`SELECT public.lr_acrm_tanda('crear_de_etiqueta', $1)`, [JSON.stringify({etiqueta: 'wa_lead_nuevo'})]),
+  /todavía no está aprobado/);
+
+const mensaje = async (accion, datos) =>
+  (await db.query('SELECT public.lr_acrm_etiqueta_mensaje($1,$2) AS r', [accion, JSON.stringify(datos)])).rows[0].r;
+assert.equal((await mensaje('aprobar', {etiqueta: 'wa_lead_nuevo'})).aprobada, true);
+
+// Y cambiarlo después la deshace: aprobar y luego cambiar el texto no puede colar nada.
+await mensaje('proponer', {etiqueta: 'wa_lead_nuevo', plantilla: 'lr_lead_nuevo_a'});
+assert.equal((await db.query(
+  `SELECT private.lr_acrm_etiqueta_lista('wa_lead_nuevo') AS l`)).rows[0].l, false,
+  'cambiar el mensaje deja la etiqueta sin aprobar');
+await assert.rejects(
+  db.query(`SELECT public.lr_acrm_tanda('crear_de_etiqueta', $1)`, [JSON.stringify({etiqueta: 'wa_lead_nuevo'})]),
+  /todavía no está aprobado/);
+
+// El cambio propuesto se guarda sin tocar la aprobación, que es su sentido: anotar qué habría
+// que cambiar antes de decidir.
+await mensaje('proponer', {etiqueta: 'wa_lead_nuevo', plantilla: 'lr_lead_nuevo_b'});
+await mensaje('aprobar', {etiqueta: 'wa_lead_nuevo'});
+await mensaje('nota', {etiqueta: 'wa_lead_nuevo', nota: 'Quitarle el «hace unos días»'});
+const conNota = (await db.query(
+  `SELECT nota, private.lr_acrm_etiqueta_lista(id) AS lista FROM public.lr_acrm_etiquetas WHERE id='wa_lead_nuevo'`)).rows[0];
+assert.match(conNota.nota, /hace unos días/);
+assert.equal(conNota.lista, true, 'anotar un cambio no desaprueba el mensaje');
+
 const deEtiqueta = (await db.query(`SELECT public.lr_acrm_tanda('crear_de_etiqueta', $1) AS r`,
   [JSON.stringify({etiqueta: 'wa_lead_nuevo'})])).rows[0].r;
 assert.ok(deEtiqueta.creados > 0, 'los destinos salen de quién está hoy en la etiqueta');
