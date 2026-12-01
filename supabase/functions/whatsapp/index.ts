@@ -152,7 +152,9 @@ async function atender(entrante: Entrante, inicio: number) {
 
   await marcarConversacion(entrante.waId, {
     ...(resultado.citaCreada ? { etapa: "agendado" } : {}),
-    ...(resultado.veredicto === "frenado" ? { atencion: "validacion" } : {}),
+    // Frenado: salió la respuesta segura. Con reparos: salió el mensaje del asistente pero el
+    // revisor seguía objetando. Los dos casos los mira una persona, por motivos distintos.
+    ...(resultado.veredicto === "frenado" || resultado.reparos ? { atencion: "validacion" } : {}),
     ...(entrante.nombre ? { nombre: entrante.nombre } : {}),
   });
 

@@ -191,3 +191,38 @@ assert.match(visto, /NO está dando la cita por hecha: no lo rechaces por eso/);
 assert.match(visto, /Rechaza solo si afirma que la reunión ya quedó agendada/);
 
 console.log('✓ revisor: la propuesta de horario no es una cita dada por hecha');
+
+// ── Un reparo del revisor no deja mudo al asistente ──────────────────────
+// El veto de verdad es el de las reglas duras. El segundo pase es un modelo opinando, y opinando
+// mal se llevaba por delante mensajes correctos: devolvió «no ofrece ninguna hora» a uno que
+// ofrecía dos, y el cliente recibió «lo reviso con el equipo» justo tras dar su correo.
+globalThis.fetch = async () => { throw new Error('sin red en la prueba'); };
+let vuelta = 0;
+globalThis.__claude = async (p) => {
+  // Las llamadas impares redactan; las pares son el revisor, que siempre objeta.
+  vuelta += 1;
+  if (p.system.includes('Revisas mensajes')) {
+    return {stop_reason: 'end_turn', content: [{type: 'text', text: '{"aprobado":false,"observaciones":["no me gusta"]}'}]};
+  }
+  return {stop_reason: 'end_turn', content: [{type: 'text', text: 'Tengo libres el jueves a las 9:00 o a las 10:30. ¿Cuál prefieres?'}]};
+};
+const conReparos = await A.responder(ctx(), [{rol: 'cliente', texto: 'Mi correo es ana@test.pe'}]);
+assert.equal(conReparos.texto, 'Tengo libres el jueves a las 9:00 o a las 10:30. ¿Cuál prefieres?');
+assert.equal(conReparos.reparos, true, 'sale, pero marcado para que alguien lo mire');
+assert.notEqual(conReparos.veredicto, 'frenado');
+
+// Y lo que sí frena de verdad sigue frenando: un precio que no está en el conocimiento.
+globalThis.__claude = async (p) => (p.system.includes('Revisas mensajes')
+  ? {stop_reason: 'end_turn', content: [{type: 'text', text: '{"aprobado":true,"observaciones":[]}'}]}
+  : {stop_reason: 'end_turn', content: [{type: 'text', text: 'El servicio cuesta S/ 4.800 al mes.'}]});
+const caro = await A.responder(ctx(), [{rol: 'cliente', texto: '¿Cuánto cuesta?'}]);
+assert.equal(caro.veredicto, 'frenado');
+assert.equal(caro.texto, 'Te escribe una persona.');
+
+// Y al revisor se le dice la consecuencia de escribir de más en las observaciones.
+visto = '';
+globalThis.__claude = async (p) => { visto = p.system; return {stop_reason: 'end_turn', content: [{type: 'text', text: '{"aprobado":true,"observaciones":[]}'}]}; };
+await A.revisar('Hola', ctx(), []);
+assert.match(visto, /Cada línea que pongas ahí frena el mensaje/);
+
+console.log('✓ filtro: las reglas duras vetan; un reparo del revisor sale marcado, no mudo');

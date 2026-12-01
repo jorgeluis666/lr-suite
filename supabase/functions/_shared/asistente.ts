@@ -1041,7 +1041,13 @@ export async function revisar(
     `conocimiento; promete resultados; da por confirmada una cita que no se reservó; incumple ` +
     `un «nunca»; no cumple un «siempre» que corresponda a este mensaje; cambia de idioma; o ` +
     `trata al cliente con un tono distinto al pedido.\n` +
-    `No rechaces por estilo si cumple los estándares, ni pidas más información de la necesaria.\n\n` +
+    `No rechaces por estilo si cumple los estándares, ni pidas más información de la necesaria.\n` +
+    // Escribía en «observaciones» también lo que estaba bien —«eso es correcto», «cumple los
+    // estándares»— y cualquier línea ahí cuenta como objeción: un mensaje aprobado en prosa
+    // acababa frenado. Se le dice la consecuencia, que es lo que lo corrige.
+    `Si el mensaje cumple, responde aprobado: true y observaciones: []. En esa lista va solo lo ` +
+    `que incumple: no escribas en ella lo que está bien, ni tu razonamiento, ni conclusiones. ` +
+    `Cada línea que pongas ahí frena el mensaje y el cliente se queda sin respuesta.\n\n` +
     // Sin esto el revisor pelea contra el freno: su regla de siempre es «responde lo que te
     // preguntaron», así que daba por esquiva justo la respuesta corta que la agencia pide, y
     // frenaba el cierre que acababa de redactar bien. Se lo decimos antes de que juzgue.
@@ -1126,6 +1132,9 @@ export type Resultado = {
   citaCreada: Contexto["citaCreada"];
   // El bot pasó la conversación a una persona: el ACRM deja la tarea de responder abierta.
   transferido: boolean;
+  // Se envió con reparos del revisor: las reglas duras lo dejaron pasar pero el segundo pase
+  // seguía objetando. Sale igual y la conversación queda marcada para que alguien lo mire.
+  reparos?: boolean;
 };
 
 export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resultado> {
@@ -1152,7 +1161,9 @@ export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resu
   if (ctx.transferido) {
     return { texto: fraseTraspaso(ctx), borrador: primero, veredicto: "corregido", observaciones, intentos: 2, citaCreada: ctx.citaCreada, transferido: true };
   }
-  const restantes = [...reglasDuras(segundo, ctx), ...(segundo ? await revisar(segundo, ctx, previos) : [])];
+  const duras = reglasDuras(segundo, ctx);
+  const delRevisor = segundo ? await revisar(segundo, ctx, previos) : [];
+  const restantes = [...duras, ...delRevisor];
 
   if (segundo && !restantes.length) {
     return {
@@ -1163,6 +1174,28 @@ export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resu
       intentos: 2,
       citaCreada: ctx.citaCreada,
       transferido: false,
+    };
+  }
+
+  // El veto de verdad es el de las reglas duras: un precio inventado, una promesa, una cita dada
+  // por hecha. Eso se comprueba en código y no se discute. El segundo pase es un modelo opinando,
+  // y opinando mal se lleva por delante mensajes correctos: devolvió «no ofrece ninguna hora» a
+  // un mensaje que ofrecía dos, y «pide el nombre» a uno que no lo pedía. Cambiar ese mensaje por
+  // «lo reviso con el equipo» justo cuando el cliente acaba de dar su correo cuesta la venta.
+  //
+  // Así que si las reglas duras dejaron pasar el segundo borrador, sale, aunque el revisor siga
+  // objetando; sus reparos quedan en el registro y la conversación se marca para que alguien la
+  // mire. La respuesta segura se reserva para lo que de verdad no puede salir.
+  if (segundo && !duras.length) {
+    return {
+      texto: segundo,
+      borrador: primero,
+      veredicto: "corregido",
+      observaciones: [...new Set([...observaciones, ...restantes])],
+      intentos: 2,
+      citaCreada: ctx.citaCreada,
+      transferido: false,
+      reparos: true,
     };
   }
 
