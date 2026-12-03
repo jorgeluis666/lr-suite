@@ -7,11 +7,14 @@ name: Seguimiento del asistente
 # Lo dispara pg_cron cada dos horas en horario de Lima, igual que las alertas de gasto. También se
 # puede lanzar a mano, y con «simulacion» enseña a quién le escribiría sin escribir a nadie.
 #
-# Hace falta un secreto del repositorio, SUPABASE_SERVICE_ROLE_KEY: la función exige esa clave,
-# que es la que distingue una llamada nuestra de cualquiera que conozca la URL. Se copia de
-# Supabase → Project Settings → API Keys y se pega en Ajustes del repositorio → Secrets and
-# variables → Actions. Intentamos antes pedírsela a la API de gestión con el token de despliegue
-# que ya había, pero ese token no tiene permiso para leer las claves del proyecto.
+# No hace falta ningún secreto nuevo. Antes exigía la service_role key en un secreto del
+# repositorio, y eso dejó el recordatorio parado: el proyecto usa el sistema nuevo de claves, donde
+# la antigua no se muestra sin ser Owner. Ahora el permiso se pide al momento: con el
+# SUPABASE_DB_TOKEN que ya se usa para las migraciones, este workflow le pide a la base un pase de
+# un solo uso que caduca en diez minutos, y la función lo gasta al entrar.
+#
+# La cabecera Authorization lleva la clave publicable, que es pública por diseño y vive en
+# lr-suite-config.js: solo sirve para pasar el portero de Supabase. Quien manda es el pase.
 
 on:
   workflow_dispatch:
@@ -35,22 +38,43 @@ jobs:
   seguir:
     runs-on: ubuntu-latest
     steps:
+      # La clave publicable sale del propio repositorio, así que no puede quedarse desfasada
+      # respecto a lo que usa la app.
+      - uses: actions/checkout@v7
+
       - name: Escribir a quien toque
         env:
-          CLAVE: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TOKEN: ${{ secrets.SUPABASE_DB_TOKEN }}
           REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           SIMULACION: ${{ inputs.simulacion && 'true' || 'false' }}
           TOPE: ${{ inputs.tope || '10' }}
         run: |
           set -euo pipefail
-          if [ -z "${CLAVE:-}" ]; then
-            echo "Falta el secreto SUPABASE_SERVICE_ROLE_KEY en este repositorio."
-            echo "Se copia de Supabase → Project Settings → API Keys → service_role."
+          if [ -z "${TOKEN:-}" ]; then
+            echo "Falta el secreto SUPABASE_DB_TOKEN (el mismo que aplica las migraciones)."
             exit 1
           fi
+
+          publicable=$(sed -n 's/.*anonKey: *"\([^"]*\)".*/\1/p' lr-suite-config.js | head -n1)
+          test -n "$publicable" || { echo "No se pudo leer la clave publicable de lr-suite-config.js"; exit 1; }
+
+          # El pase se pide ahora y se gasta en la llamada de abajo. No se imprime nunca.
+          pase=$(curl -sS -X POST "https://api.supabase.com/v1/projects/$REF/database/query" \
+            -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+            --data-binary '{"query": "select public.lr_suite_agenda_pase_nuevo() as pase"}' \
+            | jq -r '.[0].pase // empty')
+          if [ -z "$pase" ]; then
+            echo "La base no dio un pase. ¿Está aplicada la migración 20261203210000_agenda_pases?"
+            exit 1
+          fi
+          echo "::add-mask::$pase"
+
           salida=$(curl -sS -X POST "https://$REF.supabase.co/functions/v1/agenda-seguimiento" \
-            -H "Authorization: Bearer $CLAVE" \
+            -H "Authorization: Bearer $publicable" \
+            -H "x-lr-pase: $pase" \
             -H 'content-type: application/json' \
             --data-binary "{\"simulacion\": $SIMULACION, \"tope\": $TOPE}")
-          echo "$salida" | jq .
+          # El registro de Actions es público: de la lista de la simulación salen los números de
+          # teléfono de los clientes. Se enseña cuántos y cuánto llevan callados, nada más.
+          echo "$salida" | jq 'if .pendientes then .pendientes |= map({horas_callado, seguimientos}) else . end'
           test "$(echo "$salida" | jq -r '.ok // false')" = "true"

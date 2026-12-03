@@ -10,7 +10,7 @@
 //
 // Despliegue: supabase functions deploy agenda-seguimiento
 // La llama el workflow «Seguimiento del asistente», que a su vez dispara pg_cron. No es pública:
-// exige la service_role key, igual que cualquier llamada de servidor a servidor.
+// exige un pase de un solo uso que solo da la base a quien tenga el token de base de datos.
 import { anotar, corrida, db, json, secreto } from "../_shared/base.ts";
 import { enviarTexto } from "../_shared/whatsapp.ts";
 import {
@@ -112,10 +112,23 @@ async function seguir(p: Pendiente, inicio: number): Promise<"enviado" | "frenad
 Deno.serve(async (peticion) => {
   if (peticion.method !== "POST") return json({ error: "método no permitido" }, 405);
 
-  // Servidor a servidor: la llama el workflow con la service_role key. Sin esto, cualquiera con
-  // la URL podría hacer que el asistente escriba a todos los contactos a la vez.
+  // Servidor a servidor. Sin esto, cualquiera con la URL podría hacer que el asistente escriba a
+  // todos los contactos a la vez.
+  //
+  // Dos formas de entrar. La normal es un pase de un solo uso que el workflow pide a la base con
+  // el token de base de datos: caduca en diez minutos y muere al usarse, así que no hay ninguna
+  // llave permanente guardada fuera de Supabase. La otra, la service_role key en Authorization,
+  // se mantiene para una llamada a mano desde dentro.
   const clave = (peticion.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
-  if (!clave || clave !== secreto("SUPABASE_SERVICE_ROLE_KEY")) {
+  let permitido = clave !== "" && clave === secreto("SUPABASE_SERVICE_ROLE_KEY");
+  if (!permitido) {
+    const pase = (peticion.headers.get("x-lr-pase") || "").trim();
+    if (pase) {
+      const { data, error } = await db().rpc("lr_suite_agenda_pase_usar", { p_pase: pase });
+      permitido = !error && data === true;
+    }
+  }
+  if (!permitido) {
     return json({ error: "sin permiso" }, 401);
   }
 
