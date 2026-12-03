@@ -2499,6 +2499,13 @@
       .acrm-wa-chat { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; }
       .acrm-wa-cabeza { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
       .acrm-wa-cabeza-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      /* «Responde» y «Plantilla» se igualan al botón «Actualizar» de la barra: misma altura, el
+         mismo borde fino y letra de 13 px. Eran cajas de formulario con 11 px de relleno y letra
+         de 15 px, así que al lado de los botones se leían como otra cosa, mucho más grandes. */
+      .acrm-wa-cabeza-acciones .control { min-width: 0; height: var(--alto-control); gap: 8px; padding: 0 10px; font-size: 13px; }
+      .acrm-wa-cabeza-acciones .control select { width: auto; font-size: 13px; font-weight: 400; }
+      .acrm-wa-plantillas .agenda-select,
+      .acrm-wa-plantillas .agenda-input { height: var(--alto-control); max-width: 340px; padding: 0 10px; font-size: 13px; }
       .acrm-wa-vacio { display: grid; place-content: center; padding: 40px; text-align: center; color: var(--muted); grid-row: 1 / -1; }
       /* Las burbujas, solo aquí: este panel es mucho más ancho que la columna de la Agenda y con
          sus medidas quedaban enormes. Más estrechas, más juntas y con la hora en gris fino. */
