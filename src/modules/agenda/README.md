@@ -44,6 +44,14 @@ Como solo responde a quien escribió primero, siempre está dentro de la ventana
 hace falta ninguna plantilla aprobada** y la mensajería cae en el tramo gratuito (1.000 mensajes de
 servicio al mes por número). El gasto real es la API de Claude, centavos al mes con este volumen.
 
+La única salida de esa ventana es el **recordatorio**: a una conversación que se está quedando sin
+horas se le escribe una vez antes de que se cierre, y si contesta la ventana se reabre entera. Lo
+decide la base (`lr_suite_agenda_seguimiento_pendientes`) y lo ejecuta la función
+`agenda-seguimiento`, que dispara pg_cron cada dos horas de 6 de la mañana a 8 de la noche de Lima
+pasando por el workflow «Seguimiento del asistente». Ese workflow no guarda ninguna llave: le pide a
+la base un **pase de un solo uso** con el `SUPABASE_DB_TOKEN` del repositorio, y la función lo gasta
+al entrar.
+
 ## Archivos
 
 - `BBDD/agenda.sql`: tablas, RLS y RPC. Ejecutar completo en Supabase > SQL Editor (es idempotente).
@@ -142,6 +150,14 @@ para que el asistente salga en el Control de Automatización (necesita instalado
 3. Dar el consentimiento una vez con el ámbito `https://www.googleapis.com/auth/calendar` y guardar el
    **refresh token** (`GOOGLE_REFRESH_TOKEN`).
 4. Copiar el **id del calendario** en la vista Reglas del módulo.
+
+**La Agenda entra a Google como la cuenta que dio ese consentimiento**, hoy `diegomachuca@`. No es
+una cuenta de servicio ni se adivina: cualquier calendario que la Agenda tenga que leer o escribir
+—el de Reglas, el de cada persona del equipo— hay que compartirlo con esa cuenta, y con permiso de
+**realizar cambios** si va a crear eventos ahí. Poner un id en Reglas no concede nada: si no está
+compartido, Google contesta «Not Found» y la reserva falla al crear el evento. Para saber con qué
+cuenta entra y qué permiso tiene, el workflow «Seguimiento del asistente» con la casilla
+**diagnóstico** lo pregunta y no escribe a nadie.
 
 ### 4. Secretos y despliegue
 
