@@ -32863,7 +32863,7 @@
             <div class="agenda-form" style="grid-template-columns:minmax(0,1fr)">
               <label class="agenda-field">
                 <span>Responder a mano (sale del número de la agencia)</span>
-                <textarea class="agenda-area" id="acrmWaRespuesta" placeholder="Escribe la respuesta…"></textarea>
+                <textarea class="agenda-area" id="acrmWaRespuesta" placeholder="Escribe la respuesta… (Enter envía)" title="Enter envía el mensaje; Mayús+Enter salta de línea."></textarea>
               </label>
               <div class="agenda-acciones" style="padding:0">
                 <button class="btn primary compacto" type="button" data-acrm-wa-enviar ${acrmWa.ocupado === "enviar" ? "disabled" : ""}>
@@ -33455,7 +33455,7 @@
           }
         });
 
-        caja.querySelector("[data-acrm-wa-enviar]")?.addEventListener("click", async () => {
+        const enviarRespuesta = async () => {
           const texto = document.getElementById("acrmWaRespuesta")?.value?.trim();
           if (!texto || acrmWa.ocupado) return;
           acrmWa.ocupado = "enviar";
@@ -33469,6 +33469,16 @@
             acrmWa.error = `No se pudo enviar: ${error?.message || error}`;
             acrmWaPintar();
           }
+        };
+
+        caja.querySelector("[data-acrm-wa-enviar]")?.addEventListener("click", () => { void enviarRespuesta(); });
+        // Enter envía y Mayús+Enter salta de línea, como en WhatsApp: quien contesta viene de ahí
+        // y escribe sin soltar el teclado. isComposing queda fuera a propósito: con los teclados
+        // que componen caracteres, ese Enter cierra la palabra y no es un envío.
+        caja.querySelector("#acrmWaRespuesta")?.addEventListener("keydown", (evento) => {
+          if (evento.key !== "Enter" || evento.shiftKey || evento.isComposing) return;
+          evento.preventDefault();
+          void enviarRespuesta();
         });
       }
 
