@@ -15,6 +15,7 @@ import {
   plantillasTodas,
 } from "../_shared/whatsapp.ts";
 import {
+  anotarDelEquipoEnAcrm,
   guardarMensajePropio,
   historial,
   leerConfig,
@@ -207,6 +208,9 @@ Deno.serve(async (peticion) => {
 
       const id = await enviarTexto(waId, texto);
       await guardarMensajePropio(waId, texto, "equipo", id, correo);
+      // Y en el hilo del lead, con el nombre de quien lo escribió: si no, en el CRM parece que
+      // nadie le contestó.
+      await anotarDelEquipoEnAcrm(waId, texto, correo);
       await marcarConversacion(waId, { atencion: null });
       await anotar("info", "panel", "mensaje enviado a mano", { por: correo }, waId);
       return respuesta({ ok: true, wa_message_id: id });
@@ -250,6 +254,7 @@ Deno.serve(async (peticion) => {
       // conversación mañana tiene que poder leer lo que se envió.
       const texto = plantillaRellenada(elegida, variables);
       await guardarMensajePropio(waId, texto, "equipo", id, correo);
+      await anotarDelEquipoEnAcrm(waId, texto, correo);
       await marcarConversacion(waId, { atencion: null });
       await anotar("info", "panel", "plantilla enviada", { por: correo, plantilla: elegida.nombre }, waId);
       return respuesta({ ok: true, wa_message_id: id, texto });

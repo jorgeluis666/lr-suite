@@ -306,6 +306,34 @@ export async function asegurarLeadAcrm(waId: string, nombre: string | null, cons
   }
 }
 
+// Lo que escribe una persona del equipo desde la bandeja, en el hilo del lead.
+//
+// Va aparte de anotarEnAcrm porque aquella escribe sin autor y con origen «agente», que es como
+// se marca lo del bot. Un mensaje de una persona tiene que llevar su nombre: de ahí salen el
+// marcador del mes y las rachas del equipo.
+export async function anotarDelEquipoEnAcrm(waId: string, texto: string, correo: string): Promise<void> {
+  try {
+    const { data, error } = await db().rpc("lr_acrm_equipo_respondio", {
+      p_clave: claveAcrm(waId),
+      p_texto: texto,
+      p_correo: correo,
+    });
+    if (error) {
+      await anotar("error", "panel", "no se pudo anotar el mensaje del equipo en el ACRM", {
+        error: error.message,
+      }, waId);
+    } else if (data && data.ok === false) {
+      await anotar("info", "panel", "el ACRM no aceptó el mensaje del equipo", {
+        motivo: data.motivo,
+      }, waId);
+    }
+  } catch (error) {
+    await anotar("error", "panel", "no se pudo anotar el mensaje del equipo en el ACRM", {
+      error: String(error),
+    }, waId);
+  }
+}
+
 // Lo que el ACRM sabe del contacto, si es un lead. Sin la migración del ACRM o sin captura,
 // null: el asistente atiende como siempre.
 export async function leerLead(waId: string): Promise<{ anuncio: string | null; consulta: string; etapa: string } | null> {
