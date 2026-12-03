@@ -26,7 +26,7 @@ import {
   type Conversacion,
 } from "../_shared/datos.ts";
 import { responder, type Contexto } from "../_shared/asistente.ts";
-import { diagnostico as diagnosticoGoogle } from "../_shared/google.ts";
+import { borrarEvento, crearEvento, diagnostico as diagnosticoGoogle } from "../_shared/google.ts";
 import { agenteApagado } from "../_shared/uso.ts";
 
 type Pendiente = {
@@ -146,6 +146,43 @@ Deno.serve(async (peticion) => {
   if (cuerpo.diagnostico === true) {
     const config = await leerConfig();
     return json({ ok: true, google: await diagnosticoGoogle(config?.calendar_id || "") });
+  }
+
+  // Prueba de escritura: crea de verdad un evento en el calendario configurado, por el mismo camino
+  // que una reserva real —Meet incluido, que es la parte que más falla en un calendario ajeno— y
+  // sin invitar a nadie. Que el permiso diga «writer» y que Google acepte el evento no son lo
+  // mismo, y esto es lo segundo.
+  if (cuerpo.prueba_calendario === true) {
+    const config = await leerConfig();
+    const calendario = config?.calendar_id || "";
+    if (!calendario) return json({ ok: false, error: "no hay calendario configurado" }, 400);
+    const zona = config?.zona_horaria || "America/Lima";
+    const dia = new Intl.DateTimeFormat("en-CA", {
+      timeZone: zona, year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date(Date.now() + 86_400_000));
+    const evento = await crearEvento({
+      calendarId: calendario,
+      inicio: `${dia}T09:00:00`,
+      fin: `${dia}T09:30:00`,
+      titulo: "Prueba del agente (se puede borrar)",
+      descripcion:
+        "Evento de prueba creado desde LR Suite para comprobar que el asistente puede escribir en " +
+        "este calendario. No hay nadie invitado. Se puede borrar.",
+      zonaHoraria: zona,
+    });
+    return json({
+      ok: true,
+      google: { calendario, dia, evento: evento.id, meet: Boolean(evento.meet) },
+    });
+  }
+
+  // Y deshacerla, para no dejar basura en el calendario de nadie.
+  if (typeof cuerpo.borrar_prueba === "string" && cuerpo.borrar_prueba.trim()) {
+    const config = await leerConfig();
+    const calendario = config?.calendar_id || "";
+    if (!calendario) return json({ ok: false, error: "no hay calendario configurado" }, 400);
+    await borrarEvento(calendario, cuerpo.borrar_prueba.trim());
+    return json({ ok: true, google: { calendario, borrado: cuerpo.borrar_prueba.trim() } });
   }
 
   // Simulación: devuelve a quién se le escribiría sin escribir a nadie.

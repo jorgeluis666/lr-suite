@@ -27,6 +27,14 @@ on:
         description: 'No mirar a nadie: decir con qué cuenta de Google entra la Agenda'
         type: boolean
         default: false
+      prueba_calendario:
+        description: 'Crear un evento de prueba mañana a las 9, sin invitar a nadie'
+        type: boolean
+        default: false
+      borrar_prueba:
+        description: 'Id del evento de prueba a borrar'
+        type: string
+        default: ''
       tope:
         description: 'Cuántos como mucho en esta vuelta'
         type: string
@@ -52,6 +60,8 @@ jobs:
           REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           SIMULACION: ${{ inputs.simulacion && 'true' || 'false' }}
           DIAGNOSTICO: ${{ inputs.diagnostico && 'true' || 'false' }}
+          PRUEBA: ${{ inputs.prueba_calendario && 'true' || 'false' }}
+          BORRAR: ${{ inputs.borrar_prueba }}
           TOPE: ${{ inputs.tope || '10' }}
         run: |
           set -euo pipefail
@@ -78,7 +88,9 @@ jobs:
             -H "Authorization: Bearer $publicable" \
             -H "x-lr-pase: $pase" \
             -H 'content-type: application/json' \
-            --data-binary "{\"simulacion\": $SIMULACION, \"diagnostico\": $DIAGNOSTICO, \"tope\": $TOPE}")
+            --data-binary "$(jq -nc --argjson s "$SIMULACION" --argjson d "$DIAGNOSTICO" \
+              --argjson p "$PRUEBA" --arg b "$BORRAR" --argjson t "$TOPE" \
+              '{simulacion: $s, diagnostico: $d, prueba_calendario: $p, borrar_prueba: $b, tope: $t}')")
           # El registro de Actions es público: de la lista de la simulación salen los números de
           # teléfono de los clientes, y del diagnóstico direcciones de correo. Se enseña cuántos son
           # y cuánto llevan callados; de los correos, las tres primeras letras y el dominio.
