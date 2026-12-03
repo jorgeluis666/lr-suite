@@ -26,6 +26,7 @@ import {
   type Conversacion,
 } from "../_shared/datos.ts";
 import { responder, type Contexto } from "../_shared/asistente.ts";
+import { diagnostico as diagnosticoGoogle } from "../_shared/google.ts";
 import { agenteApagado } from "../_shared/uso.ts";
 
 type Pendiente = {
@@ -139,6 +140,14 @@ Deno.serve(async (peticion) => {
   } catch {
     cuerpo = {};
   }
+  // Diagnóstico: no mira a nadie ni escribe; solo dice con qué cuenta de Google entra la Agenda y
+  // qué permiso tiene sobre el calendario configurado. Es la única forma de saberlo desde fuera,
+  // porque el refresh token vive como secreto de Supabase.
+  if (cuerpo.diagnostico === true) {
+    const config = await leerConfig();
+    return json({ ok: true, google: await diagnosticoGoogle(config?.calendar_id || "") });
+  }
+
   // Simulación: devuelve a quién se le escribiría sin escribir a nadie.
   const simulacion = cuerpo.simulacion === true;
   // De a pocos: un número que de pronto suelta cincuenta mensajes seguidos es la forma más rápida

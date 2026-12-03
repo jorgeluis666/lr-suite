@@ -53,6 +53,38 @@ async function llamar(ruta: string, init: RequestInit = {}): Promise<any> {
   return cuerpo;
 }
 
+// Con qué cuenta de Google entra la Agenda y qué permiso tiene sobre un calendario.
+//
+// Hace falta porque el refresh token es un secreto de Supabase: desde fuera no hay forma de saber
+// de quién es, y sin saberlo no se puede compartir un calendario con la cuenta correcta. Solo lee.
+export async function diagnostico(calendarId: string): Promise<Record<string, unknown>> {
+  const salida: Record<string, unknown> = {};
+  try {
+    const propio = await llamar("/calendars/primary");
+    salida.cuenta = propio.id ?? null;
+  } catch (fallo) {
+    salida.cuenta_error = String(fallo);
+  }
+  if (!calendarId) return salida;
+
+  salida.calendario = calendarId;
+  try {
+    // La lista de calendarios es la que dice el permiso: «owner», «writer», «reader».
+    const entrada = await llamar(`/users/me/calendarList/${encodeURIComponent(calendarId)}`);
+    salida.permiso = entrada.accessRole ?? null;
+  } catch (fallo) {
+    salida.permiso_error = String(fallo);
+    // Un calendario puede estar accesible sin estar suscrito: se pregunta también por él directo.
+    try {
+      const suelto = await llamar(`/calendars/${encodeURIComponent(calendarId)}`);
+      salida.alcanzable = suelto.id ? true : null;
+    } catch (otro) {
+      salida.alcanzable_error = String(otro);
+    }
+  }
+  return salida;
+}
+
 export type Ocupado = { inicio: number; fin: number };
 
 // Calendarios a consultar: el de la agenda y el principal de la cuenta, para que una reunión

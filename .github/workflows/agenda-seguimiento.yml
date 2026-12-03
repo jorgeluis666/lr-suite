@@ -23,6 +23,10 @@ on:
         description: 'Solo mirar a quién le tocaría, sin enviar'
         type: boolean
         default: false
+      diagnostico:
+        description: 'No mirar a nadie: decir con qué cuenta de Google entra la Agenda'
+        type: boolean
+        default: false
       tope:
         description: 'Cuántos como mucho en esta vuelta'
         type: string
@@ -47,6 +51,7 @@ jobs:
           TOKEN: ${{ secrets.SUPABASE_DB_TOKEN }}
           REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           SIMULACION: ${{ inputs.simulacion && 'true' || 'false' }}
+          DIAGNOSTICO: ${{ inputs.diagnostico && 'true' || 'false' }}
           TOPE: ${{ inputs.tope || '10' }}
         run: |
           set -euo pipefail
@@ -73,8 +78,12 @@ jobs:
             -H "Authorization: Bearer $publicable" \
             -H "x-lr-pase: $pase" \
             -H 'content-type: application/json' \
-            --data-binary "{\"simulacion\": $SIMULACION, \"tope\": $TOPE}")
+            --data-binary "{\"simulacion\": $SIMULACION, \"diagnostico\": $DIAGNOSTICO, \"tope\": $TOPE}")
           # El registro de Actions es público: de la lista de la simulación salen los números de
-          # teléfono de los clientes. Se enseña cuántos y cuánto llevan callados, nada más.
-          echo "$salida" | jq 'if .pendientes then .pendientes |= map({horas_callado, seguimientos}) else . end'
+          # teléfono de los clientes, y del diagnóstico direcciones de correo. Se enseña cuántos son
+          # y cuánto llevan callados; de los correos, las tres primeras letras y el dominio.
+          echo "$salida" | jq '
+            def tapar: if type == "string" then sub("(?<a>^.{0,3})[^@]*@"; .a + "…@") else . end;
+            if .pendientes then .pendientes |= map({horas_callado, seguimientos}) else . end
+            | if .google then .google |= with_entries(.value |= tapar) else . end'
           test "$(echo "$salida" | jq -r '.ok // false')" = "true"
