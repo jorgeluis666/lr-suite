@@ -2506,6 +2506,10 @@
       .acrm-wa-cabeza-acciones .control select { width: auto; font-size: 13px; font-weight: 400; }
       .acrm-wa-plantillas .agenda-select,
       .acrm-wa-plantillas .agenda-input { height: var(--alto-control); max-width: 340px; padding: 0 10px; font-size: 13px; }
+      /* Devolver al asistente es la vuelta atrás de «tomar la conversación»: en rojo, el mismo
+         de los botones de seguimiento, para que no se confunda con el de tomarla. */
+      .btn.acrm-wa-devolver { border-color: #dc2626; background: #dc2626; color: #fff; }
+      .btn.acrm-wa-devolver:hover { border-color: #b91c1c; background: #b91c1c; color: #fff; }
       .acrm-wa-vacio { display: grid; place-content: center; padding: 40px; text-align: center; color: var(--muted); grid-row: 1 / -1; }
       /* Las burbujas, solo aquí: este panel es mucho más ancho que la columna de la Agenda y con
          sus medidas quedaban enormes. Más estrechas, más juntas y con la hora en gris fino. */
@@ -18527,6 +18531,9 @@
           // el finally a propósito: si la carga falló, el resumen sale igual con la copia local de
           // este navegador, que es mejor que no decir nada al abrir la app.
           agenteResumenDiarioInstalar();
+          // Los avisos de la bandeja no dependen del módulo que esté en pantalla: mientras la
+          // Suite esté abierta, un lead que escribe saca su aviso del sistema.
+          acrmAvisosInstalar();
         }
       }
 
@@ -32859,7 +32866,7 @@
                 <textarea class="agenda-area" id="acrmWaRespuesta" placeholder="Escribe la respuesta…"></textarea>
               </label>
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn primary" type="button" data-acrm-wa-enviar ${acrmWa.ocupado === "enviar" ? "disabled" : ""}>
+                <button class="btn primary compacto" type="button" data-acrm-wa-enviar ${acrmWa.ocupado === "enviar" ? "disabled" : ""}>
                   ${acrmWa.ocupado === "enviar" ? "Enviando…" : "Enviar por WhatsApp"}
                 </button>
                 <span class="small muted">Quedan ${acrmWaRestan(ventana.restan)} para responder con texto libre.</span>
@@ -32883,7 +32890,7 @@
               ? `<p class="empty">Leyendo las plantillas aprobadas…</p>`
               : acrmWa.plantillasError
                 ? `<div class="empty"><p>${escapeHtml(acrmWa.plantillasError)}</p>
-                     <button class="btn" type="button" data-acrm-wa-plantillas-reintentar>Reintentar</button></div>`
+                     <button class="btn compacto" type="button" data-acrm-wa-plantillas-reintentar>Reintentar</button></div>`
                 : !acrmWa.plantillas.length
                   ? `<div class="empty"><p>La cuenta de WhatsApp de este número no tiene ninguna plantilla aprobada.</p>
                        <p class="small">Las plantillas son de la cuenta, no del número: las que estén aprobadas en otra cuenta del negocio no sirven aquí.</p></div>`
@@ -32909,7 +32916,7 @@
                           <p>${escapeHtml(acrmWaPrevio(elegida))}</p>
                         </div>
                         <div class="agenda-acciones" style="padding:0">
-                          <button class="btn primary" type="button" data-acrm-wa-enviar-plantilla ${acrmWa.ocupado === "plantilla" ? "disabled" : ""}>
+                          <button class="btn primary compacto" type="button" data-acrm-wa-enviar-plantilla ${acrmWa.ocupado === "plantilla" ? "disabled" : ""}>
                             ${acrmWa.ocupado === "plantilla" ? "Enviando…" : "Enviar la plantilla"}
                           </button>
                         </div>`
@@ -32980,6 +32987,171 @@
         acrmWa.mensajes = null;
         acrmWaPintar();
         acrmWa.mensajes = (await window.LRACRMLeads.chatWhatsapp(client, wa)) || [];
+        acrmWaPintar();
+      }
+
+      // ── Aviso del sistema cuando un lead escribe ─────────────────────────────
+      // Un lead que escribe mientras nadie mira la pestaña se queda esperando: la bandeja no se
+      // refresca sola y el punto azul no se ve desde otra ventana. Esto saca el aviso del sistema
+      // operativo, que sí se ve con LR Suite detrás. Hace falta tener la Suite abierta en alguna
+      // pestaña: con el navegador cerrado no hay aviso que valga, eso es trabajo del correo.
+      //
+      // La consulta es la más barata que puede ser —los mensajes de cliente POSTERIORES a la marca
+      // de tiempo, que casi siempre son cero y no devuelven ni una fila— porque el plan de Supabase
+      // cobra el tráfico de salida. El nombre viene en la misma consulta, por la relación con
+      // conversaciones, para no gastar una segunda ida.
+      const ACRM_AVISOS_CLAVE = "lr-suite-acrm-avisos";
+      const ACRM_AVISOS_MARCA = "lr-suite-acrm-avisos-marca";
+      const ACRM_AVISOS_MS = 60000;
+      let acrmAvisosTimer = null;
+      let acrmAvisosMirando = false;
+
+      function acrmAvisosEncendidos() {
+        try {
+          return window.localStorage.getItem(ACRM_AVISOS_CLAVE) === "si";
+        } catch {
+          return false;
+        }
+      }
+
+      function acrmAvisosGuardar(encendidos) {
+        try {
+          window.localStorage.setItem(ACRM_AVISOS_CLAVE, encendidos ? "si" : "no");
+        } catch {
+          // Sin espacio: queda apagado hasta la próxima vez que se encienda a mano.
+        }
+      }
+
+      function acrmAvisosMarca() {
+        try {
+          return window.localStorage.getItem(ACRM_AVISOS_MARCA) || "";
+        } catch {
+          return "";
+        }
+      }
+
+      function acrmAvisosMarcar(cuando) {
+        try {
+          window.localStorage.setItem(ACRM_AVISOS_MARCA, cuando);
+        } catch {
+          // Sin marca se avisa solo de lo que llegue de aquí en adelante, que es lo prudente.
+        }
+      }
+
+      async function acrmAvisosRevisar() {
+        if (acrmAvisosMirando) return;
+        if (!acrmAvisosEncendidos()) return;
+        if (!("Notification" in window) || Notification.permission !== "granted") return;
+        if (!getSuiteAccessSession()) return;
+        const client = ensureSharedPendingClient();
+        if (!client) return;
+        acrmAvisosMirando = true;
+        try {
+          const desde = acrmAvisosMarca();
+          // Primera vuelta: se anota el momento y no se avisa de lo que ya estaba.
+          if (!desde) {
+            acrmAvisosMarcar(new Date().toISOString());
+            return;
+          }
+          const { data, error } = await client
+            .from("lr_suite_agenda_mensajes")
+            .select("wa_id, texto, creado_at, conversacion:lr_suite_agenda_conversaciones(nombre)")
+            .eq("rol", "cliente")
+            .gt("creado_at", desde)
+            .order("creado_at", { ascending: true })
+            .limit(10);
+          if (error) throw error;
+          if (!data?.length) return;
+          acrmAvisosMarcar(data[data.length - 1].creado_at);
+          // Varios mensajes seguidos del mismo contacto son un solo aviso: el último.
+          const ultimos = new Map(data.map((mensaje) => [mensaje.wa_id, mensaje]));
+          ultimos.forEach((mensaje, wa) => acrmAvisosMostrar(wa, mensaje));
+        } catch (error) {
+          console.warn("No se pudo revisar si llegaron mensajes nuevos.", error);
+        } finally {
+          acrmAvisosMirando = false;
+        }
+      }
+
+      function acrmAvisosMostrar(wa, mensaje) {
+        // Con la conversación abierta delante no hace falta ningún aviso: se trae el mensaje y ya
+        // aparece en el hilo, que es lo que la persona está mirando.
+        if (document.visibilityState === "visible" && acrmWa.abierto && acrmWa.wa === wa) {
+          void acrmWaAbrirChat(wa);
+          return;
+        }
+        const nombre =
+          mensaje.conversacion?.nombre ||
+          acrmWa.chats.find((chat) => chat.wa_id === wa)?.nombre ||
+          `+${wa}`;
+        try {
+          const aviso = new Notification(`${nombre} escribió por WhatsApp`, {
+            body: (mensaje.texto || "").slice(0, 180) || "Mensaje nuevo en la bandeja.",
+            // Un tag por conversación: si escribe tres veces, el aviso se reemplaza en vez de
+            // apilar tres ventanas del sistema.
+            tag: `acrm-wa-${wa}`,
+            icon: "assets/agentes/whatsapp.png"
+          });
+          aviso.onclick = () => {
+            aviso.close();
+            acrmAvisosIr(wa);
+          };
+        } catch (error) {
+          console.warn("El navegador no dejó mostrar el aviso.", error);
+        }
+      }
+
+      // Clic en el aviso: trae la ventana al frente y deja la conversación abierta en la bandeja.
+      function acrmAvisosIr(wa) {
+        window.focus();
+        if (!currentSuiteUserCanAccessModule("prospeccion")) return;
+        if (state.active !== "prospeccion") {
+          state.active = "prospeccion";
+          saveActiveModule(state.active);
+          render();
+        }
+        acrmWa.abierto = true;
+        // Se fija antes de recargar: si no, la recarga abre la primera de la lista y no esta.
+        acrmWa.wa = wa;
+        void acrmWaCargar().then(() => acrmWaAbrirChat(wa));
+      }
+
+      function acrmAvisosInstalar() {
+        if (!acrmAvisosEncendidos()) return;
+        void acrmAvisosRevisar();
+        if (acrmAvisosTimer) return;
+        acrmAvisosTimer = window.setInterval(() => { void acrmAvisosRevisar(); }, ACRM_AVISOS_MS);
+        // Al volver a la pestaña se revisa en el acto, sin esperar al siguiente minuto.
+        document.addEventListener("visibilitychange", () => {
+          if (!document.hidden) void acrmAvisosRevisar();
+        });
+      }
+
+      async function acrmAvisosCambiar(encender) {
+        if (!encender) {
+          acrmAvisosGuardar(false);
+          acrmWaPintar();
+          return;
+        }
+        if (!("Notification" in window)) {
+          acrmWa.error = "Este navegador no sabe mostrar avisos del sistema.";
+          acrmAvisosGuardar(false);
+          acrmWaPintar();
+          return;
+        }
+        let permiso = Notification.permission;
+        if (permiso === "default") permiso = await Notification.requestPermission();
+        if (permiso !== "granted") {
+          acrmWa.error =
+            "El navegador tiene bloqueados los avisos de este sitio. Se permiten desde el candado de la barra de direcciones.";
+          acrmAvisosGuardar(false);
+          acrmWaPintar();
+          return;
+        }
+        acrmAvisosGuardar(true);
+        // Desde ahora: encender esto no es pedir el repaso de lo que ya pasó.
+        acrmAvisosMarcar(new Date().toISOString());
+        acrmAvisosInstalar();
         acrmWaPintar();
       }
 
@@ -33063,7 +33235,7 @@
                   ${acrmLeads.equipo.map((m) => `<option value="${escapeHtml(m.usuario_id)}" ${chat?.asignado_a === m.usuario_id ? "selected" : ""}>${escapeHtml(m.usuario_id === acrmLeads.yo ? "Tú" : m.nombre)}</option>`).join("")}
                 </select>
               </label>
-              <button class="btn compacto" type="button" data-acrm-wa-tomar="${humano ? "bot" : "humano"}" ${acrmWa.ocupado ? "disabled" : ""}>
+              <button class="btn compacto ${humano ? "acrm-wa-devolver" : ""}" type="button" data-acrm-wa-tomar="${humano ? "bot" : "humano"}" ${acrmWa.ocupado ? "disabled" : ""}>
                 ${humano ? "Devolver al asistente" : "Tomar la conversación"}
               </button>
             </div>
@@ -33095,6 +33267,10 @@
               <label class="acrm-ficha-auto" title="Cuando está apagado, el asistente guarda los mensajes pero no responde">
                 <input type="checkbox" data-acrm-wa-bot ${contesta ? "checked" : ""} ${acrmWa.ocupado ? "disabled" : ""} />
                 El asistente contesta
+              </label>
+              <label class="acrm-ficha-auto" title="Aviso del sistema cuando un lead escribe, aunque estés en otra pestaña. Hace falta tener LR Suite abierta.">
+                <input type="checkbox" data-acrm-wa-avisos ${acrmAvisosEncendidos() ? "checked" : ""} />
+                Avisarme
               </label>
               <button class="btn compacto" type="button" data-acrm-wa-recargar ${acrmWa.cargando ? "disabled" : ""}>
                 ${acrmWa.cargando ? "Leyendo…" : "Actualizar"}
@@ -33148,6 +33324,9 @@
         caja.querySelector("[data-acrm-wa-sinresponder]")?.addEventListener("click", () => repinta(() => { acrmWa.sinResponder = !acrmWa.sinResponder; }));
         caja.querySelector("[data-acrm-wa-orden]")?.addEventListener("click", () => repinta(() => { acrmWa.antiguas = !acrmWa.antiguas; }));
         caja.querySelector("[data-acrm-wa-recargar]")?.addEventListener("click", () => { void acrmWaCargar(); });
+        caja.querySelector("[data-acrm-wa-avisos]")?.addEventListener("change", (evento) => {
+          void acrmAvisosCambiar(evento.target.checked);
+        });
         caja.querySelector("[data-acrm-wa-cerrar]")?.addEventListener("click", () => {
           acrmWa.abierto = false;
           acrmWaPintar();
