@@ -75,6 +75,10 @@ jobs:
         run: |
           mkdir -p _site
           cp index.html recuperar.html lr-suite-config.js _site/
+          # El service worker de los avisos push. Va en la raíz y no en una carpeta: un service
+          # worker solo manda sobre las páginas que cuelgan de donde se sirve, y los avisos tienen
+          # que funcionar para toda la Suite.
+          cp sw.js _site/
           # Página pública, fuera del login: Meta la exige como política de privacidad de la app
           # de WhatsApp. Si deja de publicarse, Meta puede despublicar la app.
           cp privacidad.html _site/
