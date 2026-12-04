@@ -13,7 +13,7 @@
                                  se reproduce con un <video> desde un blob (de ahí media-src blob:)
          SI SE CAMBIA EL PROYECTO DE SUPABASE hay que actualizar esta línea Y lr-suite-config.js;
          si solo se cambia el config, el login y el tiempo real dejan de funcionar para todos. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://brfsipssqfsuoplxxcth.supabase.co https://drive.google.com https://*.googleusercontent.com; font-src 'self'; connect-src 'self' https://brfsipssqfsuoplxxcth.supabase.co wss://brfsipssqfsuoplxxcth.supabase.co https://docs.google.com https://drive.google.com https://drive.usercontent.google.com https://*.googleusercontent.com; frame-src 'none'; media-src 'self' blob:; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://brfsipssqfsuoplxxcth.supabase.co https://drive.google.com https://*.googleusercontent.com; font-src 'self'; connect-src 'self' https://brfsipssqfsuoplxxcth.supabase.co wss://brfsipssqfsuoplxxcth.supabase.co https://docs.google.com https://drive.google.com https://drive.usercontent.google.com https://*.googleusercontent.com; frame-src 'none'; media-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>LR Suite</title>
     <link rel="icon" type="image/png" href="./assets/favicon-32.png" />
@@ -33111,14 +33111,115 @@
           render();
         }
         acrmWa.abierto = true;
+        // Sin número —un aviso que no era de una conversación concreta— se abre la bandeja y ya.
+        if (!wa) {
+          void acrmWaCargar();
+          return;
+        }
         // Se fija antes de recargar: si no, la recarga abre la primera de la lista y no esta.
         acrmWa.wa = wa;
         void acrmWaCargar().then(() => acrmWaAbrirChat(wa));
       }
 
+      // Avisos con la Suite cerrada.
+      //
+      // El aviso de arriba lo dispara esta misma página preguntando cada minuto, así que con la
+      // pestaña cerrada no hay quien pregunte. Esto registra el service worker de la raíz y lo
+      // suscribe al servidor de push del navegador: a partir de ahí es Google quien entrega el
+      // aviso, y basta con que Chrome esté corriendo. Los dos conviven: con la Suite delante
+      // manda el de la página, que además abre la conversación.
+      let acrmPushEscuchando = false;
+
+      function acrmPushClaveABytes(base64) {
+        const base = base64.replace(/-/g, "+").replace(/_/g, "/");
+        const binario = window.atob(base + "=".repeat((4 - (base.length % 4)) % 4));
+        const bytes = new Uint8Array(binario.length);
+        for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
+        return bytes;
+      }
+
+      function acrmPushB64(buffer) {
+        if (!buffer) return "";
+        const bytes = new Uint8Array(buffer);
+        let binario = "";
+        for (const byte of bytes) binario += String.fromCharCode(byte);
+        return window.btoa(binario).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      }
+
+      function acrmPushPosible() {
+        return "serviceWorker" in navigator && "PushManager" in window;
+      }
+
+      async function acrmPushSuscribir() {
+        if (!acrmPushPosible()) return false;
+        if (!("Notification" in window) || Notification.permission !== "granted") return false;
+        const registro = await navigator.serviceWorker.register("./sw.js", { scope: "./" });
+        await navigator.serviceWorker.ready;
+        const { clave } = await funcionLlamar("push-avisos", { accion: "clave" });
+        if (!clave) return false;
+
+        let suscripcion = await registro.pushManager.getSubscription();
+        // Si el sitio cambió de claves, la suscripción vieja ya no vale: el servidor de push la
+        // rechazaría y el aviso se perdería en silencio.
+        if (suscripcion && acrmPushB64(suscripcion.options?.applicationServerKey) !== clave) {
+          await suscripcion.unsubscribe().catch(() => {});
+          suscripcion = null;
+        }
+        if (!suscripcion) {
+          suscripcion = await registro.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: acrmPushClaveABytes(clave)
+          });
+        }
+
+        const datos = suscripcion.toJSON();
+        const client = ensureSharedPendingClient();
+        if (!client) return false;
+        const { data: sesion } = await client.auth.getUser();
+        if (!sesion?.user?.id) return false;
+        const { error } = await client.from("lr_suite_push_suscripciones").upsert({
+          endpoint: datos.endpoint,
+          p256dh: datos.keys?.p256dh,
+          secreto_auth: datos.keys?.auth,
+          usuario: sesion.user.id,
+          navegador: String(navigator.userAgent || "").slice(0, 300)
+        }, { onConflict: "endpoint" });
+        if (error) throw error;
+        acrmPushEscuchar();
+        return true;
+      }
+
+      async function acrmPushQuitar() {
+        if (!acrmPushPosible()) return;
+        const registro = await navigator.serviceWorker.getRegistration("./").catch(() => null);
+        const suscripcion = registro ? await registro.pushManager.getSubscription() : null;
+        if (!suscripcion) return;
+        const endpoint = suscripcion.endpoint;
+        await suscripcion.unsubscribe().catch(() => {});
+        const client = ensureSharedPendingClient();
+        if (client) await client.from("lr_suite_push_suscripciones").delete().eq("endpoint", endpoint);
+      }
+
+      // El service worker no puede tocar la Suite: cuando alguien pulsa el aviso, avisa a la
+      // página y es ella la que abre la conversación.
+      function acrmPushEscuchar() {
+        if (acrmPushEscuchando || !("serviceWorker" in navigator)) return;
+        acrmPushEscuchando = true;
+        navigator.serviceWorker.addEventListener("message", (evento) => {
+          if (evento.data?.lr !== "aviso") return;
+          acrmAvisosIr(evento.data.wa || "");
+        });
+      }
+
       function acrmAvisosInstalar() {
         if (!acrmAvisosEncendidos()) return;
         void acrmAvisosRevisar();
+        // Al abrir la Suite se renueva la suscripción: los servidores de push rotan la dirección
+        // de cada navegador cada cierto tiempo, y una dirección vieja deja de recibir sin avisar.
+        acrmPushEscuchar();
+        void acrmPushSuscribir().catch((error) => {
+          console.warn("No se pudo renovar el aviso con la Suite cerrada.", error);
+        });
         if (acrmAvisosTimer) return;
         acrmAvisosTimer = window.setInterval(() => { void acrmAvisosRevisar(); }, ACRM_AVISOS_MS);
         // Al volver a la pestaña se revisa en el acto, sin esperar al siguiente minuto.
@@ -33130,6 +33231,7 @@
       async function acrmAvisosCambiar(encender) {
         if (!encender) {
           acrmAvisosGuardar(false);
+          void acrmPushQuitar().catch(() => {});
           acrmWaPintar();
           return;
         }
@@ -33153,6 +33255,17 @@
         acrmAvisosMarcar(new Date().toISOString());
         acrmAvisosInstalar();
         acrmWaPintar();
+        // Y que además suene con la Suite cerrada. Si esto falla —un navegador sin push, una red
+        // que no deja— los avisos siguen funcionando con la Suite abierta, así que no se apaga
+        // nada: solo se dice hasta dónde llega.
+        try {
+          await acrmPushSuscribir();
+        } catch (error) {
+          acrmWa.error =
+            "Los avisos quedaron encendidos, pero solo suenan con LR Suite abierta: " +
+            (error?.message || error);
+          acrmWaPintar();
+        }
       }
 
       // El filtrado vive aquí y no en la consulta: son como mucho doscientas conversaciones, y
@@ -33268,7 +33381,7 @@
                 <input type="checkbox" data-acrm-wa-bot ${contesta ? "checked" : ""} ${acrmWa.ocupado ? "disabled" : ""} />
                 El asistente contesta
               </label>
-              <label class="acrm-ficha-auto" title="Aviso del sistema cuando un lead escribe, aunque estés en otra pestaña. Hace falta tener LR Suite abierta.">
+              <label class="acrm-ficha-auto" title="Aviso del sistema cuando un lead escribe. Suena aunque LR Suite esté cerrada, con que el navegador siga abierto.">
                 <input type="checkbox" data-acrm-wa-avisos ${acrmAvisosEncendidos() ? "checked" : ""} />
                 Avisarme
               </label>

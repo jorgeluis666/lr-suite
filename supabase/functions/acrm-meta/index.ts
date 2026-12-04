@@ -33,5 +33,18 @@ Deno.serve(async req=>{
   const runtime=(globalThis as any).EdgeRuntime;
   if(runtime?.waitUntil)runtime.waitUntil(relay);
  }
+ // El aviso al equipo. Va aparte del bot y sin depender de ACRM_BOT: si el asistente está
+ // apagado, que entre un lead importa más, no menos. En segundo plano, como el relay: Meta no
+ // espera a que Google entregue nada.
+ if(events.length){
+  const runtime=(globalThis as any).EdgeRuntime;
+  const avisos=Promise.all(events.map(e=>fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/push-avisos`,{method:"POST",
+   headers:{"content-type":"application/json",authorization:`Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`},
+   body:JSON.stringify({accion:"avisar",wa:e.telefono,phone_id:e.phone_id,nombre:e.nombre,texto:e.consulta}),
+   signal:AbortSignal.timeout(20000)})
+   .then(r=>{if(!r.ok)console.error("acrm-meta: el aviso push respondió",r.status);})
+   .catch(x=>console.error("acrm-meta: no se pudo avisar",String(x)))));
+  if(runtime?.waitUntil)runtime.waitUntil(avisos);
+ }
  return new Response("ok");
 });
