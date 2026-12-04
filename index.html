@@ -33150,7 +33150,19 @@
         return "serviceWorker" in navigator && "PushManager" in window;
       }
 
-      async function acrmPushSuscribir() {
+      // Encender el interruptor y renovar al abrir la Suite pueden coincidir, y dos suscripciones
+      // a la vez le piden dos direcciones distintas al navegador: la primera queda muerta y cada
+      // lead sale a buscarla para nada. La segunda llamada se cuelga de la primera.
+      let acrmPushEnCurso = null;
+
+      function acrmPushSuscribir() {
+        if (!acrmPushEnCurso) {
+          acrmPushEnCurso = acrmPushSuscribirAhora().finally(() => { acrmPushEnCurso = null; });
+        }
+        return acrmPushEnCurso;
+      }
+
+      async function acrmPushSuscribirAhora() {
         if (!acrmPushPosible()) return false;
         if (!("Notification" in window) || Notification.permission !== "granted") return false;
         const registro = await navigator.serviceWorker.register("./sw.js", { scope: "./" });
