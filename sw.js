@@ -22,7 +22,10 @@ self.addEventListener("push", (evento) => {
   const titulo = datos.titulo || "LR Suite";
   evento.waitUntil(self.registration.showNotification(titulo, {
     body: datos.cuerpo || "",
-    icon: "./assets/agentes/whatsapp.png",
+    // El dibujo del agente sobre un cuadrado blanco. El original es alto y con fondo transparente:
+    // Windows lo mete a la fuerza en un cuadrado y encima lo pone sobre el oscuro del aviso, así
+    // que se veía sucio y desenfocado. Esta copia ya viene cuadrada y con su fondo.
+    icon: "./assets/avisos/lead.png",
     badge: "./assets/favicon-32.png",
     // Un tag por conversación: tres mensajes seguidos del mismo contacto reemplazan el aviso en
     // vez de apilar tres ventanas. renotify hace que el reemplazo vuelva a sonar.

@@ -33090,7 +33090,9 @@
             // Un tag por conversación: si escribe tres veces, el aviso se reemplaza en vez de
             // apilar tres ventanas del sistema.
             tag: `acrm-wa-${wa}`,
-            icon: "assets/agentes/whatsapp.png"
+            // El mismo dibujo cuadrado y con fondo blanco que usa el service worker: el original
+            // es alto y transparente, y el aviso del sistema lo dejaba sucio.
+            icon: "assets/avisos/lead.png"
           });
           aviso.onclick = () => {
             aviso.close();
