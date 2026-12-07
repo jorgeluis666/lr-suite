@@ -89,7 +89,7 @@ Meta ─webhook firmado─> acrm-meta ──1. guarda el lead (lr_acrm_recibir_m
 
 - **Un solo webhook**: Meta admite una URL por app, así que se suscribe solo `acrm-meta`. El bot vuelve a comprobar la firma de Meta: lo que no venga de Meta no lo hace hablar. Si guardar el lead falla, Meta recibe 503 y el bot no responde hasta el reintento.
 - **En el ACRM**: lo que escribe el bot va al hilo sin autor del equipo (`origen = 'agente'`). Mueve el embudo (nuevo → contactado) y cierra la tarea «Responder consulta», pero no suma a la racha ni al marcador de nadie. Si agenda, la reunión queda como hito (canal reunión) del último responsable.
-- **Prompt comercial**: el bot es el «Agente Comercial Senior» de la agencia. Responde solo con la base de conocimiento (si no sabe, lo deja al equipo), detecta interés y propone de inmediato una llamada de exploración de 30 min con Diego, ofrece como máximo 2 horarios reales (Calendar), confirma solo si la reserva salió, y escribe en texto plano de 2 a 3 oraciones (negrita con un solo `*`). El filtro frena markdown (`#`, `**`) y más de 2 horarios.
+- **Prompt comercial**: el bot habla como parte del equipo comercial de la agencia (ya no se presenta como «Agente Comercial Senior»). Responde solo con la base de conocimiento (si no sabe, lo deja al equipo), detecta interés y propone de inmediato una llamada de exploración de 30 min con Diego, ofrece como máximo 2 horarios reales (Calendar), confirma solo si la reserva salió, y escribe en texto plano de 2 a 3 oraciones (negrita con un solo `*`). El filtro frena markdown (`#`, `**`) y más de 2 horarios.
 - **Banderas del prompt → acciones reales**: `[FLAG: PAUSE_BOT]` es la herramienta `transferir_a_humano`: responde la frase fija «Voy a transferir tu consulta a uno de nuestros asesores para que te atienda directamente.», el bot calla y la tarea de responder queda abierta en el ACRM. `[FLAG: SCHEDULED_SUCCESS]` es la reserva: la cita queda en la Agenda, como hito y como «Cita agendada» en la tabla. Si el modelo escribe una bandera en el texto, se quita antes de enviar (y `PAUSE_BOT` transfiere igual).
 - **En la tabla**: tarjeta «Chatbot WhatsApp» (Activo/Apagado y citas que agendó hoy) y columna «Estado bot» por lead de WhatsApp: Respondiendo, Buscando cita, Cita agendada, Control humano, Conversación cerrada o Sin chat. Los leads de LinkedIn muestran «—»: LinkedIn no permite que un bot responda. El servicio va bajo el nombre del cliente.
 - **Para todo lead con teléfono** (no solo los que entraron por WhatsApp): el número de Perú se completa con 51 y con él se leen la conversación de la Agenda y el estado del bot (clave `wa:0:<número>`; las funciones del bot solo usan el número). Sin teléfono, el panel lo dice y queda «Registrar contacto».
@@ -99,6 +99,54 @@ Meta ─webhook firmado─> acrm-meta ──1. guarda el lead (lr_acrm_recibir_m
 - **Requisitos**: migración `20261110090000_acrm_bot_whatsapp.sql`; función `whatsapp` desplegada; secretos `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `META_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `ANTHROPIC_API_KEY`; conocimiento y estándares cargados en la Agenda. El número debe estar en la Cloud API (un WhatsApp personal no sirve tal cual: hay que pasarlo a WhatsApp Business con coexistencia o registrarlo directo en la Cloud API).
 
 Pruebas: `tests/acrm/bot.mjs` (base de datos), `tests/acrm/relay.mjs` (el reenvío del webhook) y `tests/acrm/bot-formato.mjs` (prompt, banderas, transferencia y filtro).
+
+## Segmentos de broadcast por tiempo: caliente, tibio y frío
+
+Desde el 7 de diciembre de 2026 (migración `20261207140000_acrm_segmentos_por_tiempo.sql`). Es lo
+vigente; la sección de abajo, «Segmentación dinámica», describe el modelo anterior —por situación,
+hecho con el historial de ManyChat— y quedó reemplazada en lo que dice del catálogo y las reglas.
+Se conservan de ella la mecánica (una etiqueta por lead con su motivo, su historia y quién la
+puso) y la partición entre lo que decide una cuenta y lo que decide un modelo.
+
+Las reglas del equipo, tal como están en la base:
+
+1. **El lead entra y lo atiende el agente.** Dentro de las 24 horas desde su último mensaje se le
+   escribe con libertad, y eso es del agente: etiqueta `wa_conversando`, que no es de broadcast.
+2. **Sin tokens, sin mensaje fijo.** Si el modelo falla —incluido quedarse sin saldo— al cliente no
+   se le manda nada. El mensaje del cliente ya está guardado y el lead ya existe en el CRM, y la
+   conversación queda marcada con atención «error»: cae en «sin responder» de la bandeja y la
+   contesta una persona. Antes salía «Tuve un problema técnico…».
+3. **Si no se llegó a agendar, lo sigue otro miembro del equipo.** El cliente no tiene por qué saber
+   que antes hablaba con un agente: la frase de derivación dice «le paso tu consulta a un compañero
+   del equipo», sin «transferir» ni «asesores», y el prompt habla como una persona más del equipo.
+   Un límite que se mantiene a propósito: si alguien pregunta directamente y en serio si habla con
+   una persona o con un bot, el agente no dice que es una persona. No lo anuncia, no lo niega.
+4. **Pasadas las 24 horas, el lead se acumula en un segmento por tiempo**, contado desde su último
+   mensaje y no desde que entró: hasta 7 días `wa_caliente`, hasta 15 `wa_tibio`, más `wa_frio`.
+   Un lunes o un viernes una persona decide si sale el reenganche; la pantalla dice cuál es el
+   próximo y avisa si se va a enviar otro día.
+5. **Está fuera de los segmentos** quien ya agendó (`wa_agendado`), quien está en manos de una
+   persona que le debe la respuesta (`wa_conversacion_viva`, ahora «Con una persona»: derivado, o
+   sin tokens) y quien se marcó a mano como `descartado_no_contactar`.
+6. **Un reenganche por tramo**, y como mucho tres. Si el lead vuelve a escribir, el ciclo empieza
+   otra vez. La espera entre mensajes pasa de 21 a 3 días, los que separan un lunes de un viernes.
+   Los frenos cuentan lo que mandó una persona o un broadcast, **no la respuesta del bot**: contarla
+   bloquearía el tramo caliente durante los primeros días y el tercer reenganche llegaría con el
+   tope de intentos ya cumplido.
+
+Dos cosas se calculan en vivo y no con la etiqueta guardada, porque sin una actualización diaria
+las guardadas envejecen: los contadores de la pantalla (`lr_acrm_alcance_todas`, una sola pasada) y
+quién entra en una tanda. Y al enviar, la base vuelve a comprobar que el lead siga en el segmento de
+la tanda: entre armarla y mandarla pasan días, y si escribió o cambió de tramo el mensaje que se
+aprobó ya no es el suyo.
+
+Las ocho etiquetas de situación (`wa_lead_nuevo`, `wa_react_*`, `wa_frio_sin_contexto`,
+`wa_aparcado_sin_respuesta`, `wa_agotado_no_enviar`) se desactivan sin borrarse, y lo que una regla
+había puesto con ellas se descarta y se recalcula. Lo que puso una persona se queda.
+
+Pendiente: los mensajes de tibio y frío —el de frío son ganchos que valida el equipo—, las
+etiquetas de interés (Google Ads, Meta Ads, SEO, Diseño Web, Landing; varias por lead; son de la
+ficha, no segmentan) y programar la actualización diaria. Prueba: `tests/acrm/etiquetas.mjs`.
 
 ## Segmentación dinámica: la etiqueta que le toca a cada lead hoy
 

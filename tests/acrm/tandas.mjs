@@ -258,4 +258,21 @@ const r = T.resumenDe([
 assert.deepEqual(r, {total: 5, pendiente: 2, aprobado: 1, excluido: 0, frenado: 1, enviado: 1, fallo: 0, sinNombre: 1});
 assert.equal(T.costoDe(21).toFixed(2), '1.04', 'el costo que se enseña antes de enviar');
 
+// ── Los reenganches salen un lunes o un viernes ──────────────────────────
+// El día es el de Lima, no el del navegador: un domingo a las 20:00 en Lima ya es lunes en UTC.
+const lima = (iso) => T.proximoEnvio(new Date(iso));
+let px = lima('2026-12-09T17:00:00Z');                      // miércoles 12:00 en Lima
+assert.equal(px.hoyEsDeEnvio, false);
+assert.match(px.texto, /^viernes 11 de diciembre$/, 'un miércoles, el próximo es el viernes');
+px = lima('2026-12-07T17:00:00Z');                          // lunes
+assert.equal(px.hoyEsDeEnvio, true);
+assert.match(px.texto, /^hoy, lunes 7 de diciembre$/, 'un lunes cuenta hoy');
+px = lima('2026-12-12T17:00:00Z');                          // sábado
+assert.match(px.texto, /^lunes 14 de diciembre$/, 'un sábado, el lunes');
+px = lima('2026-12-07T01:00:00Z');                          // domingo 20:00 en Lima, lunes en UTC
+assert.equal(px.hoyEsDeEnvio, false, 'domingo por la noche en Lima todavía no es lunes');
+assert.match(px.texto, /^lunes 7 de diciembre$/, 'y el próximo es el lunes, sin «hoy»');
+px = lima('2026-12-12T04:30:00Z');                          // viernes 23:30 en Lima, sábado en UTC
+assert.equal(px.hoyEsDeEnvio, true, 'viernes por la noche en Lima sigue siendo viernes');
+
 console.log('tandas.mjs: todo en orden');

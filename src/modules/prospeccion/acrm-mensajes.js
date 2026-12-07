@@ -477,6 +477,9 @@ function estrategiaHtml() {
 
  const total = SEGMENTOS.reduce((t, s) => t + s.n, 0);
  return `<div class="acrm-seg">
+  <p class="acrm-seg-meta-barra alerta" role="status">
+   <strong>Esta es una foto del modelo anterior.</strong> Se hizo con el historial de ManyChat, que se limpió. Los segmentos de ahora son por tiempo —caliente, tibio y frío— y están vivos en <strong>Agentes IA → Asistente de WhatsApp → Envíos a segmentos</strong>.
+  </p>
   <p class="acrm-seg-intro">Un contacto se clasifica por <strong>dónde se cortó la conversación</strong> y por <strong>cuántas veces se le escribió sin que contestara</strong>. Un intento es un día con al menos un mensaje saliente posterior a su último mensaje real: tres mensajes el mismo día son un intento, no tres. A los tres intentos sin respuesta, el contacto sale de los envíos.</p>
   <p class="acrm-seg-corte">Corte del ${esc(CORTE)} · ${total} contactos · las etiquetas viven en ManyChat, esto es una foto</p>
   <div class="acrm-seg-grupos">${grupos}</div>

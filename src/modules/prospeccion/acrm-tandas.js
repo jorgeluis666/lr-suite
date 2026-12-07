@@ -107,6 +107,37 @@ function rellenar(plantilla, variables) {
  return partes.join('\n\n').replace(/\{\{\s*(\d+)\s*\}\}/g, (marca, n) => variables[Number(n) - 1] ?? marca);
 }
 
+// Los reenganches salen un lunes o un viernes, y los decide una persona. Esto no impide enviar otro
+// día —una persona puede tener una razón—, solo dice cuál es el próximo de los habituales y lo
+// avisa si se va a enviar fuera de ellos. El día es el de Lima, no el del navegador.
+const DIAS_DE_ENVIO = [1, 5];   // 1 = lunes, 5 = viernes (getUTCDay en la fecha de Lima)
+const ZONA = 'America/Lima';
+const SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+// La fecha de Lima de un instante, como {y, m, d, dia} con dia 0-6.
+function fechaLima(fecha) {
+ const partes = new Intl.DateTimeFormat('en-CA', { timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit' })
+  .format(fecha).split('-').map(Number);
+ const [y, m, d] = partes;
+ return { y, m, d, dia: new Date(Date.UTC(y, m - 1, d)).getUTCDay() };
+}
+
+// El próximo lunes o viernes, contando hoy si hoy lo es. Devuelve {hoyEsDeEnvio, texto}.
+function proximoEnvio(ahora = new Date()) {
+ const hoy = fechaLima(ahora);
+ const hoyEsDeEnvio = DIAS_DE_ENVIO.includes(hoy.dia);
+ for (let i = 0; i < 7; i += 1) {
+  const f = new Date(Date.UTC(hoy.y, hoy.m - 1, hoy.d + i));
+  if (!DIAS_DE_ENVIO.includes(f.getUTCDay())) continue;
+  const nombre = SEMANA[f.getUTCDay()];
+  const dia = f.getUTCDate();
+  // En minúscula: según la versión de ICU, es-PE devuelve «Diciembre» o «diciembre».
+  const mes = new Intl.DateTimeFormat('es-PE', { timeZone: 'UTC', month: 'long' }).format(f).toLowerCase();
+  return { hoyEsDeEnvio, nombre, texto: i === 0 ? `hoy, ${nombre} ${dia} de ${mes}` : `${nombre} ${dia} de ${mes}` };
+ }
+ return { hoyEsDeEnvio, nombre: '', texto: '' };
+}
+
 const resumenDe = (destinos) => {
  const r = { total: 0, pendiente: 0, aprobado: 0, excluido: 0, frenado: 0, enviado: 0, fallo: 0, sinNombre: 0 };
  for (const d of destinos || []) {
@@ -203,13 +234,18 @@ async function cargarEtiquetas() {
    .eq('activa', true).order('orden');
   if (r.error) throw new Error(r.error.message);
   const lista = (r.data || []).filter((e) => e.estado !== 'fuera');
-  const alcances = await Promise.all(lista.map((e) =>
-   client.rpc('lr_acrm_etiqueta_alcance', { p_etiqueta: e.id })));
+  // Una sola pasada para todos y en vivo, no lo guardado: las etiquetas envejecen con los días y
+  // un contador que miente donde se decide a quién escribirle es peor que no tenerlo.
+  const alcance = await client.rpc('lr_acrm_alcance_todas');
+  if (alcance.error) throw new Error(alcance.error.message);
   if (!activo(n)) return;
-  etiquetas = lista.map((e, i) => ({
+  etiquetas = lista.map((e) => ({
    ...e,
-   leads: Number(alcances[i]?.data?.leads || 0),
-   conTelefono: Number(alcances[i]?.data?.con_telefono || 0),
+   leads: Number(alcance.data?.[e.id]?.leads || 0),
+   conTelefono: Number(alcance.data?.[e.id]?.con_telefono || 0),
+   // A quienes de verdad se les puede escribir hoy: los que aún no recibieron el reenganche de
+   // su tramo. Un lead recibe uno por tramo.
+   pendientes: Number(alcance.data?.[e.id]?.pendientes || 0),
    // Aprobada quiere decir: lo aprobado es lo que dice hoy. Cambiar el mensaje la deshace.
    aprobada: Boolean(e.aprobada_en && e.plantilla && e.plantilla === e.plantilla_aprobada)
   }));
@@ -304,8 +340,9 @@ function etiquetasHtml() {
  if (!etiquetas) return `<p class="acrm-tanda-vacio">Leyendo las etiquetas…</p>`;
  if (!etiquetas.length) return `<p class="acrm-tanda-vacio">Todavía no hay etiquetas con gente dentro.</p>`;
  return `<div class="acrm-tanda-casa">
-  <p class="label">Mensaje por etiqueta</p>
-  <p class="small">Lo que se aprueba acá es qué se le dice a cada grupo. Cambiar el mensaje deshace su aprobación, y sin mensaje aprobado no se puede armar la tanda.</p>
+  <p class="label">Mensaje por segmento</p>
+  <p class="small">Pasadas las 24 horas desde su último mensaje, cada lead entra a un segmento por tiempo: caliente hasta 7 días, tibio hasta 15 y frío después. Lo que se aprueba acá es qué se le dice a cada uno. Cambiar el mensaje deshace su aprobación, y sin mensaje aprobado no se puede armar la tanda.</p>
+  <p class="acrm-tanda-ok" role="status">Los reenganches salen un lunes o un viernes. Próximo: <strong>${esc(proximoEnvio().texto)}</strong>.</p>
   <ul class="acrm-tanda-eti">${etiquetas.map((e) => {
    const nombre = e.plantilla || sugeridaPara(e.id);
    const pl = plantillaDe(nombre);
@@ -317,7 +354,7 @@ function etiquetasHtml() {
     <div class="acrm-tanda-eti-cab">
      <strong>${esc(e.nombre)}</strong>
      <span class="acrm-tanda-seg">${esc(e.id)}</span>
-     <span class="small">${e.conTelefono} con número${e.leads !== e.conTelefono ? ` de ${e.leads}` : ''}</span>
+     <span class="small">${e.pendientes} pendiente${e.pendientes === 1 ? '' : 's'} de este reenganche${e.conTelefono !== e.pendientes ? ` · ${e.conTelefono - e.pendientes} ya lo recibieron` : ''}${e.leads !== e.conTelefono ? ` · ${e.leads - e.conTelefono} sin número` : ''}</span>
      <span class="acrm-tanda-estado ${e.aprobada ? 'aprobado' : 'pendiente'}">${e.aprobada ? 'Aprobado' : 'Sin aprobar'}</span>
     </div>
     <label class="acrm-tanda-eti-pl">Mensaje
@@ -337,7 +374,7 @@ function etiquetasHtml() {
          <button class="btn" type="button" data-eti-nota-cancelar>Cancelar</button>`
       : `<button class="btn ${e.aprobada ? '' : 'primary'}" type="button" data-eti-aprobar="${esc(e.id)}" ${e.aprobada || !nombre ? 'disabled' : ''}>Aprobar</button>
          <button class="btn" type="button" data-eti-nota="${esc(e.id)}">${e.nota ? 'Editar el cambio' : 'Proponer un cambio'}</button>
-         <button class="btn" type="button" data-eti-tanda="${esc(e.id)}" ${e.aprobada && e.conTelefono ? '' : 'disabled'}>Armar la tanda</button>`}
+         <button class="btn" type="button" data-eti-tanda="${esc(e.id)}" ${e.aprobada && e.pendientes ? '' : 'disabled'}>Armar la tanda</button>`}
     </div>
    </li>`;
   }).join('')}</ul>
@@ -422,7 +459,7 @@ function formularioHtml() {
  const elegida = plantillaDe(nueva.plantilla);
  const eti = etiquetaDe(nueva.etiqueta);
  const opcionesEti = (etiquetas || []).map((e) =>
-  `<option value="${esc(e.id)}" ${nueva.etiqueta === e.id ? 'selected' : ''}>${esc(e.nombre)} · ${e.conTelefono} con número</option>`).join('');
+  `<option value="${esc(e.id)}" ${nueva.etiqueta === e.id ? 'selected' : ''}>${esc(e.nombre)} · ${e.pendientes} pendientes</option>`).join('');
  return `<div class="acrm-tanda-form">
   <div class="acrm-tanda-modo">
    <p class="label">Tanda nueva</p>
@@ -436,7 +473,7 @@ function formularioHtml() {
      <option value="">${etiquetas ? 'Elige una' : 'Leyendo las etiquetas…'}</option>${opcionesEti}
     </select>
    </label>
-   ${eti ? `<p class="small acrm-tanda-que">${esc(eti.que)}${eti.leads !== eti.conTelefono ? ` · ${eti.leads - eti.conTelefono} sin número se quedan fuera` : ''}</p>` : ''}
+   ${eti ? `<p class="small acrm-tanda-que">${esc(eti.que)}${eti.leads !== eti.conTelefono ? ` · ${eti.leads - eti.conTelefono} sin número se quedan fuera` : ''}${eti.conTelefono !== eti.pendientes ? ` · ${eti.conTelefono - eti.pendientes} ya recibieron el de este tramo` : ''}</p>` : ''}
   </div>` : ''}
   <div class="acrm-tanda-campos">
    <label>Nombre<input type="text" data-tanda-campo="nombre" value="${esc(nueva.nombre)}" placeholder="${esc(eti ? eti.nombre : 'Reactivación leads nuevos')}" maxlength="120"></label>
@@ -449,7 +486,7 @@ function formularioHtml() {
    <label>Tope de intentos<input type="number" min="0" max="20" data-tanda-campo="tope_intentos" value="${esc(nueva.tope_intentos)}"></label>
    <label>Días de espera<input type="number" min="0" max="365" data-tanda-campo="espera_dias" value="${esc(nueva.espera_dias)}"></label>
   </div>
-  <p class="small">Los dos frenos de la derecha se pueden poner en cero: la tanda de aparcados existe justo para escribirle a quien ya lleva tres intentos. El freno que no se apaga es otro: a quien escriba después de que aprueben su mensaje no le sale nada.</p>
+  <p class="small">Un lead recibe un reenganche por tramo —caliente, tibio, frío— y como mucho tres. Con 3 días de espera, un lunes y un viernes no le llegan seguidos. El freno que no se apaga: a quien escriba después de que aprueben su mensaje no le sale nada.</p>
   ${errorCatalogo ? `<p class="acrm-msg-error" role="alert">${esc(errorCatalogo)}</p>` : ''}
   ${elegida ? `<pre class="acrm-tanda-muestra">${esc(rellenar(elegida, ['Nombre', 'La frase de cada uno.']))}</pre>` : ''}
   ${nueva.modo === 'lista' ? `
@@ -581,14 +618,14 @@ function enlazar() {
   const e = etiquetaDe(el.dataset.etiTanda);
   if (!e) return;
   nueva = { modo: 'etiqueta', etiqueta: e.id, nombre: e.nombre, segmento: '', plantilla: e.plantilla,
-            tope_intentos: 3, espera_dias: 21, pegado: '', leidos: null };
+            tope_intentos: 3, espera_dias: 3, pegado: '', leidos: null };
   sel = ''; error = ''; aviso = '';
   render();
   void cargarCatalogo();
  });
 
  on('[data-tanda-nueva]', () => {
-  nueva = { modo: 'etiqueta', etiqueta: '', nombre: '', segmento: '', plantilla: '', tope_intentos: 3, espera_dias: 21, pegado: '', leidos: null };
+  nueva = { modo: 'etiqueta', etiqueta: '', nombre: '', segmento: '', plantilla: '', tope_intentos: 3, espera_dias: 3, pegado: '', leidos: null };
   sel = ''; error = ''; aviso = '';
   render();
   void cargarCatalogo();
@@ -678,8 +715,10 @@ function enlazar() {
   const r = resumenDe(destinos);
   const t = tandaDe(sel);
   if (!r.aprobado || !t) return;
+  const fuera = proximoEnvio();
+  const aviso = fuera.hoyEsDeEnvio ? '' : ` Hoy no es lunes ni viernes: el próximo habitual es ${fuera.texto}.`;
   const pregunta = `Van a salir ${r.aprobado} mensaje${r.aprobado === 1 ? '' : 's'} con la plantilla «${t.plantilla}». `
-   + `Son unos ${costoDe(r.aprobado).toFixed(2)} dólares en conversaciones de marketing y no se pueden deshacer. ¿Enviar?`;
+   + `Son unos ${costoDe(r.aprobado).toFixed(2)} dólares en conversaciones de marketing y no se pueden deshacer.${aviso} ¿Enviar?`;
   if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(pregunta)) return;
   await enviar();
  });
@@ -754,7 +793,7 @@ function mount(element, db, { llamar: fn } = {}) {
 
 window.LRACRMTandas = {
  mount, unmount, render,
- filasDeTexto, destinosDeTexto, rellenar, resumenDe, costoDe, tel,
+ filasDeTexto, destinosDeTexto, rellenar, resumenDe, costoDe, tel, proximoEnvio,
  ESTADOS, COSTO_USD
 };
 })();
