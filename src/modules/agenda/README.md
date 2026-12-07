@@ -85,8 +85,23 @@ Una copia y no un proxy a Meta porque Meta borra el archivo a los ~30 días y su
 dura minutos: sin copia, el hilo quedaría roto hacia atrás.
 
 Desde la bandeja también se mandan archivos (`enviar_media`): suben primero a Meta, que devuelve un
-id, y el mensaje apunta a ese id. El modelo **mira** las imágenes y los stickers; las notas de voz
-no las oye nadie salvo una persona, y por eso siguen dejando la conversación marcada para el equipo.
+id, y el mensaje apunta a ese id. El modelo **mira** las imágenes y los stickers.
+
+Las notas de voz **no las oye**: la Messages API de Anthropic acepta texto, imágenes y documentos, y
+nada más. Por eso pasan antes por un transcriptor (`_shared/voz.ts`, el único sitio del proyecto que
+llama a alguien que no es Anthropic) y lo que sale ocupa el lugar del texto del mensaje; de ahí en
+adelante es una conversación normal. El audio se queda igual en el hilo, con su reproductor, para
+que una persona pueda contrastar lo que se entendió.
+
+Hace falta el secreto `OPENAI_API_KEY` en las Edge Functions. **Sin él no pasa nada**: `transcribir`
+devuelve `null` y las notas de voz se derivan al equipo como siempre. `OPENAI_TRANSCRIBE_MODEL`
+cambia el modelo sin volver a desplegar; por defecto es `gpt-transcribe`, el que sustituye a
+`whisper-1` (que OpenAI retira en febrero de 2027). Una nota de medio minuto cuesta céntimos.
+
+También se deriva al equipo, y es a propósito, cuando lo transcrito no da para contestar: menos de
+tres palabras, o una de las frases que estos modelos se inventan con el silencio («Subtítulos
+realizados por la comunidad de Amara.org» y compañía, que son los subtítulos con los que se
+entrenaron). Contestar a lo que no se entendió sale más caro que callarse.
 
 Mandar tres cosas seguidas es lo normal en WhatsApp, y cada una llega como un webhook aparte que
 corre a la vez que los otros. Las que se contestan con una frase fija —la nota de voz— no consultan

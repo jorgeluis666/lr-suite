@@ -21,6 +21,7 @@ import {
   type Entrante,
 } from "../_shared/whatsapp.ts";
 import { guardarMedia } from "../_shared/media.ts";
+import { hayTranscripcion, transcribir } from "../_shared/voz.ts";
 import {
   abrirConversacion,
   type Adjunto,
@@ -62,6 +63,9 @@ async function atender(entrante: Entrante, inicio: number) {
   // enseñar la foto, poner a sonar la nota de voz o dar el documento a descargar. Antes los bytes
   // de una imagen se tiraban en cuanto el modelo la había mirado, y en el hilo quedaba «(imagen)».
   let adjunto: Adjunto | undefined;
+  // Una nota de voz que sí se pudo pasar a texto deja de ser «algo que no leo» y sigue el camino
+  // normal, el mismo que un mensaje escrito.
+  let transcrito = false;
   if (entrante.media) {
     const nombre = entrante.media.archivo || "";
     const bajada = await descargarMediaBytes(entrante.media.id);
@@ -80,13 +84,26 @@ async function atender(entrante: Entrante, inicio: number) {
         // como una conversación y el adjunto va en sus propias columnas.
         entrante.texto = entrante.media.pie ||
           (entrante.media.clase === "sticker" ? "(sticker)" : "(imagen)");
+      } else if (entrante.media.clase === "audio" && hayTranscripcion()) {
+        // Claude no oye, así que la nota de voz pasa antes por un transcriptor y lo que sale ocupa
+        // el lugar del texto del mensaje: de ahí en adelante es una conversación normal. El audio
+        // se queda igual en el hilo, con su reproductor, para que una persona pueda contrastar.
+        //
+        // Si no sale nada, o sale algo que no da para contestar —silencio, ruido, dos palabras—,
+        // esto se queda en null y la nota de voz se deriva al equipo como siempre. Callarse es
+        // mejor que contestar a lo que no se entendió.
+        const dicho = await transcribir(bajada.bytes, mime, entrante.waId);
+        if (dicho) {
+          entrante.texto = dicho;
+          transcrito = true;
+        }
       }
     } else {
       // Demasiado grande o Meta no lo dio. Queda constancia de que llegó algo.
       adjunto = { clase: entrante.media.clase, ruta: null, mime: entrante.media.mime, archivo: nombre };
     }
 
-    if (!imagen) {
+    if (!imagen && !transcrito) {
       const que = entrante.media.archivo
         ? `${CLASE_TEXTO[entrante.media.clase]} («${entrante.media.archivo}»)`
         : CLASE_TEXTO[entrante.media.clase];
