@@ -44,8 +44,21 @@ const ctx = (extra = {}) => ({
 
 // ── El prompt lleva lo que pidió la agencia ──
 const prompt = A.promptSistema(ctx());
-for (const frase of ['Agente Comercial Senior', 'llamada\nde exploración de 30 minutos con nuestro equipo (Diego)', 'como máximo 2 horarios', 'Máximo 2 a 3 oraciones', 'ÚNICAMENTE', 'transferir_a_humano'])
+for (const frase of ['parte del equipo comercial de Agencia Lima Retail', 'llamada\nde exploración de 30 minutos con nuestro equipo (Diego)', 'como máximo 2 horarios', 'Máximo 2 a 3 oraciones', 'ÚNICAMENTE', 'transferir_a_humano'])
   assert.ok(prompt.includes(frase), `el prompt incluye «${frase}»`);
+
+// ── Cómo se presenta: una persona más del equipo, sin mentir si le preguntan en serio ──
+// El cliente no tiene por qué oír «agente», «humano», «asesor» ni «transferir»: son palabras de un
+// sistema. Pero decirle que es una persona a quien pregunta de verdad si habla con un bot es otra
+// cosa, y el prompt lo prohíbe por escrito.
+assert.ok(!prompt.includes('Agente Comercial Senior'), 'ya no se presenta como un agente');
+assert.ok(prompt.includes('Hablas como una persona más del equipo'), 'habla como alguien del equipo');
+assert.ok(prompt.includes('no hables de «humanos», de «asesores» ni de «transferir»'), 'y no usa el vocabulario del sistema');
+assert.ok(prompt.includes('nunca digas\nque eres una persona'), 'pero nunca dice que es una persona si le preguntan en serio');
+assert.ok(prompt.includes('asistente virtual del equipo'), 'contesta con sinceridad lo que es');
+for (const palabra of ['transferir', 'asesores', 'humano'])
+  assert.ok(!A.TRANSFERENCIA.toLowerCase().includes(palabra), `la frase de derivación no dice «${palabra}»`);
+assert.match(A.TRANSFERENCIA, /compañero del equipo/, 'dice que lo sigue otro miembro del equipo');
 
 // ── Banderas: fuera del texto ──
 assert.deepEqual(A.sinBanderas('Perfecto, te agendé el jueves a las 15:00. [FLAG: SCHEDULED_SUCCESS]'), {texto: 'Perfecto, te agendé el jueves a las 15:00.', pausa: false});

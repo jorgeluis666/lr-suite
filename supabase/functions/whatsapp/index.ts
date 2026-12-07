@@ -273,15 +273,19 @@ async function procesar(payload: unknown) {
           ? "asistente-agenda"
           : "asistente-webhook";
       await corrida(pieza, "error", inicio, {}, String(error).slice(0, 300));
-      // El cliente no se queda en silencio por un fallo nuestro.
+      // Al cliente no se le manda nada. Antes salía «Tuve un problema técnico…», que además de
+      // delatar a una máquina prometía algo —que el equipo ya estaba avisado— que nadie
+      // garantizaba. Lo que se hace es dejar la conversación a la vista del equipo: el mensaje
+      // del cliente ya está guardado y el lead ya existe en el CRM (se hace antes de llamar al
+      // modelo), y con la marca «error» el chat cae en «sin responder» de la bandeja, donde una
+      // persona lo contesta como contestaría cualquier otro.
+      //
+      // Vale igual para un fallo cualquiera y para quedarse sin saldo en el modelo: sin tokens no
+      // hay agente, pero sí hay chat.
       try {
-        const aviso = "Tuve un problema técnico. Ya quedó avisado el equipo y te responden en breve.";
-        const id = await enviarTexto(entrante.waId, aviso);
-        await guardarMensajePropio(entrante.waId, aviso, "asistente", id);
-        await anotarEnAcrm(entrante.waId, aviso, id);
         await marcarConversacion(entrante.waId, { atencion: "error" });
       } catch (fallo) {
-        await anotar("error", "webhook", "tampoco se pudo avisar al cliente", {
+        await anotar("error", "webhook", "no se pudo dejar la conversación al equipo", {
           error: String(fallo),
         }, entrante.waId);
       }

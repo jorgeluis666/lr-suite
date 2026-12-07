@@ -74,7 +74,7 @@ assert.deepEqual((await q("SELECT public.lr_acrm_bot_respondio('wa:1:0000000','x
 // ── Si el bot transfiere a una persona, la tarea de responder sigue abierta ──
 await q('SELECT public.lr_acrm_recibir_meta($1)', [JSON.stringify({id: 'wamid.3', phone_id: '123456789', telefono: '51987654321',
   nombre: 'Ana Lead', fecha: new Date().toISOString(), consulta: 'Quiero hablar con una persona'})]);
-const t = (await q('SELECT public.lr_acrm_bot_respondio($1,$2,NULL,NULL,NULL,true) AS r', [lead, 'Voy a transferir tu consulta a uno de nuestros asesores para que te atienda directamente.']))[0].r;
+const t = (await q('SELECT public.lr_acrm_bot_respondio($1,$2,NULL,NULL,NULL,true) AS r', [lead, 'Le paso tu consulta a un compañero del equipo para que te atienda directamente. Te escribe en breve.']))[0].r;
 assert.equal(t.respuestas_cerradas, 0, 'transferir no cierra la tarea: la respuesta la debe una persona');
 assert.equal((await q("SELECT count(*)::int n FROM public.lr_acrm_acciones WHERE captura=$1 AND tipo='respuesta' AND estado='pendiente'", [lead]))[0].n, 1);
 

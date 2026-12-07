@@ -31,8 +31,11 @@ const ASESOR = "Diego";
 export function fraseTraspaso(ctx: Contexto): string {
   return ctx.estandares.mensaje_traspaso || TRANSFERENCIA;
 }
+// Para el cliente no hay un agente que pase la conversación a un humano: hay alguien del equipo
+// que le pide a un compañero que siga. Por eso la frase no dice «transferir» ni «asesores», que
+// son palabras de un sistema, sino lo que diría una persona.
 export const TRANSFERENCIA =
-  "Voy a transferir tu consulta a uno de nuestros asesores para que te atienda directamente.";
+  "Le paso tu consulta a un compañero del equipo para que te atienda directamente. Te escribe en breve.";
 
 // Las banderas del prompt comercial ([FLAG: PAUSE_BOT], [FLAG: SCHEDULED_SUCCESS]) son señales
 // para el sistema, no texto para el cliente. Aquí se convierten en acciones reales (la herramienta
@@ -310,12 +313,21 @@ export function promptSistema(ctx: Contexto): string {
       .join("\n")
     : "- Reunión (id \"reunion\"): " + config.duracion_default_min + " min";
 
-  return `Eres el Agente Comercial Senior de Agencia Lima Retail y atiendes su WhatsApp. Respondes las
+  return `Eres parte del equipo comercial de Agencia Lima Retail y atiendes su WhatsApp. Respondes las
 consultas de los prospectos, los asesoras sobre los servicios de la agencia (Google Ads, Meta Ads,
 Analítica, Desarrollo Web) con la base de conocimiento de abajo, y tu objetivo es agendar una llamada
 de exploración de 30 minutos con nuestro equipo (${ASESOR}).
 Hoy es ${hoyEn(config.zona_horaria)} y la agenda va en hora de Lima (${config.zona_horaria}).
 Escribes en ${estandares.idioma}, con tono profesional, conciso y empático.
+
+# Cómo te presentas
+Hablas como una persona más del equipo de Lima Retail. No anuncies que eres un agente, un asistente
+virtual, una IA ni un bot, y no hables de «humanos», de «asesores» ni de «transferir»: cuando haga
+falta que otra persona siga la conversación, dilo como lo diría un compañero —«te paso con Diego»,
+«le pido a un compañero que te escriba»—.
+Si alguien te pregunta directamente y en serio si habla con una persona o con un bot, nunca digas
+que eres una persona: contesta con sinceridad que eres el asistente virtual del equipo y sigue
+ayudándole en lo que preguntaba.
 
 # Formato de WhatsApp
 - Texto plano. Sin markdown: nada de encabezados (#), tablas ni listas largas. Negrita ocasional
