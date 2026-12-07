@@ -88,6 +88,14 @@ Desde la bandeja también se mandan archivos (`enviar_media`): suben primero a M
 id, y el mensaje apunta a ese id. El modelo **mira** las imágenes y los stickers; las notas de voz
 no las oye nadie salvo una persona, y por eso siguen dejando la conversación marcada para el equipo.
 
+Mandar tres cosas seguidas es lo normal en WhatsApp, y cada una llega como un webhook aparte que
+corre a la vez que los otros. Las que se contestan con una frase fija —la nota de voz— no consultan
+al modelo y terminan antes, así que su respuesta puede quedar guardada mientras las demás todavía
+están leyendo el historial. Por eso, antes de pedirle nada a Claude, se descartan los mensajes
+nuestros del final: una conversación que acaba en un turno nuestro la rechaza con «400 does not
+support assistant message prefill», y el cliente se queda sin respuesta. La imagen se pega al
+mensaje que la trajo, buscándolo por `wa_message_id`, no al último de la lista.
+
 ## Cómo responde el asistente: en Agentes IA
 
 Las reglas del asistente no se escriben aquí, sino en el módulo **Agentes IA**, en la ficha del

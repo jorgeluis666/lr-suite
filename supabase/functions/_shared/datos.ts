@@ -83,7 +83,11 @@ export type Conversacion = {
   reserva_pendiente?: Record<string, unknown>;
 };
 
-export type Mensaje = { rol: "cliente" | "asistente" | "equipo"; texto: string };
+export type Mensaje = {
+  rol: "cliente" | "asistente" | "equipo";
+  texto: string;
+  wa_message_id?: string | null;
+};
 
 export async function leerConfig(): Promise<Config> {
   const { data, error } = await db()
@@ -263,7 +267,7 @@ export async function guardarMensajePropio(
 export async function historial(waId: string, limite = 20): Promise<Mensaje[]> {
   const { data, error } = await db()
     .from("lr_suite_agenda_mensajes")
-    .select("rol, texto")
+    .select("rol, texto, wa_message_id")
     .eq("wa_id", waId)
     .order("creado_at", { ascending: false })
     .limit(limite);

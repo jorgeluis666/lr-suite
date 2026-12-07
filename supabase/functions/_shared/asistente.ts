@@ -865,17 +865,32 @@ export async function redactar(
     content: m.texto,
   }));
 
-  // La imagen va pegada al último mensaje del cliente, que es el que la trajo: así el modelo la
-  // mira junto con el pie de foto en vez de recibirla suelta. Solo la del turno de ahora; las de
-  // mensajes anteriores no se vuelven a subir, que se pagan cada vez.
-  const ultimo = mensajes[mensajes.length - 1];
-  if (ctx.imagen && ultimo?.role === "user" && typeof ultimo.content === "string") {
-    ultimo.content = [
+  // La conversación tiene que acabar en un mensaje del cliente: si acaba en uno nuestro, el modelo
+  // lo toma por un turno suyo a medio escribir y responde 400 «does not support assistant message
+  // prefill». Pasa de verdad cuando llegan varios mensajes seguidos: el 7-12-2026 un sticker, una
+  // nota de voz y un emoji entraron en dos segundos, la respuesta fija a la nota de voz —que no
+  // consulta al modelo y por eso es la más rápida— se guardó antes de que los otros dos leyeran el
+  // historial, y los dos se quedaron sin contestar. Lo nuestro del final sobra para redactar: lo
+  // que hay que responder es lo último que dijo el cliente.
+  if (mensajes.some((m) => m.role === "user")) {
+    while (mensajes.length && mensajes[mensajes.length - 1].role !== "user") mensajes.pop();
+  }
+
+  // La imagen va pegada al mensaje que la trajo —el de este turno—, no al último sin más: con
+  // varios mensajes a la vez el último puede ser otro. Así el modelo la mira junto con su pie de
+  // foto en vez de recibirla suelta. Solo la del turno de ahora; las de mensajes anteriores no se
+  // vuelven a subir, que se pagan cada vez.
+  const indiceTurno = previos.findIndex((m) => m.wa_message_id && m.wa_message_id === ctx.turno);
+  const destino = indiceTurno >= 0 && indiceTurno < mensajes.length
+    ? mensajes[indiceTurno]
+    : mensajes[mensajes.length - 1];
+  if (ctx.imagen && destino?.role === "user" && typeof destino.content === "string") {
+    destino.content = [
       {
         type: "image",
         source: { type: "base64", media_type: ctx.imagen.mime as any, data: ctx.imagen.base64 },
       },
-      { type: "text", text: ultimo.content },
+      { type: "text", text: destino.content },
     ];
   }
 
