@@ -789,6 +789,10 @@ function mount(element, db, { llamar: fn } = {}) {
  render();
  void cargar();
  void cargarCatalogo();
+ // La tabla de mensaje por segmento vive en la pantalla de entrada, no detrás de «Nueva»: sin
+ // esta carga se quedaba para siempre en «Leyendo las etiquetas…» hasta que alguien pulsaba otro
+ // botón. Es lo que se veía desde que se añadió la tabla.
+ void cargarEtiquetas();
 }
 
 window.LRACRMTandas = {

@@ -275,4 +275,35 @@ assert.match(px.texto, /^lunes 7 de diciembre$/, 'y el próximo es el lunes, sin
 px = lima('2026-12-12T04:30:00Z');                          // viernes 23:30 en Lima, sábado en UTC
 assert.equal(px.hoyEsDeEnvio, true, 'viernes por la noche en Lima sigue siendo viernes');
 
+// ── Al abrir la sección, la tabla de segmentos se llena sola ─────────────
+// Se quedó una semana en «Leyendo las etiquetas…» porque solo cargaba al pulsar «Nueva». Una
+// prueba que monta el panel entero es la única que lo habría visto.
+{
+  const pedidos = [];
+  const consulta = (tabla) => {
+    const q = {select: () => q, eq: () => q, order: () => q, limit: () => q,
+      then: (ok) => ok({error: null, data: tabla === 'lr_acrm_etiquetas'
+        ? [{id: 'wa_caliente', nombre: 'Caliente', que: 'Hasta 7 días', estado: 'envio', plantilla: 'lr_lead_nuevo_b',
+            plantilla_aprobada: '', aprobada_en: null, nota: ''}]
+        : []})};
+    pedidos.push('from:' + tabla);
+    return q;
+  };
+  const falso = {
+    from: consulta,
+    rpc: (nombre) => { pedidos.push('rpc:' + nombre); return Promise.resolve({error: null,
+      data: nombre === 'lr_acrm_alcance_todas' ? {wa_caliente: {leads: 6, con_telefono: 6, pendientes: 6}} : {}}); }
+  };
+  const raiz = document.createElement('div');
+  document.body.appendChild(raiz);
+  T.mount(raiz, falso, {llamar: async () => ({plantillas: []})});
+  await new Promise((r) => setTimeout(r, 60));
+  assert.ok(pedidos.includes('rpc:lr_acrm_alcance_todas'), 'al montar pide cuántos hay en cada segmento');
+  assert.ok(!raiz.textContent.includes('Leyendo las etiquetas'), 'y la tabla deja de decir «Leyendo»');
+  assert.match(raiz.textContent, /Caliente/, 'con el segmento a la vista');
+  assert.match(raiz.textContent, /6 pendientes de este reenganche/, 'y cuántos están pendientes de su reenganche');
+  assert.match(raiz.textContent, /Los reenganches salen un lunes o un viernes/, 'con el próximo día de envío');
+  T.unmount();
+}
+
 console.log('tandas.mjs: todo en orden');
