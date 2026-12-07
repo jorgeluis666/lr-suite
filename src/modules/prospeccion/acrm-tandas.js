@@ -436,7 +436,7 @@ async function subirPlantillas() {
 // ── Pintar ────────────────────────────────────────────────────────────────
 function listaHtml() {
  if (!tandas.length) {
-  return `<p class="acrm-tanda-vacio">Todavía no hay ninguna tanda. La primera se arma pegando la lista de contactos con su frase.</p>`;
+  return `<p class="acrm-tanda-vacio">Todavía no hay ninguna tanda. Se arma desde un segmento, con su mensaje aprobado, o pegando una lista con la frase de cada contacto.</p>`;
  }
  return `<ul class="acrm-tanda-lista">${tandas.map((t) => `
   <li><button type="button" class="acrm-tanda-item ${t.id === sel ? 'sel' : ''}" data-tanda="${esc(t.id)}" aria-pressed="${t.id === sel}">
