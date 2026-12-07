@@ -7628,10 +7628,29 @@
       }
 
       .acrm-wa-icono {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         padding-right: 9px;
         padding-left: 9px;
-        font-size: 15px;
         line-height: 1;
+      }
+
+      .acrm-wa-icono svg {
+        width: 17px;
+        height: 17px;
+        stroke: currentColor;
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        fill: none;
+      }
+
+      /* El botón del emoji se queda marcado mientras la rejilla está abierta. */
+      .acrm-wa-icono[aria-pressed="true"] {
+        border-color: var(--green-line);
+        background: var(--green-soft);
+        color: var(--green);
       }
 
       .agenda-obs {
@@ -32974,6 +32993,12 @@
         "💳", "🛒", "🎯", "🚀", "🏆", "🤔", "😂", "😢"
       ];
 
+      // Los dos botones de la caja van dibujados, no con un emoji. El clip de Windows (📎) es
+      // plateado pálido: sobre el botón blanco casi no se ve, y al lado de una carita de color
+      // parecía que algo no había cargado. Dos iconos de línea del mismo trazo se leen siempre.
+      const ACRM_WA_ICONO_EMOJI = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.6"/><path d="M8.6 14.3a4.3 4.3 0 0 0 6.8 0"/><path d="M9.3 9.8v.6M14.7 9.8v.6"/></svg>`;
+      const ACRM_WA_ICONO_CLIP = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18.4 11.3 12 17.7a4.2 4.2 0 0 1-5.9-5.9l6.9-6.9a2.8 2.8 0 0 1 3.9 3.9l-6.9 6.9a1.4 1.4 0 0 1-2-2l6.4-6.4"/></svg>`;
+
       // ── La ventana de 24 horas ───────────────────────────────────────────
       // WhatsApp solo deja escribir texto libre durante las 24 horas siguientes al último mensaje
       // del cliente. Pasadas, únicamente una plantilla aprobada vuelve a abrir la conversación.
@@ -33048,8 +33073,8 @@
                 <button class="btn primary compacto" type="button" data-acrm-wa-enviar ${enviando ? "disabled" : ""}>
                   ${enviando ? "Enviando…" : adjunto ? "Enviar el archivo" : "Enviar por WhatsApp"}
                 </button>
-                <button class="btn compacto acrm-wa-icono" type="button" data-acrm-wa-emoji title="Emoji" aria-pressed="${acrmWa.emoji ? "true" : "false"}">🙂</button>
-                <button class="btn compacto acrm-wa-icono" type="button" data-acrm-wa-adjuntar title="Adjuntar una imagen, un audio o un documento (hasta 4 MB)" ${enviando ? "disabled" : ""}>📎</button>
+                <button class="btn compacto acrm-wa-icono" type="button" data-acrm-wa-emoji title="Emoji" aria-label="Emoji" aria-pressed="${acrmWa.emoji ? "true" : "false"}">${ACRM_WA_ICONO_EMOJI}</button>
+                <button class="btn compacto acrm-wa-icono" type="button" data-acrm-wa-adjuntar title="Adjuntar una imagen, un audio o un documento (hasta 4 MB)" aria-label="Adjuntar un archivo" ${enviando ? "disabled" : ""}>${ACRM_WA_ICONO_CLIP}</button>
                 <input type="file" id="acrmWaArchivo" accept="image/*,audio/*,video/mp4,.pdf,.doc,.docx,.xls,.xlsx,.csv" hidden />
                 <span class="small muted">Quedan ${acrmWaRestan(ventana.restan)} para responder con texto libre.</span>
                 ${humano ? "" : `<span class="small muted">El asistente sigue respondiendo solo; tómala si quieres que deje de hacerlo.</span>`}
