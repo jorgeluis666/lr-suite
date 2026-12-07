@@ -13,7 +13,7 @@
                                  se reproduce con un <video> desde un blob (de ahí media-src blob:)
          SI SE CAMBIA EL PROYECTO DE SUPABASE hay que actualizar esta línea Y lr-suite-config.js;
          si solo se cambia el config, el login y el tiempo real dejan de funcionar para todos. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://brfsipssqfsuoplxxcth.supabase.co https://drive.google.com https://*.googleusercontent.com; font-src 'self'; connect-src 'self' https://brfsipssqfsuoplxxcth.supabase.co wss://brfsipssqfsuoplxxcth.supabase.co https://docs.google.com https://drive.google.com https://drive.usercontent.google.com https://*.googleusercontent.com; frame-src 'none'; media-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://brfsipssqfsuoplxxcth.supabase.co https://drive.google.com https://*.googleusercontent.com; font-src 'self'; connect-src 'self' https://brfsipssqfsuoplxxcth.supabase.co wss://brfsipssqfsuoplxxcth.supabase.co https://docs.google.com https://drive.google.com https://drive.usercontent.google.com https://*.googleusercontent.com; frame-src 'none'; media-src 'self' blob: https://brfsipssqfsuoplxxcth.supabase.co; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>LR Suite</title>
     <link rel="icon" type="image/png" href="./assets/favicon-32.png" />
@@ -7496,6 +7496,142 @@
         margin-bottom: 3px;
         color: var(--subtle);
         font-size: 11px;
+      }
+
+      /* Lo que viene dentro de la burbuja cuando el mensaje trae un adjunto. La burbuja es
+         pre-wrap, así que los bloques van en display:block para que no arrastren espacios. */
+      .agenda-msg-foto {
+        display: block;
+        margin: 2px 0;
+        overflow: hidden;
+        border-radius: 8px;
+      }
+
+      .agenda-msg-foto img {
+        display: block;
+        max-width: 100%;
+        max-height: 260px;
+        object-fit: contain;
+      }
+
+      /* Ancho fijo, no 100%: la burbuja se mide por su contenido, así que un ancho en porcentaje
+         se resuelve contra una caja que todavía no existe y el reproductor sale de 30 px. */
+      .agenda-msg-audio,
+      .agenda-msg-video {
+        display: block;
+        width: 280px;
+        max-width: 100%;
+        margin: 2px 0;
+      }
+
+      .agenda-msg-video {
+        max-height: 260px;
+        border-radius: 8px;
+      }
+
+      .agenda-msg-doc {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 2px 0;
+        padding: 7px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fff;
+        color: var(--ink);
+        font-size: 12px;
+        text-decoration: none;
+        white-space: normal;
+      }
+
+      .agenda-msg-doc:hover { border-color: var(--green-line); }
+      .agenda-msg-doc span { overflow: hidden; text-overflow: ellipsis; }
+      .agenda-msg-doc b { flex: none; color: var(--subtle); font-weight: 500; }
+
+      .agenda-msg-nota {
+        display: block;
+        color: var(--subtle);
+        font-size: 12px;
+        font-style: italic;
+      }
+
+      /* El selector de emoji y el archivo elegido, debajo de la caja de respuesta. */
+      .acrm-wa-emojis {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px;
+        max-height: 128px;
+        overflow-y: auto;
+        padding: 6px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fff;
+      }
+
+      .acrm-wa-emojis button {
+        width: 30px;
+        height: 30px;
+        border: 0;
+        border-radius: 6px;
+        background: none;
+        font-size: 17px;
+        line-height: 1;
+        cursor: pointer;
+      }
+
+      .acrm-wa-emojis button:hover { background: #f1f5f9; }
+
+      .acrm-wa-adjunto {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fff;
+      }
+
+      .acrm-wa-adjunto img {
+        width: 44px;
+        height: 44px;
+        flex: none;
+        border-radius: 6px;
+        object-fit: cover;
+      }
+
+      .acrm-wa-adjunto-icono {
+        display: grid;
+        width: 44px;
+        height: 44px;
+        flex: none;
+        place-items: center;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        color: var(--subtle);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.3px;
+      }
+
+      .acrm-wa-adjunto-datos {
+        display: grid;
+        flex: 1;
+        min-width: 0;
+        gap: 1px;
+      }
+
+      .acrm-wa-adjunto-datos strong {
+        overflow: hidden;
+        font-size: 13px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .acrm-wa-icono {
+        padding-right: 9px;
+        padding-left: 9px;
+        font-size: 15px;
+        line-height: 1;
       }
 
       .agenda-obs {
@@ -30192,6 +30328,12 @@
         }, "No se pudo abrir la conversación");
         if (datos) agendaChat = datos;
         agendaRerender();
+        // Los adjuntos del hilo, con el mismo caché que usa la bandeja del CRM: es la misma
+        // conversación vista desde otro módulo y no tiene sentido firmar dos veces lo mismo.
+        if (datos?.mensajes?.length) {
+          await acrmWaMediaFirmarDe(datos.mensajes);
+          agendaRerender();
+        }
       }
 
       async function cargarAgendaConfig() {
@@ -30678,7 +30820,7 @@
                   <div class="agenda-mensajes">
                     ${(agendaChat?.mensajes || [])
                       // Sin saltos ni sangría dentro de la burbuja: es pre-wrap y los dibujaría.
-                      .map((mensaje) => `<div class="agenda-msg ${escapeHtml(mensaje.rol)}"><span class="agenda-msg-quien">${mensaje.rol === "cliente" ? "Cliente" : mensaje.rol === "equipo" ? escapeHtml(mensaje.enviado_por || "Equipo") : "Asistente"} · ${escapeHtml(agendaHora(mensaje.creado_at))}</span>${escapeHtml(mensaje.texto)}</div>`)
+                      .map((mensaje) => `<div class="agenda-msg ${escapeHtml(mensaje.rol)}"><span class="agenda-msg-quien">${mensaje.rol === "cliente" ? "Cliente" : mensaje.rol === "equipo" ? escapeHtml(mensaje.enviado_por || "Equipo") : "Asistente"} · ${escapeHtml(agendaHora(mensaje.creado_at))}</span>${acrmWaMediaHtml(mensaje)}${escapeHtml(acrmWaTextoMsg(mensaje))}</div>`)
                       .join("") || `<p class="empty">${agendaChat ? "Sin mensajes." : "Cargando…"}</p>`}
                   </div>
                   ${agendaVentanaHtml()}
@@ -32809,8 +32951,28 @@
         plantillasError: "",
         plantillasPedido: false,
         plantilla: "",     // la elegida
-        vars: []           // lo escrito en sus variables, para que un repintado no lo borre
+        vars: [],          // lo escrito en sus variables, para que un repintado no lo borre
+        // Los adjuntos. media guarda ruta del bucket → URL firmada, que se piden todas de una vez
+        // al abrir la conversación y caducan en una hora; adjunto es lo que está elegido para
+        // enviar, antes de mandarlo; emoji, si el selector está desplegado.
+        media: {},
+        adjunto: null,
+        emoji: false,
+        // Lo que está escrito en la caja. Hace falta guardarlo porque la bandeja se repinta
+        // entera: abrir el selector de emoji o elegir un archivo borraría el texto a medias.
+        borrador: ""
       };
+
+      // Los emoji de la caja de respuesta. No es un selector completo a propósito: un teclado de
+      // tres mil caracteres con buscador es una librería entera y aquí se escribe a clientes, no
+      // se decora. Son los que de verdad se usan contestando, en el orden en que se usan.
+      const ACRM_WA_EMOJIS = [
+        "🙂", "😀", "😄", "😅", "😉", "😊", "🥰", "😍", "🤗", "🤝", "👍", "👌",
+        "🙌", "👏", "🙏", "💪", "✌️", "👋", "❤️", "🧡", "💙", "✨", "🎉", "🥳",
+        "🔥", "⭐", "💯", "✅", "☑️", "❌", "⚠️", "❗", "❓", "💡", "📌", "📝",
+        "📅", "⏰", "⌛", "📞", "📲", "💬", "📧", "📎", "📄", "📊", "📈", "💰",
+        "💳", "🛒", "🎯", "🚀", "🏆", "🤔", "😂", "😢"
+      ];
 
       // ── La ventana de 24 horas ───────────────────────────────────────────
       // WhatsApp solo deja escribir texto libre durante las 24 horas siguientes al último mensaje
@@ -32859,16 +33021,36 @@
       function acrmWaEnviarHtml(humano) {
         const ventana = acrmWaVentana();
         if (ventana.abierta) {
+          const adjunto = acrmWa.adjunto;
+          const enviando = acrmWa.ocupado === "enviar";
           return `
             <div class="agenda-form" style="grid-template-columns:minmax(0,1fr)">
               <label class="agenda-field">
                 <span>Responder a mano (sale del número de la agencia)</span>
-                <textarea class="agenda-area" id="acrmWaRespuesta" placeholder="Escribe la respuesta… (Enter envía)" title="Enter envía el mensaje; Mayús+Enter salta de línea."></textarea>
+                <textarea class="agenda-area" id="acrmWaRespuesta" placeholder="${adjunto ? "Escribe un pie para el archivo (opcional)…" : "Escribe la respuesta… (Enter envía)"}" title="Enter envía el mensaje; Mayús+Enter salta de línea.">${escapeHtml(acrmWa.borrador)}</textarea>
               </label>
+              ${acrmWa.emoji
+                ? `<div class="acrm-wa-emojis" role="group" aria-label="Emoji">
+                     ${ACRM_WA_EMOJIS.map((e) => `<button type="button" data-acrm-wa-emoji-poner="${escapeHtml(e)}" title="${escapeHtml(e)}">${e}</button>`).join("")}
+                   </div>`
+                : ""}
+              ${adjunto
+                ? `<div class="acrm-wa-adjunto">
+                     ${adjunto.previo ? `<img src="${escapeHtml(adjunto.previo)}" alt="" />` : `<span class="acrm-wa-adjunto-icono">${escapeHtml(adjunto.clase === "audio" ? "♪" : adjunto.clase === "video" ? "▶" : (adjunto.nombre.match(/\.([a-z0-9]{1,4})$/i)?.[1] || "doc").toUpperCase())}</span>`}
+                     <span class="acrm-wa-adjunto-datos">
+                       <strong>${escapeHtml(adjunto.nombre)}</strong>
+                       <span class="small muted">${escapeHtml(ACRM_WA_CLASE_TEXTO[adjunto.clase] || "un archivo")}${adjunto.peso ? ` · ${escapeHtml(adjunto.peso)}` : ""}</span>
+                     </span>
+                     <button class="btn compacto" type="button" data-acrm-wa-adjunto-quitar ${enviando ? "disabled" : ""}>Quitar</button>
+                   </div>`
+                : ""}
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn primary compacto" type="button" data-acrm-wa-enviar ${acrmWa.ocupado === "enviar" ? "disabled" : ""}>
-                  ${acrmWa.ocupado === "enviar" ? "Enviando…" : "Enviar por WhatsApp"}
+                <button class="btn primary compacto" type="button" data-acrm-wa-enviar ${enviando ? "disabled" : ""}>
+                  ${enviando ? "Enviando…" : adjunto ? "Enviar el archivo" : "Enviar por WhatsApp"}
                 </button>
+                <button class="btn compacto acrm-wa-icono" type="button" data-acrm-wa-emoji title="Emoji" aria-pressed="${acrmWa.emoji ? "true" : "false"}">🙂</button>
+                <button class="btn compacto acrm-wa-icono" type="button" data-acrm-wa-adjuntar title="Adjuntar una imagen, un audio o un documento (hasta 4 MB)" ${enviando ? "disabled" : ""}>📎</button>
+                <input type="file" id="acrmWaArchivo" accept="image/*,audio/*,video/mp4,.pdf,.doc,.docx,.xls,.xlsx,.csv" hidden />
                 <span class="small muted">Quedan ${acrmWaRestan(ventana.restan)} para responder con texto libre.</span>
                 ${humano ? "" : `<span class="small muted">El asistente sigue respondiendo solo; tómala si quieres que deje de hacerlo.</span>`}
               </div>
@@ -32985,9 +33167,81 @@
         if (!client) return;
         acrmWa.wa = wa;
         acrmWa.mensajes = null;
+        acrmWa.adjunto = null;
+        acrmWa.emoji = false;
         acrmWaPintar();
         acrmWa.mensajes = (await window.LRACRMLeads.chatWhatsapp(client, wa)) || [];
         acrmWaPintar();
+        await acrmWaMediaFirmar();
+      }
+
+      // ── Los adjuntos del hilo ────────────────────────────────────────────────
+      // En la tabla solo está la ruta dentro del bucket privado: el archivo no se puede pedir sin
+      // una URL firmada, y esas caducan, así que no se guardan en ninguna parte. Se piden todas
+      // juntas al abrir la conversación —una llamada, no una por imagen— y se recuerdan mientras
+      // la pestaña siga abierta.
+      const acrmWaMediaFirmar = () => acrmWaMediaFirmarDe(acrmWa.mensajes);
+
+      async function acrmWaMediaFirmarDe(mensajes) {
+        const rutas = (mensajes || [])
+          .map((m) => m.media_ruta)
+          .filter((ruta) => ruta && !acrmWa.media[ruta]);
+        if (!rutas.length) return;
+        try {
+          const salida = await agendaLlamar("media_urls", { rutas: [...new Set(rutas)] });
+          Object.assign(acrmWa.media, salida.urls || {});
+        } catch (error) {
+          console.warn("No se pudieron firmar los adjuntos de la conversación.", error);
+        }
+        acrmWaPintar();
+      }
+
+      const ACRM_WA_CLASE_TEXTO = {
+        imagen: "una imagen",
+        sticker: "un sticker",
+        audio: "una nota de voz",
+        video: "un video",
+        documento: "un documento",
+        otro: "un archivo"
+      };
+
+      function acrmWaPeso(bytes) {
+        const n = Number(bytes) || 0;
+        if (!n) return "";
+        return n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / (1024 * 1024)).toFixed(1)} MB`;
+      }
+
+      // Lo que se dibuja dentro de la burbuja además del texto. El video y la nota de voz van con
+      // preload="none" a propósito: el plan de Supabase cobra el tráfico de salida y abrir una
+      // conversación no tiene por qué descargar todos sus audios.
+      function acrmWaMediaHtml(m) {
+        if (!m.media_clase) return "";
+        const que = ACRM_WA_CLASE_TEXTO[m.media_clase] || "un archivo";
+        if (!m.media_ruta) return `<span class="agenda-msg-nota">Llegó ${escapeHtml(que)}, pero no se pudo guardar.</span>`;
+        const url = acrmWa.media[m.media_ruta];
+        if (!url) return `<span class="agenda-msg-nota">Cargando ${escapeHtml(que)}…</span>`;
+        // Todo en una sola línea y sin espacios sueltos: la burbuja es pre-wrap, así que un salto
+        // de línea y la sangría del código se dibujarían dentro del mensaje.
+        const nombre = m.media_archivo || "";
+        if (m.media_clase === "imagen" || m.media_clase === "sticker") {
+          return `<a class="agenda-msg-foto" href="${escapeHtml(url)}" target="_blank" rel="noopener" title="Abrir en grande"><img src="${escapeHtml(url)}" alt="${escapeHtml(nombre || que)}" loading="lazy" /></a>`;
+        }
+        if (m.media_clase === "audio") {
+          return `<audio class="agenda-msg-audio" controls preload="none" src="${escapeHtml(url)}"></audio>`;
+        }
+        if (m.media_clase === "video") {
+          return `<video class="agenda-msg-video" controls preload="none" src="${escapeHtml(url)}"></video>`;
+        }
+        const peso = acrmWaPeso(m.media_bytes);
+        return `<a class="agenda-msg-doc" href="${escapeHtml(url)}" target="_blank" rel="noopener" download="${escapeHtml(nombre || "archivo")}"><span>${escapeHtml(nombre || que)}</span>${peso ? `<b>${escapeHtml(peso)}</b>` : ""}</a>`;
+      }
+
+      // El texto de la burbuja. Cuando el mensaje era solo un adjunto, el hilo guarda una marca
+      // como «(imagen)»: con la imagen ya dibujada al lado, repetirla es ruido.
+      function acrmWaTextoMsg(m) {
+        const texto = m.texto || "";
+        if (m.media_clase && /^\((imagen|sticker|audio|video|documento|otro)\)$/.test(texto)) return "";
+        return texto;
       }
 
       // ── Aviso del sistema cuando un lead escribe ─────────────────────────────
@@ -33374,7 +33628,7 @@
                 ? acrmWa.mensajes
                   // En una sola línea y sin espacios sueltos: la burbuja es pre-wrap, así que un
                   // salto de línea y la sangría del código se dibujarían dentro del mensaje.
-                  .map((m) => `<div class="agenda-msg ${escapeHtml(m.rol)}"><span class="agenda-msg-quien">${m.rol === "cliente" ? "Cliente" : m.rol === "equipo" ? escapeHtml(m.enviado_por || "Equipo") : "Asistente"} · ${escapeHtml(agendaHora(m.creado_at))}</span>${escapeHtml(m.texto)}</div>`)
+                  .map((m) => `<div class="agenda-msg ${escapeHtml(m.rol)}"><span class="agenda-msg-quien">${m.rol === "cliente" ? "Cliente" : m.rol === "equipo" ? escapeHtml(m.enviado_por || "Equipo") : "Asistente"} · ${escapeHtml(agendaHora(m.creado_at))}</span>${acrmWaMediaHtml(m)}${escapeHtml(acrmWaTextoMsg(m))}</div>`)
                   .join("")
                 : `<p class="empty">Sin mensajes.</p>`}
           </div>
@@ -33583,13 +33837,31 @@
         });
 
         const enviarRespuesta = async () => {
-          const texto = document.getElementById("acrmWaRespuesta")?.value?.trim();
-          if (!texto || acrmWa.ocupado) return;
+          const texto = (document.getElementById("acrmWaRespuesta")?.value || "").trim();
+          const adjunto = acrmWa.adjunto;
+          // Con un archivo elegido, el texto es su pie y puede ir vacío. Sin archivo, un mensaje
+          // vacío no se envía.
+          if ((!texto && !adjunto) || acrmWa.ocupado) return;
+          acrmWa.borrador = texto;
           acrmWa.ocupado = "enviar";
+          acrmWa.error = "";
           acrmWaPintar();
           try {
-            await agendaLlamar("enviar", { wa_id: acrmWa.wa, texto });
+            if (adjunto) {
+              await agendaLlamar("enviar_media", {
+                wa_id: acrmWa.wa,
+                nombre: adjunto.nombre,
+                mime: adjunto.mime,
+                base64: await acrmWaBase64(adjunto.file),
+                pie: texto
+              });
+              acrmWaAdjuntoQuitar();
+            } else {
+              await agendaLlamar("enviar", { wa_id: acrmWa.wa, texto });
+            }
             acrmWa.ocupado = "";
+            acrmWa.borrador = "";
+            acrmWa.emoji = false;
             await acrmWaAbrirChat(acrmWa.wa);
           } catch (error) {
             acrmWa.ocupado = "";
@@ -33606,6 +33878,102 @@
           if (evento.key !== "Enter" || evento.shiftKey || evento.isComposing) return;
           evento.preventDefault();
           void enviarRespuesta();
+        });
+        // Lo escrito se guarda en el estado porque la bandeja se repinta entera: sin esto, abrir
+        // el selector de emoji o elegir un archivo borraría el mensaje a medio escribir.
+        caja.querySelector("#acrmWaRespuesta")?.addEventListener("input", (evento) => {
+          acrmWa.borrador = evento.target.value;
+        });
+
+        caja.querySelector("[data-acrm-wa-emoji]")?.addEventListener("click", () => {
+          acrmWa.borrador = document.getElementById("acrmWaRespuesta")?.value ?? acrmWa.borrador;
+          acrmWa.emoji = !acrmWa.emoji;
+          acrmWaPintar();
+          document.getElementById("acrmWaRespuesta")?.focus();
+        });
+
+        // El emoji entra donde está el cursor, no al final: se escribe «listo 👍 lo vemos» sin
+        // tener que recolocar nada a mano.
+        caja.querySelectorAll("[data-acrm-wa-emoji-poner]").forEach((boton) =>
+          boton.addEventListener("click", () => {
+            const area = document.getElementById("acrmWaRespuesta");
+            if (!area) return;
+            const emoji = boton.dataset.acrmWaEmojiPoner;
+            const desde = area.selectionStart ?? area.value.length;
+            const hasta = area.selectionEnd ?? area.value.length;
+            area.value = `${area.value.slice(0, desde)}${emoji}${area.value.slice(hasta)}`;
+            acrmWa.borrador = area.value;
+            const cursor = desde + emoji.length;
+            area.focus();
+            area.setSelectionRange(cursor, cursor);
+          })
+        );
+
+        caja.querySelector("[data-acrm-wa-adjuntar]")?.addEventListener("click", () => {
+          acrmWa.borrador = document.getElementById("acrmWaRespuesta")?.value ?? acrmWa.borrador;
+          caja.querySelector("#acrmWaArchivo")?.click();
+        });
+        caja.querySelector("[data-acrm-wa-adjunto-quitar]")?.addEventListener("click", () => {
+          acrmWaAdjuntoQuitar();
+          acrmWaPintar();
+        });
+        caja.querySelector("#acrmWaArchivo")?.addEventListener("change", (evento) => {
+          const archivo = evento.target.files?.[0];
+          if (!archivo) return;
+          acrmWaAdjuntoElegir(archivo);
+        });
+      }
+
+      // ── Elegir un archivo para enviar ────────────────────────────────────────
+      // El tope de 4 MB es el del bucket y el de esta ida: el archivo viaja en base64 dentro del
+      // JSON de la función, y lo que pase de ahí no llega. Se avisa aquí, antes de subir nada.
+      const ACRM_WA_ADJUNTO_MAX = 4 * 1024 * 1024;
+
+      function acrmWaAdjuntoQuitar() {
+        if (acrmWa.adjunto?.previo) URL.revokeObjectURL(acrmWa.adjunto.previo);
+        acrmWa.adjunto = null;
+      }
+
+      function acrmWaClaseDeArchivo(mime, nombre) {
+        const limpio = (mime || "").toLowerCase().split(";")[0].trim();
+        if (limpio === "image/webp") return "sticker";
+        if (limpio.startsWith("image/")) return "imagen";
+        if (limpio.startsWith("audio/")) return "audio";
+        if (limpio.startsWith("video/")) return "video";
+        if (limpio) return "documento";
+        return /\.(jpe?g|png|gif)$/i.test(nombre || "") ? "imagen" : "documento";
+      }
+
+      function acrmWaAdjuntoElegir(archivo) {
+        acrmWaAdjuntoQuitar();
+        if (archivo.size > ACRM_WA_ADJUNTO_MAX) {
+          acrmWa.error = `«${archivo.name}» pesa ${acrmWaPeso(archivo.size)} y el tope son 4 MB. Comprímelo o manda un enlace.`;
+          acrmWaPintar();
+          return;
+        }
+        const clase = acrmWaClaseDeArchivo(archivo.type, archivo.name);
+        acrmWa.adjunto = {
+          file: archivo,
+          nombre: archivo.name,
+          mime: archivo.type || "application/octet-stream",
+          clase,
+          peso: acrmWaPeso(archivo.size),
+          // La vista previa de la imagen sale de un blob local: no se sube nada hasta que se envía.
+          previo: clase === "imagen" || clase === "sticker" ? URL.createObjectURL(archivo) : ""
+        };
+        acrmWa.error = "";
+        acrmWaPintar();
+        document.getElementById("acrmWaRespuesta")?.focus();
+      }
+
+      // El archivo en base64, que es como lo recibe la Edge Function. Se usa FileReader en vez de
+      // recorrer los bytes a mano: con 4 MB, un btoa() por trozos en el hilo principal se nota.
+      function acrmWaBase64(archivo) {
+        return new Promise((listo, falla) => {
+          const lector = new FileReader();
+          lector.onerror = () => falla(new Error("No se pudo leer el archivo."));
+          lector.onload = () => listo(String(lector.result || "").split(",")[1] || "");
+          lector.readAsDataURL(archivo);
         });
       }
 

@@ -9,8 +9,9 @@
 // con la firma del App Secret, no con JWT).
 import { anotar, corrida, db, erroresDesde, secreto } from "../_shared/base.ts";
 import {
+  aBase64,
   CLASE_TEXTO,
-  descargarMedia,
+  descargarMediaBytes,
   elModeloLoPuedeVer,
   firmaValida,
   enviarTexto,
@@ -19,8 +20,10 @@ import {
   wabaDeWebhook,
   type Entrante,
 } from "../_shared/whatsapp.ts";
+import { guardarMedia } from "../_shared/media.ts";
 import {
   abrirConversacion,
+  type Adjunto,
   anotarEnAcrm,
   anotarRevision,
   asegurarLeadAcrm,
@@ -55,16 +58,34 @@ async function atender(entrante: Entrante, inicio: number) {
   // anuncios está enseñando justo lo que hay que mirar, y hasta ahora recibía «solo puedo leer
   // mensajes de texto».
   let imagen: { base64: string; mime: string } | undefined;
+  // Y además se guarda una copia en el bucket privado, sea lo que sea: así la bandeja puede
+  // enseñar la foto, poner a sonar la nota de voz o dar el documento a descargar. Antes los bytes
+  // de una imagen se tiraban en cuanto el modelo la había mirado, y en el hilo quedaba «(imagen)».
+  let adjunto: Adjunto | undefined;
   if (entrante.media) {
-    if (elModeloLoPuedeVer(entrante.media)) {
-      const bajada = await descargarMedia(entrante.media.id);
-      if (bajada) {
-        imagen = bajada;
-        // Lo que se guarda en el hilo es el pie de foto, o una marca: el hilo es texto.
+    const nombre = entrante.media.archivo || "";
+    const bajada = await descargarMediaBytes(entrante.media.id);
+    if (bajada) {
+      const mime = bajada.mime || entrante.media.mime;
+      adjunto = {
+        clase: entrante.media.clase,
+        ruta: await guardarMedia(entrante.waId, entrante.waMessageId, bajada.bytes, mime, nombre),
+        mime,
+        archivo: nombre,
+        bytes: bajada.bytes.byteLength,
+      };
+      if (elModeloLoPuedeVer(entrante.media)) {
+        imagen = { base64: aBase64(bajada.bytes), mime };
+        // Lo que se guarda como texto del mensaje es el pie de foto, o una marca: el hilo se lee
+        // como una conversación y el adjunto va en sus propias columnas.
         entrante.texto = entrante.media.pie ||
           (entrante.media.clase === "sticker" ? "(sticker)" : "(imagen)");
       }
+    } else {
+      // Demasiado grande o Meta no lo dio. Queda constancia de que llegó algo.
+      adjunto = { clase: entrante.media.clase, ruta: null, mime: entrante.media.mime, archivo: nombre };
     }
+
     if (!imagen) {
       const que = entrante.media.archivo
         ? `${CLASE_TEXTO[entrante.media.clase]} («${entrante.media.archivo}»)`
@@ -74,6 +95,7 @@ async function atender(entrante: Entrante, inicio: number) {
         entrante.waId,
         entrante.media.pie || `(${entrante.media.clase})`,
         entrante.waMessageId,
+        adjunto,
       );
       if (!nuevo) return;
       await corrida("asistente-webhook", "ok", inicio, { mensaje: entrante.media.clase });
@@ -93,7 +115,12 @@ async function atender(entrante: Entrante, inicio: number) {
   if (!entrante.texto) return;
 
   // Idempotencia: Meta reintenta el mismo webhook y no se contesta dos veces lo mismo.
-  const nuevo = await guardarMensajeCliente(entrante.waId, entrante.texto, entrante.waMessageId);
+  const nuevo = await guardarMensajeCliente(
+    entrante.waId,
+    entrante.texto,
+    entrante.waMessageId,
+    adjunto,
+  );
   if (!nuevo) {
     await anotar("info", "webhook", "mensaje repetido, ignorado", {
       wa_message_id: entrante.waMessageId,

@@ -125,9 +125,9 @@ export function elModeloLoPuedeVer(media: Entrante["media"]): boolean {
 // vale lo que cuesta mirar. Si falla, se devuelve null y la conversación sigue sin la imagen.
 const MEDIA_MAX = 4 * 1024 * 1024;
 
-export async function descargarMedia(
+export async function descargarMediaBytes(
   id: string,
-): Promise<{ base64: string; mime: string } | null> {
+): Promise<{ bytes: Uint8Array; mime: string } | null> {
   try {
     const ficha = await fetch(`https://graph.facebook.com/${GRAPH()}/${id}`, {
       headers: { authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}` },
@@ -146,15 +146,25 @@ export async function descargarMedia(
     if (!archivo.ok) return null;
     const bytes = new Uint8Array(await archivo.arrayBuffer());
     if (bytes.byteLength > MEDIA_MAX) return null;
-
-    let binario = "";
-    for (let i = 0; i < bytes.length; i += 8192) {
-      binario += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    }
-    return { base64: btoa(binario), mime };
+    return { bytes, mime };
   } catch {
     return null;
   }
+}
+
+export function aBase64(bytes: Uint8Array): string {
+  let binario = "";
+  for (let i = 0; i < bytes.length; i += 8192) {
+    binario += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  }
+  return btoa(binario);
+}
+
+export async function descargarMedia(
+  id: string,
+): Promise<{ base64: string; mime: string } | null> {
+  const bajada = await descargarMediaBytes(id);
+  return bajada ? { base64: aBase64(bajada.bytes), mime: bajada.mime } : null;
 }
 
 // Del payload de Meta solo nos interesan los mensajes de texto. Los estados de entrega
@@ -510,6 +520,93 @@ export async function enviarTexto(waId: string, texto: string): Promise<string |
   if (!respuesta.ok) {
     const detalle = cuerpo?.error?.message || `HTTP ${respuesta.status}`;
     throw new Error(`WhatsApp rechazó el mensaje: ${detalle}`);
+  }
+  return cuerpo?.messages?.[0]?.id ?? null;
+}
+
+// ── Mandar un archivo ──────────────────────────────────────────────────────
+// Son dos pasos y en este orden: primero el archivo se sube a Meta, que devuelve un id, y después
+// se manda un mensaje que apunta a ese id. No se puede enviar una URL nuestra: la del bucket es
+// firmada y privada, y Meta tendría que poder abrirla.
+//
+// El id vale 30 días del lado de Meta, pero no se guarda: la copia buena es la del bucket.
+export async function subirMediaAMeta(
+  bytes: Uint8Array,
+  mime: string,
+  nombre: string,
+): Promise<string> {
+  const formulario = new FormData();
+  formulario.append("messaging_product", "whatsapp");
+  formulario.append("type", mime);
+  formulario.append(
+    "file",
+    new Blob([bytes], { type: mime || "application/octet-stream" }),
+    nombre || "archivo",
+  );
+
+  const respuesta = await fetch(
+    `https://graph.facebook.com/${GRAPH()}/${secreto("WHATSAPP_PHONE_ID")}/media`,
+    {
+      method: "POST",
+      headers: { authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}` },
+      body: formulario,
+    },
+  );
+  const cuerpo = await respuesta.json().catch(() => ({}));
+  if (!respuesta.ok || !cuerpo?.id) {
+    const detalle = cuerpo?.error?.message || `HTTP ${respuesta.status}`;
+    throw new Error(`WhatsApp no aceptó el archivo: ${detalle}`);
+  }
+  return String(cuerpo.id);
+}
+
+// El nombre del campo que lleva el adjunto es el propio tipo del mensaje, y cada tipo admite cosas
+// distintas: pie de foto en imagen y video, nombre de archivo en documento, y el sticker no admite
+// ninguna de las dos.
+const TIPO_WA: Record<string, string> = {
+  imagen: "image",
+  sticker: "sticker",
+  audio: "audio",
+  video: "video",
+  documento: "document",
+  otro: "document",
+};
+
+export async function enviarMedia(
+  waId: string,
+  clase: string,
+  mediaId: string,
+  pie = "",
+  archivo = "",
+): Promise<string | null> {
+  const tipo = TIPO_WA[clase] || "document";
+  const adjunto: Record<string, unknown> = { id: mediaId };
+  if (pie && (tipo === "image" || tipo === "video" || tipo === "document")) {
+    adjunto.caption = pie.slice(0, 1000);
+  }
+  if (tipo === "document" && archivo) adjunto.filename = archivo.slice(0, 240);
+
+  const respuesta = await fetch(
+    `https://graph.facebook.com/${GRAPH()}/${secreto("WHATSAPP_PHONE_ID")}/messages`,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: waId,
+        type: tipo,
+        [tipo]: adjunto,
+      }),
+    },
+  );
+  const cuerpo = await respuesta.json().catch(() => ({}));
+  if (!respuesta.ok) {
+    const detalle = cuerpo?.error?.message || `HTTP ${respuesta.status}`;
+    throw new Error(`WhatsApp rechazó el archivo: ${detalle}`);
   }
   return cuerpo?.messages?.[0]?.id ?? null;
 }

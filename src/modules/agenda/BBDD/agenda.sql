@@ -109,6 +109,9 @@ create index if not exists lr_suite_agenda_conversaciones_ultimo_idx
 
 -- wa_message_id: Meta reintenta el mismo webhook, así que el id del mensaje es la defensa
 -- contra contestar dos veces lo mismo.
+-- media_*: el adjunto, cuando el mensaje no es solo texto. media_ruta es la ruta dentro del
+-- bucket privado «wa-media», nunca una URL: las firmadas caducan. Ver la migración
+-- 20261207120000_agenda_media.sql, que es la que crea el bucket y añade esto a una base ya hecha.
 create table if not exists public.lr_suite_agenda_mensajes (
   id bigserial primary key,
   wa_id text not null references public.lr_suite_agenda_conversaciones(wa_id) on delete cascade,
@@ -116,6 +119,11 @@ create table if not exists public.lr_suite_agenda_mensajes (
   texto text not null default '',
   wa_message_id text unique,
   enviado_por text,
+  media_clase text check (media_clase in ('imagen', 'sticker', 'audio', 'video', 'documento', 'otro')),
+  media_ruta text,
+  media_mime text,
+  media_archivo text,
+  media_bytes integer,
   creado_at timestamptz not null default now()
 );
 

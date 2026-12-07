@@ -6,14 +6,18 @@
 import { anotar, db, json, secreto } from "../_shared/base.ts";
 import { createClient } from "@supabase/supabase-js";
 import {
+  CLASE_TEXTO,
   crearPlantilla,
+  enviarMedia,
   enviarPlantilla,
   enviarTexto,
   estadoCanal,
   plantillaRellenada,
   plantillas,
   plantillasTodas,
+  subirMediaAMeta,
 } from "../_shared/whatsapp.ts";
+import { claseDeMime, firmarMedia, guardarMedia, MEDIA_MAX, nombreLimpio } from "../_shared/media.ts";
 import {
   anotarDelEquipoEnAcrm,
   guardarMensajePropio,
@@ -214,6 +218,56 @@ Deno.serve(async (peticion) => {
       await marcarConversacion(waId, { atencion: null });
       await anotar("info", "panel", "mensaje enviado a mano", { por: correo }, waId);
       return respuesta({ ok: true, wa_message_id: id });
+    }
+
+    // ── Adjuntos ──────────────────────────────────────────────────────────
+    // Las URL con las que la bandeja enseña lo que hay en el bucket. Se piden al abrir la
+    // conversación, todas de una vez: una llamada por imagen serían diez idas y vueltas para
+    // pintar un hilo. Caducan en una hora y no se guardan en ninguna tabla.
+    if (accion === "media_urls") {
+      const rutas = Array.isArray(cuerpo.rutas) ? cuerpo.rutas.map((r: unknown) => String(r ?? "")) : [];
+      return respuesta({ ok: true, urls: await firmarMedia(rutas) });
+    }
+
+    // Mandar un archivo desde la bandeja. Llega en base64 porque el panel habla con esta función
+    // en JSON; 4 MB es el tope del bucket y también lo que aguanta este camino sin incomodidad.
+    //
+    // El orden importa: primero a Meta, que es lo que puede fallar y lo que el cliente recibe, y
+    // solo si salió se guarda la copia y se anota en el hilo. Al revés quedaría en la bandeja un
+    // mensaje que el cliente nunca vio.
+    if (accion === "enviar_media") {
+      const waId = String(cuerpo.wa_id || "");
+      const nombre = nombreLimpio(String(cuerpo.nombre || "")) || "archivo";
+      const mime = String(cuerpo.mime || "").split(";")[0].trim();
+      const pie = String(cuerpo.pie || "").trim();
+      if (!waId || !cuerpo.base64) return respuesta({ error: "faltan wa_id o archivo" }, 400);
+
+      let bytes: Uint8Array;
+      try {
+        const crudo = atob(String(cuerpo.base64));
+        bytes = new Uint8Array(crudo.length);
+        for (let i = 0; i < crudo.length; i++) bytes[i] = crudo.charCodeAt(i);
+      } catch {
+        return respuesta({ error: "El archivo no llegó completo. Vuelve a elegirlo." }, 400);
+      }
+      if (!bytes.byteLength) return respuesta({ error: "El archivo está vacío." }, 400);
+      if (bytes.byteLength > MEDIA_MAX) {
+        return respuesta({ error: "El archivo pasa de 4 MB. Comprímelo o manda un enlace." }, 413);
+      }
+
+      const clase = claseDeMime(mime, nombre);
+      const mediaId = await subirMediaAMeta(bytes, mime || "application/octet-stream", nombre);
+      const id = await enviarMedia(waId, clase, mediaId, pie, nombre);
+
+      const ruta = await guardarMedia(waId, id || crypto.randomUUID(), bytes, mime, nombre, "panel");
+      const texto = pie || `(${clase})`;
+      const adjunto = { clase, ruta, mime, archivo: nombre, bytes: bytes.byteLength };
+      await guardarMensajePropio(waId, texto, "equipo", id, correo, adjunto);
+      // En el hilo del lead del CRM va contado con palabras: ahí no se pintan adjuntos.
+      await anotarDelEquipoEnAcrm(waId, pie ? `${pie} (${clase})` : `Le envió ${CLASE_TEXTO[clase]}`, correo);
+      await marcarConversacion(waId, { atencion: null });
+      await anotar("info", "panel", "archivo enviado a mano", { por: correo, clase }, waId);
+      return respuesta({ ok: true, wa_message_id: id, clase, ruta });
     }
 
     // Las plantillas aprobadas de la cuenta, tal como las ve Meta hoy. No se guardan en ninguna

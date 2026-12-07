@@ -73,6 +73,21 @@ al entrar.
 - **Horario y reserva**: horario de atención por día, tipos de reunión, anticipación, tope diario,
   feriados, la zona horaria y el calendario de Google.
 
+## Los adjuntos
+
+Lo que llega por WhatsApp que no es texto —una foto, un sticker, una nota de voz, un PDF— se baja
+de Meta y se guarda en el bucket **privado** `wa-media` de Supabase Storage, con tope de 4 MB por
+archivo. En la tabla de mensajes solo queda la ruta (`media_ruta`), nunca una URL: las firmadas
+caducan. La bandeja del CRM las pide todas juntas al abrir la conversación (`media_urls` de
+`agenda-panel`) y enseña la imagen, pone a sonar el audio o deja descargar el documento.
+
+Una copia y no un proxy a Meta porque Meta borra el archivo a los ~30 días y su URL de descarga
+dura minutos: sin copia, el hilo quedaría roto hacia atrás.
+
+Desde la bandeja también se mandan archivos (`enviar_media`): suben primero a Meta, que devuelve un
+id, y el mensaje apunta a ese id. El modelo **mira** las imágenes y los stickers; las notas de voz
+no las oye nadie salvo una persona, y por eso siguen dejando la conversación marcada para el equipo.
+
 ## Cómo responde el asistente: en Agentes IA
 
 Las reglas del asistente no se escriben aquí, sino en el módulo **Agentes IA**, en la ficha del

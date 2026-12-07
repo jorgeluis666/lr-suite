@@ -16,7 +16,7 @@ amplía el check de etapas de `lr_suite_automation_components` con `asistente`, 
 | `lr_suite_agenda_estandares` | Una fila: tono, idioma, largo máximo, «siempre», «nunca», límites (p. ej. `descuento_max_pct`), cuándo derivar, qué hace falta antes de agendar y la respuesta segura. |
 | `lr_suite_agenda_conocimiento` | Lo que el asistente sabe: servicios, precios, casos, objeciones, preguntas de diagnóstico, FAQ y reglas. |
 | `lr_suite_agenda_conversaciones` | Una por teléfono: nombre, estado (`bot` o `humano`), etapa de la asesoría, resumen y si necesita atención. |
-| `lr_suite_agenda_mensajes` | El historial de cada chat. `wa_message_id` es único: Meta reintenta los webhooks y así no se contesta dos veces. |
+| `lr_suite_agenda_mensajes` | El historial de cada chat. `wa_message_id` es único: Meta reintenta los webhooks y así no se contesta dos veces. Las columnas `media_*` son el adjunto; `media_ruta` apunta al bucket privado `wa-media` de Storage, nunca a una URL. |
 | `lr_suite_agenda_citas` | Las reuniones, con diagnóstico, origen (`asistente` o `equipo`), `google_event_id` y enlace de Meet. |
 | `lr_suite_agenda_revisiones` | Por respuesta: borrador, veredicto del filtro, observaciones y lo que se envió. |
 | `lr_suite_agenda_solicitudes` | Lo que el asistente no resuelve solo: reprogramar, cancelar o una consulta para el equipo. |

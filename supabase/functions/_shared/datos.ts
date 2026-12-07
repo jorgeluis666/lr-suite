@@ -197,17 +197,41 @@ export async function abrirConversacion(waId: string, nombre: string | null): Pr
   return data as Conversacion;
 }
 
+// El adjunto de un mensaje, cuando no es solo texto. ruta es la del bucket privado «wa-media»;
+// null significa «llegó pero no se pudo guardar», y el hilo lo dirá en vez de ofrecer un enlace
+// roto. Ver _shared/media.ts.
+export type Adjunto = {
+  clase: string;
+  ruta: string | null;
+  mime?: string;
+  archivo?: string;
+  bytes?: number;
+};
+
+const columnasMedia = (media?: Adjunto | null) =>
+  media
+    ? {
+      media_clase: media.clase,
+      media_ruta: media.ruta,
+      media_mime: media.mime || null,
+      media_archivo: media.archivo || null,
+      media_bytes: media.bytes ?? null,
+    }
+    : {};
+
 // Idempotencia: si el wa_message_id ya estaba, Meta está reintentando el mismo webhook.
 export async function guardarMensajeCliente(
   waId: string,
   texto: string,
   waMessageId: string,
+  media?: Adjunto | null,
 ): Promise<boolean> {
   const { error } = await db().from("lr_suite_agenda_mensajes").insert({
     wa_id: waId,
     rol: "cliente",
     texto,
     wa_message_id: waMessageId,
+    ...columnasMedia(media),
   });
   if (!error) return true;
   if (error.code === "23505") return false; // unique_violation: ya lo habíamos contestado
@@ -220,6 +244,7 @@ export async function guardarMensajePropio(
   rol: "asistente" | "equipo",
   waMessageId: string | null = null,
   enviadoPor: string | null = null,
+  media?: Adjunto | null,
 ) {
   await db().from("lr_suite_agenda_mensajes").insert({
     wa_id: waId,
@@ -227,6 +252,7 @@ export async function guardarMensajePropio(
     texto,
     wa_message_id: waMessageId,
     enviado_por: enviadoPor,
+    ...columnasMedia(media),
   });
   await db()
     .from("lr_suite_agenda_conversaciones")

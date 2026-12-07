@@ -62,4 +62,68 @@ assert.equal(await W.descargarMedia('m9'), null);
 globalThis.fetch = async () => { throw new Error('sin red'); };
 assert.equal(await W.descargarMedia('m2'), null);
 
-console.log('✓ media: sticker e imagen se leen, lo demás se reconoce, y la descarga lleva el token');
+// ── Mandar un archivo ─────────────────────────────────────────────────────
+// Son dos pasos: el archivo sube a /media y devuelve un id, y el mensaje apunta a ese id. Si se
+// manda el mensaje con el archivo dentro, Meta lo rechaza.
+const enviadas = [];
+globalThis.fetch = async (url, opciones) => {
+  enviadas.push({url: String(url), body: opciones?.body});
+  if (String(url).endsWith('/media')) return {ok: true, json: async () => ({id: 'media-77'})};
+  return {ok: true, json: async () => ({messages: [{id: 'wamid.out'}]})};
+};
+const subido = await W.subirMediaAMeta(new Uint8Array([9, 9]), 'image/png', 'captura.png');
+assert.equal(subido, 'media-77');
+assert.match(enviadas[0].url, /\/555\/media$/, 'la subida va al número, no a /messages');
+
+enviadas.length = 0;
+assert.equal(await W.enviarMedia('51999', 'imagen', 'media-77', 'Mira esto'), 'wamid.out');
+let cuerpo = JSON.parse(enviadas[0].body);
+assert.equal(cuerpo.type, 'image');
+assert.equal(cuerpo.image.id, 'media-77');
+assert.equal(cuerpo.image.caption, 'Mira esto', 'la imagen lleva pie de foto');
+
+// El documento lleva nombre de archivo; el sticker no admite ni pie ni nombre y Meta lo rechaza
+// si se los manda.
+enviadas.length = 0;
+await W.enviarMedia('51999', 'documento', 'media-77', 'la propuesta', 'propuesta.pdf');
+cuerpo = JSON.parse(enviadas[0].body);
+assert.equal(cuerpo.document.filename, 'propuesta.pdf');
+enviadas.length = 0;
+await W.enviarMedia('51999', 'sticker', 'media-77', 'no debería ir');
+cuerpo = JSON.parse(enviadas[0].body);
+assert.equal(cuerpo.sticker.caption, undefined);
+assert.equal(cuerpo.sticker.filename, undefined);
+
+// Y lo que Meta rechaza se cuenta con su motivo, no con un «HTTP 400» pelado.
+globalThis.fetch = async () => ({ok: false, status: 400, json: async () => ({error: {message: 'Sticker no cuadrado'}})});
+await assert.rejects(() => W.enviarMedia('51999', 'sticker', 'media-77'), /Sticker no cuadrado/);
+
+// ── Cómo se clasifica y se nombra lo que se guarda ────────────────────────
+const salidaMedia = join(dir, 'media.mjs');
+await build({
+  entryPoints: [fileURLToPath(new URL('../../supabase/functions/_shared/media.ts', import.meta.url))],
+  bundle: true, format: 'esm', platform: 'neutral', outfile: salidaMedia, logLevel: 'silent',
+  alias: {'@supabase/supabase-js': join(dir, 'supabase.js')}
+});
+const M = await import(pathToFileURL(salidaMedia).href);
+
+// El mime manda, no la extensión: los nombres que llegan de un celular mienten a menudo.
+assert.equal(M.claseDeMime('image/jpeg', 'foto.pdf'), 'imagen');
+assert.equal(M.claseDeMime('audio/ogg; codecs=opus'), 'audio');
+assert.equal(M.claseDeMime('application/pdf', 'x'), 'documento');
+// Un webp solo puede viajar como sticker: WhatsApp no lo acepta como imagen.
+assert.equal(M.claseDeMime('image/webp'), 'sticker');
+// Sin mime se cae a la extensión, que es lo único que queda.
+assert.equal(M.claseDeMime('', 'captura.PNG'), 'imagen');
+assert.equal(M.claseDeMime('', 'cosa'), 'documento');
+
+assert.equal(M.extensionDe('audio/ogg'), 'ogg');
+assert.equal(M.extensionDe('application/zip', 'cosas.zip'), 'zip');
+assert.equal(M.extensionDe('', ''), 'bin');
+
+// La ruta del bucket no acepta cualquier cosa, y un nombre de archivo de un celular trae de todo.
+assert.equal(M.nombreLimpio('Cotización #3 (final).pdf'), 'Cotizacion 3 final.pdf');
+// Y el nombre no puede llevar la ruta a otra carpeta del bucket: las barras se van.
+assert.equal(M.nombreLimpio('..' + '/' + 'otra' + '/' + 'cosa.pdf'), '..otracosa.pdf');
+
+console.log('✓ media: sticker e imagen se leen, lo demás se reconoce, la descarga lleva el token y el envío sube antes de mandar');
