@@ -144,9 +144,17 @@ Las ocho etiquetas de situación (`wa_lead_nuevo`, `wa_react_*`, `wa_frio_sin_co
 `wa_aparcado_sin_respuesta`, `wa_agotado_no_enviar`) se desactivan sin borrarse, y lo que una regla
 había puesto con ellas se descarta y se recalcula. Lo que puso una persona se queda.
 
-Pendiente: los mensajes de tibio y frío —el de frío son ganchos que valida el equipo—, las
+**Actualización diaria** (migración `20261207170000_acrm_resegmentar_diario.sql`): `pg_cron` llama
+cada día a las 11:00 UTC —las 6 de la mañana de Lima— a `private.lr_acrm_resegmentar_diario()`, que
+pasa las reglas por todos los leads y mueve los que cambiaron de tramo. Cada pasada deja una fila
+en `lr_acrm_resegmentar_log` (a cuántos miró, cuántos movió, el reparto), **también cuando falla**:
+un trabajo programado que se rompe sin rastro es indistinguible de uno que no tuvo nada que hacer.
+Guarda 90 días. No envía nada ni llama a ningún modelo; los envíos siguen necesitando a una persona.
+Para apagarla: `SELECT cron.unschedule('lr-suite-acrm-resegmentar')`.
+
+Pendiente: los mensajes de tibio y frío —el de frío son ganchos que valida el equipo— y las
 etiquetas de interés (Google Ads, Meta Ads, SEO, Diseño Web, Landing; varias por lead; son de la
-ficha, no segmentan) y programar la actualización diaria. Prueba: `tests/acrm/etiquetas.mjs`.
+ficha, no segmentan). Prueba: `tests/acrm/etiquetas.mjs`.
 
 ## Segmentación dinámica: la etiqueta que le toca a cada lead hoy
 

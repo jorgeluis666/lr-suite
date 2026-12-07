@@ -282,4 +282,50 @@ await db.query(`UPDATE public.lr_acrm_tanda_destinos SET estado='enviado' WHERE 
 assert.equal(await siguiente(t2), null, 'a quien una persona le escribió hace 20 horas no se le escribe otra vez');
 assert.match((await estadoDe(t2, respetado)).motivo, /menos de 3 días/);
 
+// ── La actualización diaria ──────────────────────────────────────────────
+// pg_cron no existe en PGlite: se le pone un cron.schedule de mentira que anota lo que se le pidió.
+await db.exec('RESET ROLE;');
+await db.exec(`CREATE SCHEMA cron;
+ CREATE TABLE cron.trabajos(nombre text PRIMARY KEY, horario text, orden text);
+ CREATE FUNCTION cron.schedule(n text, h text, o text) RETURNS bigint LANGUAGE sql AS $$
+  INSERT INTO cron.trabajos VALUES (n, h, o)
+  ON CONFLICT (nombre) DO UPDATE SET horario = excluded.horario, orden = excluded.orden RETURNING 1::bigint $$;`);
+await db.exec(migracion('20261207170000_acrm_resegmentar_diario.sql'));
+
+const trabajo = (await db.query(`SELECT horario, orden FROM cron.trabajos WHERE nombre='lr-suite-acrm-resegmentar'`)).rows[0];
+assert.equal(trabajo.horario, '0 11 * * *', 'corre a las 11:00 UTC, las 6 de la mañana de Lima');
+assert.match(trabajo.orden, /lr_acrm_resegmentar_diario/, 'y llama a la pasada que deja registro, no a la cruda');
+
+const registro = async () => (await db.query('SELECT * FROM public.lr_acrm_resegmentar_log ORDER BY id')).rows;
+let log = await registro();
+assert.equal(log.length, 1, 'la primera pasada ocurre al aplicar la migración');
+assert.equal(log[0].ok, true);
+assert.ok(log[0].mirados >= 10 && log[0].reparto, 'y anota a cuántos miró y cómo quedó el reparto');
+
+await db.query('SELECT private.lr_acrm_resegmentar_diario()');
+log = await registro();
+assert.equal(log.length, 2);
+assert.equal(log[1].movidos, 0, 'la segunda pasada del mismo día no mueve a nadie');
+
+// Un fallo se anota y no se propaga: un trabajo que muere sin dejar rastro es peor que uno que falla.
+await db.exec('ALTER TABLE public.lr_acrm_lead_etiqueta RENAME TO lr_acrm_lead_etiqueta_x');
+await db.query('SELECT private.lr_acrm_resegmentar_diario()');
+await db.exec('ALTER TABLE public.lr_acrm_lead_etiqueta_x RENAME TO lr_acrm_lead_etiqueta');
+log = await registro();
+assert.equal(log.at(-1).ok, false, 'si la pasada falla, el registro lo dice');
+assert.ok(log.at(-1).error && log.at(-1).error.length <= 300, 'con el motivo, recortado');
+
+// Tres meses de registro y no más.
+await db.query(`INSERT INTO public.lr_acrm_resegmentar_log(corrio_en, ok) VALUES (now() - interval '100 days', true)`);
+await db.query('SELECT private.lr_acrm_resegmentar_diario()');
+assert.equal(Number((await db.query(`SELECT count(*) n FROM public.lr_acrm_resegmentar_log WHERE corrio_en < now() - interval '90 days'`)).rows[0].n), 0,
+  'lo de hace más de 90 días se borra');
+
+// El equipo puede leer el registro, pero nadie lo dispara desde una pantalla.
+await db.exec(`SELECT set_config('request.jwt.claim.sub','${uid(1)}',false); SET ROLE authenticated;`);
+assert.ok((await db.query('SELECT count(*) n FROM public.lr_acrm_resegmentar_log')).rows.length === 1, 'quien tiene sesión lo ve');
+await assert.rejects(db.query('SELECT private.lr_acrm_resegmentar_diario()'), /permission denied/,
+  'pero la pasada diaria no se puede lanzar desde una sesión de usuario');
+await db.exec('RESET ROLE;');
+
 console.log('etiquetas.mjs: todo en orden');
