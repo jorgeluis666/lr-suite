@@ -93,10 +93,19 @@ llama a alguien que no es Anthropic) y lo que sale ocupa el lugar del texto del 
 adelante es una conversación normal. El audio se queda igual en el hilo, con su reproductor, para
 que una persona pueda contrastar lo que se entendió.
 
-Hace falta el secreto `OPENAI_API_KEY` en las Edge Functions. **Sin él no pasa nada**: `transcribir`
-devuelve `null` y las notas de voz se derivan al equipo como siempre. `OPENAI_TRANSCRIBE_MODEL`
-cambia el modelo sin volver a desplegar; por defecto es `gpt-transcribe`, el que sustituye a
-`whisper-1` (que OpenAI retira en febrero de 2027). Una nota de medio minuto cuesta céntimos.
+Lo que oye es **Gemini**, por su Interactions API. El audio va en línea, en base64 dentro de la
+misma petición: una sola llamada, porque esto cuelga de un webhook que tiene que contestar deprisa.
+Se le dice el idioma (`es-PE`), se le pasan los nombres propios de la casa como vocabulario
+—«Lima Retail», «Royal Baby», «remarketing»— y se le pide el modo `smart`, que quita las muletillas,
+resuelve las correcciones habladas («el martes, no, mejor el miércoles») y puntúa. Lo que llega al
+asistente se parece a un mensaje escrito, que es lo que sabe leer. Así que el asistente conversa con
+Claude y oye con Gemini: cada modelo en lo suyo, y ninguno sabe del otro.
+
+Hace falta el secreto `GEMINI_API_KEY` en las Edge Functions. **Sin él no pasa nada**: `transcribir`
+devuelve `null` y las notas de voz se derivan al equipo como siempre. `GEMINI_TRANSCRIBE_MODEL`
+cambia el modelo sin volver a desplegar; por defecto es `gemini-3.5-transcribe`, el modelo dedicado
+a esto, que no es el de conversar. Google renombra sus modelos a menudo, y por eso va por variable
+de entorno: cambiarlo es tocar un secreto, no desplegar. Una nota de medio minuto cuesta céntimos.
 
 También se deriva al equipo, y es a propósito, cuando lo transcrito no da para contestar: menos de
 tres palabras, o una de las frases que estos modelos se inventan con el silencio («Subtítulos
