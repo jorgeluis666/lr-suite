@@ -331,3 +331,54 @@ assert.equal(comoSiNada.libre, undefined);
 assert.equal(comoSiNada.huecos.length, 6);
 
 console.log('✓ huecos: seis opciones que cubren el día, y una hora concreta se consulta de verdad');
+
+// ── El revisor conoce las horas acordadas en turnos anteriores ───────────
+// El mensaje que cierra la cita no vuelve a consultar la agenda: la hora ya se acordó. Como el
+// revisor solo miraba las horas de este turno, el 8-12-2026 frenó ese cierre con «es una hora
+// inventada», hablando del mediodía que él mismo había dado por bueno cuatro minutos antes. Lo que
+// está sobre la mesa vive en la reserva pendiente, que sobrevive al turno, y el que redacta ya la
+// veía; ahora la ve también el que revisa.
+visto = '';
+globalThis.__claude = async (p) => { visto = p.system; return {stop_reason: 'end_turn', content: [{type: 'text', text: '{"aprobado":true,"observaciones":[]}'}]}; };
+
+const cerrandoLaCita = ctx();
+cerrandoLaCita.conversacion.reserva_pendiente = {
+  ofrecidos: ['2026-12-10T17:00:00.000Z'],
+  inicio: '2026-12-10T17:00:00.000Z',
+};
+await A.revisar('Listo, te mando la invitación para el jueves al mediodía.', cerrandoLaCita, []);
+assert.match(visto, /# Horas reales que están sobre la mesa/);
+assert.match(visto, /12:00/, 'la hora acordada antes cuenta como real aunque este turno no consulte');
+assert.match(visto, /no la convierte en inventada/);
+
+// Y una basura en la reserva guardada no ensucia la lista con «Invalid Date».
+visto = '';
+const conBasura = ctx();
+conBasura.conversacion.reserva_pendiente = {ofrecidos: ['no es una fecha']};
+await A.revisar('Hola', conBasura, []);
+assert.equal(/Invalid Date/.test(visto), false);
+
+// Sin nada sobre la mesa se dice que no hay, que es distinto de no haber consultado.
+visto = '';
+await A.revisar('Hola', ctx(), []);
+assert.match(visto, /ni se consultó la agenda ni hay nada propuesto de antes/);
+
+// ── El nombre no bloquea la reserva ──────────────────────────────────────
+// Era obligatorio en el esquema y el modelo no tenía de dónde sacarlo, así que lo preguntaba: el
+// cliente daba su correo y en vez de la invitación recibía «¿me dices tu nombre?». El nombre ya
+// venía de Meta y reservarCita lo usaba de reserva; solo faltaba dejar de exigirlo.
+let herramientasVistas = null;
+globalThis.__claude = async (p) => {
+  if (p.system.includes('Revisas mensajes')) {
+    return {stop_reason: 'end_turn', content: [{type: 'text', text: '{"aprobado":true,"observaciones":[]}'}]};
+  }
+  herramientasVistas = p.tools;
+  return {stop_reason: 'end_turn', content: [{type: 'text', text: 'Te propongo una llamada corta con Diego, ¿te parece?'}]};
+};
+await A.responder(ctx(), [{rol: 'cliente', texto: 'Hola'}]);
+const reservar = herramientasVistas.find((h) => h.name === 'reservar_cita');
+assert.deepEqual(reservar.input_schema.required, ['inicio'], 'solo el horario es obligatorio');
+assert.match(reservar.description, /no se los pidas/);
+assert.match(reservar.input_schema.properties.nombre.description, /No lo preguntes para poder reservar/);
+
+console.log('✓ cierre: el revisor ve las horas acordadas antes y el nombre no frena la reserva');

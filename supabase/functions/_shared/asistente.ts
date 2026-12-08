@@ -486,13 +486,24 @@ function herramientas(ctx: Contexto): Anthropic.Tool[] {
         "eligió en un mensaje posterior, esta llamada reserva de verdad. Si es una hora que " +
         "todavía no le habías propuesto, no reserva: devuelve el resumen para que se lo enseñes " +
         "y le pidas que confirme, y la vuelves a llamar con el mismo inicio cuando diga que sí. " +
-        "No la llames dos veces en el mismo mensaje: no sirve de nada.",
+        "No la llames dos veces en el mismo mensaje: no sirve de nada. Ni el teléfono ni el " +
+        "nombre hacen falta para reservar: los pone el sistema con lo que da WhatsApp, así que " +
+        "no se los pidas.",
       input_schema: {
         type: "object",
         properties: {
           inicio: { type: "string", description: "horario exacto devuelto por ver_huecos (ISO)" },
           tipo: { type: "string", description: "id del tipo de reunión" },
-          nombre: { type: "string", description: "nombre de la persona" },
+          nombre: {
+            type: "string",
+            // Era obligatorio, y el modelo no tenía de dónde sacarlo, así que lo preguntaba: el
+            // 8-12-2026 el cliente dio su correo y en vez de reservar recibió «¿me dices tu
+            // nombre?». El nombre ya venía de Meta —profile.name, guardado en la conversación—
+            // y reservarCita lo usa de reserva desde siempre; lo único que faltaba era dejar de
+            // exigirlo aquí. Si el cliente lo dice por su cuenta, se usa el que diga.
+            description: "nombre de la persona, solo si lo dijo; si no, el sistema pone el de " +
+              "WhatsApp. No lo preguntes para poder reservar",
+          },
           marca: { type: "string", description: "marca o empresa" },
           correo: { type: "string", description: "correo para la invitación, si lo dio" },
           motivo: { type: "string", description: "en una línea, para qué es la reunión" },
@@ -502,7 +513,7 @@ function herramientas(ctx: Contexto): Anthropic.Tool[] {
             additionalProperties: true,
           },
         },
-        required: ["inicio", "nombre"],
+        required: ["inicio"],
       },
     },
     {
@@ -1232,7 +1243,18 @@ export async function revisar(
 ): Promise<string[]> {
   const { estandares } = ctx;
   const ultimoCliente = [...previos].reverse().find((m) => m.rol === "cliente")?.texto ?? "";
-  const huecos = ctx.huecosOfrecidos
+  // Las horas reales no son solo las de este turno. ctx.huecosOfrecidos se llena únicamente
+  // cuando ver_huecos corre, y en el mensaje que cierra la cita no corre: la hora ya se acordó
+  // antes. El 8-12-2026 eso frenó el cierre con «es una hora inventada», hablando del mediodía
+  // que el propio revisor había dado por bueno cuatro minutos antes. El que redacta sí las tiene,
+  // por el bloque de horarios del prompt; aquí se le dan las mismas.
+  const pendiente = (ctx.conversacion.reserva_pendiente ?? {}) as Record<string, any>;
+  const sobreLaMesa = [
+    ...ctx.huecosOfrecidos,
+    ...(Array.isArray(pendiente.ofrecidos) ? pendiente.ofrecidos.map(String) : []),
+    ...(pendiente.inicio ? [String(pendiente.inicio)] : []),
+  ].filter((inicio) => Number.isFinite(Date.parse(inicio)));
+  const huecos = [...new Set(sobreLaMesa)]
     .map((inicio) => etiquetaFecha(inicio, ctx.config.zona_horaria))
     .join("; ");
   const sistema =
@@ -1265,9 +1287,12 @@ export async function revisar(
     `Hoy es ${hoyEn(ctx.config.zona_horaria)} en hora de Lima: decir «hoy», «mañana» o el día de ` +
     `la semana que corresponda a esa fecha es correcto y no hay que rechazarlo.\n\n` +
     `# Último mensaje del cliente\n${ultimoCliente || "(no disponible)"}\n\n` +
-    `# Horas que la agenda devolvió en este turno\n${
-      huecos || "(ninguna: el asistente no consultó la agenda)"
-    }\n\n` +
+    `# Horas reales que están sobre la mesa\n${
+      huecos || "(ninguna: ni se consultó la agenda ni hay nada propuesto de antes)"
+    }\n` +
+    `Son las que devolvió la agenda en este turno y las que ya se le habían ofrecido antes. Que ` +
+    `una de estas no se haya consultado otra vez ahora no la convierte en inventada: el cierre ` +
+    `de una cita acordada no vuelve a mirar la agenda.\n\n` +
     `# Estándares\nTono: ${estandares.tono || "(sin definir)"}\nIdioma: ${estandares.idioma}\n` +
     `Siempre:\n${estandares.siempre.map((r) => `- ${r}`).join("\n") || "- (nada)"}\n` +
     `Nunca:\n${estandares.nunca.map((r) => `- ${r}`).join("\n") || "- (nada)"}\n` +
