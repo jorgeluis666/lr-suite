@@ -2470,6 +2470,11 @@
       .acrm-kpi-canales b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
       /* El botón del agente en la barra: su dibujo a la izquierda del nombre, del alto del botón. */
       .acrm-agente-boton { gap: 7px; padding-left: 7px; }
+      /* El mismo botón vive en la tabla de leads y en la bandeja del agente. Cada contenedor le
+         daba su propio alto y su propia letra (34px/13px aquí, 40px/14px allá, y 11px en
+         pantallas angostas): ahora mide lo mismo en las dos vistas. */
+      .acrm-wa-top .btn.acrm-agente-boton,
+      .acrm-leads-acciones .btn.acrm-agente-boton { height: 34px; padding: 0 12px 0 7px; font-size: 13px; white-space: nowrap; flex: 0 0 auto; }
       .acrm-agente-boton img { width: 24px; height: 24px; object-fit: contain; flex: 0 0 auto; }
       /* La bandeja del agente: ocupa el centro del CRM en lugar de la tabla de leads. Tres
          columnas —carpetas, conversaciones y el hilo— como cualquier bandeja de mensajes. */
