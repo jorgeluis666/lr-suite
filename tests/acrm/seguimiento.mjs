@@ -39,7 +39,7 @@ const c = vm.createContext({
   ensureQuotesLoaded: () => {}, getSuiteAccessSession: () => null, currentSuiteUserName: () => 'Jorge Luis',
   icons: {}, ACRM_ICONOS: {}, ACRM_LEADS_FILTROS: [['todos','Todos'], ['nuevo','Sin tocar'], ['contactado','Contactados'], ['respondio','Respondieron'], ['cotizados','Con cotización'], ['ganado','Ganados']],
   acrmLeadsCargar: () => {}, acrmPlantillasCargar: () => {},
-  acrmLinkedinPintar: () => {}, acrmProspectosPintar: () => {}, acrmLinkedinAbrir: () => {}, acrmProspectosAbrir: () => {}, exportQuotesXls: () => {},
+  exportQuotesXls: () => {},
   // El panel de la conversación de WhatsApp vive en su propio trozo del index.html; acá solo
   // importa que montar el CRM no se caiga por él.
   acrmWaAbrir: () => {}, acrmWaPintar: () => {}, agendaLlamar: async () => ({}),
@@ -74,7 +74,9 @@ await tick();
 assert.equal(refreshed, 1);
 assert.equal(d.getElementById('acrmTablaLeads').hidden, true);
 assert.equal(d.getElementById('acrmSeguimiento').hidden, false);
-for (const selector of ['#acrmSeguimientoAbrir', '#quoteImportButton', '#quoteExportButton', '#acrmProspectosBoton', '#acrmLinkedinBoton', '[data-lead-filtro]']) {
+// «+ Prospectos de la hoja» y «Acompañar en LinkedIn» salieron de la barra en d2e9bd6, cuando la
+// prospección a mano se fue al agente: por eso no están en esta lista.
+for (const selector of ['#acrmSeguimientoAbrir', '#quoteImportButton', '#quoteExportButton', '[data-lead-filtro]']) {
   assert.equal(d.querySelector(selector).closest('[hidden]'), null, `${selector} permanece visible`);
 }
 assert.equal(d.getElementById('acrmSeguimientoAbrir').getAttribute('aria-pressed'), 'true');

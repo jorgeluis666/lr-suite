@@ -109,12 +109,24 @@ assert.equal((await emb('co:cot-04')).etapa, 'cotizado');
 assert.equal((await pendientes('co:cot-04')).length, 1, 'y entra a la cola de seguimiento sola');
 
 // ── El marcador cuenta el canal directo ────────────────────────────────────
-const marcador = (await fila("SELECT public.lr_acrm_marcador('2026-11-01') AS m"))[0].m;
-const directo = marcador.canales.find((c) => c.canal === 'directo');
-assert.ok(directo, 'el canal directo aparece en el marcador');
-assert.equal(directo.cotizados, 2, 'cot-03 no tiene fecha, cot-01 ya está ganada');
-assert.equal(directo.ganados, 1);
-assert.equal(Number(directo.monto_ganado), 650);
+// Dos meses distintos a propósito, y no es un capricho: lo cotizado se fecha con la fecha de
+// envío que trae la cotización (noviembre), pero lo ganado se fecha cuando se gana, que es ahora
+// mismo. Pedir las dos cosas al marcador de noviembre hacía que esta prueba solo pasara durante
+// noviembre de 2026; desde el 1 de diciembre lleva roja por esto.
+const canal = async (mes) => {
+  const m = (await fila(`SELECT public.lr_acrm_marcador('${mes}') AS m`))[0].m;
+  const c = m.canales.find((x) => x.canal === 'directo');
+  assert.ok(c, `el canal directo aparece en el marcador de ${mes}`);
+  return c;
+};
+const hoy = new Date().toLocaleDateString('en-CA', {timeZone: 'America/Lima'}).slice(0, 7) + '-01';
+
+const noviembre = await canal('2026-11-01');
+assert.equal(noviembre.cotizados, 2, 'cot-01 y cot-04: cot-03 no tiene fecha y cot-02 es de octubre');
+
+const esteMes = await canal(hoy);
+assert.equal(esteMes.ganados, 1, 'cot-01 se gana ahora, así que cuenta en el mes de hoy');
+assert.equal(Number(esteMes.monto_ganado), 650);
 
 // ── Nadie escribe las tablas por su cuenta ─────────────────────────────────
 await assert.rejects(db.query("UPDATE public.lr_acrm_cotizaciones SET monto=1"), /permission denied/);
