@@ -58,6 +58,9 @@ al entrar.
 - `BBDD/agenda-automatizacion.sql`: registra el asistente en el **Control de Automatización**. Se
   ejecuta después de `agenda.sql` y del SQL de ese módulo (es idempotente).
 - `BBDD/README.md`: qué guarda cada tabla y qué devuelve cada RPC.
+- `supabase/migrations/20261208220000_agenda_pedidos_correo.sql`, `scripts/correo/agenda-pedidos.mjs`
+  y `.github/workflows/agenda-pedidos.yml`: el correo de los pedidos que llevan días esperando.
+  Ver «El aviso de los pedidos sin atender».
 - `supabase/functions/whatsapp/`: el webhook (público, lo llama Meta).
 - `supabase/functions/agenda-panel/`: lo que necesita el panel (enviar, citas, probar). Exige sesión.
 - `supabase/functions/_shared/`: secretos, datos, WhatsApp, Google Calendar y el asistente.
@@ -139,6 +142,36 @@ Los datos siguen en estas tablas (`lr_suite_agenda_estandares`, `lr_suite_agenda
 dos modelos de `lr_suite_agenda_config`) y no se mudan a los recursos del agente a propósito: el
 filtro de `_shared/asistente.ts` los lee campo por campo y los comprueba en código. Como texto
 suelto, esas comprobaciones se quedarían sin nada que leer.
+
+## El aviso de los pedidos sin atender
+
+Cuando el asistente no puede resolver algo deja un pedido en `lr_suite_agenda_solicitudes`, y la
+vista de Conversaciones lo muestra arriba de los chats, en **«Pendiente de una persona»**, con el
+botón **Resuelta**. Ese panel solo avisa a quien lo abre, así que un pedido podía quedarse ahí días
+sin que nadie lo viera. Para eso está el correo:
+
+- **Cuándo**: todos los días a las **8:45 a. m. de Lima** (13:45 UTC), lanzado por el cron
+  `lr-suite-agenda-pedidos` de `pg_cron`, que le pide a GitHub que corra
+  `.github/workflows/agenda-pedidos.yml`. No usa el `schedule` de GitHub, que no cumple la hora.
+- **Qué lleva**: los pedidos abiertos que llevan **más de un día** —quién espera, su teléfono, lo que
+  pidió y cuántos días lleva—. Los de tres días o más salen marcados en rojo. Los de las últimas 24
+  horas solo se cuentan al pie.
+- **Si no hay ninguno viejo, no sale correo.** Un aviso diario que casi siempre dice «nada» se deja
+  de leer, y entonces ya no avisa.
+- **El umbral se cambia en `DIAS_AVISO`** (`scripts/correo/agenda-pedidos.mjs`), no en la base: la
+  función de Postgres devuelve todos los pedidos abiertos y el corte lo hace el script.
+- **A quién**: la misma lista que las alertas de gasto (la fila `alertas-gasto` de
+  `lr_suite_notificaciones`, que se edita con la ruedita del panel de Notificaciones), y con la misma
+  clave, que ya vive en el secreto `LR_GASTO_CLAVE`. Es a propósito: el equipo es el mismo y así este
+  correo no necesita ningún secreto nuevo. Si algún día se rota esa clave, hay que acordarse de los
+  dos correos.
+- **El registro del workflow es público**, así que el script imprime cuentas y nada más: ni
+  teléfonos, ni nombres, ni el texto de un pedido, ni los correos del equipo. Lo comprueba
+  `tests/acrm/correo-pedidos-agenda.mjs`.
+
+Probar sin enviar: en GitHub, Actions → «Pedidos de la Agenda sin atender» → Run workflow con la
+casilla de simulación marcada; o desde Supabase, `select public.lr_suite_disparar_agenda_pedidos(true);`.
+Para ver el correo armado, `node scripts/correo/agenda-pedidos.mjs --datos datos.json --preview correo.html`.
 
 ## En el Control de Automatización
 
