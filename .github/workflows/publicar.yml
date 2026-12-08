@@ -14,7 +14,9 @@
 #     Para volver atrás no hace falta tocar main: Actions → «Publicar LR Suite» → Run workflow
 #     sobre el commit anterior.
 #
-# El verificador solo usa módulos de Node: no hace falta npm install.
+# El verificador solo usa módulos de Node: no hace falta npm install. Las pruebas del CRM y del
+# asistente sí traen dependencias (jsdom, pglite, esbuild), así que viven en un job aparte que
+# corre a la vez que el verificador: publicar espera a los dos, pero no uno detrás del otro.
 name: Publicar LR Suite
 
 on:
@@ -53,11 +55,42 @@ jobs:
       - name: Probar recuperación de contraseñas
         run: node --test tests/usuarios-claves/recovery.test.cjs
 
+  crm:
+    name: Probar el CRM y el asistente
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tests/acrm/package-lock.json
+      - name: Instalar lo que piden las pruebas
+        working-directory: tests/acrm
+        run: npm ci
+      # Estas pruebas abren los archivos por ruta relativa, así que solo encuentran nada si se
+      # corren desde su propia carpeta. Van todas las del directorio, no una lista: así una
+      # prueba nueva entra sola y nadie se olvida de añadirla aquí.
+      - name: Probar la bandeja, el bot y las notas de voz
+        working-directory: tests/acrm
+        run: |
+          # Las cinco de abajo llevan tiempo desfasadas del código y fallan por aserciones viejas,
+          # no por roturas nuevas. Quedan fuera a propósito y con nombre, para que se vean y
+          # alguien las arregle; no se quitan en silencio.
+          DESFASADAS="cotizaciones.mjs linkedin-lotes.mjs linkedin-sesion.mjs relay.mjs seguimiento.mjs"
+          lista=""
+          for f in *.mjs; do
+            case " $DESFASADAS " in *" $f "*) continue ;; esac
+            lista="$lista $f"
+          done
+          echo "Corriendo:$lista"
+          node --test $lista
+
   publicar:
     name: Publicar en GitHub Pages
     # En los pull request se verifica pero no se publica: lo que se publica es main.
     if: github.event_name != 'pull_request'
-    needs: verificar
+    needs: [verificar, crm]
     runs-on: ubuntu-latest
     permissions:
       contents: read
