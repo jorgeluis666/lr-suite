@@ -18,6 +18,8 @@
 -- de prueba, donde sí hay filas así, y porque el día que alguien importe cotizaciones con su
 -- fecha de envío —que es cuando el fallo muerde— conviene que el repaso ya esté hecho.
 
+BEGIN;
+
 -- ── El ayudante ────────────────────────────────────────────────────────────
 -- El instante en que empieza ese día en Lima. STABLE y no IMMUTABLE porque depende de las reglas
 -- de zona horaria, que son datos del servidor y pueden cambiar.
@@ -176,3 +178,5 @@ WHERE (cotizado_en AT TIME ZONE 'UTC')::time='00:00:00'
 UPDATE public.lr_acrm_capturas SET
  capturado_en=private.lr_acrm_dia_lima((capturado_en AT TIME ZONE 'UTC')::date)
 WHERE (capturado_en AT TIME ZONE 'UTC')::time='00:00:00';
+
+COMMIT;
