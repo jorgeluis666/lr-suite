@@ -210,6 +210,9 @@ const conReparos = await A.responder(ctx(), [{rol: 'cliente', texto: 'Mi correo 
 assert.equal(conReparos.texto, 'Tengo libres el jueves a las 9:00 o a las 10:30. ¿Cuál prefieres?');
 assert.equal(conReparos.reparos, true, 'sale, pero marcado para que alguien lo mire');
 assert.notEqual(conReparos.veredicto, 'frenado');
+// Lo que objetó llega hasta el resultado, no se queda dentro: el webhook lo anota en la bitácora,
+// y sin eso solo quedaría que hubo corrección y nunca por qué.
+assert.deepEqual(conReparos.observaciones, ['no me gusta'], 'el motivo del revisor sale con el resultado');
 
 // Y lo que sí frena de verdad sigue frenando: un precio que no está en el conocimiento.
 globalThis.__claude = async (p) => (p.system.includes('Revisas mensajes')

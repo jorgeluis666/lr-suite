@@ -235,10 +235,21 @@ async function atender(entrante: Entrante, inicio: number) {
     ...(entrante.nombre ? { nombre: entrante.nombre } : {}),
   });
 
+  // Qué objetó el revisor, cuando objetó algo. Sin esto en la bitácora queda que hubo corrección
+  // pero no por qué, que es justo el dato con el que se afina el asistente: si siempre objeta lo
+  // mismo, el arreglo está en el prompt y no en seguir corrigiendo uno a uno. Solo va cuando hay
+  // algo que decir, para no engordar cada fila con una lista vacía. Se recorta porque es una
+  // bitácora, no un archivo: con las tres primeras y su punta se ve el patrón.
+  const observaciones = (resultado.observaciones ?? []).slice(0, 3).map((o) => o.slice(0, 200));
+
   await anotar("info", "webhook", "respondido", {
     veredicto: resultado.veredicto,
     intentos: resultado.intentos,
     cita: resultado.citaCreada?.etiqueta ?? null,
+    ...(observaciones.length ? { observaciones } : {}),
+    // Salió con el revisor todavía objetando: la conversación ya quedó marcada para que alguien
+    // la mire, y aquí queda dicho para poder contarlas.
+    ...(resultado.reparos ? { reparos: true } : {}),
   }, entrante.waId);
 
   // Lo que el Control de Automatización verá de esta atención. El asistente y el calendario
