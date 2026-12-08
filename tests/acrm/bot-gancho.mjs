@@ -382,3 +382,51 @@ assert.match(reservar.description, /no se los pidas/);
 assert.match(reservar.input_schema.properties.nombre.description, /No lo preguntes para poder reservar/);
 
 console.log('✓ cierre: el revisor ve las horas acordadas antes y el nombre no frena la reserva');
+
+// ── Un reintento no duplica lo que ya se escribió fuera ──────────────────
+// El revisor puede devolver el borrador, y al reescribirlo el modelo vuelve a llamar a las mismas
+// herramientas. El 8-12-2026 un «cámbiame la cita al viernes» le dejó al equipo dos solicitudes
+// idénticas: una por intento. El efecto es del mensaje, no del intento.
+const solicitudes = [];
+globalThis.__db.from = (tabla) => ({
+  select: () => ({eq: () => ({maybeSingle: async () => ({data: null, error: null})})}),
+  insert: async (fila) => {
+    if (tabla === 'lr_suite_agenda_solicitudes') solicitudes.push(fila);
+    return {error: null};
+  },
+  update: () => ({eq: async () => ({error: null})})
+});
+
+let pasadasRevisor = 0;
+let vecesQuePidioLaHerramienta = 0;
+globalThis.__claude = async (p) => {
+  // Objeta la primera vez y aprueba la segunda: así se fuerza la reescritura.
+  if (p.system.includes('Revisas mensajes')) {
+    pasadasRevisor += 1;
+    return pasadasRevisor === 1
+      ? {stop_reason: 'end_turn', content: [{type: 'text', text: '{"aprobado":false,"observaciones":["dilo de otra forma"]}'}]}
+      : {stop_reason: 'end_turn', content: [{type: 'text', text: '{"aprobado":true,"observaciones":[]}'}]};
+  }
+  const ultimo = p.messages[p.messages.length - 1];
+  const yaCorrio = Array.isArray(ultimo?.content) && ultimo.content.some((b) => b.type === 'tool_result');
+  if (yaCorrio) {
+    return {stop_reason: 'end_turn', content: [{type: 'text', text: 'Queda anotado. Una persona del equipo te escribe para moverla.'}]};
+  }
+  vecesQuePidioLaHerramienta += 1;
+  return {stop_reason: 'tool_use', content: [{
+    type: 'tool_use', id: 's1', name: 'dejar_solicitud',
+    input: {tipo: 'reprogramar', detalle: 'quiere mover la cita al viernes'},
+  }]};
+};
+
+const dosIntentos = await A.responder(ctx(), [{rol: 'cliente', texto: 'Necesito cambiar la cita al viernes.'}]);
+assert.equal(dosIntentos.intentos, 2, 'el revisor obligó a reescribir, así que hubo dos intentos');
+// Sin esto la prueba pasaría también con el fallo: hay que ver que el modelo sí la pidió dos veces.
+assert.equal(vecesQuePidioLaHerramienta, 2, 'el modelo vuelve a pedirla al reescribir');
+assert.equal(solicitudes.length, 1, 'y al equipo le llega una sola solicitud, no una por intento');
+assert.equal(solicitudes[0].tipo, 'reprogramar');
+
+// Y el modelo lee lo mismo las dos veces, así que la segunda redacción no se queda sin respuesta.
+assert.match(dosIntentos.texto, /Queda anotado/);
+
+console.log('✓ reintento: lo que escribe fuera se hace una vez por mensaje, no una por intento');

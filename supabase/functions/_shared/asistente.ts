@@ -76,6 +76,10 @@ export type Contexto = {
   // agendado» cuando no se agendó nada.
   citaCreada: null | { inicio: string; etiqueta: string; meet: string | null };
   huecosOfrecidos: string[];
+  // Lo que ya se hizo fuera en este mensaje, por herramienta. El revisor puede mandar reescribir,
+  // y al reintentar el modelo vuelve a llamar a las mismas herramientas: sin esto, el efecto se
+  // repite. Vive en el contexto, que dura lo que el mensaje, no lo que el intento.
+  efectos?: Record<string, unknown>;
   // El mensaje del cliente que abrió este turno. Sirve para exigir que la confirmación de una
   // reserva venga de un mensaje distinto al que la propuso.
   turno?: string;
@@ -873,8 +877,40 @@ function resumenDeEntrada(entrada: Record<string, any>) {
   return visible;
 }
 
+// Las que escriben fuera: una vez por mensaje, aunque el mensaje se redacte dos veces.
+//
+// reservar_cita no está aquí porque ya se defiende sola con ctx.citaCreada, y porque su primera
+// llamada no reserva nada: repetirla no duplica ninguna cita.
+const UNA_VEZ_POR_MENSAJE = ["dejar_solicitud", "transferir_a_humano"];
+
 async function ejecutar(ctx: Contexto, nombre: string, entrada: Record<string, any>) {
+  const efectos = (ctx.efectos ??= {});
+
+  // Cuando el revisor devuelve el borrador, el modelo lo reescribe y vuelve a llamar a las mismas
+  // herramientas. Para las que leen da igual. Para las que escriben fuera no: el 8-12-2026 un
+  // «cámbiame la cita al viernes» le dejó al equipo dos solicitudes idénticas, porque el mensaje
+  // se redactó dos veces. El efecto es del mensaje, no del intento. Se devuelve la misma salida
+  // que la primera vez, así que el modelo lee lo mismo y escribe lo mismo.
+  if (UNA_VEZ_POR_MENSAJE.includes(nombre) && efectos[nombre]) {
+    await anotar(
+      "info",
+      "claude",
+      `herramienta ${nombre}`,
+      {
+        ...resumenDeEntrada(entrada),
+        ok: true,
+        // Queda contada: si esto se dispara mucho, el problema está en lo que objeta el revisor.
+        repetida: true,
+        ...(ctx.prueba ? { prueba: true } : {}),
+      },
+      ctx.conversacion.wa_id,
+    );
+    return efectos[nombre] as Record<string, any>;
+  }
+
   const salida = await correrHerramienta(ctx, nombre, entrada) as Record<string, any>;
+  // Solo cuenta como hecho lo que salió bien: si falló, el reintento tiene que poder intentarlo.
+  if (UNA_VEZ_POR_MENSAJE.includes(nombre) && salida?.ok !== false) efectos[nombre] = salida;
   await anotar(
     "info",
     "claude",
