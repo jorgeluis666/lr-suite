@@ -151,6 +151,33 @@ function hoyEn(tz: string): string {
     .format(new Date());
 }
 
+// «2026-12-10 12:00» en la zona de la agencia, para comparar un hueco con la hora que pidió el
+// cliente sin pelearse con los desfases: los dos lados se escriben igual y se comparan como texto.
+export function cuandoEnZona(iso: string, tz: string): string {
+  const partes = new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const de = (tipo: string) => partes.find((p) => p.type === tipo)?.value ?? "";
+  return `${de("year")}-${de("month")}-${de("day")} ${de("hour")}:${de("minute")}`;
+}
+
+// Una muestra repartida por toda la lista, en orden y con los dos extremos dentro.
+//
+// Antes se cogían los primeros, y con media hora de paso eso son tres horas de reloj: de veinte
+// huecos entre las 9 y las 6, el modelo solo veía hasta las 11:30 y daba por ocupada la tarde
+// entera. Repartiendo, las mismas seis opciones cubren el día.
+export function repartir<T>(lista: T[], cuantos: number): T[] {
+  if (cuantos < 2 || lista.length <= cuantos) return lista.slice(0, Math.max(cuantos, 0));
+  const paso = (lista.length - 1) / (cuantos - 1);
+  return Array.from({ length: cuantos }, (_, i) => lista[Math.round(i * paso)]);
+}
+
 // ── Prompt del sistema ─────────────────────────────────────────────────────
 function bloqueConocimiento(conocimiento: Conocimiento[]): string {
   if (!conocimiento.length) {
@@ -351,7 +378,9 @@ conversación a una persona».
 3. Cuando acepta, consultas ver_huecos y ofreces como máximo 2 horarios concretos
    (por ejemplo: "¿Te queda mejor el jueves a las 10:00 am o a las 3:30 pm?"). Solo horas de las
    que ver_huecos acaba de devolverte: las que veas más arriba en la conversación son de otro
-   momento y ya no valen, aunque las hayas propuesto tú.
+   momento y ya no valen, aunque las hayas propuesto tú. Lo que te devuelve es una muestra, no
+   todos los huecos: si el cliente pide una hora que no está en ella, vuelve a llamar a
+   ver_huecos con esa fecha y esa hora antes de decirle que está ocupada.
 4. En cuanto elija uno de esos horarios, está confirmado: no le pidas que lo confirme otra vez ni
    le vuelvas a ofrecer horas. Si te falta el nombre o el correo, pídeselos en un solo mensaje, y
    llamas a reservar_cita con ese mismo horario apenas los tengas.
@@ -425,7 +454,10 @@ function herramientas(ctx: Contexto): Anthropic.Tool[] {
       name: "ver_huecos",
       description:
         "Horarios libres reales de la agencia, ya cruzados con Google Calendar. Úsala antes de " +
-        "ofrecer cualquier hora. Devuelve como máximo " + MAX_HUECOS + " opciones.",
+        "ofrecer cualquier hora. Sin «hora» devuelve una muestra de hasta " + MAX_HUECOS +
+        " opciones repartidas por el día, que no son todos los huecos libres. Si el cliente pide " +
+        "una hora concreta, vuelve a llamarla con «desde» y «hora» y te dice si esa está libre: " +
+        "no supongas que está ocupada porque no saliera en la muestra.",
       input_schema: {
         type: "object",
         properties: {
@@ -435,6 +467,12 @@ function herramientas(ctx: Contexto): Anthropic.Tool[] {
           },
           desde: { type: "string", description: "fecha AAAA-MM-DD desde la que buscar" },
           dias: { type: "integer", description: "cuántos días mirar (1 a 21)" },
+          hora: {
+            type: "string",
+            description:
+              "hora concreta por la que pregunta el cliente, HH:MM en 24 horas (por ejemplo " +
+              "«12:00» para el mediodía). Va con «desde», que es el día de esa hora.",
+          },
         },
         required: [],
       },
@@ -535,19 +573,59 @@ async function verHuecos(ctx: Contexto, entrada: Record<string, any>) {
     }
   }
 
-  const opciones = libres.slice(0, MAX_HUECOS).map((h) => ({
+  const comoOpcion = (h: { inicio: string }) => ({
     inicio: h.inicio,
     cuando: etiquetaFecha(h.inicio, ctx.config.zona_horaria),
     duracion_min: duracion,
-  }));
-  ctx.huecosOfrecidos = opciones.map((o) => o.inicio);
+  });
+
   // Ofrecer una hora ya es proponerla. Si en su siguiente mensaje el cliente elige una de estas,
   // esa elección es la confirmación: no hay que pedirle otra. Se guarda junto a la reserva
   // pendiente —el mismo jsonb— para que sobreviva al turno.
-  if (opciones.length) {
+  const anotarOfrecidos = async (opciones: { inicio: string }[]) => {
+    ctx.huecosOfrecidos = opciones.map((o) => o.inicio);
+    if (!opciones.length) return;
     const previo = (ctx.conversacion.reserva_pendiente ?? {}) as Record<string, unknown>;
     await guardarReservaPendiente(ctx, { ...previo, ofrecidos: ctx.huecosOfrecidos });
+  };
+
+  // ── Preguntó por una hora concreta ──────────────────────────────────────
+  // Sin esto, el cliente pedía las 12 y el modelo contestaba que no estaba libre solo porque las
+  // 12 no salían en la muestra que había recibido. Decir «no» a una hora que sí está libre es la
+  // forma más cara de perder una reunión, así que esa pregunta se responde mirando la lista
+  // entera y no la muestra.
+  if (typeof entrada.hora === "string" && /^\d{1,2}(:\d{2})?$/.test(entrada.hora.trim())) {
+    const [h, m = "00"] = entrada.hora.trim().split(":");
+    const pedida = `${desde} ${h.padStart(2, "0")}:${m.padStart(2, "0")}`;
+    const exacto = libres.find((l) => cuandoEnZona(l.inicio, ctx.config.zona_horaria) === pedida);
+
+    if (exacto) {
+      const opcion = comoOpcion(exacto);
+      await anotarOfrecidos([opcion]);
+      return {
+        libre: true,
+        hueco: opcion,
+        nota: "Esa hora está libre. Confírmasela y reserva; no hace falta ofrecerle otras.",
+      };
+    }
+
+    // No está libre: se dice, pero nunca a secas. Con alternativas del mismo día la conversación
+    // sigue; sin ellas, el cliente tiene que volver a empezar.
+    const mismoDia = libres.filter((l) =>
+      cuandoEnZona(l.inicio, ctx.config.zona_horaria).startsWith(desde)
+    );
+    const cerca = repartir(mismoDia.length ? mismoDia : libres, MAX_HUECOS).map(comoOpcion);
+    await anotarOfrecidos(cerca);
+    return {
+      libre: false,
+      huecos: cerca,
+      nota: "Esa hora concreta no está libre. Dilo y ofrécele dos de estas, que sí lo están.",
+    };
   }
+
+  // ── Pidió horarios, sin hora concreta ───────────────────────────────────
+  const opciones = repartir(libres, MAX_HUECOS).map(comoOpcion);
+  await anotarOfrecidos(opciones);
 
   // La nota va con los huecos y no solo en el prompt del sistema a propósito: el modelo escribe
   // justo después de leer esto, y el aviso le llega pegado al dato en vez de cien líneas antes.
@@ -555,11 +633,16 @@ async function verHuecos(ctx: Contexto, entrada: Record<string, any>) {
   // y ofreció las dos horas que él mismo había propuesto el día anterior y seguían en el hilo. El
   // revisor lo frenó, así que al cliente no le llegó una hora que ya no estaba libre, pero cada
   // pasada del revisor que acaba en corrección cuesta una llamada más al modelo.
+  //
+  // Y dice que es una muestra porque lo es: de ahí salen las horas que se ofrecen, pero no son
+  // todas las libres, y dar por ocupado lo que no aparece aquí fue justo el otro fallo del 8-12.
   return opciones.length
     ? {
       huecos: opciones,
-      nota: "Ofrece solo horas de esta lista. Cualquier hora que aparezca antes en la " +
-        "conversación es de otro momento y ya no vale, aunque la hayas propuesto tú.",
+      nota: "Una muestra repartida del día, no todos los huecos libres. Ofrece dos de estas. " +
+        "Si te pide otra hora, no le digas que está ocupada: vuelve a llamar a ver_huecos con " +
+        "esa fecha y esa hora. Las horas que aparezcan antes en la conversación son de otro " +
+        "momento y ya no valen, aunque las hayas propuesto tú.",
     }
     : { huecos: [], nota: "No hay horarios libres en ese rango. Prueba con otros días." };
 }
