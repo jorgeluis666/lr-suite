@@ -87,23 +87,26 @@ export async function diagnostico(calendarId: string): Promise<Record<string, un
 
 export type Ocupado = { inicio: number; fin: number };
 
-// Calendarios a consultar: el de la agenda y el principal de la cuenta, para que una reunión
-// personal también bloquee el hueco.
+// Se consulta un solo calendario: el que tiene configurado quien pregunta. Antes se consultaban
+// también el `primary` de la cuenta y los de GOOGLE_CALENDARIOS_EXTRA, para que una reunión
+// personal bloqueara el hueco, y eso tapaba horas sin que nadie pudiera verlo: el 8-12-2026 el
+// asistente dijo que el jueves al mediodía no estaba libre: cierto, pero por una reunión de otro
+// calendario. Quien mira la agenda de la agenda ve esa agenda y ninguna más. Si alguna vez vuelve
+// a hacer falta cruzar calendarios, que sea con algo que se vea en el panel, no con una variable
+// de entorno invisible.
 export async function ocupado(
   desde: Date,
   hasta: Date,
   calendarId: string,
 ): Promise<Ocupado[]> {
-  const ids = [calendarId, "primary"].filter(Boolean);
-  const extra = (Deno.env.get("GOOGLE_CALENDARIOS_EXTRA") || "")
-    .split(",").map((id) => id.trim()).filter(Boolean);
+  if (!calendarId) return [];
 
   const cuerpo = await llamar("/freeBusy", {
     method: "POST",
     body: JSON.stringify({
       timeMin: desde.toISOString(),
       timeMax: hasta.toISOString(),
-      items: [...new Set([...ids, ...extra])].map((id) => ({ id })),
+      items: [{ id: calendarId }],
     }),
   });
 

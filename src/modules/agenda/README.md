@@ -214,8 +214,14 @@ supabase functions deploy whatsapp --no-verify-jwt
 supabase functions deploy agenda-panel
 ```
 
-Opcionales: `WHATSAPP_GRAPH_VERSION` (por defecto `v22.0`), `GOOGLE_CALENDARIOS_EXTRA` (otros
-calendarios que también bloquean huecos) y `PANEL_ORIGEN` (origen permitido para el panel).
+Opcionales: `WHATSAPP_GRAPH_VERSION` (por defecto `v22.0`) y `PANEL_ORIGEN` (origen permitido para
+el panel).
+
+Los huecos se miran contra **un solo calendario**: el `calendar_id` de la configuración. Antes se
+miraban también el `primary` de la cuenta que dio el `GOOGLE_REFRESH_TOKEN` y los de
+`GOOGLE_CALENDARIOS_EXTRA`; esa variable ya no se lee y ponerla no hace nada. Se quitó porque
+tapaba horas sin dejar rastro: quien abría el calendario de la agenda lo veía libre y el asistente
+decía que no, porque la reunión estaba en otro calendario que esa pantalla no muestra.
 
 ### 5. Webhook en Meta
 
