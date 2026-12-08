@@ -1,6 +1,9 @@
-// Acompañar la navegación de LinkedIn (el panel «Acompañar en LinkedIn» del ACRM): la operación que
-// Claude in Chrome usa por cada mensaje que ve enviado —«a este perfil le envié este texto»— contra
-// las migraciones reales.
+// Registrar un envío de LinkedIn: «a este perfil le envié este texto», contra las migraciones
+// reales.
+//
+// El panel «Acompañar en LinkedIn» que llamaba a esto se fue del index.html en d2e9bd6, con la
+// prospección a mano; por eso aquí ya no se prueba pantalla ninguna. Las operaciones de base
+// siguen en pie y siguen siendo las que sostienen la atribución y la racha del marcador.
 //
 // Lo que se puede romper sin ruido:
 //   · Que registrar un envío no cierre la reserva: el primer contacto quedaría sin dueño y otra
@@ -12,7 +15,6 @@ import {PGlite} from '@electric-sql/pglite';
 import {JSDOM} from 'jsdom';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import vm from 'node:vm';
 
 const dom = new JSDOM('', {runScripts: 'outside-only', url: 'https://example.test'});
 dom.window.eval(readFileSync('../../src/modules/prospeccion/acrm-leads.js', 'utf8'));
@@ -194,81 +196,7 @@ assert.deepEqual((await api.equipo(yo)).map((m) => m.nombre).sort(), ['Diego', '
 const suelto = await api.uno(yo, 'li:' + LIMPIO);
 assert.deepEqual([...suelto.importadoPor], [uid(1)], 'el perfil está en la agenda de quien subió su Connections.csv');
 
-// ── El panel, tal como lo dibuja el index.html ─────────────────────────────
-// Lo que Claude in Chrome lee en pantalla: la cola, los dos campos y la línea de cada envío. Si el
-// nombre que viene de la base pudiera inyectar HTML, lo haría aquí.
-const html = readFileSync('../../index.html', 'utf8');
-function extraer(nombre) {
-  const inicio = html.indexOf(`function ${nombre}(`);
-  assert.notEqual(inicio, -1, `no se encontró ${nombre}`);
-  let i = html.indexOf('{', inicio), nivel = 0;
-  for (; i < html.length; i++) {
-    if (html[i] === '{') nivel++;
-    else if (html[i] === '}' && --nivel === 0) break;
-  }
-  return html.slice(inicio, i + 1);
-}
-// Las dos de una línea (quién es quién en el equipo) son const, no function.
-function extraerConst(nombre) {
-  const inicio = html.indexOf(`const ${nombre} =`);
-  assert.notEqual(inicio, -1, `no se encontró ${nombre}`);
-  return html.slice(inicio, html.indexOf('\n', inicio));
-}
-assert.match(html, /id="acrmLinkedinBoton"[^>]*>[^<]*Acompañar en LinkedIn/, 'el botón está en la barra de la tabla');
-assert.match(html, /<div class="panel" id="acrmLinkedinPanel" hidden><\/div>/, 'y su panel, en la página del ACRM');
 
-const pantalla = new JSDOM('<main><div id="acrmLinkedinPanel" hidden></div></main>', {url: 'https://suite.limaretail.com/'});
-const contexto = vm.createContext({
-  window: pantalla.window, document: pantalla.window.document, location: pantalla.window.location,
-  escapeHtml: (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])),
-  fmtNumber: (n) => String(n),
-  ACRM_ICONOS: {copiar: '<svg class="svg-icon"></svg>', linkedin: '<svg class="svg-icon"></svg>'},
-  acrmIco: (icono, titulo, atributos = '') => `<button title="${titulo}" ${atributos}></button>`,
-  acrmLeadAviso: () => {}, getSuiteAccessSession: () => null, ensureSharedPendingClient: () => null,
-  acrmLeads: {abierto: '', yo: uid(1), equipo: [{usuario_id: uid(1), nombre: 'Jorge Luis'}, {usuario_id: uid(2), nombre: 'Diego'}]},
-  acrmLeadsCargar: async () => {}, acrmLeadAbrir: async () => {}
-});
-vm.runInContext(`const acrmLinkedin={abierto:true,cola:null,error:"",registros:[],verInstrucciones:false,trabajando:false};
-${['acrmLinkedinNombre', 'acrmLinkedinYo'].map(extraerConst).join('\n')}
-${['acrmLinkedinAbrirLote', 'acrmLinkedinInstrucciones', 'acrmLinkedinDescartadosHtml', 'acrmLinkedinColaHtml', 'acrmLinkedinBitacoraHtml', 'acrmLinkedinPanelHtml', 'acrmLinkedinPintar'].map(extraer).join('\n')}
-globalThis.estado=acrmLinkedin;`, contexto);
-
-contexto.acrmLinkedinPintar();
-const panel = pantalla.window.document.getElementById('acrmLinkedinPanel');
-assert.equal(panel.hidden, false);
-assert.match(panel.textContent, /Acompañar en LinkedIn con Claude in Chrome/);
-assert.ok(panel.querySelector('#acrmLinkedinForm [name="url"]'), 'el campo de la URL del perfil');
-assert.ok(panel.querySelector('#acrmLinkedinForm [name="mensaje"]'), 'el campo del mensaje enviado');
-assert.match(panel.textContent, /Cargando tu cola/);
-
-contexto.estado.cola = Object.assign([{url: 'https://www.linkedin.com/in/ana-perez', nombre: '<b>Ana</b> Pérez', estado: 'reservado', mia: true}], {descartados: 7});
-contexto.estado.registros = [
-  {hora: '09:12', nombre: 'Ana Pérez', url: 'https://www.linkedin.com/in/ana-perez', tipo: 'primero', primeroDe: uid(1), detalle: 'Hola Ana, vi tu trabajo…'},
-  {hora: '09:18', nombre: 'Beto', url: 'https://www.linkedin.com/in/beto', tipo: 'seguimiento', primeroDe: uid(2), detalle: '¿Pudiste verlo?'},
-  {hora: '09:20', nombre: '', url: 'https://www.linkedin.com/in/otro', tipo: 'error', detalle: 'Otra persona tiene reservado este perfil.'}
-];
-contexto.estado.verInstrucciones = true;
-contexto.acrmLinkedinPintar();
-assert.doesNotMatch(panel.innerHTML, /<b>Ana<\/b>/, 'el nombre que viene de la base no inyecta HTML');
-assert.match(panel.textContent, /Reservado/);
-assert.match(panel.textContent, /Primer contacto/);
-assert.match(panel.textContent, /No se registró/, 'un envío que falló se ve como tal');
-assert.match(panel.textContent, /2 envíos \(1 primer contacto\)/, 'y la cuenta solo suma los que entraron');
-assert.match(panel.textContent, /primer contacto de Diego/, 'un seguimiento dice quién había escrito primero: así se ven los cruces');
-assert.match(panel.textContent, /Queda a nombre de/, 'y el panel dice a nombre de quién se registra');
-assert.match(panel.textContent, /Jorge Luis/);
-assert.match(panel.textContent, /7 perfiles de tu cola no se sugieren/, 'se dice cuántos quedaron fuera por tener mensajes');
-assert.match(panel.textContent, /sin ningún mensaje enviado registrado/, 'y por qué la cola es solo de perfiles sin contactar');
-const instrucciones = contexto.acrmLinkedinInstrucciones();
-assert.match(instrucciones, /https:\/\/www\.linkedin\.com\/in\/ana-perez/, 'la cola viaja dentro de las instrucciones');
-assert.match(instrucciones, /suite\.limaretail\.com/, 'con la dirección de LR Suite que está abierta');
-assert.match(instrucciones, /Nunca escribes ni envías nada en LinkedIn/, 'y la regla de que Claude solo mira');
-
-contexto.estado.abierto = false;
-contexto.acrmLinkedinPintar();
-assert.deepEqual([panel.hidden, panel.innerHTML], [true, ''], 'cerrar no deja el panel a medias');
-
-console.log('PASS acompañar en LinkedIn: URL de perfil exigida, perfil fuera del ACRM avisado, primer contacto con reserva cerrada, atribución, embudo y hito, el texto exacto en el hilo con autor, el segundo mensaje como seguimiento, el perfil de otro compañero intacto, la cola solo con perfiles sin mensajes registrados (con la cuenta de los descartados), y el panel con sus dos campos, a nombre de quién registra, quién hizo el primer contacto y lo de la base escapado.');
-pantalla.window.close();
+console.log('PASS registro de envíos de LinkedIn: URL de perfil exigida, perfil fuera del ACRM avisado, primer contacto con reserva cerrada, atribución, embudo y hito, el texto exacto en el hilo con autor, el segundo mensaje como seguimiento, el perfil de otro compañero intacto, y la cola solo con perfiles sin mensajes registrados (con la cuenta de los descartados).');
 dom.window.close();
 await db.close();

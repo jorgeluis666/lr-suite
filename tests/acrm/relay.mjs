@@ -30,8 +30,14 @@ globalThis.EdgeRuntime = {waitUntil: (p) => pendientes.push(p)};
 const rpcs = [];
 let falla = false;
 globalThis.__supabase = {rpc: (nombre, args) => ({abortSignal: async () => { rpcs.push([nombre, args]); return {error: falla ? {message: 'x'} : null}; }})};
-const reenvios = [];
-globalThis.fetch = async (url, init) => { reenvios.push({url, init}); return {ok: true, status: 200}; };
+// La función hace dos llamadas por cada lead y son independientes: el mensaje al bot y el aviso
+// push al equipo. Se guardan por separado porque se apagan por separado —ACRM_BOT solo calla al
+// bot— y contarlas juntas haría pasar una prueba con la otra.
+const reenvios = [], avisos = [];
+globalThis.fetch = async (url, init) => {
+  (String(url).endsWith('/push-avisos') ? avisos : reenvios).push({url, init});
+  return {ok: true, status: 200};
+};
 await import(pathToFileURL(salida).href);
 assert.ok(handler, 'la función se registra con Deno.serve');
 
@@ -55,6 +61,7 @@ assert.equal(rpcs[0][0], 'lr_acrm_recibir_meta', 'el lead se guarda en el ACRM a
 assert.equal(rpcs[0][1].p_evento.anuncio_id, 'ad-9');
 await Promise.all(pendientes);
 assert.equal(reenvios.length, 1, 'y el mensaje pasa al bot');
+assert.equal(avisos.length, 1, 'y al equipo le llega su aviso');
 const {url, init} = reenvios[0];
 assert.equal(url, 'https://proyecto.test/functions/v1/whatsapp');
 assert.equal(init.body, cuerpo, 'con el cuerpo intacto');
@@ -62,14 +69,14 @@ assert.equal(init.headers['x-hub-signature-256'], firma, 'y la misma firma de Me
 assert.equal(init.headers.authorization, 'Bearer service-key', 'con la clave del servidor, que nunca sale de Supabase');
 
 // ── Si guardar falla, Meta reintenta y el bot no habla todavía ──
-falla = true; reenvios.length = 0;
+falla = true; reenvios.length = 0; avisos.length = 0;
 r = await llamar(cuerpo, firma);
 assert.equal(r.status, 503);
 assert.equal(reenvios.length, 0, 'sin lead guardado no se reenvía: el reintento de Meta lo traerá');
 falla = false;
 
 // ── Firma falsa: ni se guarda ni se reenvía ──
-reenvios.length = 0; rpcs.length = 0;
+reenvios.length = 0; avisos.length = 0; rpcs.length = 0;
 r = await llamar(cuerpo, 'sha256=' + '0'.repeat(64));
 assert.equal(r.status, 403);
 assert.deepEqual([rpcs.length, reenvios.length], [0, 0]);
@@ -79,13 +86,15 @@ entorno.ACRM_BOT = 'off';
 r = await llamar(cuerpo, firma);
 assert.equal(r.status, 200);
 assert.equal(reenvios.length, 0, 'con el bot apagado, el lead entra al ACRM y nadie responde');
+assert.equal(avisos.length, 1, 'pero el equipo sí se entera: si el asistente está callado, el aviso importa más');
 delete entorno.ACRM_BOT;
 
 // ── Un aviso de entrega (sin mensajes) no despierta al bot ──
+reenvios.length = 0; avisos.length = 0;
 const estados = JSON.stringify({object: 'whatsapp_business_account', entry: [{changes: [{field: 'messages', value: {
   metadata: {phone_number_id: '123456789'}, statuses: [{id: 'wamid.x', status: 'read'}]}}]}]});
 r = await llamar(estados, await firmar(estados));
 assert.equal(r.status, 200);
-assert.equal(reenvios.length, 0, 'leído, entregado o enviado no son mensajes: no se reenvían');
+assert.deepEqual([reenvios.length, avisos.length], [0, 0], 'leído, entregado o enviado no son mensajes: ni bot ni aviso');
 
-console.log('PASS webhook único: guarda el lead antes del 200 y reenvía al bot el mismo cuerpo con la misma firma; si guardar falla, 503 y sin bot; firma falsa, nada; ACRM_BOT=off, solo ACRM; los avisos de entrega no despiertan al bot.');
+console.log('PASS webhook único: guarda el lead antes del 200, reenvía al bot el mismo cuerpo con la misma firma y avisa al equipo; si guardar falla, 503 y sin bot; firma falsa, nada; ACRM_BOT=off calla al bot pero no al aviso; los avisos de entrega no despiertan a nadie.');
