@@ -69,25 +69,13 @@ jobs:
         working-directory: tests/acrm
         run: npm ci
       # Estas pruebas abren los archivos por ruta relativa, así que solo encuentran nada si se
-      # corren desde su propia carpeta. Van todas las del directorio, no una lista: así una
-      # prueba nueva entra sola y nadie se olvida de añadirla aquí.
+      # corren desde su propia carpeta. Van todas las del directorio, sin lista ni excepciones:
+      # así una prueba nueva entra sola, y si alguna se pone roja hay que arreglarla, no
+      # apartarla. Si algún día hiciera falta apartar una, que sea con su nombre y su porqué
+      # escritos aquí: una exclusión que nadie ve es una prueba que no existe.
       - name: Probar la bandeja, el bot y las notas de voz
         working-directory: tests/acrm
-        run: |
-          # cotizaciones.mjs está roja porque tiene razón: una cotización fechada el día 1 de un
-          # mes no cuenta en ese mes. La fecha de envío se guarda como medianoche UTC y el
-          # marcador corta los meses en hora de Lima, cinco horas después, así que cae en el mes
-          # anterior. Hoy no hay ninguna fila así en la base, pero la habrá en cuanto alguien
-          # importe cotizaciones con su fecha. Sale de aquí cuando se aplique la migración que lo
-          # arregla, no antes: taparla sería perder el único sitio donde esto está dicho.
-          DESFASADAS="cotizaciones.mjs"
-          lista=""
-          for f in *.mjs; do
-            case " $DESFASADAS " in *" $f "*) continue ;; esac
-            lista="$lista $f"
-          done
-          echo "Corriendo:$lista"
-          node --test $lista
+        run: node --test *.mjs
 
   publicar:
     name: Publicar en GitHub Pages
