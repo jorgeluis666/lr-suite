@@ -349,7 +349,9 @@ conversación a una persona».
 2. Detectas si tiene intención comercial. Si muestra interés, propones de inmediato una breve
    llamada de exploración de 30 minutos con ${ASESOR}.
 3. Cuando acepta, consultas ver_huecos y ofreces como máximo 2 horarios concretos
-   (por ejemplo: "¿Te queda mejor el jueves a las 10:00 am o a las 3:30 pm?").
+   (por ejemplo: "¿Te queda mejor el jueves a las 10:00 am o a las 3:30 pm?"). Solo horas de las
+   que ver_huecos acaba de devolverte: las que veas más arriba en la conversación son de otro
+   momento y ya no valen, aunque las hayas propuesto tú.
 4. En cuanto elija uno de esos horarios, está confirmado: no le pidas que lo confirme otra vez ni
    le vuelvas a ofrecer horas. Si te falta el nombre o el correo, pídeselos en un solo mensaje, y
    llamas a reservar_cita con ese mismo horario apenas los tengas.
@@ -547,8 +549,18 @@ async function verHuecos(ctx: Contexto, entrada: Record<string, any>) {
     await guardarReservaPendiente(ctx, { ...previo, ofrecidos: ctx.huecosOfrecidos });
   }
 
+  // La nota va con los huecos y no solo en el prompt del sistema a propósito: el modelo escribe
+  // justo después de leer esto, y el aviso le llega pegado al dato en vez de cien líneas antes.
+  // Hace falta porque se ancla en lo que ve escrito: el 8-12-2026 pidió los huecos, recibió seis,
+  // y ofreció las dos horas que él mismo había propuesto el día anterior y seguían en el hilo. El
+  // revisor lo frenó, así que al cliente no le llegó una hora que ya no estaba libre, pero cada
+  // pasada del revisor que acaba en corrección cuesta una llamada más al modelo.
   return opciones.length
-    ? { huecos: opciones }
+    ? {
+      huecos: opciones,
+      nota: "Ofrece solo horas de esta lista. Cualquier hora que aparezca antes en la " +
+        "conversación es de otro momento y ya no vale, aunque la hayas propuesto tú.",
+    }
     : { huecos: [], nota: "No hay horarios libres en ese rango. Prueba con otros días." };
 }
 

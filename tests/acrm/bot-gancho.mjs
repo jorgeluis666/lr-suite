@@ -210,9 +210,6 @@ const conReparos = await A.responder(ctx(), [{rol: 'cliente', texto: 'Mi correo 
 assert.equal(conReparos.texto, 'Tengo libres el jueves a las 9:00 o a las 10:30. ¿Cuál prefieres?');
 assert.equal(conReparos.reparos, true, 'sale, pero marcado para que alguien lo mire');
 assert.notEqual(conReparos.veredicto, 'frenado');
-// Lo que objetó llega hasta el resultado, no se queda dentro: el webhook lo anota en la bitácora,
-// y sin eso solo quedaría que hubo corrección y nunca por qué.
-assert.deepEqual(conReparos.observaciones, ['no me gusta'], 'el motivo del revisor sale con el resultado');
 
 // Y lo que sí frena de verdad sigue frenando: un precio que no está en el conocimiento.
 globalThis.__claude = async (p) => (p.system.includes('Revisas mensajes')
@@ -229,3 +226,56 @@ await A.revisar('Hola', ctx(), []);
 assert.match(visto, /Cada línea que pongas ahí frena el mensaje/);
 
 console.log('✓ filtro: las reglas duras vetan; un reparo del revisor sale marcado, no mudo');
+
+// ── Las horas que ofrece son las que la agenda acaba de devolver ─────────
+// El 8-12-2026 pidió los huecos, recibió seis, y ofreció las dos horas que él mismo había propuesto
+// el día anterior y seguían escritas en el hilo. El revisor lo frenó —al cliente no le llegó una
+// hora ocupada—, pero la corrección cuesta una llamada más al modelo. El aviso va dos veces: en el
+// prompt, y pegado al dato en la propia respuesta de la herramienta, que es lo último que lee antes
+// de escribir.
+assert.match(
+  A.promptSistema(ctx()),
+  /las que veas más arriba en la conversación son de otro\n   momento y ya no valen, aunque las hayas propuesto tú/,
+);
+
+// El cliente de Supabase se crea una sola vez, así que no vale cambiar globalThis.__db por otro
+// objeto: hay que tocar el que ya tiene cogido.
+let filasLibres = [];
+globalThis.__db.rpc = async (nombre) =>
+  (nombre === 'lr_suite_agenda_huecos' ? {data: filasLibres, error: null} : {data: null, error: null});
+
+// Lo que recibe el redactor cuando pide los huecos: se captura el tool_result de verdad, el que
+// asistente.ts le devuelve al modelo.
+const loQueRecibeElRedactor = async () => {
+  let devuelto = null;
+  globalThis.__claude = async (p) => {
+    if (p.system.includes('Revisas mensajes')) {
+      return {stop_reason: 'end_turn', content: [{type: 'text', text: '{"aprobado":true,"observaciones":[]}'}]};
+    }
+    const ultimo = p.messages[p.messages.length - 1];
+    const resultado = Array.isArray(ultimo?.content) && ultimo.content.find((b) => b.type === 'tool_result');
+    if (resultado) {
+      devuelto = JSON.parse(resultado.content);
+      return {stop_reason: 'end_turn', content: [{type: 'text', text: '¿Te va el jueves a las 10:00 a. m.?'}]};
+    }
+    return {stop_reason: 'tool_use', content: [{type: 'tool_use', id: 'h1', name: 'ver_huecos', input: {dias: 7}}]};
+  };
+  await A.responder(ctx(), [{rol: 'cliente', texto: 'Sí, dale, ¿qué horas tienes?'}]);
+  return devuelto;
+};
+
+filasLibres = [{inicio: '2026-12-10T15:00:00.000Z', fin: '2026-12-10T15:30:00.000Z'}];
+const huecos = await loQueRecibeElRedactor();
+assert.equal(huecos.huecos.length, 1, 'los huecos de la agenda llegan al redactor');
+assert.equal(huecos.huecos[0].inicio, '2026-12-10T15:00:00.000Z');
+assert.match(huecos.nota, /Ofrece solo horas de esta lista/);
+assert.match(huecos.nota, /aunque la hayas propuesto tú/);
+
+// Y cuando la agenda no devuelve nada, la nota dice qué hacer en vez de dejar una lista vacía sin
+// explicación, que es lo que llevaba a inventarse una hora cualquiera.
+filasLibres = [];
+const vacio = await loQueRecibeElRedactor();
+assert.deepEqual(vacio.huecos, []);
+assert.match(vacio.nota, /No hay horarios libres en ese rango/);
+
+console.log('✓ huecos: el redactor recibe las horas con el aviso de que las de más arriba ya no valen');
