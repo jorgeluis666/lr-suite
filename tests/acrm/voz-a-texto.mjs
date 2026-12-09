@@ -23,11 +23,22 @@ await build({
   alias: {'@supabase/supabase-js': join(dir, 'supabase.js')}
 });
 
+// Lo que se escribe en la base, con la tabla de cada fila. `anotado` guarda las filas a secas
+// porque las pruebas de siempre miran ahí; `escrito` guarda además en qué tabla cayó cada una, que
+// es lo que hace falta para distinguir la bitácora del registro de uso.
 const anotado = [];
+const escrito = [];
+// Lo que dice el catálogo de agentes cuando se le pregunta por 'voz'. Null = no está en el
+// catálogo, que es el caso de siempre y no bloquea nada.
+let catalogo = null;
 globalThis.__db = {
-  from: () => ({insert: (f) => { anotado.push(f); return Promise.resolve({error: null}); }}),
+  from: (tabla) => ({
+    insert: (f) => { anotado.push(f); escrito.push({tabla, fila: f}); return Promise.resolve({error: null}); },
+    select: () => ({eq: () => ({maybeSingle: async () => ({data: catalogo, error: null})})})
+  }),
   rpc: async () => ({data: null, error: null})
 };
+const usos = () => escrito.filter((e) => e.tabla === 'lr_suite_agente_uso').map((e) => e.fila);
 const entorno = {SUPABASE_URL: 'https://p.test', SUPABASE_SERVICE_ROLE_KEY: 'k'};
 globalThis.Deno = {env: {get: (k) => entorno[k]}};
 
@@ -122,6 +133,69 @@ test('una nota de voz de puro ruido se deriva igual que antes', async () => {
   entorno.GEMINI_API_KEY = 'de-mentira';
   responder(200, dijo('Subtítulos realizados por la comunidad de Amara.org'));
   assert.equal(await V.transcribir(audio, 'audio/ogg'), null, 'no se contesta a nadie');
+});
+
+// ── Lo que cuesta transcribir ──────────────────────────────────────────────
+// Antes esta llamada se pagaba y no dejaba rastro: no había forma de saber lo que costaba atender
+// una conversación con notas de voz, que es justo el número que hace falta para ponerle un tope.
+
+test('cada transcripción deja su fila, con la conversación y los bytes del audio', async () => {
+  entorno.GEMINI_API_KEY = 'de-mentira';
+  escrito.length = 0;
+  responder(200, dijo('Quiero cotizar una campaña para mi tienda de ropa.'));
+
+  await V.transcribir(audio, 'audio/ogg', '51900000000');
+
+  const [fila, ...sobran] = usos();
+  assert.equal(sobran.length, 0, 'una llamada, una fila');
+  assert.equal(fila.agente, 'voz', 'suma aparte del asistente: si no, el tablero mostraría Gemini como el modelo del bot');
+  assert.equal(fila.llamada, 'transcripcion');
+  assert.equal(fila.wa_id, '51900000000', 'sin esto solo se sabe lo que costó el mes, no la conversación');
+  assert.equal(fila.audio_bytes, 8, 'los bytes son lo que hará calculable el costo cuando se sepa la tarifa');
+  assert.equal(fila.modelo, 'gemini-3.5-transcribe');
+  assert.equal(fila.usuario, null, 'del otro lado escribe un prospecto, no alguien de la agencia');
+});
+
+test('el costo va en cero, nunca con el precio de Claude', async () => {
+  entorno.GEMINI_API_KEY = 'de-mentira';
+  escrito.length = 0;
+  responder(200, dijo('Buenos días, los contacto por lo de la pauta en Instagram.'));
+
+  await V.transcribir(audio, 'audio/ogg', '51900000000');
+
+  // La tabla de precios es de Anthropic y cae en el precio por defecto cuando no conoce el modelo:
+  // dejarla calcular esto pondría el precio de Claude a una llamada de Gemini. Mejor cero y avisar.
+  assert.equal(usos()[0].costo_usd, 0, 'no sabemos lo que cobra Google: mentir hacia arriba es peor que contar');
+});
+
+test('una nota de voz que sale ruido se anota igual: el dinero se gastó', async () => {
+  entorno.GEMINI_API_KEY = 'de-mentira';
+  escrito.length = 0;
+  responder(200, dijo('Subtítulos realizados por la comunidad de Amara.org'));
+
+  assert.equal(await V.transcribir(audio, 'audio/ogg', '51900000000'), null, 'no se contesta');
+  assert.equal(usos().length, 1, 'pero la llamada se pagó y tiene que contarse');
+});
+
+test('si el proveedor falla no se anota consumo: esa llamada no se cobra', async () => {
+  entorno.GEMINI_API_KEY = 'de-mentira';
+  escrito.length = 0;
+  responder(500, {error: {message: 'boom'}});
+  assert.equal(await V.transcribir(audio, 'audio/ogg', '51900000000'), null);
+  assert.equal(usos().length, 0);
+});
+
+test('con el catálogo apagado no se llama a Google: la nota va al equipo', async () => {
+  entorno.GEMINI_API_KEY = 'de-mentira';
+  escrito.length = 0;
+  catalogo = {activo: false};
+  let llamado = false;
+  globalThis.fetch = async () => { llamado = true; throw new Error('no debería llamarse'); };
+
+  assert.equal(await V.transcribir(audio, 'audio/ogg', '51900000000'), null);
+  assert.equal(llamado, false, 'el interruptor del tablero sí apaga algo');
+  assert.equal(usos().length, 0, 'lo que no se llama no se cobra');
+  catalogo = null;
 });
 
 test('un audio vacío o enorme ni se intenta', async () => {

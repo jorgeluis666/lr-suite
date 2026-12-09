@@ -9,6 +9,7 @@
 // equipo, exactamente como antes. O sea: desplegar esto no cambia nada hasta que exista la clave.
 import { anotar } from "./base.ts";
 import { aBase64 } from "./whatsapp.ts";
+import { agenteApagado, registrarUso } from "./uso.ts";
 
 const PUNTA = "https://generativelanguage.googleapis.com/v1beta/interactions";
 
@@ -101,6 +102,61 @@ function textoDe(datos: unknown): string {
   return partes.join(" ").trim();
 }
 
+// ── Lo que cuesta transcribir ──────────────────────────────────────────────
+// Esta llamada se paga y hasta ahora no dejaba rastro en ninguna parte. Queda una fila en
+// lr_suite_agente_uso, con la conversación y los bytes del audio, por dos razones: para saber lo
+// que cuesta UNA conversación —el promedio del mes esconde que una con tres audios cuesta diez
+// veces más que una de dos mensajes— y porque lo que no se registre hoy no se recupera mañana.
+//
+// El costo va en cero A PROPÓSITO, y se pasa explícito: no sabemos lo que Google cobra por este
+// modelo, y la tabla de precios es de Anthropic, así que dejar que lo calculara ella pondría el
+// precio de Claude a una llamada de Gemini. Con la tarifa real delante, el costo de lo ya
+// registrado se saca de los bytes. Mentir hacia arriba en el tablero es peor que contar y avisar.
+const TOKENS_CERO = { input_tokens: 0, output_tokens: 0 };
+
+// El consumo que devuelve Google, si lo devuelve. El nombre del campo no está comprobado contra una
+// respuesta de verdad, así que se miran las formas habituales y, si no hay ninguna, van ceros: la
+// fila vale igual, porque lo que hace calculable el costo son los bytes.
+function tokensDe(datos: unknown): { input_tokens: number; output_tokens: number } {
+  const d = datos as Record<string, unknown> | null;
+  const uso = (d?.usage ?? d?.usage_metadata ?? d?.usageMetadata) as
+    | Record<string, unknown>
+    | undefined;
+  if (!uso) return TOKENS_CERO;
+  const num = (...nombres: string[]) => {
+    for (const n of nombres) {
+      const v = Number(uso[n]);
+      if (Number.isFinite(v) && v > 0) return Math.round(v);
+    }
+    return 0;
+  };
+  return {
+    input_tokens: num("input_tokens", "prompt_token_count", "promptTokenCount"),
+    output_tokens: num("output_tokens", "candidates_token_count", "candidatesTokenCount"),
+  };
+}
+
+async function anotarTranscripcion(datos: unknown, bytes: number, waId: string) {
+  const tokens = tokensDe(datos);
+  await registrarUso("voz", {
+    modelo: MODELO(),
+    llamada: "transcripcion",
+    usuario: null,
+    waId: waId || null,
+    audioBytes: bytes,
+    usage: tokens,
+    costoUsd: 0,
+  });
+  // Mientras no se sepa qué campo trae el consumo, que lo diga la bitácora en vez de quedarse en
+  // ceros para siempre. Se quita esta línea en cuanto una respuesta real enseñe el nombre.
+  if (!tokens.input_tokens && !tokens.output_tokens) {
+    const claves = Object.keys((datos as Record<string, unknown>) ?? {}).join(", ");
+    await anotar("info", "voz", "el transcriptor no devolvió un consumo que sepamos leer", {
+      claves: claves.slice(0, 200),
+    }, waId);
+  }
+}
+
 /**
  * Devuelve lo que dice la nota de voz, o null si no se puede o no sirve. Nunca lanza: quien la
  * llama tiene que poder seguir adelante pase lo que pase.
@@ -112,6 +168,9 @@ export async function transcribir(
 ): Promise<string | null> {
   const clave = CLAVE();
   if (!clave || !bytes.byteLength || bytes.byteLength > TOPE_BYTES) return null;
+  // El interruptor del catálogo, que aquí sí apaga algo: apagado, la nota de voz se deriva al
+  // equipo sin transcribir, que es como funcionaba antes de que esto existiera.
+  if (await agenteApagado("voz")) return null;
 
   try {
     const r = await fetch(PUNTA, {
@@ -153,7 +212,12 @@ export async function transcribir(
       return null;
     }
 
-    const texto = textoDe(await r.json().catch(() => null));
+    const respuesta = await r.json().catch(() => null);
+    // Se anota antes de mirar si el texto sirve: el dinero se gastó igual. Una nota de voz que sale
+    // ruido cuesta lo mismo que una que se contesta, y el tope tiene que contarla.
+    await anotarTranscripcion(respuesta, bytes.byteLength, waId);
+
+    const texto = textoDe(respuesta);
     if (!sirveParaContestar(texto)) {
       await anotar("info", "voz", "la nota de voz no da para contestar", {
         largo: texto.length,

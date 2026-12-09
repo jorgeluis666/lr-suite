@@ -49,6 +49,9 @@ export type Agente =
   | "gasto"
   | "prospeccion"
   | "whatsapp"
+  // Pasar las notas de voz a texto. Es el único que no habla con Anthropic: llama a Gemini, y por
+  // eso es también el único que trae su costo ya calculado en vez de sacarlo de la tabla de precios.
+  | "voz"
   // El demo público de la landing de agentes: el único que atiende a desconocidos.
   | "demo"
   | "ficha"
@@ -67,6 +70,16 @@ export async function registrarUso(
     // «chat» para la conversación normal. El asistente de WhatsApp usa además «revision» para el
     // segundo pase, el que comprueba los estándares antes de enviar.
     llamada?: string;
+    // La conversación de WhatsApp que provocó la llamada. Sin esto solo se puede saber lo que costó
+    // el mes; con esto se sabe lo que costó una conversación, que es el número que hace falta para
+    // ponerle un tope. Nulo en los agentes que no conversan con nadie de fuera.
+    waId?: string | null;
+    // Los bytes del audio, solo en la transcripción.
+    audioBytes?: number;
+    // El costo ya calculado, para quien no esté en la tabla de precios de Anthropic. Si no se pasa,
+    // sale de costoDe(). OJO: costoDe() cae en el precio por defecto —Claude— cuando no conoce el
+    // modelo, así que un modelo de otro proveedor SIN este campo se anotaría con un costo falso.
+    costoUsd?: number;
   },
 ) {
   const usage = datos.usage ?? {};
@@ -74,6 +87,8 @@ export async function registrarUso(
     const { error } = await db().from("lr_suite_agente_uso").insert({
       agente,
       llamada: (datos.llamada || "chat").slice(0, 40),
+      wa_id: datos.waId ? String(datos.waId).slice(0, 40) : null,
+      audio_bytes: entero(datos.audioBytes),
       usuario: datos.usuario ? String(datos.usuario).slice(0, 200) : null,
       modelo: String(datos.modelo || "desconocido").slice(0, 80),
       esfuerzo: datos.esfuerzo ? String(datos.esfuerzo).slice(0, 20) : null,
@@ -83,7 +98,9 @@ export async function registrarUso(
       cache_escribe: entero(usage.cache_creation_input_tokens),
       busquedas: entero(usage.server_tool_use?.web_search_requests),
       codigo: entero(usage.server_tool_use?.code_execution_requests),
-      costo_usd: Number(costoDe(datos.modelo, usage).toFixed(6)),
+      costo_usd: Number(
+        (datos.costoUsd ?? costoDe(datos.modelo, usage)).toFixed(6),
+      ),
     });
     if (error) console.error(`No se pudo anotar el uso de ${agente}:`, error.message);
     return !error;

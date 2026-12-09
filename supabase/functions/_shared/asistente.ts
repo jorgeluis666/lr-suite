@@ -991,6 +991,9 @@ async function pedir(ctx: Contexto, mensajes: Anthropic.MessageParam[]): Promise
     esfuerzo: "low",
     usuario: null,
     llamada: ctx.prueba ? "prueba" : "chat",
+    // Con el wa_id la fila deja de ser «una llamada de diciembre» y pasa a ser «una llamada de
+    // ESTA conversación»: es lo que permite sumar lo que costó atender a una persona.
+    waId: ctx.conversacion.wa_id,
     usage: (respuesta as any).usage,
   });
 
@@ -1366,6 +1369,7 @@ export async function revisar(
       esfuerzo: "low",
       usuario: null,
       llamada: "revision",
+      waId: ctx.conversacion.wa_id,
       usage: (respuesta as any).usage,
     });
 

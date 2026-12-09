@@ -9,6 +9,7 @@ no la tabla.
 | `20261111093000_agentes_uso.sql`            | `lr_suite_agente_uso` (una fila por llamada) y su resumen.   |
 | `20261112093000_agentes_catalogo.sql`       | `lr_suite_agente`, `lr_suite_agente_recurso` y el tablero.    |
 | `20261113021500_agentes_marco_y_serie.sql`  | La columna `marco` y la serie de gasto por agente en el panel. |
+| `20261209020000_agente_uso_conversacion.sql` | `wa_id` y `audio_bytes` en el registro de uso, y el agente `voz` en el catálogo. |
 
 ## Tablas
 
@@ -18,6 +19,25 @@ no la tabla.
   se guarda: el prompt necesita texto, el enlace necesita URL, el documento vale con cualquiera.
 
 Ninguna de las dos la toca el navegador: ni `SELECT`. Todo pasa por funciones `SECURITY DEFINER`.
+
+### Lo que cuesta una conversación, no solo un mes
+
+`lr_suite_agente_uso` guarda además **`wa_id`**, la conversación de WhatsApp que provocó la llamada,
+y **`audio_bytes`**, el tamaño del audio en la transcripción. Sin el `wa_id` solo se puede sumar el
+mes; con él se puede sumar **una** conversación, y esa es la diferencia que importa: una de veinte
+mensajes con tres notas de voz cuesta del orden de diez veces una de dos mensajes, y el promedio
+esconde justo eso. Va nulo en los agentes que no hablan con nadie de fuera.
+
+El agente **`voz`** es la transcripción de las notas de voz, y es el único que no llama a Anthropic:
+llama a Gemini. Por eso su fila lleva el costo en **cero a propósito** —no sabemos lo que Google
+cobra por ese modelo, y la tabla de precios es de Anthropic, así que calcularlo ahí le pondría el
+precio de Claude a una llamada de Gemini—. La llamada **se cuenta** y los bytes quedan guardados:
+con la tarifa real delante, el costo de lo ya registrado se saca de ahí. Es el mismo criterio que
+ya se usa con la ejecución de código, que se cuenta y no se cobra.
+
+Su interruptor `activo` del catálogo **sí apaga algo**: `_shared/voz.ts` lo consulta antes de llamar
+a Google, y apagado las notas de voz se derivan al equipo sin transcribir, como antes de que esto
+existiera.
 
 ## Funciones
 
