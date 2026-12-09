@@ -55,33 +55,28 @@ const CANALES = { linkedin: 'LinkedIn', meta_whatsapp: 'WhatsApp', ads_library: 
 const ORIGENES = { manual: 'Equipo', agente: 'Bot', webhook: 'Automático' };
 const CANAL_PLANTILLA = { linkedin: 'LinkedIn', whatsapp: 'WhatsApp', llamada: 'Llamada', correo: 'Correo', reunion: 'Reunión' };
 
-// ── La estrategia de segmentos ────────────────────────────────────────────
-// Un contacto no se clasifica por lo que compró ni por el anuncio que lo trajo, sino por dónde se
-// cortó la conversación y por cuántas veces se le escribió sin que contestara. Un intento es un día
-// con al menos un mensaje saliente posterior a su último mensaje real: tres mensajes el mismo día
-// son un intento, no tres. A los tres intentos sin respuesta el contacto sale de los envíos.
-//
-// Las cifras son un corte, no una consulta: los segmentos viven como etiquetas en ManyChat, que no
-// está conectado a esta base. Por eso la fecha va bien visible: si no cuadra con ManyChat, manda
-// ManyChat y hay que rehacer el corte. Para actualizarlo se cambian los números de aquí.
-const CORTE = '30 de noviembre de 2026';
+// ── Los segmentos ─────────────────────────────────────────────────────────
+// Los segmentos de broadcast los da el tiempo desde el último mensaje del lead, no su situación ni
+// el anuncio que lo trajo: pasadas las 24 horas, caliente hasta 7 días, tibio hasta 15 y frío
+// después. Se calculan en la base (lr_acrm_etiqueta_por_regla) y se recalculan cada día a las
+// 6:00 de Lima. Aquí no hay cifras a propósito: un número escrito a mano en este archivo envejece
+// el mismo día. Los contadores vivos están en Agentes IA → Asistente de WhatsApp → Envíos a
+// segmentos; esta pantalla solo explica qué significa cada uno.
 const SEGMENTOS = [
- { id: 'wa_lead_nuevo', n: 26, estado: 'envio', que: 'Entraron después del 13 de noviembre. No han recibido ningún broadcast' },
- { id: 'wa_react_curso_ads', n: 95, estado: 'envio', que: 'Ads Academy: otro producto, otro precio y otro remitente. La bolsa más limpia que queda' },
- { id: 'wa_react_consulta_sin_precio', n: 51, estado: 'envio', que: 'Pidieron precio y recibieron «agendemos una reunión». El agujero del embudo' },
- { id: 'wa_react_reunion_pendiente', n: 8, estado: 'envio', que: 'Dijeron que sí a un Meet y se cayó en la coordinación' },
- { id: 'wa_react_cotizacion_enviada', n: 9, estado: 'envio', que: 'Recibieron una cifra concreta y no cerraron' },
- { id: 'wa_frio_sin_contexto', n: 14, estado: 'envio', que: 'Solo el mensaje del anuncio, pero todavía con menos de 3 intentos' },
- { id: 'wa_conversacion_viva', n: 4, estado: 'mano', que: 'Conversación abierta o reunión agendada. Los atiende una persona, no una plantilla' },
- { id: 'wa_aparcado_sin_respuesta', n: 49, estado: 'fuera', que: 'Hubo cotización o reunión, pero llevan 3 o más intentos sin contestar' },
- { id: 'wa_agotado_no_enviar', n: 239, estado: 'fuera', que: '3 o más intentos sin respuesta y sin recorrido real' },
- { id: 'descartado_no_contactar', n: 23, estado: 'fuera', que: 'Pidieron baja, clientes activos, proveedores y consultas ajenas' }
+ { id: 'wa_caliente', nombre: 'Caliente', estado: 'envio', que: 'Pasadas las 24 horas, su último mensaje fue hace 7 días o menos' },
+ { id: 'wa_tibio', nombre: 'Tibio', estado: 'envio', que: 'Su último mensaje fue hace entre 8 y 15 días' },
+ { id: 'wa_frio', nombre: 'Frío', estado: 'envio', que: 'Su último mensaje fue hace más de 15 días. Se reengancha con ganchos que valida el equipo' },
+ { id: 'wa_conversando', nombre: 'En conversación', estado: 'fuera', que: 'Escribió hace menos de 24 horas: lo atiende el agente' },
+ { id: 'wa_conversacion_viva', nombre: 'Con una persona', estado: 'mano', que: 'Derivado al equipo: una persona le debe una respuesta' },
+ { id: 'wa_agendado', nombre: 'Ya tiene reunión', estado: 'fuera', que: 'Agendó con el agente o con el equipo' },
+ { id: 'descartado_no_contactar', nombre: 'No contactar', estado: 'fuera', que: 'Pidió la baja, es cliente o proveedor, o fue una consulta ajena' }
 ];
 const GRUPOS = [
- { estado: 'envio', titulo: 'Se les escribe', pie: 'Por orden de prioridad de envío' },
+ { estado: 'envio', titulo: 'Se les escribe', pie: 'Un reenganche por tramo, un lunes o un viernes, aprobado por una persona' },
  { estado: 'mano', titulo: 'A mano', pie: 'Fuera de los envíos masivos: tienen algo abierto' },
- { estado: 'fuera', titulo: 'No se les escribe', pie: 'Excluir en la audiencia de todo broadcast' }
+ { estado: 'fuera', titulo: 'No se les escribe', pie: 'No entran a ningún broadcast' }
 ];
+
 // Las plantillas de reactivación: las que van por broadcast a un segmento entero y necesitan la
 // aprobación de Meta. No son las de la ficha —esas las guarda el equipo lead a lead y viven en
 // Supabase—, por eso se listan aparte. `{{1}}` es el nombre; `{{2}}`, cuando aparece, es una frase
@@ -116,11 +111,6 @@ const PLANTILLAS_SEGMENTO = [
 // Marketing mientras la cuenta tenga «Mensajes de marketing para WhatsApp» en solicitud pendiente,
 // pero eso es solo la pantalla. La API las acepta igual, y lo que pedía era el campo `example`: un
 // mapa del número de variable a su valor de muestra, que es lo que Meta exige para aprobarlas.
-const META_REVISADO = '30 de noviembre de 2026';
-const META_NOTA = 'Activas en la cuenta «Agencia Digital Lima Retail», con la calidad todavía sin calificar porque ninguna se ha enviado. Las 21 plantillas anteriores de la cuenta siguen aparte: son de texto fijo, sin variables.';
-const ESTADOS_META = { aprobada: 'Activa', pendiente: 'En revisión', rechazada: 'Rechazada', no_cargada: 'Sin cargar' };
-// «14 activas», no «14 activa»: el plural de cada estado, que no todos lo forman igual.
-const ESTADOS_META_PLURAL = { aprobada: 'activas', pendiente: 'en revisión', rechazada: 'rechazadas', no_cargada: 'sin cargar' };
 const EN_META = {
  'wa_lead_nuevo|A': { name: 'lr_lead_nuevo_a', estado: 'aprobada' },
  'wa_lead_nuevo|B': { name: 'lr_lead_nuevo_b', estado: 'aprobada' },
@@ -138,13 +128,6 @@ const EN_META = {
  'wa_aparcado_sin_respuesta|B': { name: 'lr_aparcado_b', estado: 'aprobada' }
 };
 const enMetaDe = (p) => EN_META[`${p.seg}|${p.v}`] || null;
-
-// Lo que costó no tener un tope de envíos: la misma lista, tres veces en quince días.
-const FATIGA = [
- { fecha: '12 de noviembre', enviados: 284, respuesta: '10,6 %' },
- { fecha: '23 de noviembre', enviados: 285, respuesta: '2,1 %' },
- { fecha: '27 de noviembre', enviados: 285, respuesta: '1,4 %' }
-];
 
 // ── Fechas ────────────────────────────────────────────────────────────────
 // El día de Lima de una marca de tiempo, como 'AAAA-MM-DD'.
@@ -420,8 +403,6 @@ function tiposHtml(mensajes) {
 }
 
 // ── La estrategia de segmentos ────────────────────────────────────────────
-const sumaDe = (estado) => SEGMENTOS.filter((s) => s.estado === estado).reduce((t, s) => t + s.n, 0);
-
 function plantillasHtml() {
  if (cargandoPl && !plantillas) return '<p class="acrm-msg-vacio">Leyendo las plantillas guardadas…</p>';
  if (errorPl) return `<p class="acrm-msg-error" role="alert">${esc(errorPl)}</p>`;
@@ -435,75 +416,25 @@ function plantillasHtml() {
  </li>`).join('')}</ul>`;
 }
 
-// Las de reactivación van agrupadas por segmento y en el mismo orden que las tarjetas de arriba:
-// quien mira un segmento quiere leer justo debajo lo que se le va a mandar.
-function plantillasSegmentoHtml() {
- const ids = SEGMENTOS.filter((s) => PLANTILLAS_SEGMENTO.some((p) => p.seg === s.id)).map((s) => s.id);
- return `<div class="acrm-seg-plseg">${ids.map((id) => {
-  const seg = SEGMENTOS.find((s) => s.id === id);
-  const suyas = PLANTILLAS_SEGMENTO.filter((p) => p.seg === id);
-  return `<section class="acrm-seg-plseg-grupo">
-   <p class="acrm-seg-plseg-tit"><code class="acrm-seg-id">${esc(id)}</code><span class="acrm-seg-n">${seg ? seg.n : ''}</span></p>
-   <ul class="acrm-seg-plantillas">${suyas.map((p) => {
-    const m = enMetaDe(p);
-    return `<li>
-    <div class="acrm-seg-pl-cabeza"><strong>Variante ${esc(p.v)}</strong>
-     ${m ? `<span class="acrm-seg-estado ${esc(m.estado)}">${esc(ESTADOS_META[m.estado] || m.estado)}</span>` : ''}
-     <span class="acrm-seg-largo">${p.cuerpo.length} car.</span></div>
-    ${m ? `<p class="acrm-seg-nombre-meta"><code>${esc(m.name)}</code></p>` : ''}
-    <p class="acrm-seg-pl-texto">${esc(p.cuerpo)}</p>
-    <p class="acrm-seg-botones">${esc(p.botones)}</p>
-   </li>`;
-   }).join('')}</ul>
-  </section>`;
- }).join('')}</div>`;
-}
-
 function estrategiaHtml() {
  const grupos = GRUPOS.map((g) => {
   const suyos = SEGMENTOS.filter((s) => s.estado === g.estado);
   return `<section class="acrm-seg-grupo acrm-seg-${g.estado}">
    <div class="acrm-seg-grupo-cabeza">
     <p class="acrm-seg-grupo-tit">${esc(g.titulo)}</p>
-    <span class="acrm-seg-grupo-n">${sumaDe(g.estado)}</span>
    </div>
    <p class="acrm-seg-grupo-pie">${esc(g.pie)}</p>
    <ul class="acrm-seg-lista">${suyos.map((s) => `<li>
-    <div class="acrm-seg-fila"><code class="acrm-seg-id">${esc(s.id)}</code><span class="acrm-seg-n">${s.n}</span></div>
+    <div class="acrm-seg-fila"><strong>${esc(s.nombre)}</strong></div>
     <p class="acrm-seg-que">${esc(s.que)}</p>
    </li>`).join('')}</ul>
   </section>`;
  }).join('');
 
- const total = SEGMENTOS.reduce((t, s) => t + s.n, 0);
  return `<div class="acrm-seg">
-  <p class="acrm-seg-meta-barra alerta" role="status">
-   <strong>Esta es una foto del modelo anterior.</strong> Se hizo con el historial de ManyChat, que se limpió. Los segmentos de ahora son por tiempo —caliente, tibio y frío— y están vivos en <strong>Agentes IA → Asistente de WhatsApp → Envíos a segmentos</strong>.
-  </p>
-  <p class="acrm-seg-intro">Un contacto se clasifica por <strong>dónde se cortó la conversación</strong> y por <strong>cuántas veces se le escribió sin que contestara</strong>. Un intento es un día con al menos un mensaje saliente posterior a su último mensaje real: tres mensajes el mismo día son un intento, no tres. A los tres intentos sin respuesta, el contacto sale de los envíos.</p>
-  <p class="acrm-seg-corte">Corte del ${esc(CORTE)} · ${total} contactos · las etiquetas viven en ManyChat, esto es una foto</p>
+  <p class="acrm-seg-intro">Un lead se clasifica por <strong>cuánto hace que escribió por última vez</strong>. Dentro de las 24 horas lo atiende el agente; pasado ese tiempo entra a un segmento y, un lunes o un viernes, una persona decide si sale el reenganche. Cada lead recibe como mucho uno por tramo, con tres días de espera entre uno y otro, y si vuelve a escribir el ciclo empieza otra vez.</p>
+  <p class="acrm-seg-corte">Los contadores y los envíos están en <strong>Agentes IA → Asistente de WhatsApp → Envíos a segmentos</strong>. Se recalculan cada día a las 6:00.</p>
   <div class="acrm-seg-grupos">${grupos}</div>
-  <section class="acrm-seg-fatiga">
-   <p class="acrm-seg-sub">Por qué hay un grupo que no recibe nada</p>
-   <p class="acrm-seg-que">La misma lista, tres veces en quince días. La respuesta se desplomó:</p>
-   <ul class="acrm-seg-fatiga-lista">${FATIGA.map((f) => `<li><span class="acrm-seg-fatiga-fecha">${esc(f.fecha)}</span><span class="acrm-seg-fatiga-env">${f.enviados} enviados</span><span class="acrm-seg-fatiga-tasa">${esc(f.respuesta)}</span></li>`).join('')}</ul>
-   <p class="acrm-seg-que">Por eso el tope: un mensaje por contacto cada 21 días y nunca más de tres.</p>
-  </section>
-  <section class="acrm-seg-pl">
-   <p class="acrm-seg-sub">Plantillas de reactivación por segmento <span class="acrm-seg-grupo-n">${PLANTILLAS_SEGMENTO.length}</span></p>
-   <p class="acrm-seg-que">Van por broadcast a un segmento entero, así que necesitan la aprobación de Meta. <code class="acrm-seg-var">{{1}}</code> es el nombre; <code class="acrm-seg-var">{{2}}</code>, cuando aparece, es una frase distinta por contacto que se sube como campo personalizado.</p>
-   ${(() => {
-    const cuenta = {};
-    Object.values(EN_META).forEach((m) => { cuenta[m.estado] = (cuenta[m.estado] || 0) + 1; });
-    const resumen = Object.entries(cuenta).map(([e, n]) =>
-     `${n} ${n === 1 ? (ESTADOS_META[e] || e).toLowerCase() : (ESTADOS_META_PLURAL[e] || (ESTADOS_META[e] || e).toLowerCase())}`).join(' · ');
-    const alerta = (cuenta.no_cargada || 0) + (cuenta.rechazada || 0) > 0;
-    return `<p class="acrm-seg-meta-barra ${alerta ? 'alerta' : 'bien'}">
-     <strong>En Meta:</strong> ${esc(resumen)} · comprobado el ${esc(META_REVISADO)}
-     <span class="acrm-seg-meta-nota">${esc(META_NOTA)}</span></p>`;
-   })()}
-   ${plantillasSegmentoHtml()}
-  </section>
   <section class="acrm-seg-pl">
    <div class="acrm-seg-pl-barra">
     <p class="acrm-seg-sub">Plantillas guardadas en la ficha${plantillas ? ` <span class="acrm-seg-grupo-n">${plantillas.length}</span>` : ''}</p>
@@ -740,7 +671,7 @@ const abrir = () => { void cargar(); };
 window.LRACRMMensajes = {
  mount, unmount, abrir, celdas, rangoMes, porDia, resumenDe, enlacesDe, esPdf, textoHtml, diaLima, horaLima, mesVecino, mensajesDelMes,
  normalizarTipo, fusionarTipos, senaChocaCon, esDelTipo, delTipo, contarPorTipo, leerTipos, guardarTipo, borrarTipo,
- sumaDe, SEGMENTOS, GRUPOS, FATIGA, CORTE,
+ SEGMENTOS, GRUPOS,
  // Las usa el panel de tandas para saber qué plantillas tiene la casa y cuáles faltan por crear
  // en la cuenta del número.
  PLANTILLAS_SEGMENTO, EN_META, enMetaDe,
