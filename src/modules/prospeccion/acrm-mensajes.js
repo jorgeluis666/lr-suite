@@ -82,6 +82,9 @@ const GRUPOS = [
 // Supabase—, por eso se listan aparte. `{{1}}` es el nombre; `{{2}}`, cuando aparece, es una frase
 // distinta por contacto que se sube como campo personalizado.
 const PLANTILLAS_SEGMENTO = [
+ // El reenganche de caliente: el objetivo es agendar la reunión, no cotizar. Sin variables a propósito:
+ // no depende de ninguna frase por contacto y el mismo texto sirve para todo el segmento.
+ { seg: 'wa_caliente', v: 'Agendar', cuerpo: 'Hola que tal, no llegamos a reunirnos para conversar sobre tu proyecto. ¿Agendamos una reunión para resolver tus dudas y empezar a trabajar juntos?', botones: '' },
  { seg: 'wa_lead_nuevo', v: 'A', cuerpo: 'Hola {{1}}, te escribo de Lima Retail. {{2}} Quedamos a medias y no quiero dejarlo ahí: si me dices qué necesitas resolver, te paso números concretos por aquí mismo, sin reunión de por medio.', botones: 'Te cuento · Ya no aplica' },
  { seg: 'wa_lead_nuevo', v: 'B', cuerpo: 'Hola {{1}}, soy Diego de Lima Retail. Nos escribiste hace unos días y la conversación quedó a medias de nuestro lado. ¿Sigues con el mismo objetivo? Si me lo recuerdas en una línea, te respondo con precios y plazos.', botones: 'Sí, sigo · Ya lo resolví' },
  { seg: 'wa_react_curso_ads', v: 'A', cuerpo: 'Hola {{1}}, te escribo de Ads Academy. En su momento te interesó el curso de Meta Ads y no llegamos a cerrarlo. Sigue incluyendo los 4 módulos grabados con acceso permanente y, lo que más valoran los alumnos, la implementación de tu primera campaña junto al equipo. ¿Te paso el precio vigente?', botones: 'Ver precio · Ya no me interesa' },
@@ -112,6 +115,8 @@ const PLANTILLAS_SEGMENTO = [
 // pero eso es solo la pantalla. La API las acepta igual, y lo que pedía era el campo `example`: un
 // mapa del número de variable a su valor de muestra, que es lo que Meta exige para aprobarlas.
 const EN_META = {
+ // Todavía no está en Meta: se crea desde Envíos a segmentos → «Crear en Meta las que faltan».
+ 'wa_caliente|Agendar': { name: 'lr_caliente_agendar', estado: 'no_cargada' },
  'wa_lead_nuevo|A': { name: 'lr_lead_nuevo_a', estado: 'aprobada' },
  'wa_lead_nuevo|B': { name: 'lr_lead_nuevo_b', estado: 'aprobada' },
  'wa_react_curso_ads|A': { name: 'lr_curso_ads_a', estado: 'aprobada' },
