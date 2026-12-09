@@ -37680,6 +37680,13 @@
         if (Number(fila.caracteres || 0) > 8000) alertas.push(["Material pesado", "amber"]);
         if (!Number(fila.llamadas || 0) && fila.activo && !fila.sin_ficha) alertas.push(["Sin uso", ""]);
         if (!alertas.length) alertas.push(["Al día", "green"]);
+        // Va después de «Al día» a propósito: no es que algo ande mal, es que esa cifra no se puede
+        // leer como las demás. La transcripción la hace Gemini, que no está en la tabla de precios
+        // —es de Anthropic—, así que su llamada se cuenta y su costo queda en cero adrede: ponerle
+        // el precio de Claude sería inventárselo. Sin este aviso, la fila parece decir que oír una
+        // nota de voz es gratis. Por clave y no por una columna nueva porque es un solo agente; el
+        // día que haya dos proveedores más, esto se mueve a la base.
+        if (fila.clave === "voz" && Number(fila.llamadas || 0)) alertas.push(["Costo sin tarifa", ""]);
         return alertas;
       }
 
@@ -37813,8 +37820,11 @@
             <p class="agentes-nota">
               El costo lleva dentro los tokens y las búsquedas web ($10 por cada 1.000). No lleva la
               ejecución de código: esa se cobra por tiempo de contenedor, con 1.550 horas gratis al
-              mes, así que se cuenta pero no se suma para no inflar la cifra. «Gasto al alza» compara
-              la segunda mitad del periodo con la primera.
+              mes, así que se cuenta pero no se suma para no inflar la cifra. Tampoco lleva las notas
+              de voz: las oye Gemini, no Anthropic, y su tarifa no está puesta todavía, así que esa
+              fila cuenta las llamadas y guarda los bytes del audio con el costo en cero —marcada
+              «Costo sin tarifa»— en vez de cobrarlas al precio de Claude, que sería inventarlo.
+              «Gasto al alza» compara la segunda mitad del periodo con la primera.
             </p>
           </div>
         `;

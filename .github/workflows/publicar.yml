@@ -52,6 +52,12 @@ jobs:
         run: node --test tests/pendientes/agente-funciones.mjs
       - name: Probar cierre y restauración de pendientes
         run: node --test tests/pendientes/cierre-seguro.mjs tests/pendientes/regresar-no-resucita.mjs
+      # Entra en CI ahora que vuelve a pasar: estaba roja porque el módulo había crecido una
+      # variable (agentesOcupado) que el banco de pruebas no declaraba, y una prueba roja fuera de
+      # CI no avisa de nada. Lee el index.html y saca las funciones del tablero, así que si alguien
+      # las renombra, esto se queja aquí en vez de dentro de seis meses.
+      - name: Probar el tablero de Agentes IA
+        run: node --test tests/pendientes/agentes-uso.mjs
       - name: Probar recuperación de contraseñas
         run: node --test tests/usuarios-claves/recovery.test.cjs
 

@@ -74,7 +74,10 @@ vm.runInContext(
     linea('SHEET_MONTH_NAMES'),
     objeto('AGENTES_NOMBRES'),
     objeto('AGENTES_FOTOS'),
-    'let agentesDias = 30; let agentesPanel = null;',
+    // agentesOcupado es la fila que está esperando respuesta del servidor: agentesFilaHtml la
+    // consulta para deshabilitar su interruptor mientras tanto. Sin declararla aquí, el módulo
+    // entero reventaba al pintar la primera fila.
+    'let agentesDias = 30; let agentesPanel = null; let agentesOcupado = null;',
     extraer('monthLabelFor'),
     extraer('badgeTone'),
     extraer('badge'),
@@ -109,6 +112,14 @@ const datos = {
      esfuerzo: 'low', tiene_marco: true, recursos_activos: 2, caracteres: 1200, ultimo: '2026-11-11T09:00:00Z',
      llamadas: 30, entrada: 700000, salida: 20000, cache_lee: 0, busquedas: 7, codigo: 2, costo: 1.6,
      costo_reciente: 1, costo_previo: 0.6, por_dia: [{dia: '2026-11-11', llamadas: 16, costo: 0.6}]},
+    // La transcripción de notas de voz: la hace Gemini, que no está en la tabla de precios, así que
+    // sus llamadas se cuentan con el costo en cero. Es el caso que el tablero tiene que explicar en
+    // vez de dejar que se lea como «oír una nota de voz es gratis».
+    {clave: 'voz', nombre: 'Notas de voz a texto', activo: true, sin_ficha: false,
+     donde: 'WhatsApp', funcion: 'whatsapp', modelo: 'gemini-3.5-transcribe', modelo_real: 'gemini-3.5-transcribe',
+     esfuerzo: null, tiene_marco: false, recursos_activos: 0, caracteres: 0, ultimo: '2026-11-11T08:00:00Z',
+     llamadas: 4, entrada: 0, salida: 0, cache_lee: 0, busquedas: 0, codigo: 0, costo: 0,
+     costo_reciente: 0, costo_previo: 0, por_dia: []},
     {clave: 'reglas', nombre: 'Análisis de reglas', activo: true, sin_ficha: false,
      donde: 'Edge Function', funcion: 'reglas', modelo: 'claude-sonnet-5-5', modelo_real: 'claude-opus-5-5',
      esfuerzo: null, tiene_marco: false, recursos_activos: 0, caracteres: 0, ultimo: '2026-11-10T09:00:00Z',
@@ -148,6 +159,24 @@ const lista = contexto.agentesListaHtml(datos);
 assert.ok(lista.includes('claude-sonnet-5-5'), 'el modelo del agente sale de su última llamada');
 assert.ok(lista.includes('claude-opus-5-5'), 'un agente con otro modelo tiene que delatarse');
 assert.ok(lista.includes('Modelo cambiado'), 'y si no es el de su ficha, el tablero lo avisa');
+
+// ── Un costo en cero que no significa gratis ───────────────────────────────
+// La transcripción la cobra Google y su tarifa no está puesta: la llamada se cuenta y el costo
+// queda en cero adrede, porque ponerle el precio de Claude sería inventárselo. Si la fila no lo
+// dijera, el tablero estaría afirmando que oír una nota de voz no cuesta nada.
+assert.ok(lista.includes('Costo sin tarifa'), 'la fila de la voz avisa de que su cero no es gratis');
+// Comparado campo por campo: el array viene de dentro del vm y no comparte prototipo con los de
+// aquí, así que un deepStrictEqual falla aunque el contenido sea idéntico.
+const avisoVoz = contexto.agentesAlertas({clave: 'voz', activo: true, sin_ficha: false, llamadas: 4}).at(-1);
+assert.equal(avisoVoz[0], 'Costo sin tarifa', 'el aviso va al final, después de «Al día»');
+assert.equal(avisoVoz[1], '', 'en tono neutro: no es una avería, es una cifra que no se lee igual');
+assert.ok(
+  contexto.agentesAlertas({clave: 'voz', activo: true, sin_ficha: false, llamadas: 0})
+    .every(([texto]) => texto !== 'Costo sin tarifa'),
+  'sin llamadas no hay nada que aclarar'
+);
+// Y la nota del panel lo explica una vez, con las dos cosas que no entran en el costo.
+assert.ok(lista.includes('Tampoco lleva las notas'), 'la nota del panel explica por qué');
 assert.ok(lista.includes('esfuerzo low'), 'el esfuerzo de la última llamada también se ve');
 assert.ok(lista.includes('Pendientes') && lista.includes('Análisis de reglas'), 'cada agente con su nombre de la agencia');
 
@@ -163,8 +192,8 @@ assert.ok(
 // «reglas» no gastó nada en el periodo: ni barras ni pie, que era la raya ploma de lado a lado.
 assert.equal(
   (lista.match(/class="agentes-fila-foto"/g) || []).length,
-  2,
-  'el hueco del dibujo se reserva también en el agente que todavía no tiene uno'
+  3,
+  'el hueco del dibujo se reserva en los tres, también en los dos que todavía no tienen uno'
 );
 assert.equal(
   (lista.match(/class="agentes-fila-pie"/g) || []).length,
