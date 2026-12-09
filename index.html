@@ -30120,7 +30120,8 @@
       const AGENDA_VISTAS = [
         ["agenda", "Agenda"],
         ["chats", "Conversaciones"],
-        ["reglas", "Horario y reserva"]
+        ["reglas", "Horario y reserva"],
+        ["alta", "Alta de cliente"]
       ];
       const AGENDA_DIAS_SEMANA = [
         ["1", "Lunes"], ["2", "Martes"], ["3", "Miércoles"], ["4", "Jueves"],
@@ -30128,6 +30129,10 @@
       ];
 
       let agendaVista = "agenda";
+      // Lo que se escribió en el formulario del alta, menos el token: ese no se guarda en ningún
+      // sitio del navegador. Se lee del campo en el momento de enviar y el campo se vacía después.
+      let agendaAlta = null;
+      let agendaAltaHecha = null;
       let agendaResumen = null;
       let agendaCargado = false;
       let agendaCargando = false;
@@ -30967,6 +30972,95 @@
           </div>`;
       }
 
+      // ── Alta de un cliente ───────────────────────────────────────────────
+      // Esta pantalla vive dentro del módulo Agenda, que ya está detrás de hasSuiteAccess(): solo
+      // Jorge Luis y Diego. No se pone en Agentes IA porque ahí vive el guion, no los clientes.
+      //
+      // Las cuatro frases de la identidad son obligatorias y el formulario lo dice: sin ellas el
+      // bot del cliente nuevo se presentaría como Lima Retail ante los consumidores de otro
+      // negocio. La base las exige también —no se confía en esta pantalla—, pero avisar aquí evita
+      // el viaje.
+      const AGENDA_ALTA_CAMPOS = [
+        ["clave", "Clave del cliente", "clinica-sur", "Minúsculas, números y guiones. Identifica al cliente en la base y no se puede cambiar después."],
+        ["nombre", "Nombre del negocio", "Clínica Sur", "Como se le llama por dentro, para las listas del equipo."],
+        ["phone_number_id", "phone_number_id de Meta", "109876543210987", "El identificador del número en Meta, no el número de teléfono."],
+        ["waba_id", "WABA id", "", "La cuenta de WhatsApp Business a la que pertenece el número."],
+        ["numero", "Número visible", "+51 999 000 777", "Solo para mostrarlo. Si se deja vacío se toma el que diga Meta."],
+        ["admin_email", "Correo de quien contrató", "ana@clinicasur.pe", "A quién avisar del tope. No le crea cuenta: el panel del cliente es una fase posterior."]
+      ];
+      const AGENDA_ALTA_IDENTIDAD = [
+        ["negocio_nombre", "Cómo se presenta el bot", "Clínica Sur", "La frase con la que saluda. Sin esto diría «Agencia Lima Retail»."],
+        ["negocio_servicios", "Qué ofrece", "Odontología, Ortodoncia, Implantes", "Sin esto ofrecería Google Ads y Meta Ads."],
+        ["asesor_nombre", "A quién pasa la conversación", "Ana", "Sin esto diría que pasa con Diego."],
+        ["cita_nombre", "Cómo se llama la cita", "cita de evaluación", "Sin esto ofrecería una «llamada de exploración de 30 minutos»."]
+      ];
+
+      function agendaAltaCampoHtml([id, etiqueta, ejemplo, ayuda]) {
+        const valor = agendaAlta?.[id] ?? "";
+        return `
+          <label class="agenda-field">
+            <span>${escapeHtml(etiqueta)}</span>
+            <input class="agenda-input" type="text" data-agenda-alta="${id}" value="${escapeHtml(valor)}" placeholder="${escapeHtml(ejemplo)}" />
+            <small class="clients-sub">${escapeHtml(ayuda)}</small>
+          </label>`;
+      }
+
+      function agendaVistaAltaHtml() {
+        if (agendaAltaHecha) {
+          return `
+            <div class="panel">
+              <div class="panel-head"><strong>Cliente dado de alta</strong></div>
+              <p class="agenda-estado">
+                ${escapeHtml(agendaAltaHecha.clave)} quedó dado de alta y su número ya contesta.
+                ${agendaAltaHecha.numero ? "Meta lo reconoce como " + escapeHtml(agendaAltaHecha.numero) + "." : ""}
+                ${agendaAltaHecha.nombre_en_meta ? "Nombre verificado: " + escapeHtml(agendaAltaHecha.nombre_en_meta) + "." : ""}
+              </p>
+              <p class="clients-sub">
+                Nadie del cliente puede entrar todavía: el alta no crea usuarios, y el panel del
+                cliente es una fase posterior. Mientras tanto sus conversaciones se atienden desde
+                aquí, en Conversaciones.
+              </p>
+              <button class="btn" type="button" data-agenda-accion="alta-otro">Dar de alta a otro</button>
+            </div>`;
+        }
+        return `
+          <div class="panel">
+            <div class="panel-head"><strong>Quién es el cliente</strong></div>
+            <div class="agenda-form">
+              ${AGENDA_ALTA_CAMPOS.map(agendaAltaCampoHtml).join("")}
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><strong>Cómo habla su bot</strong></div>
+            <p class="clients-sub">
+              Las cuatro son obligatorias. Sin ellas el bot de este cliente se presentaría como
+              Lima Retail ante los consumidores de otro negocio.
+            </p>
+            <div class="agenda-form">
+              ${AGENDA_ALTA_IDENTIDAD.map(agendaAltaCampoHtml).join("")}
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><strong>Su token de WhatsApp</strong></div>
+            <p class="clients-sub">
+              Antes de guardar se le pregunta a Meta si este token sirve para ese número. Si no
+              sirve, no se guarda nada: un token mal copiado dejaría al cliente sin bot y nadie se
+              enteraría hasta que alguien le escribiera.
+            </p>
+            <p class="clients-sub">
+              <strong>No se puede volver a ver.</strong> Queda guardado donde ni el navegador ni
+              esta pantalla pueden leerlo. Para cambiarlo se escribe otro, no se consulta el que hay.
+            </p>
+            <div class="agenda-form">
+              <label class="agenda-field">
+                <span>Token</span>
+                <input class="agenda-input" type="password" id="agendaAltaToken" autocomplete="off" spellcheck="false" placeholder="EAAG…" />
+              </label>
+            </div>
+            <button class="btn" type="button" data-agenda-accion="alta-guardar">Comprobar con Meta y dar de alta</button>
+          </div>`;
+      }
+
       function agendaModule() {
         if (!agendaCargado && !agendaCargando) { agendaCalendarioConfigurar(); cargarAgendaResumen(); }
         if (agendaVista === "reglas" && !agendaConfig) cargarAgendaConfig();
@@ -30993,7 +31087,9 @@
               ? agendaVistaChatsHtml()
               : agendaVista === "reglas"
                 ? agendaVistaReglasHtml()
-                : agendaVistaAgendaHtml()}
+                : agendaVista === "alta"
+                  ? agendaVistaAltaHtml()
+                  : agendaVistaAgendaHtml()}
           </section>
         `);
 
@@ -31023,6 +31119,46 @@
         agendaAviso = "";
 
         try {
+          if (accion === "alta-otro") { agendaAltaHecha = null; agendaAlta = null; agendaModule(); return; }
+
+          if (accion === "alta-guardar") {
+            // Se recoge del DOM, no de un estado que se fuera arrastrando: lo que vale es lo que
+            // está escrito en la pantalla ahora.
+            const campos = {};
+            document.querySelectorAll("[data-agenda-alta]").forEach((campo) => {
+              campos[campo.dataset.agendaAlta] = campo.value.trim();
+            });
+            agendaAlta = campos;
+
+            const faltan = [...AGENDA_ALTA_IDENTIDAD, ["clave","Clave del cliente"], ["phone_number_id","phone_number_id de Meta"]]
+              .filter(([id]) => !campos[id])
+              .map(([, etiqueta]) => etiqueta);
+            const campoToken = document.getElementById("agendaAltaToken");
+            const token = campoToken?.value.trim() || "";
+            if (!token) faltan.push("Token");
+            if (faltan.length) {
+              agendaAviso = "Falta rellenar: " + faltan.join(", ") + ".";
+              agendaModule();
+              return;
+            }
+
+            boton.disabled = true;
+            boton.textContent = "Preguntando a Meta…";
+            try {
+              const salida = await agendaLlamar("alta_cliente", { ...campos, token });
+              // El token se va de la pantalla y de la memoria en cuanto se usa. No se guarda en
+              // agendaAlta ni en ninguna otra parte: la tabla donde quedó no se puede leer, y
+              // dejarlo aquí sería la copia que sí se puede.
+              if (campoToken) campoToken.value = "";
+              agendaAltaHecha = { clave: campos.clave, numero: salida?.numero, nombre_en_meta: salida?.nombre_en_meta };
+              agendaAlta = null;
+            } finally {
+              boton.disabled = false;
+            }
+            agendaModule();
+            return;
+          }
+
           if (accion === "cal-vista" || accion === "cal-nav" || accion === "cal-hoy" || accion === "ir-dia") {
             if (accion === "cal-vista") agendaCalendarioVista = boton.dataset.valor;
             if (accion === "ir-dia") { agendaCalendarioVista = "dia"; agendaCalendarioFecha = boton.dataset.fecha; }

@@ -49,6 +49,66 @@ export type EstadoCanal = {
   verificacion?: string | null;
 };
 
+// ¿Existen de verdad este número y este token, y van juntos?
+//
+// Se pregunta antes de dar de alta a un cliente, y la razón es que un token mal copiado no da
+// ningún error: se guarda, y el bot de ese cliente nace muerto. Nadie se enteraría hasta que un
+// consumidor le escriba y no le contesten, que es el peor momento posible para descubrirlo.
+//
+// Meta contesta esta pregunta sola: si el token no sirve para ese número, el GET falla. Y si el
+// número que devuelve no es el que se pidió, el token es de OTRO número —un copiar y pegar entre
+// dos clientes—, que es el error que un humano comete y ningún formulario detecta.
+//
+// Nunca desde el navegador: el navegador no debe hablar con Meta con el token de nadie. Y el token
+// no se escribe en el motivo que se devuelve, porque ese motivo va a la bitácora.
+// Tapa el token en un texto que va a salir de aquí. Se usa con lo que devuelve Meta, que en
+// algunos errores de parámetro repite el valor recibido. Tapa también el trozo final, porque un
+// mensaje puede traerlo recortado.
+function sinElToken(texto: string, token: string): string {
+  let limpio = String(texto ?? "");
+  const trozos = [token, token.slice(0, 20), token.slice(-20)].filter((t) => t && t.length >= 12);
+  for (const trozo of trozos) limpio = limpio.split(trozo).join("«el token»");
+  return limpio;
+}
+
+export async function comprobarNumeroEnMeta(
+  phoneNumberId: string,
+  token: string,
+): Promise<{ ok: boolean; numero?: string; nombre?: string; motivo?: string }> {
+  const id = String(phoneNumberId || "").trim();
+  const clave = String(token || "").trim();
+  if (!id || !clave) return { ok: false, motivo: "falta el número o el token" };
+
+  try {
+    const respuesta = await fetch(
+      `https://graph.facebook.com/${GRAPH()}/${id}?fields=id,display_phone_number,verified_name`,
+      { headers: { authorization: `Bearer ${clave}` } },
+    );
+    const cuerpo = await respuesta.json().catch(() => ({}));
+    if (!respuesta.ok) {
+      // El mensaje de Meta se devuelve porque es el que explica qué pasa —token vencido, sin
+      // permisos, número que no existe—, pero pasado por el tapado de abajo: en algunos errores de
+      // parámetro Meta repite el valor que recibió, y este motivo acaba en la bitácora, que sí se
+      // puede leer. Sin esto, un error de Meta sería la única grieta por la que el token sale de la
+      // tabla que nadie puede leer.
+      return { ok: false, motivo: sinElToken(cuerpo?.error?.message || `HTTP ${respuesta.status}`, clave) };
+    }
+    if (String(cuerpo?.id || "") !== id) {
+      return {
+        ok: false,
+        motivo: "ese token es de otro número: Meta responde por " + String(cuerpo?.id || "ninguno"),
+      };
+    }
+    return {
+      ok: true,
+      numero: cuerpo.display_phone_number ?? undefined,
+      nombre: cuerpo.verified_name ?? undefined,
+    };
+  } catch (error) {
+    return { ok: false, motivo: String(error) };
+  }
+}
+
 export async function estadoCanal(): Promise<EstadoCanal> {
   const campos = [
     "display_phone_number",
