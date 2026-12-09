@@ -95,10 +95,13 @@ jobs:
         run: |
           for funcion in $FUNCIONES; do
             echo "Desplegando $funcion"
-            if [ "$funcion" = "cobranzas-apertura" ] || [ "$funcion" = "acrm-meta" ]; then
-              # Dos funciones a las que llama alguien de fuera sin sesión: el destinatario de un
-              # correo de cobranzas, y Meta cuando entra un mensaje de WhatsApp. Desplegar
-              # acrm-meta sin este flag deja al webhook contestando 401 a Meta, o sea sin leads.
+            if [ "$funcion" = "cobranzas-apertura" ] || [ "$funcion" = "acrm-meta" ] || [ "$funcion" = "whatsapp" ]; then
+              # Tres funciones a las que llama alguien de fuera sin sesión: el destinatario de un
+              # correo de cobranzas, y Meta cuando entra un mensaje de WhatsApp —por acrm-meta, que
+              # es la URL que tiene configurada, y también directamente a whatsapp—. Desplegar
+              # cualquiera de las dos de Meta sin este flag la deja contestando 401, o sea sin
+              # leads y sin conversaciones. Su autenticidad se comprueba con la firma del App
+              # Secret, que es lo que mira firmaValida(), no con un JWT.
               supabase functions deploy "$funcion" --remote="$REF" --yes --no-verify-jwt
             else
               supabase functions deploy "$funcion" --remote="$REF" --yes
