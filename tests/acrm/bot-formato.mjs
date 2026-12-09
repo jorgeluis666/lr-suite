@@ -44,8 +44,12 @@ const ctx = (extra = {}) => ({
 
 // ── El prompt lleva lo que pidió la agencia ──
 const prompt = A.promptSistema(ctx());
-for (const frase of ['parte del equipo comercial de Agencia Lima Retail', 'llamada\nde exploración de 30 minutos con nuestro equipo (Diego)', 'como máximo 2 horarios', 'Máximo 2 a 3 oraciones', 'ÚNICAMENTE', 'transferir_a_humano'])
-  assert.ok(prompt.includes(frase), `el prompt incluye «${frase}»`);
+// Se compara con los espacios normalizados: dónde parte cada línea es cosa de cómo está escrito el
+// archivo, no de lo que el prompt dice, y desde que el negocio y la cita salen de la configuración
+// las frases se parten en otro sitio. Lo que se comprueba es la frase.
+const seguido = prompt.replace(/\s+/g, ' ');
+for (const frase of ['parte del equipo comercial de Agencia Lima Retail', 'llamada de exploración de 30 minutos con nuestro equipo (Diego)', 'como máximo 2 horarios', 'Máximo 2 a 3 oraciones', 'ÚNICAMENTE', 'transferir_a_humano'])
+  assert.ok(seguido.includes(frase), `el prompt incluye «${frase}»`);
 
 // ── Cómo se presenta: una persona más del equipo, sin mentir si le preguntan en serio ──
 // El cliente no tiene por qué oír «agente», «humano», «asesor» ni «transferir»: son palabras de un

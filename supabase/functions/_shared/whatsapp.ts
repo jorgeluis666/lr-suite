@@ -1,5 +1,6 @@
 // WhatsApp Cloud API: comprobar que el webhook viene de Meta y enviar mensajes.
 import { db, secreto } from "./base.ts";
+import type { Cliente } from "./cliente.ts";
 
 const GRAPH = () => Deno.env.get("WHATSAPP_GRAPH_VERSION") || "v22.0";
 
@@ -87,6 +88,10 @@ export type Entrante = {
   nombre: string | null;
   texto: string;
   waMessageId: string;
+  // A qué número del negocio llegó. Es de donde sale de quién es la conversación (ver
+  // _shared/cliente.ts), y hasta ahora se tiraba: con un solo número no hacía falta mirarlo.
+  // Vacío cuando el aviso no lo trae, y entonces se atiende como Lima Retail, igual que siempre.
+  phoneNumberId: string;
   // Lo que vino que no es texto. La imagen y el sticker los lee el modelo; de los demás solo se
   // sabe que llegaron, y eso ya es más que el «(adjunto)» de antes.
   media?: {
@@ -126,11 +131,12 @@ export function elModeloLoPuedeVer(media: Entrante["media"]): boolean {
 const MEDIA_MAX = 4 * 1024 * 1024;
 
 export async function descargarMediaBytes(
+  cliente: Cliente,
   id: string,
 ): Promise<{ bytes: Uint8Array; mime: string } | null> {
   try {
     const ficha = await fetch(`https://graph.facebook.com/${GRAPH()}/${id}`, {
-      headers: { authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}` },
+      headers: { authorization: `Bearer ${cliente.token}` },
     });
     if (!ficha.ok) return null;
     const datos = await ficha.json().catch(() => ({}));
@@ -141,7 +147,7 @@ export async function descargarMediaBytes(
 
     // La URL de descarga también exige el token: sin él Meta devuelve 401.
     const archivo = await fetch(url, {
-      headers: { authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}` },
+      headers: { authorization: `Bearer ${cliente.token}` },
     });
     if (!archivo.ok) return null;
     const bytes = new Uint8Array(await archivo.arrayBuffer());
@@ -161,9 +167,10 @@ export function aBase64(bytes: Uint8Array): string {
 }
 
 export async function descargarMedia(
+  cliente: Cliente,
   id: string,
 ): Promise<{ base64: string; mime: string } | null> {
-  const bajada = await descargarMediaBytes(id);
+  const bajada = await descargarMediaBytes(cliente, id);
   return bajada ? { base64: aBase64(bajada.bytes), mime: bajada.mime } : null;
 }
 
@@ -181,6 +188,11 @@ export function mensajesEntrantes(payload: unknown): Entrante[] {
       const valor = (cambio as { value?: Record<string, unknown> })?.value ?? {};
       const contactos = Array.isArray(valor.contacts) ? valor.contacts : [];
       const mensajes = Array.isArray(valor.messages) ? valor.messages : [];
+      // El número del negocio al que escribieron. Meta lo manda en cada cambio, no en cada
+      // mensaje, así que se lee aquí y se copia en todos los mensajes de este cambio.
+      const phoneNumberId = String(
+        (valor.metadata as Record<string, any>)?.phone_number_id || "",
+      ).trim();
       for (const mensaje of mensajes) {
         const m = mensaje as Record<string, any>;
         const waId = String(m.from || "").trim();
@@ -223,7 +235,7 @@ export function mensajesEntrantes(payload: unknown): Entrante[] {
           }
           : undefined;
 
-        salida.push({ waId, nombre, texto, waMessageId, media });
+        salida.push({ waId, nombre, texto, waMessageId, phoneNumberId, media });
       }
     }
   }
@@ -350,6 +362,10 @@ export async function crearPlantilla(p: {
     {
       method: "POST",
       headers: {
+        // Crear una plantilla es una acción del equipo de Lima Retail sobre su propia cuenta de
+        // WhatsApp, así que sigue con el token de entorno. Lo que pasó a ser por cliente es el
+        // envío (enviarTexto, enviarMedia, enviarPlantilla) y la bajada de adjuntos, que son el
+        // camino del mensaje. Las plantillas de cada cliente vienen con su panel.
         authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}`,
         "content-type": "application/json",
       },
@@ -456,6 +472,7 @@ export function plantillaRellenada(plantilla: Plantilla, variables: string[]): s
 }
 
 export async function enviarPlantilla(
+  cliente: Cliente,
   waId: string,
   nombre: string,
   idioma: string,
@@ -468,11 +485,11 @@ export async function enviarPlantilla(
     }]
     : [];
   const respuesta = await fetch(
-    `https://graph.facebook.com/${GRAPH()}/${secreto("WHATSAPP_PHONE_ID")}/messages`,
+    `https://graph.facebook.com/${GRAPH()}/${cliente.phoneNumberId}/messages`,
     {
       method: "POST",
       headers: {
-        authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}`,
+        authorization: `Bearer ${cliente.token}`,
         "content-type": "application/json",
       },
       body: JSON.stringify({
@@ -497,13 +514,13 @@ export async function enviarPlantilla(
   return cuerpo?.messages?.[0]?.id ?? null;
 }
 
-export async function enviarTexto(waId: string, texto: string): Promise<string | null> {
+export async function enviarTexto(cliente: Cliente, waId: string, texto: string): Promise<string | null> {
   const respuesta = await fetch(
-    `https://graph.facebook.com/${GRAPH()}/${secreto("WHATSAPP_PHONE_ID")}/messages`,
+    `https://graph.facebook.com/${GRAPH()}/${cliente.phoneNumberId}/messages`,
     {
       method: "POST",
       headers: {
-        authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}`,
+        authorization: `Bearer ${cliente.token}`,
         "content-type": "application/json",
       },
       body: JSON.stringify({
@@ -531,6 +548,7 @@ export async function enviarTexto(waId: string, texto: string): Promise<string |
 //
 // El id vale 30 días del lado de Meta, pero no se guarda: la copia buena es la del bucket.
 export async function subirMediaAMeta(
+  cliente: Cliente,
   bytes: Uint8Array,
   mime: string,
   nombre: string,
@@ -545,10 +563,10 @@ export async function subirMediaAMeta(
   );
 
   const respuesta = await fetch(
-    `https://graph.facebook.com/${GRAPH()}/${secreto("WHATSAPP_PHONE_ID")}/media`,
+    `https://graph.facebook.com/${GRAPH()}/${cliente.phoneNumberId}/media`,
     {
       method: "POST",
-      headers: { authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}` },
+      headers: { authorization: `Bearer ${cliente.token}` },
       body: formulario,
     },
   );
@@ -573,6 +591,7 @@ const TIPO_WA: Record<string, string> = {
 };
 
 export async function enviarMedia(
+  cliente: Cliente,
   waId: string,
   clase: string,
   mediaId: string,
@@ -587,11 +606,11 @@ export async function enviarMedia(
   if (tipo === "document" && archivo) adjunto.filename = archivo.slice(0, 240);
 
   const respuesta = await fetch(
-    `https://graph.facebook.com/${GRAPH()}/${secreto("WHATSAPP_PHONE_ID")}/messages`,
+    `https://graph.facebook.com/${GRAPH()}/${cliente.phoneNumberId}/messages`,
     {
       method: "POST",
       headers: {
-        authorization: `Bearer ${secreto("WHATSAPP_TOKEN")}`,
+        authorization: `Bearer ${cliente.token}`,
         "content-type": "application/json",
       },
       body: JSON.stringify({

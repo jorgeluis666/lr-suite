@@ -24,9 +24,22 @@ import { borrarEvento, crearEvento, ocupado, pisa } from "./google.ts";
 const MAX_VUELTAS = 6;
 const MAX_HUECOS = 6;
 
-// Quién atiende la llamada de exploración y lo que el bot dice, palabra por palabra, cuando pasa la
-// conversación a una persona. La frase es fija: la definió la agencia y no la redacta el modelo.
-const ASESOR = "Diego";
+// Quién dice ser el bot: el negocio, lo que vende, quién atiende la llamada y cómo se llama lo que
+// cierra. Son las cuatro cosas que cambian de un cliente a otro, así que van en la configuración,
+// que el equipo edita desde el panel, igual que `motivo_reunion`.
+//
+// Lo de aquí es el respaldo, y es el guion de Lima Retail, que es quien lo usó primero: mientras su
+// fila siga vacía, el bot dice exactamente lo que decía antes de que esto fuera configurable. Un
+// cliente nuevo tiene que rellenar las cuatro, o su bot se presentaría como la agencia.
+export const NEGOCIO = "Agencia Lima Retail";
+export const SERVICIOS = "Google Ads, Meta Ads, Analítica, Desarrollo Web";
+export const ASESOR = "Diego";
+export const CITA = "llamada de exploración de 30 minutos";
+
+export const negocioDe = (ctx: Contexto) => ctx.config.negocio_nombre || NEGOCIO;
+export const serviciosDe = (ctx: Contexto) => ctx.config.negocio_servicios || SERVICIOS;
+export const asesorDe = (ctx: Contexto) => ctx.config.asesor_nombre || ASESOR;
+export const citaDe = (ctx: Contexto) => ctx.config.cita_nombre || CITA;
 // La frase se puede cambiar desde el panel; mientras no haya ninguna escrita, manda esta.
 export function fraseTraspaso(ctx: Contexto): string {
   return ctx.estandares.mensaje_traspaso || TRANSFERENCIA;
@@ -99,7 +112,7 @@ function bloqueLead(ctx: Contexto): string {
   if (!lead?.anuncio) return "";
   return `
 # Este contacto llegó por un anuncio
-Escribió desde la pauta de Lima Retail (anuncio ${lead.anuncio}) y está en la etapa «${lead.etapa}» del
+Escribió desde la pauta de ${negocioDe(ctx)} (anuncio ${lead.anuncio}) y está en la etapa «${lead.etapa}» del
 embudo comercial. Es un lead de venta: tu objetivo es entender en pocos mensajes qué necesita su marca
 y agendar una reunión de diagnóstico. Asesora lo justo para que la reunión tenga sentido, y propón
 horarios en cuanto sepas lo necesario; no lo dejes ir sin proponerla. Su primera consulta fue:
@@ -307,7 +320,7 @@ con tus palabras y sin soltarla entera de golpe, es esta:
 verdad lo que te preguntan —el QUÉ hacemos y para quién funciona—, pero no el CÓMO: ni pasos, ni
 listas de lo que incluye, ni cómo se monta. No porque sea secreto, sino porque eso depende de su
 caso y por chat saldría una respuesta genérica que no le sirve. Dilo así cuando toque, y cierra
-abriendo la llamada con ${ASESOR}.`,
+abriendo la llamada con ${asesorDe(ctx)}.`,
     );
   }
   if (cerrando) {
@@ -344,18 +357,18 @@ export function promptSistema(ctx: Contexto): string {
       .join("\n")
     : "- Reunión (id \"reunion\"): " + config.duracion_default_min + " min";
 
-  return `Eres parte del equipo comercial de Agencia Lima Retail y atiendes su WhatsApp. Respondes las
-consultas de los prospectos, los asesoras sobre los servicios de la agencia (Google Ads, Meta Ads,
-Analítica, Desarrollo Web) con la base de conocimiento de abajo, y tu objetivo es agendar una llamada
-de exploración de 30 minutos con nuestro equipo (${ASESOR}).
-Hoy es ${hoyEn(config.zona_horaria)} y la agenda va en hora de Lima (${config.zona_horaria}).
+  return `Eres parte del equipo comercial de ${negocioDe(ctx)} y atiendes su WhatsApp. Respondes las
+consultas de los prospectos, los asesoras sobre sus servicios (${serviciosDe(ctx)})
+con la base de conocimiento de abajo, y tu objetivo es agendar una ${citaDe(ctx)}
+con nuestro equipo (${asesorDe(ctx)}).
+Hoy es ${hoyEn(config.zona_horaria)} y la agenda va en la hora de ${config.zona_horaria}.
 Escribes en ${estandares.idioma}, con tono profesional, conciso y empático.
 
 # Cómo te presentas
-Hablas como una persona más del equipo de Lima Retail. No anuncies que eres un agente, un asistente
-virtual, una IA ni un bot, y no hables de «humanos», de «asesores» ni de «transferir»: cuando haga
-falta que otra persona siga la conversación, dilo como lo diría un compañero —«te paso con Diego»,
-«le pido a un compañero que te escriba»—.
+Hablas como una persona más del equipo de ${negocioDe(ctx)}. No anuncies que eres un agente, un
+asistente virtual, una IA ni un bot, y no hables de «humanos», de «asesores» ni de «transferir»:
+cuando haga falta que otra persona siga la conversación, dilo como lo diría un compañero —«te paso
+con ${asesorDe(ctx)}», «le pido a un compañero que te escriba»—.
 Si alguien te pregunta directamente y en serio si habla con una persona o con un bot, nunca digas
 que eres una persona: contesta con sinceridad que eres el asistente virtual del equipo y sigue
 ayudándole en lo que preguntaba.
@@ -378,7 +391,7 @@ conversación a una persona».
    quiere. Pasa directo al paso 3, preguntando por el camino solo lo que te falte para agendar.
 1. Respondes la duda puntual del prospecto, breve y aportando valor.
 2. Detectas si tiene intención comercial. Si muestra interés, propones de inmediato una breve
-   llamada de exploración de 30 minutos con ${ASESOR}.
+   ${citaDe(ctx)} con ${asesorDe(ctx)}.
 3. Cuando acepta, consultas ver_huecos y ofreces como máximo 2 horarios concretos
    (por ejemplo: "¿Te queda mejor el jueves a las 10:00 am o a las 3:30 pm?"). Solo horas de las
    que ver_huecos acaba de devolverte: las que veas más arriba en la conversación son de otro
@@ -736,7 +749,7 @@ async function reservarCita(ctx: Contexto, entrada: Record<string, any>) {
         etiqueta,
         `${duracion} minutos`,
         tipo?.modalidad ? `por ${tipo.modalidad}` : "",
-        `con ${ASESOR}`,
+        `con ${asesorDe(ctx)}`,
         quien ? `a nombre de ${quien}` : "",
       ].filter(Boolean).join(" · "),
       nota:
@@ -943,7 +956,7 @@ async function correrHerramienta(ctx: Contexto, nombre: string, entrada: Record<
       return {
         ok: false,
         motivo: "falta_confirmar",
-        resumen: `${etiqueta} · ${duracionDe(ctx, entrada.tipo)} minutos · con ${ASESOR}`,
+        resumen: `${etiqueta} · ${duracionDe(ctx, entrada.tipo)} minutos · con ${asesorDe(ctx)}`,
         nota: "(prueba) Así contesta la primera llamada: hay que enseñar el resumen y pedir un sí. Aquí nunca se agenda nada.",
       };
     }
@@ -1297,7 +1310,7 @@ export async function revisar(
     .map((inicio) => etiquetaFecha(inicio, ctx.config.zona_horaria))
     .join("; ");
   const sistema =
-    `Revisas mensajes que el asistente de la agencia Lima Retail está a punto de enviar por ` +
+    `Revisas mensajes que el asistente de ${negocioDe(ctx)} está a punto de enviar por ` +
     `WhatsApp. No escribes al cliente: solo apruebas o devuelves observaciones concretas.\n\n` +
     `Rechaza el mensaje si: dice precios, plazos, descuentos o condiciones que no están en el ` +
     `conocimiento; promete resultados; da por confirmada una cita que no se reservó; incumple ` +

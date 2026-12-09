@@ -1,5 +1,6 @@
 // Lectura y escritura de lo que el asistente necesita saber y recordar.
 import { anotar, db, lista } from "./base.ts";
+import type { Cliente } from "./cliente.ts";
 
 export type TipoReunion = {
   id: string;
@@ -33,6 +34,12 @@ export type Config = {
   // Por qué la llamada le sirve más al cliente que seguir por chat. Sin esto, «eso lo vemos en la
   // reunión» suena a negativa: con el motivo, es una razón.
   motivo_reunion: string;
+  // Quién dice ser el bot. Son las cuatro cosas que cambian de un cliente a otro, y vacías dejan
+  // la frase que lleva el código, que es la de Lima Retail. Ver asistente.ts.
+  negocio_nombre: string;
+  negocio_servicios: string;
+  asesor_nombre: string;
+  cita_nombre: string;
   // El recordatorio antes de que caduque la ventana de 24 horas de WhatsApp.
   seguimiento_activo: boolean;
   seguimiento_horas: number;
@@ -89,11 +96,11 @@ export type Mensaje = {
   wa_message_id?: string | null;
 };
 
-export async function leerConfig(): Promise<Config> {
+export async function leerConfig(cliente: Cliente): Promise<Config> {
   const { data, error } = await db()
     .from("lr_suite_agenda_config")
     .select("*")
-    .eq("app_id", "lr-suite-agenda")
+    .eq("tenant_id", cliente.tenantId)
     .maybeSingle();
   if (error) throw new Error(`No se pudo leer la configuración: ${error.message}`);
 
@@ -118,6 +125,10 @@ export async function leerConfig(): Promise<Config> {
     // corto para que no quepa una explicación entera.
     largo_gancho: Math.max(80, Number(fila.largo_gancho ?? 320)),
     motivo_reunion: String(fila.motivo_reunion || "").trim(),
+    negocio_nombre: String(fila.negocio_nombre || "").trim(),
+    negocio_servicios: String(fila.negocio_servicios || "").trim(),
+    asesor_nombre: String(fila.asesor_nombre || "").trim(),
+    cita_nombre: String(fila.cita_nombre || "").trim(),
     seguimiento_activo: fila.seguimiento_activo === true,
     seguimiento_horas: Math.min(20, Math.max(1, Number(fila.seguimiento_horas ?? 4))),
     seguimiento_max: Math.min(5, Math.max(0, Number(fila.seguimiento_max ?? 1))),
@@ -128,11 +139,11 @@ export async function leerConfig(): Promise<Config> {
   };
 }
 
-export async function leerEstandares(): Promise<Estandares> {
+export async function leerEstandares(cliente: Cliente): Promise<Estandares> {
   const { data, error } = await db()
     .from("lr_suite_agenda_estandares")
     .select("*")
-    .eq("app_id", "lr-suite-agenda")
+    .eq("tenant_id", cliente.tenantId)
     .maybeSingle();
   if (error) throw new Error(`No se pudieron leer los estándares: ${error.message}`);
 
@@ -153,10 +164,11 @@ export async function leerEstandares(): Promise<Estandares> {
   };
 }
 
-export async function leerConocimiento(): Promise<Conocimiento[]> {
+export async function leerConocimiento(cliente: Cliente): Promise<Conocimiento[]> {
   const { data, error } = await db()
     .from("lr_suite_agenda_conocimiento")
     .select("tipo, titulo, contenido")
+    .eq("tenant_id", cliente.tenantId)
     .eq("activo", true)
     .order("tipo", { ascending: true })
     .order("orden", { ascending: true });
@@ -169,10 +181,11 @@ export async function leerConocimiento(): Promise<Conocimiento[]> {
 // Se topa en 12: cada ejemplo son tres párrafos dentro del prompt de cada mensaje, y una lista
 // que crece sin freno encarecería todas las conversaciones por una corrección de hace meses. Si
 // hay más, los primeros doce son los que el equipo dejó arriba.
-export async function leerCriterios(): Promise<Criterio[]> {
+export async function leerCriterios(cliente: Cliente): Promise<Criterio[]> {
   const { data, error } = await db()
     .from("lr_suite_agenda_criterio")
     .select("pregunta, respuesta_pulida, criterio")
+    .eq("tenant_id", cliente.tenantId)
     .eq("activo", true)
     .order("orden", { ascending: true })
     .limit(12);
@@ -188,12 +201,23 @@ export async function leerCriterios(): Promise<Criterio[]> {
 }
 
 // Crea la conversación la primera vez que escribe un número.
-export async function abrirConversacion(waId: string, nombre: string | null): Promise<Conversacion> {
+export async function abrirConversacion(
+  cliente: Cliente,
+  waId: string,
+  nombre: string | null,
+): Promise<Conversacion> {
   const { data, error } = await db()
     .from("lr_suite_agenda_conversaciones")
     .upsert(
-      { wa_id: waId, ...(nombre ? { nombre } : {}), ultimo_mensaje_at: new Date().toISOString() },
-      { onConflict: "wa_id", ignoreDuplicates: false },
+      {
+        tenant_id: cliente.tenantId,
+        wa_id: waId,
+        ...(nombre ? { nombre } : {}),
+        ultimo_mensaje_at: new Date().toISOString(),
+      },
+      // La clave es la de la tabla desde la migración del multicliente: la misma persona
+      // escribiéndole a dos negocios son dos conversaciones, no una.
+      { onConflict: "tenant_id,wa_id", ignoreDuplicates: false },
     )
     .select("*")
     .single();
@@ -225,12 +249,14 @@ const columnasMedia = (media?: Adjunto | null) =>
 
 // Idempotencia: si el wa_message_id ya estaba, Meta está reintentando el mismo webhook.
 export async function guardarMensajeCliente(
+  cliente: Cliente,
   waId: string,
   texto: string,
   waMessageId: string,
   media?: Adjunto | null,
 ): Promise<boolean> {
   const { error } = await db().from("lr_suite_agenda_mensajes").insert({
+    tenant_id: cliente.tenantId,
     wa_id: waId,
     rol: "cliente",
     texto,
@@ -243,6 +269,7 @@ export async function guardarMensajeCliente(
 }
 
 export async function guardarMensajePropio(
+  cliente: Cliente,
   waId: string,
   texto: string,
   rol: "asistente" | "equipo",
@@ -251,6 +278,7 @@ export async function guardarMensajePropio(
   media?: Adjunto | null,
 ) {
   await db().from("lr_suite_agenda_mensajes").insert({
+    tenant_id: cliente.tenantId,
     wa_id: waId,
     rol,
     texto,
@@ -261,13 +289,15 @@ export async function guardarMensajePropio(
   await db()
     .from("lr_suite_agenda_conversaciones")
     .update({ ultimo_mensaje_at: new Date().toISOString() })
+    .eq("tenant_id", cliente.tenantId)
     .eq("wa_id", waId);
 }
 
-export async function historial(waId: string, limite = 20): Promise<Mensaje[]> {
+export async function historial(cliente: Cliente, waId: string, limite = 20): Promise<Mensaje[]> {
   const { data, error } = await db()
     .from("lr_suite_agenda_mensajes")
     .select("rol, texto, wa_message_id")
+    .eq("tenant_id", cliente.tenantId)
     .eq("wa_id", waId)
     .order("creado_at", { ascending: false })
     .limit(limite);
@@ -276,13 +306,19 @@ export async function historial(waId: string, limite = 20): Promise<Mensaje[]> {
 }
 
 export async function marcarConversacion(
+  cliente: Cliente,
   waId: string,
   cambios: Partial<Pick<Conversacion, "etapa" | "resumen" | "atencion" | "estado" | "nombre">>,
 ) {
-  await db().from("lr_suite_agenda_conversaciones").update(cambios).eq("wa_id", waId);
+  await db()
+    .from("lr_suite_agenda_conversaciones")
+    .update(cambios)
+    .eq("tenant_id", cliente.tenantId)
+    .eq("wa_id", waId);
 }
 
 export async function anotarRevision(
+  cliente: Cliente,
   waId: string,
   borrador: string,
   enviado: string,
@@ -292,6 +328,7 @@ export async function anotarRevision(
   modelo: string,
 ) {
   await db().from("lr_suite_agenda_revisiones").insert({
+    tenant_id: cliente.tenantId,
     wa_id: waId,
     borrador,
     enviado,
@@ -304,8 +341,8 @@ export async function anotarRevision(
 
 // ── El ACRM ────────────────────────────────────────────────────────────────
 // La clave del lead en el ACRM es la misma que arma acrm-meta al recibirlo: wa:<número del negocio>:<cliente>.
-export function claveAcrm(waId: string): string {
-  return `wa:${Deno.env.get("WHATSAPP_PHONE_ID") ?? ""}:${waId}`;
+export function claveAcrm(cliente: Cliente, waId: string): string {
+  return `wa:${cliente.phoneNumberId}:${waId}`;
 }
 
 // Quien escribe por WhatsApp es un lead del CRM, venga o no de un anuncio.
@@ -317,10 +354,15 @@ export function claveAcrm(waId: string): string {
 // Si ya existe la captura no se toca: su anuncio y su atribución se quedan como estaban. Y
 // después se mira si la misma persona había dejado sus datos en el demo, para no tenerla dos
 // veces. Si algo de esto falla, la conversación sigue: el CRM es registro, no atención.
-export async function asegurarLeadAcrm(waId: string, nombre: string | null, consulta: string): Promise<void> {
+export async function asegurarLeadAcrm(
+  cliente: Cliente,
+  waId: string,
+  nombre: string | null,
+  consulta: string,
+): Promise<void> {
   try {
     const { error } = await db().rpc("lr_acrm_wa_captura", {
-      p_clave: claveAcrm(waId),
+      p_clave: claveAcrm(cliente, waId),
       p_telefono: waId,
       p_nombre: nombre ?? "",
       p_consulta: consulta.slice(0, 2000),
@@ -341,10 +383,15 @@ export async function asegurarLeadAcrm(waId: string, nombre: string | null, cons
 // Va aparte de anotarEnAcrm porque aquella escribe sin autor y con origen «agente», que es como
 // se marca lo del bot. Un mensaje de una persona tiene que llevar su nombre: de ahí salen el
 // marcador del mes y las rachas del equipo.
-export async function anotarDelEquipoEnAcrm(waId: string, texto: string, correo: string): Promise<void> {
+export async function anotarDelEquipoEnAcrm(
+  cliente: Cliente,
+  waId: string,
+  texto: string,
+  correo: string,
+): Promise<void> {
   try {
     const { data, error } = await db().rpc("lr_acrm_equipo_respondio", {
-      p_clave: claveAcrm(waId),
+      p_clave: claveAcrm(cliente, waId),
       p_texto: texto,
       p_correo: correo,
     });
@@ -366,9 +413,12 @@ export async function anotarDelEquipoEnAcrm(waId: string, texto: string, correo:
 
 // Lo que el ACRM sabe del contacto, si es un lead. Sin la migración del ACRM o sin captura,
 // null: el asistente atiende como siempre.
-export async function leerLead(waId: string): Promise<{ anuncio: string | null; consulta: string; etapa: string } | null> {
+export async function leerLead(
+  cliente: Cliente,
+  waId: string,
+): Promise<{ anuncio: string | null; consulta: string; etapa: string } | null> {
   try {
-    const clave = claveAcrm(waId);
+    const clave = claveAcrm(cliente, waId);
     const [captura, embudo] = await Promise.all([
       db().from("lr_acrm_capturas").select("anuncio_id,consulta").eq("clave", clave).maybeSingle(),
       db().from("lr_acrm_embudo").select("etapa").eq("captura", clave).maybeSingle(),
@@ -382,10 +432,10 @@ export async function leerLead(waId: string): Promise<{ anuncio: string | null; 
 
 // Lo que respondió el bot, en el hilo del lead del ACRM (migración 20261110090000). Si no hay
 // captura o falta la migración, no pasa nada: la Agenda ya lo guardó en sus propias tablas.
-export async function anotarEnAcrm(waId: string, texto: string, waMessageId: string | null,
+export async function anotarEnAcrm(cliente: Cliente, waId: string, texto: string, waMessageId: string | null,
   reunion: { inicio: string; etiqueta: string } | null = null, transferido = false): Promise<void> {
   const { data, error } = await db().rpc("lr_acrm_bot_respondio", {
-    p_clave: claveAcrm(waId),
+    p_clave: claveAcrm(cliente, waId),
     p_texto: texto,
     p_wa_message_id: waMessageId,
     p_reunion: reunion?.inicio ?? null,
