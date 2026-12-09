@@ -1,10 +1,22 @@
 # Prueba del cambio de año
 
-Ejecutar desde la raíz: `node tests/calendar/month-selectors.cjs`.
-Para comprobar también la versión pública descargada: `node tests/calendar/month-selectors.cjs ruta/al/index.html`.
+Ejecutar desde la raíz: `node --test tests/calendar/month-selectors.cjs`.
+Para comprobar también la versión que está publicada: `node tests/calendar/month-selectors.cjs ruta/al/index.html`
+—se le pasa la ruta de un `index.html` descargado del sitio.
 
-La prueba utiliza las funciones reales del HTML y los componentes/helpers de Next.js con reloj y datos simulados. No inicia sesión, no consulta Supabase y no guarda datos de usuarios.
+Saca del `index.html` las funciones reales del selector de meses y las corre con el reloj fijado.
+No inicia sesión, no consulta Supabase y no guarda datos de nadie.
 
-Cubre diciembre de 2026, medianoche de Lima del 1 de enero de 2027, enero de 2027, navegación entre años, selección sin fecha, pendientes vencidos, importes guardados en varios años y el HTML renderizado de Cotizaciones. La versión pública estática ya contenía el arreglo del PR #46; la página Next.js de Cotizaciones necesitaba la corrección adicional.
+Cubre el 31 de diciembre de 2026 a las 23:59, la medianoche de Lima del 1 de enero de 2027 y el
+15 de enero: que el mes en curso siga estando disponible, que enero aparezca desde diciembre, que
+se pueda volver a diciembre, y que una tarea vencida de diciembre siga apareciendo en enero. Es
+decir, lo que se rompe solo una vez al año y siempre en el peor momento.
 
-El chequeo TypeScript general incluye funciones Deno de Supabase y falla por sus importaciones y globales ajenos a Next.js. Para comprobar la aplicación se excluyó `supabase/functions` en una configuración temporal, sin modificar la configuración del repositorio.
+## Lo que esta prueba ya no cubre
+
+Hasta el 9/12/2026 medía además el selector de Cotizaciones y el histórico de Pendientes de la
+copia Next del repositorio (`src/app/cotizaciones/page.tsx`, `months.ts`,
+`lista-pendientes-module.tsx`). Esa copia se retiró el 10/11/2026 en `6d67ecb` y quedó guardada en
+el tag `archivo-next-2026-10`, así que la prueba llevaba un mes fallando por pedir archivos que ya
+no están —y no se notaba porque no corría en CI—. Esa parte se quitó: si la copia Next vuelve
+alguna vez, las comprobaciones están en el tag.

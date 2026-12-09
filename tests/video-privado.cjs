@@ -15,7 +15,14 @@ for(const setup of [()=>role='none',()=>{role='view';restricted=true},()=>{role=
  setup();const n=reads;assert.equal(ctx.nexusReadVideo(req).ok,false);assert.equal(reads,n);
 }
 const html=fs.readFileSync('index.html','utf8');
-assert.match(html, /media-src 'self' blob:;/, 'El navegador debe admitir el Blob autenticado como video');
+// Se lee de la directiva, no con un texto literal: media-src ganó el host de Supabase y la
+// comprobación de antes —que exigía el `;` justo después de blob:— se cayó sin que nada
+// estuviera roto. Lo que el vídeo necesita son estas dos piezas, en cualquier orden y con la
+// compañía que haga falta; que no haya comodines lo vigila tests/pendientes/csp.mjs.
+const mediaSrc = ((html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/) || ['', ''])[1]
+  .match(/media-src ([^;]+)/) || ['', ''])[1].trim().split(/\s+/);
+assert.ok(mediaSrc.includes("'self'"), 'media-src tiene que dejar el propio origen');
+assert.ok(mediaSrc.includes('blob:'), 'El navegador debe admitir el Blob autenticado como video');
 let resolveRpc,blobs=0,revoked=0;
 const ui=vm.createContext({console,Blob,Uint8Array,atob,document:{querySelector:()=>null},URL:{createObjectURL:()=>{blobs++;return 'blob:test'},revokeObjectURL:()=>revoked++},
  ensureSharedPendingClient:()=>({rpc:()=>new Promise(r=>resolveRpc=r)}),getSuiteAccessSession:()=>true,

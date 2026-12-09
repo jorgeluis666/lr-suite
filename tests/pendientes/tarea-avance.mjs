@@ -101,6 +101,7 @@ const FUNCIONES = [
   'flattenPendingSubtaskBlocks',
   'pendingSubtasks',
   'localDayKey',
+  'suiteUserByAnyName',
   'suitePersonKey',
   'findPendingTaskById',
   'subtaskSyncId',
@@ -120,6 +121,10 @@ const AYER = '2026-11-09';
 function tablero(tareas) {
   const contexto = {
     window: {LRControl: globalThis.LRControl},
+    // La lista de «Usuarios y Claves», vacía a propósito: así suiteUserByAnyName() no encuentra a
+    // nadie y suitePersonKey() cae en la regla de control.js, que es la que estas pruebas
+    // comprueban. Con la lista llena se comprobaría el atajo, no la regla.
+    suiteUsers: [],
     Array,
     Number,
     String,

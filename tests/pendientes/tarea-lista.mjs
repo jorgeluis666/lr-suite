@@ -98,6 +98,7 @@ const FUNCIONES = [
   'mergePendingSubtaskLists',
   'findPendingTaskById',
   'localDayKey',
+  'suiteUserByAnyName',
   'suitePersonKey',
   'subtaskSyncId',
   'findSyncedSubtaskPartner',
@@ -115,6 +116,10 @@ const FUNCIONES = [
 function tablero(tareas, {usuario = 'Jorge Luis', bloqueado = false} = {}) {
   const contexto = {
     window: {LRControl: globalThis.LRControl},
+    // La lista de «Usuarios y Claves», vacía a propósito: así suiteUserByAnyName() no encuentra a
+    // nadie y suitePersonKey() cae en la regla de control.js, que es la que estas pruebas
+    // comprueban. Con la lista llena se comprobaría el atajo, no la regla.
+    suiteUsers: [],
     Number,
     String,
     Boolean,
