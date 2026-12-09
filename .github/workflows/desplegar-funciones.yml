@@ -35,9 +35,15 @@ on:
           - push-avisos
           - reglas-analisis
           - whatsapp
-  # Los cuatro agentes (el de la ficha del lead incluido) se despliegan solos al tocarlos. Las otras tres no: ninguna está desplegada
-  # todavía y una de ellas es el webhook de WhatsApp, que no debe aparecer en línea por un cambio
-  # de paso.
+  # Los cuatro agentes (el de la ficha del lead incluido) se despliegan solos al tocarlos. El resto
+  # de las del menú de arriba van a mano, y la razón es `whatsapp`: es el webhook que contesta a
+  # Meta, y no debe aparecer en línea —ni cambiar en línea— por un cambio que no iba con él. Como
+  # `_shared/**` sí dispara esta lista, un cambio ahí que toque al webhook se queda a medio camino:
+  # las cuatro de abajo se actualizan solas y el webhook no, así que hay que lanzarlo a mano con
+  # `funcion: whatsapp`. Es a propósito, no un olvido: entre que el webhook se quede un rato con el
+  # código viejo y que se reinicie solo cada vez que alguien toca una utilidad compartida, lo
+  # segundo es peor. (Aquí decía además «ninguna está desplegada todavía», que dejó de ser cierto
+  # el 9/12/2026; un comentario no lleva la cuenta de lo que está desplegado, eso lo dice Supabase.)
   push:
     branches: [main]
     paths:
