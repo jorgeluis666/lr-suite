@@ -102,7 +102,25 @@ create index if not exists lr_agente_numeros_tenant_idx
 create table if not exists public.lr_agente_miembros (
   user_id uuid not null,
   tenant_id uuid not null references public.lr_agente_tenants(id) on delete cascade,
-  rol text not null default 'cliente' check (rol in ('cliente', 'agencia')),
+
+  -- Tres valores, y cada uno tiene que significar algo distinto porque de aquí van a salir
+  -- permisos:
+  --   · 'admin'    — la persona del cliente que contrató. Compra créditos, recibe los avisos del
+  --                  tope y da de alta al segundo usuario. Hay exactamente uno por cuenta.
+  --   · 'miembro'  — el segundo usuario del cliente. Atiende conversaciones y nada más: no compra
+  --                  ni cambia la configuración.
+  --   · 'agencia'  — personal de Lima Retail, que ve más de un cliente.
+  --
+  -- NO hay un valor 'cliente', y es a propósito: sería el conjunto de 'admin' + 'miembro', así que
+  -- una fila con ese valor querría decir «alguien del cliente, rango desconocido» y la pregunta
+  -- «¿este puede comprar créditos?» se contestaría con un quizá. Eso no es flexibilidad.
+  --
+  -- Y NO hay valor por defecto, también a propósito: esta columna concede permisos y no debe
+  -- rellenarse en silencio. Un defecto 'admin' regalaría la cuenta entera por un insert
+  -- distraído; un defecto 'miembro' dejaría al primer usuario sin poder comprar. Quien inserte
+  -- tiene que decir cuál es.
+  rol text not null check (rol in ('admin', 'miembro', 'agencia')),
+
   created_at timestamptz not null default now(),
   primary key (user_id, tenant_id)
 );
@@ -121,7 +139,21 @@ set search_path = public, auth
 as $actual$
   select case
     when public.is_lr_suite_pending_user() then null
-    else (select m.tenant_id from public.lr_agente_miembros m where m.user_id = auth.uid() limit 1)
+    else (
+      -- El `order by` no es adorno: sin él, una persona que perteneciera a dos clientes resolvería
+      -- a uno u otro según le diera a Postgres, y eso en una función que decide qué datos se ven
+      -- es la clase de fallo que aparece una vez cada mil sesiones y no se reproduce. Así, al
+      -- menos, es siempre el mismo.
+      --
+      -- Dicho lo cual, elegir por antigüedad es una respuesta arbitraria a una pregunta que esta
+      -- función no puede contestar. La buena, el día que alguien atienda a dos clientes, es que el
+      -- panel le deje elegir con cuál está trabajando y lo mande en la petición. Hoy no pasa: los
+      -- de la agencia salen por la rama de arriba y los del cliente pertenecen a uno solo.
+      select m.tenant_id from public.lr_agente_miembros m
+      where m.user_id = auth.uid()
+      order by m.created_at, m.tenant_id
+      limit 1
+    )
   end
 $actual$;
 

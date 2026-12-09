@@ -97,6 +97,31 @@ await assert.rejects(
   /foreign key|llave externa/i,
   'un mensaje sin conversación de su propio cliente se rechaza');
 
+// ── Los roles son tres y ninguno se pone solo ──────────────────────────────
+// De esta columna van a salir permisos: quién compra créditos, quién recibe el aviso del tope y
+// quién solo atiende. Así que se comprueba que admite exactamente los tres valores que significan
+// algo, que no admite el cuarto que parece razonable —'cliente', que sería «alguien del cliente,
+// rango desconocido»— y que **no tiene valor por defecto**: un insert distraído no puede acabar
+// regalando la cuenta ni dejando al primer usuario sin poder comprar.
+for (const rol of ['admin', 'miembro', 'agencia']) {
+  await db.exec(`INSERT INTO public.lr_agente_miembros(user_id, tenant_id, rol)
+    VALUES('${uid(rol === 'admin' ? 21 : rol === 'miembro' ? 22 : 23)}', $$${sur}$$, '${rol}')`);
+}
+assert.equal((await q('SELECT count(*)::int n FROM public.lr_agente_miembros'))[0].n, 3,
+  'los tres roles que significan algo entran');
+
+await assert.rejects(
+  () => db.query(`INSERT INTO public.lr_agente_miembros(user_id, tenant_id, rol)
+    VALUES($1,$2,'cliente')`, [uid(24), sur]),
+  /check|restricción/i,
+  "'cliente' no es un rol: sería el conjunto de admin y miembro, y la pregunta «¿puede comprar?» no tendría respuesta");
+
+await assert.rejects(
+  () => db.query(`INSERT INTO public.lr_agente_miembros(user_id, tenant_id) VALUES($1,$2)`,
+    [uid(25), sur]),
+  /null|not-null|nulo/i,
+  'sin decir el rol no se entra: la columna de permisos no se rellena en silencio');
+
 // ── Cada cliente tiene su propia configuración ─────────────────────────────
 // El CHECK que fijaba app_id a un único valor era «una sola agenda» escrito en el esquema.
 await q(`INSERT INTO public.lr_suite_agenda_config(app_id,tenant_id,zona_horaria,tope_dia)
@@ -204,7 +229,8 @@ assert.equal((await q('SELECT count(*)::int n FROM public.lr_suite_agenda_config
   'reinstalar el módulo no borra la configuración de los demás clientes');
 
 console.log('PASS: cliente cero, ninguna tabla sin tenant_id, dos conversaciones para el mismo ' +
-  'número, historial separado, referencia compuesta, una configuración por cliente, huecos y tope ' +
+  'número, historial separado, referencia compuesta, una configuración por cliente, tres roles y ' +
+  'ninguno por defecto, huecos y tope ' +
   'por cliente, respaldo al cliente cero, reserva a nombre del cliente y reinstalar el módulo sin ' +
   'deshacer nada.');
 await db.close();
