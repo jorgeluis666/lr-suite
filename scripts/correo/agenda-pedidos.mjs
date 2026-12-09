@@ -15,6 +15,10 @@
    El umbral se cambia aquí, en DIAS_AVISO: la base devuelve todos los pedidos abiertos y el corte
    lo hace este script, así que no hace falta ninguna migración para moverlo.
 
+   Al terminar anota su corrida en el Control de Automatización, en la pieza «correo-agenda-pedidos»
+   (ver anotarCorrida() más abajo). Un día sin pedidos viejos se anota igual, y como corrida
+   correcta: el correo hizo lo que tenía que hacer. Anotar nunca puede tumbar el envío.
+
    Lo que NO se escribe en la salida: ni teléfonos, ni nombres, ni el texto de un pedido, ni los
    correos del equipo. El registro de GitHub Actions es público. En el log van cuentas; los datos,
    solo dentro del correo.
@@ -253,6 +257,60 @@ export function armarCorreo({ avisar, recientes, ahora }) {
   return { asunto, html, graves };
 }
 
+// ── El Control de Automatización ──────────────────────────────
+// Al terminar, el script anota su propia corrida en la pieza «correo-agenda-pedidos»
+// (src/modules/control-automatizacion/BBDD/correos-automatizacion.sql y
+// supabase/migrations/20261208234500_correo_agenda_pedidos_control.sql). Hacen falta las dos
+// corridas: la de pg_cron solo dice que GitHub aceptó arrancar el workflow, y esta dice si el
+// correo salió. Usa la misma clave con la que pidió los datos, así que no hay ningún secreto nuevo.
+//
+// UN DÍA SIN PEDIDOS VIEJOS SE ANOTA COMO CORRIDA CORRECTA. El script no manda correo esos días, y
+// eso es justo lo que tiene que hacer: la pieza queda «al día», no en rojo. Si «no enviar» contara
+// como fallo, el tablero estaría rojo casi todos los días y nadie volvería a mirarlo. Lo que sí
+// pinta rojo es que el envío se caiga, o que el workflow no llegue a anotar nada.
+//
+// Nunca tumba el envío: si el Control no está instalado o la llamada falla, se avisa y ya. Un
+// correo que salió bien no se convierte en una corrida fallida porque no se pudo anotar.
+const PIEZA = 'correo-agenda-pedidos';
+const INICIO = new Date().toISOString();
+
+// Con --datos, --preview o --dry-run no se anota nada: son pruebas, y una prueba no es una corrida
+// del correo diario. Si se anotaran, un ensayo en la máquina de alguien dejaría la pieza «al día»
+// un día en que el correo no salió.
+export const anotaCorrida = ({ datos, preview, dryRun }) => !(datos || preview || dryRun);
+
+export async function anotarCorrida(estado, detalle = {}, error = null) {
+  if (!anotaCorrida({ datos: DATOS, preview: PREVIEW, dryRun: DRY_RUN })) return 'omitida';
+  const clave = process.env.LR_GASTO_CLAVE;
+  if (!clave) return 'sin-clave';
+  try {
+    const { url, key } = supabaseConfig();
+    const res = await fetch(`${url}/rest/v1/rpc/lr_suite_correo_anotar`, {
+      method: 'POST',
+      headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        p_clave: clave,
+        p_pieza: PIEZA,
+        p_estado: estado,
+        p_detalle: detalle,
+        p_error: error,
+        p_desde: INICIO,
+      }),
+    });
+    if (!res.ok) {
+      const cuerpo = await res.json().catch(() => null);
+      const motivo = (cuerpo && (cuerpo.message || cuerpo.hint)) || `HTTP ${res.status}`;
+      // PGRST202 = la función no existe todavía: el Control no está instalado y no es un problema.
+      console.warn(`⚠  No se anotó la corrida en el Control de Automatización: ${motivo}`);
+      return 'fallo';
+    }
+    return 'anotada';
+  } catch (err) {
+    console.warn(`⚠  No se anotó la corrida en el Control de Automatización: ${err.message}`);
+    return 'fallo';
+  }
+}
+
 // ── Envío por el correo del hosting (SMTP) ────────────────────
 // El remitente es la misma cuenta que se autentica: los hostings rechazan un "From" de otra cuenta.
 async function enviar(destinatarios, asunto, html) {
@@ -312,9 +370,13 @@ export async function main() {
   return { enviados: destinatarios.length, pedidos: avisar.length };
 }
 
+// La corrida se anota solo cuando el script se corre de verdad, no cuando una prueba lo importa.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch((err) => {
-    console.error(`❌ ${err.message}`);
-    process.exit(1);
-  });
+  main()
+    .then((resumen) => anotarCorrida('ok', resumen || {}))
+    .catch(async (err) => {
+      console.error(`❌ ${err.message}`);
+      await anotarCorrida('error', {}, err.message);
+      process.exit(1);
+    });
 }

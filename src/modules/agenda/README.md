@@ -168,6 +168,11 @@ sin que nadie lo viera. Para eso está el correo:
 - **El registro del workflow es público**, así que el script imprime cuentas y nada más: ni
   teléfonos, ni nombres, ni el texto de un pedido, ni los correos del equipo. Lo comprueba
   `tests/acrm/correo-pedidos-agenda.mjs`.
+- **Se ve en el Control de Automatización**, en la etapa `correos`, como la pieza
+  `correo-agenda-pedidos`. Al terminar, el script anota su corrida con `lr_suite_correo_anotar()`: la
+  del cron solo dice que GitHub aceptó arrancar, esta dice si el correo salió. Un día sin pedidos
+  viejos se anota igual, y como **corrida correcta** —el correo hizo lo que tenía que hacer—, así que
+  lo que pone la pieza en rojo es que el envío se caiga o que el workflow no llegue a anotar nada.
 
 Probar sin enviar: en GitHub, Actions → «Pedidos de la Agenda sin atender» → Run workflow con la
 casilla de simulación marcada; o desde Supabase, `select public.lr_suite_disparar_agenda_pedidos(true);`.
@@ -198,6 +203,11 @@ tiene «Ejecutar ahora»: no hay nada que volver a correr.
 
 Una firma inválida no pone nada en rojo: es una petición de fuera que se descartó bien. Queda en la
 bitácora del módulo, no en el Control.
+
+El correo de los pedidos sin atender no va con estas tres, sino en la etapa `correos`, junto a los
+otros avisos de la casa: no recibe datos del dashboard, los saca. Es la pieza
+`correo-agenda-pedidos`, y llega con
+`supabase/migrations/20261208234500_correo_agenda_pedidos_control.sql`.
 
 Para traer al Control lo que ya está en la bitácora (al instalar, o después de un rato sin mirar):
 `select public.lr_suite_agenda_automation_sembrar();`. Anota como mucho una corrida por pieza y no

@@ -48,10 +48,14 @@ pestaña o archivos leídos, nunca los CSV) y `error_detail`.
   y guarda el resultado, también si falla. No se puede llamar desde la API.
 - `lr_suite_automation_log_run(...)`: para que una automatización nueva anote cada corrida. Disponible para
   `service_role` (por ejemplo, una Edge Function), no para el navegador.
-- `lr_suite_correo_anotar(clave, pieza, estado, detalle, error, desde)`: la llaman los dos scripts de correo
+- `lr_suite_correo_anotar(clave, pieza, estado, detalle, error, desde)`: la llaman los tres scripts de correo
   desde GitHub Actions al terminar, con la misma clave con la que piden sus datos (`LR_GASTO_CLAVE`,
-  `LR_PERSONA_CLAVE`), así que no hace falta la clave de servicio. Cada clave solo puede anotar su pieza.
-  La instala `correos-automatizacion.sql`.
+  `LR_PERSONA_CLAVE`), así que no hace falta la clave de servicio. Cada clave solo puede anotar las piezas
+  que le corresponden: `correo-gasto` y `correo-agenda-pedidos` van con `alertas-gasto` —comparten la lista
+  de correos del equipo— y `correo-pendientes` con `pendientes-persona`. La instala
+  `correos-automatizacion.sql`, y el mismo SQL está en
+  `supabase/migrations/20261208234500_correo_agenda_pedidos_control.sql`: si los dos no dicen lo mismo,
+  ejecutar el del módulo deja fuera el mapeo que falte y ese correo se queda sin poder anotar.
 
 ## Sumar una automatización
 
