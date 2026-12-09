@@ -37816,13 +37816,21 @@
         if (Number(fila.caracteres || 0) > 8000) alertas.push(["Material pesado", "amber"]);
         if (!Number(fila.llamadas || 0) && fila.activo && !fila.sin_ficha) alertas.push(["Sin uso", ""]);
         if (!alertas.length) alertas.push(["Al día", "green"]);
-        // Va después de «Al día» a propósito: no es que algo ande mal, es que esa cifra no se puede
-        // leer como las demás. La transcripción la hace Gemini, que no está en la tabla de precios
-        // —es de Anthropic—, así que su llamada se cuenta y su costo queda en cero adrede: ponerle
-        // el precio de Claude sería inventárselo. Sin este aviso, la fila parece decir que oír una
-        // nota de voz es gratis. Por clave y no por una columna nueva porque es un solo agente; el
-        // día que haya dos proveedores más, esto se mueve a la base.
-        if (fila.clave === "voz" && Number(fila.llamadas || 0)) alertas.push(["Costo sin tarifa", ""]);
+        // Va después de «Al día» a propósito: no es que algo ande mal en el agente, es que esa cifra
+        // no se puede leer como las demás.
+        //
+        // Antes esto decía «Costo sin tarifa» y solo miraba la clave «voz», porque Gemini no estaba
+        // en la tabla de precios y su costo se anotaba en cero adrede. Desde que la tarifa está
+        // puesta, ese aviso sería falso: avisar de un problema resuelto gasta la credibilidad de
+        // todos los avisos del panel, no solo de este.
+        //
+        // Lo que queda por avisar es el caso que el cálculo hace posible: **hubo llamadas y el costo
+        // salió cero**. Con tarifa, eso solo pasa si el proveedor no devolvió el consumo, y entonces
+        // el cero de la fila es indistinguible de una llamada baratísima. Y ya no es cosa de un
+        // agente ni de una clave: le puede pasar a cualquiera que llame a cualquier proveedor, así
+        // que se mira la cifra y no el nombre. Es lo que el comentario viejo dejaba dicho que había
+        // que hacer el día que hubiera más de un proveedor.
+        if (Number(fila.llamadas || 0) && reciente + previo === 0) alertas.push(["Costo incompleto", ""]);
         return alertas;
       }
 
@@ -37954,13 +37962,15 @@
               ${filas.map((fila) => agentesFilaHtml(fila, datos)).join("")}
             </div>
             <p class="agentes-nota">
-              El costo lleva dentro los tokens y las búsquedas web ($10 por cada 1.000). No lleva la
-              ejecución de código: esa se cobra por tiempo de contenedor, con 1.550 horas gratis al
-              mes, así que se cuenta pero no se suma para no inflar la cifra. Tampoco lleva las notas
-              de voz: las oye Gemini, no Anthropic, y su tarifa no está puesta todavía, así que esa
-              fila cuenta las llamadas y guarda los bytes del audio con el costo en cero —marcada
-              «Costo sin tarifa»— en vez de cobrarlas al precio de Claude, que sería inventarlo.
-              «Gasto al alza» compara la segunda mitad del periodo con la primera.
+              El costo lleva dentro los tokens y las búsquedas web ($10 por cada 1.000), y también
+              las notas de voz, que las oye Gemini y no Anthropic. No lleva la ejecución de código:
+              esa se cobra por tiempo de contenedor, con 1.550 horas gratis al mes, así que se cuenta
+              pero no se suma para no inflar la cifra. Todas estas cifras salen de las listas de
+              precios que publican los proveedores, no de la factura: sirven para comparar agentes y
+              ver tendencias, no para cuadrar lo que llega a cobro. Si una fila tiene llamadas y el
+              costo sale cero, va marcada «Costo incompleto»: significa que el proveedor no devolvió
+              el consumo de esa llamada, no que fuera gratis. «Gasto al alza» compara la segunda
+              mitad del periodo con la primera.
             </p>
           </div>
         `;

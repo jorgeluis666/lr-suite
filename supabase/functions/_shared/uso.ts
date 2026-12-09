@@ -49,8 +49,9 @@ export type Agente =
   | "gasto"
   | "prospeccion"
   | "whatsapp"
-  // Pasar las notas de voz a texto. Es el único que no habla con Anthropic: llama a Gemini, y por
-  // eso es también el único que trae su costo ya calculado en vez de sacarlo de la tabla de precios.
+  // Pasar las notas de voz a texto. Es el único que no habla con Anthropic: llama a Gemini, cuya
+  // tarifa está también en la tabla de precios desde el 9/12/2026. Hasta entonces anotaba un costo
+  // de cero a propósito, para no inventar uno con el precio de Claude.
   | "voz"
   // El demo público de la landing de agentes: el único que atiende a desconocidos.
   | "demo"

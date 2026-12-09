@@ -145,10 +145,15 @@ async function anotarTranscripcion(datos: unknown, bytes: number, waId: string) 
     waId: waId || null,
     audioBytes: bytes,
     usage: tokens,
-    costoUsd: 0,
+    // Sin `costoUsd`: lo calcula costoDe() con la tarifa de Gemini, que desde el 9/12/2026 está en
+    // precios.ts. Antes iba un 0 forzado, porque la tabla solo conocía a Anthropic y dejar que
+    // cayera en el precio por defecto habría anotado una llamada de Gemini al precio de Sonnet: un
+    // cero se ve y una cifra inventada se cree. Ya no hace falta, y además la tabla distingue
+    // familias, así que un modelo de Gemini desconocido tampoco se cobra como Claude.
   });
-  // Mientras no se sepa qué campo trae el consumo, que lo diga la bitácora en vez de quedarse en
-  // ceros para siempre. Se quita esta línea en cuanto una respuesta real enseñe el nombre.
+  // Y esta anotación importa más ahora que el costo se calcula: si el consumo llegara en ceros, la
+  // fila diría que la llamada fue gratis, que es justo el error que la tabla de precios se cuida de
+  // no cometer. Se quita en cuanto se confirme en producción que los tokens llegan.
   if (!tokens.input_tokens && !tokens.output_tokens) {
     const claves = Object.keys((datos as Record<string, unknown>) ?? {}).join(", ");
     await anotar("info", "voz", "el transcriptor no devolvió un consumo que sepamos leer", {
