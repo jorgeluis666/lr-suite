@@ -16,6 +16,11 @@
 -- Se aplica con el workflow «Aplicar una migración». Es idempotente.
 -- ============================================================================
 
+-- En transacción, como el resto. create extension y la restricción de exclusión admiten las dos
+-- ir dentro; lo que separa este archivo del anterior no es la transacción, es que PGlite no tiene
+-- btree_gist y así la migración grande se puede probar.
+BEGIN;
+
 create extension if not exists btree_gist;
 
 do $choque_por_cliente$
@@ -45,3 +50,5 @@ begin
     exclude using gist (tenant_id with =, (tstzrange(inicio, fin, '[)')) with &&)
     where (estado = 'confirmada');
 end $choque_por_cliente$;
+
+COMMIT;

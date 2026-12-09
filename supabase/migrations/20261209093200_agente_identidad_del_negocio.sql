@@ -16,6 +16,10 @@
 -- Al dar de alta un cliente nuevo hay que rellenar las cuatro. Sin eso, su bot se presentaría como
 -- la agencia, que es justo el error que esta migración existe para cerrar.
 
+-- En transacción, como el resto. Son cuatro columnas con valor por defecto: si algo fallara, no
+-- quedarían dos puestas y dos no.
+BEGIN;
+
 alter table public.lr_suite_agenda_config
   add column if not exists negocio_nombre text not null default '',
   add column if not exists negocio_servicios text not null default '',
@@ -30,3 +34,5 @@ comment on column public.lr_suite_agenda_config.asesor_nombre is
   'A quién dice que pasa la conversación y con quién es la cita. Vacío: la frase de Lima Retail.';
 comment on column public.lr_suite_agenda_config.cita_nombre is
   'Cómo se llama lo que cierra, por ejemplo «llamada de 30 minutos». Vacío: la de Lima Retail.';
+
+COMMIT;

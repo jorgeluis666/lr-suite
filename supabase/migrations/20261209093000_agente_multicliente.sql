@@ -25,6 +25,24 @@
 -- ============================================================================
 
 -- ── 1. Los clientes ────────────────────────────────────────────────────────
+-- Todo en una transacción, como las otras 60 migraciones del repositorio. Aquí no es una
+-- formalidad: este archivo cambia la clave primaria de las conversaciones, suelta y recrea la llave
+-- foránea de los mensajes y borra lr_suite_agenda_huecos para recrearla con el cliente dentro. Si se
+-- cortara a medio camino quedaría una Agenda a medias, y el bot sin poder ofrecer horarios **también
+-- para Lima Retail**, que es el cliente que está en producción.
+--
+-- Que lo de dentro se deshace **está comprobado**, no supuesto: corriendo este archivo con un fallo
+-- metido a mitad, la base queda exactamente como estaba —ni la tabla nueva, ni tenant_id en las
+-- citas, ni rastro—. Nada de esto es CONCURRENTLY, VACUUM, REINDEX ni ALTER SYSTEM, que son las
+-- sentencias que no admiten ir en transacción; si algún día hiciera falta una, ese trozo va en su
+-- propio archivo con su orden, como la restricción de btree_gist en 20261209093100.
+--
+-- Dónde sirve de verdad la envoltura, para que nadie la quite pensando que sobra: el workflow manda
+-- el archivo entero como una sola consulta a la API de Supabase, y desde aquí no se puede ver si ese
+-- endpoint lo envuelve por su cuenta. Con BEGIN/COMMIT la atomicidad es una propiedad de este
+-- archivo y no una suposición sobre un servicio ajeno.
+BEGIN;
+
 create table if not exists public.lr_agente_tenants (
   id uuid primary key default gen_random_uuid(),
   -- La clave es estable y legible: es la que se escribe en un secreto o en una consulta a mano.
@@ -435,3 +453,5 @@ revoke all on function public.lr_suite_agenda_reservar(
 grant execute on function public.lr_suite_agenda_reservar(
   timestamptz, integer, text, text, text, text, text, text, text, jsonb, text, boolean, uuid
 ) to authenticated, service_role;
+
+COMMIT;
