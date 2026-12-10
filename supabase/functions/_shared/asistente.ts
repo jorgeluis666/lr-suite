@@ -1416,7 +1416,34 @@ export type Resultado = {
   reparos?: boolean;
 };
 
+// «¡Hola! Quiero más información» es el texto que WhatsApp deja escrito en el botón de los
+// anuncios: lo manda el botón, no la persona, y no trae ninguna pregunta que contestar. Dárselo
+// al modelo y al filtro acababa en «Prefiero confirmarlo con el equipo», que confunde. La
+// bienvenida es fija y pregunta lo que de verdad necesitamos saber para seguir.
+const RE_SALUDO_AUTOMATICO = /^[¡!\s]*(hola|buen[oa]s(?: (?:d[ií]as|tardes|noches))?)[!.,\s]*(?:quiero|quisiera|me gustar[ií]a|necesito)\s+(?:recibir\s+)?(?:m[aá]s\s+)?informaci[oó]n[\s.!¡?]*$/i;
+
+export const BIENVENIDA_AUTOMATICA =
+  "¡Hola! Te damos la bienvenida a Lima Retail, agencia de marketing digital. " +
+  "Cuéntanos, ¿qué objetivo quieres lograr con nuestra ayuda y necesitas apoyo en publicidad (Ads) o en desarrollo web?";
+
+export function esSaludoAutomatico(previos: Mensaje[]): boolean {
+  if (previos.some((m) => m.rol !== "cliente")) return false;
+  const ultimo = previos[previos.length - 1];
+  return !!ultimo && ultimo.rol === "cliente" && RE_SALUDO_AUTOMATICO.test(ultimo.texto.trim());
+}
+
 export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resultado> {
+  if (esSaludoAutomatico(previos)) {
+    return {
+      texto: BIENVENIDA_AUTOMATICA,
+      borrador: BIENVENIDA_AUTOMATICA,
+      veredicto: "aprobado",
+      observaciones: [],
+      intentos: 1,
+      citaCreada: ctx.citaCreada,
+      transferido: false,
+    };
+  }
   const primero = await redactar(ctx, previos);
   // La transferencia no pasa por el filtro: la frase es de la agencia, no del modelo.
   if (ctx.transferido) {
