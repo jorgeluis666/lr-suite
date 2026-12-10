@@ -20712,10 +20712,12 @@
       }
 
 
+      // Devuelve si de verdad cerró: false cuando no hay tal pendiente, cuando ya se está cerrando
+      // —dos clics seguidos en la papelera— o cuando algo falló por el camino.
       function moveTaskToCompleted(id, action = "completada") {
-        if (!id || closingTaskIds.has(id)) return;
+        if (!id || closingTaskIds.has(id)) return false;
         const index = tasks.findIndex((task, taskIndex) => taskId(task, taskIndex) === id);
-        if (index < 0) return;
+        if (index < 0) return false;
 
         closingTaskIds.add(id);
         const task = tasks[index];
@@ -20762,7 +20764,16 @@
           };
           completedTasks = mergeCompletedTaskHistory(completedTasks, [completedRecord]);
           lastClosedTaskKey = completedRecord.completedRecordId;
-          pendingTaskFeedback = "";
+          // La cuenta de tareas internas la decía el confirm() que había antes de cerrar. Cerrar ya
+          // no pregunta —se deshace desde este mismo aviso, que a diferencia de un toast no
+          // caduca—, así que la cuenta se dice aquí: es la única información que el cuadro del
+          // navegador aportaba de verdad, y no se ve si la tarjeta está plegada.
+          const internas = pendingSubtasks(task);
+          const sinCompletar = internas.filter((item) => normalizeText(item.status) !== "completado").length;
+          pendingTaskFeedback =
+            `«${task[0]}» se ${action === "eliminada" ? "eliminó" : "terminó"} con ` +
+            `${internas.length} ${internas.length === 1 ? "tarea interna" : "tareas internas"}` +
+            `${sinCompletar ? `, ${sinCompletar} sin completar` : ""}.`;
           tasks.splice(index, 1);
           collapsedSubtaskIds.delete(String(id));
           if (editingState.taskId === id) setEditingPresence(null);
@@ -20791,10 +20802,12 @@
             .finally(() => {
               closingTaskIds.delete(id);
             });
+          return true;
         } catch (error) {
           closingTaskIds.delete(id);
           console.error("No se pudo cerrar la tarea:", error);
           window.alert("No se pudo cerrar la tarea. Recarga la pagina e intenta nuevamente.");
+          return false;
         }
       }
 
@@ -20885,30 +20898,20 @@
         }
       }
 
-      function confirmPendingTaskClose(id, action) {
-        const { task } = findPendingTaskById(id);
-        if (!task || closingTaskIds.has(id)) return false;
-        const subtasks = pendingSubtasks(task);
-        const remaining = subtasks.filter((item) => normalizeText(item.status) !== "completado").length;
-        const verb = action === "eliminada" ? "eliminar" : "terminar";
-        return window.confirm(
-          `¿Seguro que quieres ${verb} el pendiente completo «${task[0]}»?\n\n` +
-          `Incluye ${subtasks.length} tareas internas (${remaining} sin completar). El tablero saldrá de Pendientes.\n` +
-          `Podrás recuperarlo con todas sus tareas desde Terminados → Restaurar.\n\n` +
-          `Si fue un error, pulsa Cancelar.`
-        );
-      }
-
+      // Cerrar un pendiente completo no pregunta. Preguntaba con un confirm(), y resultó que
+      // preguntaba de más: el aviso que sale al cerrar ya trae «Deshacer», restaura el tablero con
+      // todas sus tareas y, al contrario que un toast, no caduca. O sea que la Suite pedía permiso
+      // antes Y ofrecía marcha atrás después. Lo que el cuadro sí aportaba era la cuenta de tareas
+      // internas sin completar, y eso ahora lo dice el aviso (ver moveTaskToCompleted).
+      //
+      // Había además un confirmPendingTaskClose() que solo repetía la guarda del doble cierre que
+      // moveTaskToCompleted ya hace por su cuenta, así que se fue con el confirm().
       function completeTask(id) {
-        if (!confirmPendingTaskClose(id, "completada")) return false;
-        moveTaskToCompleted(id, "completada");
-        return true;
+        return moveTaskToCompleted(id, "completada");
       }
 
       function deleteTask(id) {
-        if (!confirmPendingTaskClose(id, "eliminada")) return false;
-        moveTaskToCompleted(id, "eliminada");
-        return true;
+        return moveTaskToCompleted(id, "eliminada");
       }
 
       function handleTaskModuleClick(event) {

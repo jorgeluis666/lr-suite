@@ -1,4 +1,11 @@
 // Cerrar y deshacer debe conservar el tablero completo, incluso los hitos y enlaces.
+//
+// Cerrar ya no pregunta con un confirm(). Preguntaba de más: el aviso que sale al cerrar trae
+// «Deshacer», restaura el tablero entero y no caduca, así que la Suite pedía permiso antes Y daba
+// marcha atrás después. Lo que el cuadro del navegador sí aportaba era la cuenta de tareas
+// internas sin completar —que no se ve si la tarjeta está plegada—, y eso es ahora lo que esta
+// prueba exige en el texto del aviso. Si alguien la quita de ahí, esta prueba se pone roja: era el
+// único sitio donde esa cuenta aparecía antes de que el tablero saliera de Pendientes.
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -27,13 +34,18 @@ function setup(){
  localMonthKey:x=>String(x).slice(0,7),refreshPendingSurfaces:()=>{},ensureSharedPendingConnection:async()=>true,
  sharedPendingClient:{from(table){queries.push(['from',table]);return this;},select(x){queries.push(['select',x]);return this;},eq(...a){queries.push(['eq',...a]);return this;},contains(...a){queries.push(['contains',...a]);return this;},lte(...a){queries.push(['lte',...a]);return this;},order(...a){queries.push(['order',...a]);return this;},async limit(n){queries.push(['limit',n]);return {data:[{tasks:[clone(original)]}],error:null};}}
  };
- vm.createContext(c);vm.runInContext(['confirmPendingTaskClose','completeTask','deleteTask','moveTaskToCompleted','completedTaskSnapshot','restoreCompletedTask'].map(extract).join('\n'),c);
+ vm.createContext(c);vm.runInContext(['completeTask','deleteTask','moveTaskToCompleted','completedTaskSnapshot','restoreCompletedTask'].map(extract).join('\n'),c);
  return {c,alerts,saves,queries};
 }
 let {c,alerts,saves}=setup();
+// Dos clics seguidos en la papelera no cierran dos veces: mientras uno está en vuelo, el otro no
+// toca nada ni guarda nada. Es la guarda que quedó cuando se fue el confirm().
+c.closingTaskIds.add('nexus-id');
 assert.equal(c.completeTask('nexus-id'),false);assert.deepEqual(clone(c.tasks),[original]);assert.equal(saves.length,0);assert.equal(c.taskTimer.elapsedById['nexus-id'],47);
-c.window.confirm=message=>{assert.match(message,/Nexus/);assert.match(message,/1 tareas internas \(1 sin completar\)/);return true;};
+c.closingTaskIds.delete('nexus-id');
 assert.equal(c.completeTask('nexus-id'),true);assert.equal(c.tasks.length,0);assert.equal(c.completedTasks.length,1);
+// La cuenta que antes decía el cuadro del navegador, ahora en el aviso que trae el «Deshacer».
+assert.match(c.pendingTaskFeedback,/Nexus/);assert.match(c.pendingTaskFeedback,/1 tarea interna, 1 sin completar/);assert.match(c.pendingTaskFeedback,/se terminó/);
 const record=c.completedTasks[0];assert.deepEqual(clone(record.taskSnapshot),original);assert.equal(record.totalSeconds,47);
 const key=record.completedRecordId;
 await Promise.all([c.restoreCompletedTask(key),c.restoreCompletedTask(key)]);
@@ -46,10 +58,11 @@ await c.restoreCompletedTask('old');assert.deepEqual(clone(c.tasks[0][9]),origin
 assert(ctx.queries.some(x=>x[0]==='lte'&&x[1]==='created_at'&&x[2]==='2026-11-21T15:00:00Z'));
 ctx=setup();c=ctx.c;c.tasks=[];c.completedTasks=[{id:'missing',title:'Nexus',completedRecordId:'old',completedAt:'2026-11-21T15:00:00Z'}];
 assert.equal(await c.restoreCompletedTask('old'),false);assert.equal(c.tasks.length,0);assert.equal(c.completedTasks.length,1);assert.equal(ctx.saves.length,0);assert.match(ctx.alerts[0],/no se restauró una copia vacía/);
-ctx=setup();c=ctx.c;assert.equal(c.deleteTask('nexus-id'),false);assert.equal(c.tasks.length,1);
-c.window.confirm=()=>true;c.deleteTask('nexus-id');assert.equal(c.completedTasks[0].action,'eliminada');assert.deepEqual(clone(c.completedTasks[0].taskSnapshot),original);
+ctx=setup();c=ctx.c;assert.equal(c.deleteTask('de-otro-tablero'),false);assert.equal(c.tasks.length,1,'cerró un pendiente que no era el pedido');
+assert.equal(c.deleteTask('nexus-id'),true);assert.equal(c.completedTasks[0].action,'eliminada');assert.deepEqual(clone(c.completedTasks[0].taskSnapshot),original);
+assert.match(c.pendingTaskFeedback,/se eliminó/,'eliminar y terminar tienen que decirse distinto en el aviso');
 assert.match(extract('openTaskBadgeSelect'),/completeTask\(idDeLaTarea\)/);
-console.log('PASS cierre seguro: cancelar, confirmar, snapshot completo, deshacer sin duplicados, recuperación antigua por id y fallo sin pérdida.');
+console.log('PASS cierre seguro: doble cierre, la cuenta en el aviso, snapshot completo, deshacer sin duplicados, recuperación antigua por id y fallo sin pérdida.');
 
 // A stale Undo notice must explain a remote restore instead of failing silently.
 ctx=setup();c=ctx.c;c.lastClosedTaskKey='missing';
