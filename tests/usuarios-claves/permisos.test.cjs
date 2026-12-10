@@ -226,23 +226,34 @@ test('el SQL sostiene el rol único y la puerta ya no lleva correos escritos den
   assert.match(sql, /create constraint trigger lr_suite_perfiles_guardar_superadmin/);
 });
 
-test('ningún otro SQL vuelve a definir la identidad con los correos escritos dentro', () => {
-  // security-hardening y superadmin.sql se ejecutan a mano al reinstalar: si redefinieran estas
-  // funciones, deshacerían los roles sin que nadie lo relacione con eso meses después.
-  for (const relativo of [
-    'src/modules/lista-pendientes/BBDD/security-hardening-2026-09.sql',
-    'src/modules/control-roas/BBDD/superadmin.sql'
-  ]) {
-    const sql = fs.readFileSync(path.join(raiz, relativo), 'utf8');
-    assert.doesNotMatch(
-      sql,
-      /create or replace function public\.is_lr_suite_pending_user/,
-      `${relativo} redefine la puerta de la Suite`
-    );
-    assert.doesNotMatch(
-      sql,
-      /create or replace function public\.is_lr_superadmin/,
-      `${relativo} redefine el rol de superadmin`
-    );
+test('ningún otro SQL del repo vuelve a definir la identidad', () => {
+  // Seis archivos la definían, cada uno con los dos correos de la casa escritos dentro, y todos se
+  // ejecutan a mano al reinstalar su módulo: cualquiera de ellos devolvía la puerta a esos dos
+  // correos y deshacía los roles sin que nada avisara, meses después y sin que nadie relacione las
+  // dos cosas. Se revisa el repo entero y no una lista: un archivo nuevo entra solo.
+  const sqls = [];
+  const recorrer = (dir) => {
+    for (const entrada of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entrada.name === 'node_modules' || entrada.name.startsWith('.')) continue;
+      const completo = path.join(dir, entrada.name);
+      if (entrada.isDirectory()) recorrer(completo);
+      else if (entrada.name.endsWith('.sql')) sqls.push(completo);
+    }
+  };
+  ['src', 'supabase', 'scripts', 'tests'].forEach((carpeta) => recorrer(path.join(raiz, carpeta)));
+  assert.ok(sqls.length > 50, `solo se encontraron ${sqls.length} archivos .sql`);
+
+  const duenos = [sqlModulo, sqlMigracion];
+  for (const completo of sqls) {
+    if (duenos.includes(completo)) continue;
+    const relativo = path.relative(raiz, completo);
+    const sql = fs.readFileSync(completo, 'utf8');
+    for (const funcion of ['is_lr_suite_pending_user', 'lr_suite_es_superadmin', 'is_lr_superadmin']) {
+      assert.doesNotMatch(
+        sql,
+        new RegExp(`create\\s+(or replace\\s+)?function\\s+public\\.${funcion}\\b`),
+        `${relativo} define public.${funcion}(): solo perfiles.sql puede`
+      );
+    }
   }
 });

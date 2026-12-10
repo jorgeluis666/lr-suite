@@ -47,8 +47,15 @@ la fila no deja entrar a nadie.
 archivo byte a byte, y `tests/usuarios-claves/permisos.test.cjs` falla si dejan de serlo: así
 reinstalar el módulo a mano no deshace la migración ni al revés. Es idempotente y el `insert` de las
 dos cuentas es `on conflict do nothing`, de modo que volver a ejecutarlo no pisa lo que haya
-configurado el superadmin. `src/modules/lista-pendientes/BBDD/security-hardening-2026-09.sql` y
-`src/modules/control-roas/BBDD/superadmin.sql` ya no definen la identidad: solo comprueban que esté.
+configurado el superadmin.
+
+**Es el primer archivo que se ejecuta en una instalación.** Seis archivos de `BBDD/` definían
+`is_lr_suite_pending_user()`, cada uno con los dos correos de la casa escritos dentro —los cuatro
+de `lista-pendientes`, el de `control-roas` y `security-hardening-2026-09.sql`—, así que reinstalar
+cualquiera de esos módulos devolvía la puerta a esos dos correos y deshacía los roles y los
+permisos sin que nada avisara. Ahora los seis llevan una guarda que para la ejecución si falta
+`perfiles.sql` y dice qué ejecutar antes; una prueba recorre todos los `.sql` del repo y falla si
+alguno vuelve a definirla.
 
 Verificación: `node --test tests/usuarios-claves/permisos.test.cjs` (roles y barra lateral, leídos
 del propio `index.html`) y, con el Postgres embebido, `cd tests/acrm && npm ci && node --test

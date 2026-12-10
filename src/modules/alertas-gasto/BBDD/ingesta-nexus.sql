@@ -31,7 +31,7 @@ do $requisitos$
 begin
   if to_regprocedure('public.is_lr_suite_pending_user()') is null then
     raise exception
-      'Falta public.is_lr_suite_pending_user(). Ejecuta antes src/modules/lista-pendientes/BBDD/security-hardening-2026-09.sql';
+      'Falta public.is_lr_suite_pending_user(). Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
   end if;
   if to_regclass('public.lr_suite_notificaciones_claves') is null then
     raise exception

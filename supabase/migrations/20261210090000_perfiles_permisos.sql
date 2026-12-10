@@ -150,6 +150,14 @@ $rol$;
 comment on function public.lr_suite_es_superadmin() is
   'Cuenta con sesión cuyo perfil tiene rol superadmin. Solo jorgeluis@limaretail.com puede tenerlo.';
 
+-- Las políticas de abajo la llaman con la sesión de quien pregunta, así que «authenticated» la
+-- necesita; «anon» no, y PUBLIC se la daría. Los permisos de is_lr_suite_pending_user() no se
+-- tocan aquí a propósito: create or replace conserva los que ya tenga la base, y a esa función la
+-- llaman las políticas de todos los módulos y las tareas de pg_cron. Quien los fija en una
+-- instalación nueva es src/modules/lista-pendientes/BBDD/proyecto-nuevo-2026-09.sql.
+revoke execute on function public.lr_suite_es_superadmin() from PUBLIC, anon;
+grant execute on function public.lr_suite_es_superadmin() to authenticated, service_role;
+
 -- is_lr_superadmin() nació en src/modules/control-roas/BBDD/superadmin.sql y era un alias de la
 -- puerta de la Suite, así que devolvía true para las dos cuentas. Queda apuntando al rol de verdad:
 -- dos funciones con ese nombre contestando cosas distintas es una trampa.
@@ -162,6 +170,9 @@ set search_path = ''
 as $alias$
   select public.lr_suite_es_superadmin();
 $alias$;
+
+revoke execute on function public.is_lr_superadmin() from PUBLIC, anon;
+grant execute on function public.is_lr_superadmin() to authenticated, service_role;
 
 -- Los nombres y el orden de las personas los necesita toda la Suite: el responsable de un
 -- pendiente, los filtros del tablero, el correo diario. El rol y los módulos de otra persona, no.

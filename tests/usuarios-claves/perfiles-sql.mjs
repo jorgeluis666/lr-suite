@@ -8,8 +8,10 @@
 //
 //   cd tests/acrm && npm ci && node --test ../usuarios-claves/perfiles-sql.mjs
 //
-// El PGlite está instalado en tests/acrm, que es la única isla de npm del repo (no hay
-// package.json en la raíz): de ahí la ruta del import, que es explícita a propósito.
+// El PGlite vive en tests/acrm, una de las tres carpetas de pruebas con su propio package.json
+// (no hay ninguno en la raíz): de ahí la ruta del import, explícita a propósito. Una cuarta isla
+// de npm para un solo archivo no se sostiene, así que esta prueba se corre desde ahí y por eso no
+// entra en el glob del job «verificar», que corre sin instalar nada.
 import { readFileSync } from 'node:fs';
 import { PGlite } from '../acrm/node_modules/@electric-sql/pglite/dist/index.js';
 
@@ -34,14 +36,46 @@ await db.exec(`
   grant select on public.quien to authenticated, anon;
 `);
 
+// La guarda con la que los demás archivos de BBDD dejaron de redefinir la identidad: la misma en
+// los seis, así que se prueba una vez contra una base donde la función todavía no existe.
+const GUARDA = `do $identidad$
+begin
+  if to_regprocedure('public.is_lr_suite_pending_user()') is null then
+    raise exception 'Falta public.is_lr_suite_pending_user(). Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
+  end if;
+end $identidad$;`;
+
 const fallos = [];
 const comprobar = (nombre, condicion, detalle = '') => {
   if (condicion) console.log(`ok   ${nombre}`);
   else { fallos.push(nombre); console.log(`FALLO ${nombre} ${detalle}`); }
 };
 
+// Antes de nada: con la identidad sin definir, la guarda de los demás archivos para la ejecución
+// en vez de dejar un módulo instalado a medias sin políticas.
+let paro = '';
+try { await db.exec(GUARDA); } catch (error) { paro = error.message; }
+comprobar('sin perfiles.sql, la guarda de los demás archivos para y dice qué ejecutar', /perfiles\.sql/.test(paro), paro);
+
+// Y la llevan de verdad los seis que la definían.
+const conGuarda = [
+  'src/modules/lista-pendientes/BBDD/security-hardening-2026-09.sql',
+  'src/modules/lista-pendientes/BBDD/completed-history-archive.sql',
+  'src/modules/lista-pendientes/BBDD/pending-state-backups.sql',
+  'src/modules/lista-pendientes/BBDD/static-authenticated-state.sql',
+  'src/modules/lista-pendientes/BBDD/proyecto-nuevo-2026-09.sql',
+  'src/modules/control-roas/BBDD/superadmin.sql'
+].filter((relativo) => {
+  const texto = readFileSync(new URL(`../../${relativo}`, import.meta.url), 'utf8');
+  return /to_regprocedure\('public\.is_lr_su(ite_pending_user|peradmin)\(\)'\)/.test(texto);
+});
+comprobar('los seis archivos que la definían llevan la guarda', conGuarda.length === 6, conGuarda.join(' · '));
+
 await db.exec(sql);
 console.log('ok   el archivo se aplica');
+
+try { await db.exec(GUARDA); paro = ''; } catch (error) { paro = error.message; }
+comprobar('con perfiles.sql aplicado, la guarda deja pasar', paro === '', paro);
 await db.exec(sql);
 console.log('ok   se puede volver a aplicar');
 

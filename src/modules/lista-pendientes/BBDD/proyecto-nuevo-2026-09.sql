@@ -7,26 +7,23 @@
 -- pendientes compartidos, historial, respaldos, cotizaciones privadas y el canal Realtime privado.
 -- Mismas reglas de acceso que security-hardening-2026-09.sql.
 --
+-- Antes: src/modules/usuarios-claves/BBDD/perfiles.sql, que es quien define quien entra a la Suite
+-- y con que rol. Sin el, este script no se aplica.
 -- Ejecutar completo en Supabase > SQL Editor del proyecto nuevo. Es idempotente.
--- Despues: crear las dos cuentas en Authentication > Users (ver README de esta carpeta).
+-- Despues: crear las cuentas en Authentication > Users con los correos que tenga esa tabla
+-- (ver README de esta carpeta).
 -- ============================================================================
 
--- ── Identidad: solo Jorge Luis y Diego, con email confirmado ───────────────
-create or replace function public.is_lr_suite_pending_user()
-returns boolean
-language sql
-stable
-security definer
-set search_path = public, auth
-as $$
-  select exists (
-    select 1
-    from auth.users u
-    where u.id = auth.uid()
-      and u.email_confirmed_at is not null
-      and lower(u.email) in ('jorgeluis@limaretail.com', 'diegomachuca@limaretail.com')
-  );
-$$;
+-- Identidad: la define src/modules/usuarios-claves/BBDD/perfiles.sql, que la saca de la tabla de
+-- perfiles en vez de llevar los correos de la casa escritos dentro. Este archivo ya no la
+-- redefine: volver a ejecutarlo devolvía la puerta a los dos correos de siempre y deshacía los
+-- roles y los permisos por módulo sin que nada avisara.
+do $identidad$
+begin
+  if to_regprocedure('public.is_lr_suite_pending_user()') is null then
+    raise exception 'Falta public.is_lr_suite_pending_user(). Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
+  end if;
+end $identidad$;
 
 revoke execute on function public.is_lr_suite_pending_user() from public, anon;
 grant execute on function public.is_lr_suite_pending_user() to authenticated;
