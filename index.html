@@ -24132,33 +24132,59 @@
         return true;
       }
 
-      // Borrar una tarea interna ya no pide confirm(): se borra al instante y queda unos
-      // segundos un aviso para deshacer. Deshacer la vuelve a crear con un id nuevo, porque
-      // la lapida del id original ya pudo sincronizarse y se fusiona por union.
-      let subtaskUndoTimer = null;
+      // Un borrado que se puede deshacer no pide confirm(): se borra al instante y queda unos
+      // segundos un aviso con «Deshacer». El cuadro del navegador corta la interfaz y obliga a
+      // decidir antes de ver el resultado; el aviso deja ver el resultado y da marcha atrás.
+      //
+      // Esto nació para las tareas internas y ahora es de toda la Suite. Dos reglas, por si se
+      // usa en otro sitio:
+      //
+      //  1. Solo para lo que de verdad se puede deshacer. Si la acción ya salió de la Suite —un
+      //     mensaje enviado, un evento borrado del calendario del invitado— un «Deshacer» de seis
+      //     segundos es mentira, y eso pide una confirmación de las de parar.
+      //  2. Hay un solo aviso a la vez: si llega otro, el anterior se va y su deshacer se pierde.
+      //     Es a propósito; dos avisos apilados al pie de la pantalla son peores que uno.
+      //
+      // Devuelve la función de cerrar, para quien necesite quitarlo antes de tiempo.
+      // Lo prueba tests/pendientes/aviso-deshacer.mjs.
+      let avisoDeshacerTimer = null;
 
-      function offerSubtaskUndo(parentTaskId, subtask, index) {
+      function ofrecerDeshacer({ texto, alDeshacer, segundos = 6 }) {
         document.querySelector(".undo-toast")?.remove();
-        window.clearTimeout(subtaskUndoTimer);
+        window.clearTimeout(avisoDeshacerTimer);
         const toast = document.createElement("div");
         toast.className = "undo-toast";
         toast.setAttribute("role", "status");
         const label = document.createElement("span");
-        label.textContent = "Tarea interna borrada";
+        label.textContent = texto;
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = "Deshacer";
         toast.append(label, button);
         document.body.append(toast);
-        const close = () => {
-          window.clearTimeout(subtaskUndoTimer);
+        const cerrar = () => {
+          window.clearTimeout(avisoDeshacerTimer);
           toast.remove();
         };
         button.addEventListener("click", () => {
-          close();
-          restoreDeletedSubtask(parentTaskId, subtask, index);
+          cerrar();
+          alDeshacer();
         });
-        subtaskUndoTimer = window.setTimeout(close, 6000);
+        avisoDeshacerTimer = window.setTimeout(cerrar, segundos * 1000);
+        return cerrar;
+      }
+
+      // Deshacer la vuelve a crear con un id nuevo, porque la lapida del id original ya pudo
+      // sincronizarse y se fusiona por union.
+      //
+      // El nombre se queda tal cual: dos pruebas de Pendientes lo sustituyen por un doble para
+      // medir el borrado sin pintar nada (tests/pendientes/agente-funciones.mjs y
+      // tarea-compartida.mjs). Si algún día se renombra, hay que renombrarlo también ahí.
+      function offerSubtaskUndo(parentTaskId, subtask, index) {
+        ofrecerDeshacer({
+          texto: "Tarea interna borrada",
+          alDeshacer: () => restoreDeletedSubtask(parentTaskId, subtask, index)
+        });
       }
 
       function restoreDeletedSubtask(parentTaskId, subtask, index) {
