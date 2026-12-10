@@ -26705,7 +26705,8 @@
       }
 
       function accessModule() {
-        const currentSession = getSuiteAccessSession();
+        // Sin fila de métricas: cuántos entran se ve contando la lista de abajo, y el rol y la
+        // sesión los dice cada fila. Eran tres tarjetas repitiendo lo que ya está a la vista.
         // El módulo entero es del superadmin. Un usuario normal no lo tiene en la barra y render()
         // no lo deja abrir, pero si el superadmin se lo marca, ve su propia fila y su contraseña:
         // nunca el rol ni los permisos de nadie más.
@@ -26722,12 +26723,6 @@
               "Gestión de claves de ingreso y restablecimiento de contraseñas de LR Suite.",
               `<span aria-hidden="true"></span>`
             )}
-
-            <div class="metrics">
-              ${metric("Quién entra", suiteUsers.length, "La lista vive en Supabase (lr_suite_perfiles)")}
-              ${metric("Sesión actual", currentSession ? "Activa" : "Pendiente", currentSession || "Sin usuario activo")}
-              ${metric("Tu rol", soyAdmin ? "Superadmin" : "Usuario", soyAdmin ? "Puedes dar de alta y cambiar permisos" : "Solo tus propias credenciales")}
-            </div>
 
             <div class="panel">
               <div class="panel-head access-panel-head">
