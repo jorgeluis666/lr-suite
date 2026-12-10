@@ -51,9 +51,43 @@ begin
       add column if not exists limite_leads     integer     not null default 0,
       add column if not exists limite_tokens    bigint      not null default 0,
       add column if not exists vigente_hasta    timestamptz,
-      add column if not exists numero_conectado boolean     not null default false
+      add column if not exists numero_conectado boolean     not null default false,
+      add column if not exists mp_preapproval_id text
   $sql$;
 end $planes$;
+
+-- Dos clientes no pueden compartir la misma suscripción de Mercado Pago. Sin esto, un identificador
+-- mal copiado activaría el plan de otro y nadie se enteraría hasta que uno de los dos se quedara
+-- sin servicio.
+create unique index if not exists lr_agente_tenants_mp_preapproval_id_unico
+  on public.lr_agente_tenants (mp_preapproval_id)
+  where mp_preapproval_id is not null;
+
+-- ── Los pagos que no encuentran cuenta ─────────────────────────────────────
+--
+-- El webhook empareja por el correo del pagador, y el caso normal es que alguien pague con su
+-- Mercado Pago personal habiéndose registrado con el del negocio. Entonces el dinero entra y no hay
+-- a quién activarle nada.
+--
+-- Lo que no puede pasar es que eso se pierda. Un pago sin cuenta se anota aquí para que alguien lo
+-- vea y lo resuelva; sin esta tabla la única señal sería un cliente escribiendo enfadado dos días
+-- después, si es que escribe. Por eso el webhook contesta 200 y lo anota en vez de fallar: si
+-- fallara, Mercado Pago reintentaría durante días un pago que ningún reintento va a arreglar.
+create table if not exists public.lr_agente_pagos_huerfanos (
+  id                  uuid primary key default gen_random_uuid(),
+  mp_preapproval_id   text not null unique,
+  payer_email         text,
+  preapproval_plan_id text,
+  estado              text,
+  visto_at            timestamptz not null default now(),
+  resuelto            boolean not null default false,
+  nota                text
+);
+
+-- Aquí hay correos de personas que pagaron. No se abre al navegador ni para leer: solo el servidor,
+-- que corre como service_role y se salta la RLS por definición.
+alter table public.lr_agente_pagos_huerfanos enable row level security;
+revoke all on public.lr_agente_pagos_huerfanos from anon, authenticated;
 
 -- Para quien abra la tabla en el panel de Supabase dentro de seis meses y no tenga este archivo
 -- delante. Cuestan nada y evitan la pregunta.
@@ -69,6 +103,8 @@ comment on column public.lr_agente_tenants.limite_tokens is
   'Tokens al mes antes de que el freno corte. 0 significa cortar siempre.';
 comment on column public.lr_agente_tenants.vigente_hasta is
   'Hasta cuándo vale el plan. Nulo es sin caducidad. Un plan vencido no está al día aunque plan_activo diga true, y la app lo trata así.';
+comment on column public.lr_agente_tenants.mp_preapproval_id is
+  'Identificador de la suscripción en Mercado Pago. Es por donde el webhook encuentra la cuenta en las renovaciones y las bajas, sin depender del correo del pagador. Único: dos cuentas no pueden compartir suscripción.';
 comment on column public.lr_agente_tenants.numero_conectado is
   'Si el cliente ya conectó su número. Vive aquí y no se deduce de lr_agente_numeros porque esa tabla guarda el token y está cerrada al cliente: sin esta columna el panel no puede saber si ya terminó ese paso.';
 
@@ -84,6 +120,36 @@ alter table public.lr_agente_tenants add constraint lr_agente_tenants_plan_coher
     not plan_activo
     or (plan <> 'sin_plan' and limite_leads > 0 and limite_tokens > 0)
   );
+
+-- ── Encontrar la cuenta por el correo del pagador ──────────────────────────
+--
+-- El webhook necesita pasar de un correo a una cuenta, y los correos viven en `auth.users`, que no
+-- se puede consultar desde fuera de la base. Esto lo resuelve dentro, en una función, en vez de
+-- listar todos los usuarios por la API de administración y filtrarlos fuera —que además sacaría
+-- del proyecto el correo de todo el mundo para encontrar uno—.
+--
+-- `security definer` porque tiene que leer `auth.users`, y por eso mismo se le quita el permiso a
+-- todos menos a `service_role`: una función que traduce correo → cuenta, abierta al navegador, dice
+-- si una dirección tiene cuenta aquí y de quién es. `search_path` fijo para que nadie pueda cambiar
+-- qué significa `lr_agente_miembros` dentro de ella.
+--
+-- Si hay varios miembros, gana el admin: es quien contrató.
+create or replace function public.lr_agente_tenant_por_correo(p_correo text)
+returns uuid
+language sql
+stable
+security definer
+set search_path = public, auth
+as $fn$
+  select m.tenant_id
+    from auth.users u
+    join public.lr_agente_miembros m on m.user_id = u.id
+   where lower(u.email) = lower(trim(p_correo))
+   order by (m.rol = 'admin') desc, m.created_at
+   limit 1
+$fn$;
+
+revoke all on function public.lr_agente_tenant_por_correo(text) from public, anon, authenticated;
 
 -- Los permisos, otra vez y a propósito. 20-cuentas.sql ya los deja así; repetirlo aquí es lo que
 -- hace que este archivo sea seguro de correr solo, sin depender de que el otro se ejecutara antes
@@ -122,7 +188,8 @@ begin
 
   select string_agg(c, ', ')
     into v_faltan
-    from unnest(array['plan', 'plan_activo', 'limite_leads', 'limite_tokens', 'vigente_hasta', 'numero_conectado']) as c
+    from unnest(array['plan', 'plan_activo', 'limite_leads', 'limite_tokens', 'vigente_hasta',
+                      'numero_conectado', 'mp_preapproval_id']) as c
    where not exists (
      select 1 from information_schema.columns
       where table_schema = 'public' and table_name = 'lr_agente_tenants' and column_name = c
@@ -132,7 +199,11 @@ begin
     raise exception 'Faltan columnas en lr_agente_tenants: %', v_faltan;
   end if;
 
-  raise notice 'lr_agente_tenants lista: seis columnas de plan, lectura para authenticated y ninguna escritura.';
+  if to_regclass('public.lr_agente_pagos_huerfanos') is null then
+    raise exception 'Falta lr_agente_pagos_huerfanos: sin ella, un pago que no encuentra cuenta se pierde sin dejar rastro.';
+  end if;
+
+  raise notice 'lr_agente_tenants lista: columnas de plan y de cobro, lectura para authenticated y ninguna escritura.';
 end $comprobar$;
 
 commit;

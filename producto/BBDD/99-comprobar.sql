@@ -51,7 +51,8 @@ begin
   -- pelado y se queda con lo que funcione— pero trata a todo el mundo como sin plan, así que nadie
   -- podría activar nada y no habría ni un error que lo delatara.
   foreach v_tabla in array array[
-    'plan', 'plan_activo', 'limite_leads', 'limite_tokens', 'vigente_hasta', 'numero_conectado'
+    'plan', 'plan_activo', 'limite_leads', 'limite_tokens', 'vigente_hasta', 'numero_conectado',
+    'mp_preapproval_id'
   ] loop
     if not exists (
       select 1 from information_schema.columns
@@ -60,6 +61,16 @@ begin
       v_faltan := v_faltan || ('la columna ' || v_tabla || ' de lr_agente_tenants (producto/BBDD/30-planes.sql)');
     end if;
   end loop;
+
+  -- Lo que recoge un pago que no encuentra cuenta, y la función que traduce el correo del pagador
+  -- a una cuenta. Sin la tabla, un pago con el correo equivocado se pierde sin dejar rastro; sin la
+  -- función, el webhook no puede emparejar a nadie en un alta y TODOS los pagos caerían ahí.
+  if to_regclass('public.lr_agente_pagos_huerfanos') is null then
+    v_faltan := v_faltan || 'la tabla lr_agente_pagos_huerfanos (producto/BBDD/30-planes.sql)';
+  end if;
+  if to_regprocedure('public.lr_agente_tenant_por_correo(text)') is null then
+    v_faltan := v_faltan || 'la función lr_agente_tenant_por_correo (producto/BBDD/30-planes.sql)';
+  end if;
 
   -- Y que el cliente no pueda escribir en esa tabla. Es lo que impide que se regale el plan Escala
   -- con una llamada desde el navegador: una política de UPDATE no bastaría, porque RLS filtra filas
