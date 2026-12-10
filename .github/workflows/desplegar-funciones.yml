@@ -120,14 +120,35 @@ jobs:
           REF: ${{ secrets.SUPABASE_PROJECT_REF }}
         # Sin sesión de la Suite la función tiene que contestar 401 «sin permiso». Un 404 significa
         # que no quedó publicada.
+        #
+        # El webhook de WhatsApp es el caso aparte, y por dos razones. La primera: un POST sin firma
+        # es, para esa función, una petición falsificada, así que anota un error en la bitácora del
+        # módulo —la que alimenta la tira de estado— cada vez que se despliega. Llevaba cinco filas
+        # de «firma inválida» que no eran un ataque ni un fallo: eran esta comprobación. Se le
+        # pregunta con GET, que es la verificación de Meta: sin su token contesta 403 y no anota
+        # nada. La segunda: el 403 dice más que el 404. Esa función tiene que ser pública —la llama
+        # Meta, no un usuario con sesión—, y si alguien la despliega sin `--no-verify-jwt` la
+        # plataforma contesta 401 antes de que el código corra. Así que aquí un 401 es un fallo: el
+        # bot habría quedado mudo con el despliegue en verde, que es exactamente lo que pasó el
+        # 8-12-2026 y se arregló en 2d1a941.
         run: |
           for funcion in $FUNCIONES; do
-            codigo=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
-              "https://$REF.supabase.co/functions/v1/$funcion" \
-              -H 'content-type: application/json' -d '{}')
+            if [ "$funcion" = "whatsapp" ]; then
+              codigo=$(curl -s -o /dev/null -w '%{http_code}' \
+                "https://$REF.supabase.co/functions/v1/$funcion?hub.mode=subscribe")
+            else
+              codigo=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+                "https://$REF.supabase.co/functions/v1/$funcion" \
+                -H 'content-type: application/json' -d '{}')
+            fi
             echo "$funcion respondió $codigo"
             if [ "$codigo" = "404" ]; then
               echo "$funcion no quedó publicada."
+              exit 1
+            fi
+            if [ "$funcion" = "whatsapp" ] && [ "$codigo" = "401" ]; then
+              echo "whatsapp quedó pidiendo JWT: Meta no puede llamarla y el bot se queda mudo."
+              echo "Hay que desplegarla con --no-verify-jwt."
               exit 1
             fi
           done
