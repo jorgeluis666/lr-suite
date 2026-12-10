@@ -18967,6 +18967,15 @@
         };
       }
 
+      // La línea naranja del tablero es para los problemas, no para el trabajo normal. Guardar es
+      // trabajo normal: aparecía y desaparecía en cada tachado y en cada borrado, y como ocupa
+      // sitio, la lista entera daba un salto cada vez. El estado «guardando» no se pierde: sigue
+      // en el icono de la barra de arriba, que cambia sin mover la página, y en su globo de
+      // detalle. Aquí abajo solo se asoma lo que pide hacer algo.
+      function esProblemaDeSincronizacion(tone) {
+        return tone === "warn" || tone === "danger";
+      }
+
       function pendingStatusIcon(tone) {
         if (tone === "busy") return icons.refresh;
         return `<svg class="svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7z"></path>${tone === "ok" ? '<path d="m8 12 3 3 5-6"></path>' : '<path d="M12 8v5"></path><path d="M12 16h.01"></path>'}</svg>`;
@@ -19015,7 +19024,7 @@
         if (toolbarDetail) toolbarDetail.textContent = `${status.label}: ${status.detail}`;
         if (topMessage) {
           topMessage.textContent = status.detail;
-          topMessage.hidden = status.tone === "ok";
+          topMessage.hidden = !esProblemaDeSincronizacion(status.tone);
         }
         if (label) {
           label.className = `pending-sync-label ${status.tone}`;
@@ -25669,7 +25678,7 @@
                   <button class="btn board-subtasks-toggle" type="button" data-subtasks-toggle-all aria-label="Minimizar todos los pendientes" title="Minimizar todos los pendientes">−</button>
                 </div>
               </div>
-              <p class="pending-sync-message pending-sync-top-message" id="pendingSyncTopMessage" ${syncStatus.tone === "ok" ? "hidden" : ""}>${escapeHtml(syncStatus.detail)}</p>
+              <p class="pending-sync-message pending-sync-top-message" id="pendingSyncTopMessage" ${esProblemaDeSincronizacion(syncStatus.tone) ? "" : "hidden"}>${escapeHtml(syncStatus.detail)}</p>
               <div class="tasks">
 
                 ${

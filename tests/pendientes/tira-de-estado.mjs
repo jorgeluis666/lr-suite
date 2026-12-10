@@ -1,0 +1,103 @@
+// La tira de estado de la BBDD en el tablero de Pendientes.
+//
+// Debajo del filtro hay una línea naranja con el detalle del estado. Estaba puesta para que los
+// problemas se vieran sin abrir nada, pero se mostraba en todo lo que no fuera «ok», y guardar
+// —que pasa en cada tachado y en cada borrado— cuenta como «busy». Resultado: la línea aparecía y
+// desaparecía sola, y como ocupa sitio, la lista entera daba un salto en cada clic.
+//
+// Lo que esta prueba sostiene:
+//   · Guardar NO es un problema: la línea no se asoma, aunque el estado sea «Sincronizando BBDD».
+//   · Los problemas de verdad —sin espacio, tabla sin instalar, modo local— sí.
+//   · Y la regla es una sola. Son dos sitios los que la aplican, el dibujo inicial y la
+//     actualización de cada cambio; si cada uno decide por su cuenta, vuelve el salto a medias.
+process.env.TZ = 'America/Lima';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+
+const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+
+function extraer(nombre) {
+  const inicio = html.indexOf(`function ${nombre}(`);
+  assert.notEqual(inicio, -1, `no se encontró la función ${nombre}`);
+  let i = html.indexOf('{', html.indexOf('(', inicio));
+  let nivel = 0;
+  for (; i < html.length; i++) {
+    if (html[i] === '{') nivel++;
+    else if (html[i] === '}' && --nivel === 0) break;
+  }
+  return html.slice(inicio, i + 1);
+}
+
+function estado(mundo) {
+  const contexto = {
+    console,
+    sharedPendingStatus: 'ok',
+    sharedPendingError: '',
+    sharedPendingSaveInFlight: false,
+    sharedPendingSavePending: false,
+    sharedPendingAvailable: true,
+    sharedPendingClient: {},
+    sharedPendingHealth: {readOk: true, writeOk: true, storageOk: true, lastWriteAt: 1, lastReadAt: 1},
+    tasks: [],
+    pendingHealthTime: () => 'hace un rato',
+    pendingTasksDigest: () => 'abc',
+    ...mundo
+  };
+  vm.createContext(contexto);
+  vm.runInContext(`${extraer('pendingSyncStatusInfo')}\n${extraer('esProblemaDeSincronizacion')}`, contexto);
+  const info = contexto.pendingSyncStatusInfo();
+  return {...info, seAsoma: contexto.esProblemaDeSincronizacion(info.tone)};
+}
+
+// Guardar: se ve en el icono de arriba, pero no empuja el tablero.
+{
+  const e = estado({sharedPendingSaveInFlight: true});
+  assert.equal(e.tone, 'busy');
+  assert.equal(e.label, 'Sincronizando BBDD');
+  assert.equal(e.seAsoma, false, 'la línea vuelve a aparecer al guardar y el tablero da un salto en cada clic');
+}
+
+// Un guardado en cola es lo mismo: sigue siendo trabajo normal.
+{
+  assert.equal(estado({sharedPendingSavePending: true}).seAsoma, false);
+}
+
+// Todo bien: tampoco se asoma, que es como estaba antes.
+{
+  const e = estado({});
+  assert.equal(e.tone, 'ok');
+  assert.equal(e.seAsoma, false);
+}
+
+// Sin espacio en la BBDD: esto hay que verlo sin abrir nada.
+{
+  const e = estado({sharedPendingStatus: 'storage'});
+  assert.equal(e.tone, 'danger');
+  assert.equal(e.seAsoma, true, 'se dejó de avisar de que la BBDD no acepta escrituras');
+}
+
+// La tabla sin instalar, y el modo local, también. Van con sharedPendingAvailable en false porque
+// así es como llegan de verdad: si la conexión estuviera sana, la rama de «BBDD verificada» gana
+// antes y estos dos estados no se alcanzan nunca.
+{
+  assert.equal(estado({sharedPendingStatus: 'missing', sharedPendingAvailable: false}).seAsoma, true);
+  assert.equal(estado({sharedPendingAvailable: false, sharedPendingError: 'sin sesión'}).seAsoma, true);
+}
+
+// Y el aviso del guardado tiene que seguir llegando por otro lado: el estado lo dice igual, solo
+// que quien lo pinta es el icono de la barra, que no mueve la página.
+{
+  assert.match(estado({sharedPendingSaveInFlight: true}).detail, /Guardando la copia visible/);
+}
+
+// Una sola regla para los dos sitios que la aplican: la definición y sus dos usos.
+{
+  const usos = html.split('esProblemaDeSincronizacion(').length - 1;
+  assert.ok(
+    usos >= 3,
+    `esProblemaDeSincronizacion aparece ${usos} veces: el dibujo inicial o la actualización dejaron de usarla y vuelven a decidir por su cuenta`
+  );
+}
+
+console.log('OK: 11 comprobaciones de cuándo se asoma la tira de estado y cuándo no.');
