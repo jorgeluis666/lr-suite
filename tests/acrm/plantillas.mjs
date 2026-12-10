@@ -91,6 +91,10 @@ let guardado = null;
 let falla = false;
 Object.defineProperty(w, 'prompt', {value: (_rotulo, sugerido) => sugerido, writable: true, configurable: true});
 Object.defineProperty(w, 'confirm', {value: () => true, writable: true, configurable: true});
+// Borrar una plantilla ya no pregunta con el cuadro del navegador sino con el <dialog> de la
+// Suite, que devuelve una promesa: null si se cancela, {extra} si se confirma. Aquí se sustituye
+// por un doble que siempre dice que sí, porque lo que se mide es lo que pasa después.
+Object.defineProperty(w, 'preguntar', {value: async () => ({extra: false}), writable: true, configurable: true});
 let etapaEscrita = null;
 let fallaEtapa = false;
 let relecturas = 0;
