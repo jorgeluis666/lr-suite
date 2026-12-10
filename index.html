@@ -32774,7 +32774,8 @@
         await acrmLeadsCargar({ desdeCero: false, conResumen: true });
       }
 
-      async function acrmLeadAbrir(captura, { conservarFormulario = false } = {}) {
+      // sinHilo: no vuelvas a pedir los mensajes. Lo piden los cambios que no escriben ninguno.
+      async function acrmLeadAbrir(captura, { conservarFormulario = false, sinHilo = false } = {}) {
         // Releer el mismo lead (después de aplicar algo) no vacía el hilo ni cierra lo que estaba abierto.
         const mismo = acrmLeads.abierto === captura;
         acrmLeads.abierto = captura;
@@ -32789,11 +32790,23 @@
         void acrmLeadTomar(lead);
         const telefonoLead = lead ? acrmLeadCotizacion(lead)?.telefono || (lead.telefono ? `+${lead.telefono}` : "") : "";
         const claveWa = window.LRACRMLeads.claveWhatsapp?.(captura, telefonoLead) || "";
+        // Los mensajes son lo más caro de la ficha: el hilo trae 20 y la conversación de WhatsApp
+        // hasta 60. Hasta aquí se volvían a pedir después de CADA cambio, y la mayoría no escribe
+        // ningún mensaje: cambiar la etapa, corregir un correo, agregar un hito, devolver el lead a
+        // «Sin tocar» o tomarle la conversación al bot. En esos casos los mensajes que ya están en
+        // pantalla son exactamente los mismos que volverían, así que se quedan.
+        //
+        // Solo cuando se reabre el MISMO lead y el hilo ya está cargado. Abrir otro lead, o uno sin
+        // hilo todavía, pide los mensajes igual que siempre, y quien escribe uno —registrar un
+        // contacto, enviar por WhatsApp, cumplir un hito con mensaje— no pasa por aquí.
+        const releerMensajes = !(sinHilo && mismo && Array.isArray(acrmLeads.hilo));
         const [hilo, detalle, bot, chat] = await Promise.allSettled([
-          window.LRACRMLeads.hilo(client, captura),
+          releerMensajes ? window.LRACRMLeads.hilo(client, captura) : Promise.resolve(acrmLeads.hilo),
           lead ? window.LRACRMLeads.detalle(client, lead) : Promise.reject(new Error("el lead ya no está en la lista")),
           claveWa && window.LRACRMLeads.botEstado ? window.LRACRMLeads.botEstado(client, claveWa) : Promise.resolve(null),
-          claveWa && window.LRACRMLeads.chatWhatsapp ? window.LRACRMLeads.chatWhatsapp(client, window.LRACRMLeads.waDe(telefonoLead) || window.LRACRMLeads.telefonoDe(captura)) : Promise.resolve(null)
+          releerMensajes && claveWa && window.LRACRMLeads.chatWhatsapp
+            ? window.LRACRMLeads.chatWhatsapp(client, window.LRACRMLeads.waDe(telefonoLead) || window.LRACRMLeads.telefonoDe(captura))
+            : Promise.resolve(acrmLeads.chat?.captura === captura ? acrmLeads.chat.mensajes : null)
         ]);
         acrmLeads.chat = { captura, mensajes: chat.status === "fulfilled" ? chat.value : null };
         if (acrmLeads.abierto !== captura) return;
@@ -32831,15 +32844,21 @@
         }
       }
 
-      async function acrmLeadOperar(trabajo, mensaje) {
+      // tocaElHilo: si este cambio escribe un mensaje en el hilo o en el chat de WhatsApp. Por
+      // omisión sí, que es lo seguro: un cambio nuevo que se añada sin pensar en esto relee los
+      // mensajes y se ve bien, aunque cueste una lectura de más. Marcarlo en false es la decisión
+      // explícita de que ese cambio no escribe ninguno.
+      async function acrmLeadOperar(trabajo, mensaje, { tocaElHilo = true } = {}) {
         try {
           await trabajo(ensureSharedPendingClient());
           acrmLeadAviso(mensaje);
         } catch (error) {
           acrmLeadAviso(error.message || String(error), true);
         }
+        // La lista sí se relee: el cambio mueve la etapa o el responsable, y eso se ve en la tabla.
+        // Las cifras de arriba son conteos sin filas, así que pedirlas de nuevo no trae datos.
         await acrmLeadsCargar({ conResumen: true });
-        if (acrmLeads.abierto) await acrmLeadAbrir(acrmLeads.abierto);
+        if (acrmLeads.abierto) await acrmLeadAbrir(acrmLeads.abierto, { sinHilo: !tocaElHilo });
       }
 
       function acrmLeadsEnlazar() {
@@ -32858,7 +32877,7 @@
             if (!lead) return;
             const usuario = select.value;
             select.disabled = true;
-            await acrmLeadOperar(client => window.LRACRMLeads.guardarContactadoPor(client, lead, usuario), "Contactado por actualizado.");
+            await acrmLeadOperar(client => window.LRACRMLeads.guardarContactadoPor(client, lead, usuario), "Contactado por actualizado.", { tocaElHilo: false });
           };
         });
         raiz.querySelectorAll("[data-lead-etapa]").forEach((select) => {
@@ -32879,7 +32898,7 @@
               void guardarCotizacion(quote, `${quote.cliente || "La cotización"}: ${quote.estado.toLowerCase()}.`).then(() => acrmLeadsCargar({ conResumen: true }));
               return;
             }
-            void acrmLeadOperar((client) => window.LRACRMLeads.cambiarEtapa(client, lead, etapa), `${lead.nombre || "Lead"}: ${window.LRACRMLeads.ETAPA_TEXTO[etapa]}.`);
+            void acrmLeadOperar((client) => window.LRACRMLeads.cambiarEtapa(client, lead, etapa), `${lead.nombre || "Lead"}: ${window.LRACRMLeads.ETAPA_TEXTO[etapa]}.`, { tocaElHilo: false });
           };
         });
         raiz.querySelectorAll("[data-lead-cotizar]").forEach((boton) => {
@@ -32944,7 +32963,8 @@
             acrmLeadsPintar();
             void acrmLeadOperar(
               (client) => window.LRACRMLeads.guardarDatos(client, lead, { [campo]: lead[campo] }),
-              `${ACRM_DATOS[campo]} de ${lead.nombre || "el lead"}: guardado.`
+              `${ACRM_DATOS[campo]} de ${lead.nombre || "el lead"}: guardado.`,
+              { tocaElHilo: false }
             );
           };
         });
@@ -33046,7 +33066,8 @@
           acrmLeads.devuelto = lead.captura;
           void acrmLeadOperar(
             (client) => window.LRACRMLeads.devolverSinTocar(client, lead),
-            `${lead.nombre || "El lead"} vuelve a «Sin tocar»: nadie le ha escrito todavía.`
+            `${lead.nombre || "El lead"} vuelve a «Sin tocar»: nadie le ha escrito todavía.`,
+            { tocaElHilo: false }
           );
         });
         cajon.querySelectorAll("[data-lead-form]").forEach((boton) => {
@@ -33081,7 +33102,7 @@
             void acrmLeadOperar(async (client) => {
               await window.LRACRMLeads.contactar(client, lead, accion, { version: r?.version || 0 });
               if (enviado) await window.LRACRMLeads.registrarContacto(client, lead, enviado);
-            }, mensajes[accion]);
+            }, mensajes[accion], { tocaElHilo: Boolean(enviado) });
           })
         );
         // ── El bot de WhatsApp ──
@@ -33089,7 +33110,8 @@
           const humano = event.currentTarget.dataset.botTomar === "1";
           void acrmLeadOperar(
             (client) => window.LRACRMLeads.botControl(client, window.LRACRMLeads.claveWhatsapp(lead.captura, acrmLeadCotizacion(lead)?.telefono || (lead.telefono ? `+${lead.telefono}` : "")), humano),
-            humano ? "Tomaste la conversación: el bot ya no responde a este lead." : "Conversación devuelta: el bot vuelve a responder."
+            humano ? "Tomaste la conversación: el bot ya no responde a este lead." : "Conversación devuelta: el bot vuelve a responder.",
+            { tocaElHilo: false }
           );
         });
         // ── El chat de WhatsApp: escribir desde la ficha ──
@@ -33121,7 +33143,7 @@
             const a = hitoDe(boton.dataset.hitoCumplir);
             if (!a) return;
             if (a.mensaje && !window.confirm("¿Ya enviaste este mensaje? Queda en el hilo como enviado y el hito se cierra.")) return;
-            void acrmLeadOperar((client) => window.LRACRMLeads.cumplirHito(client, lead, a), a.mensaje ? "Hito cumplido: el mensaje quedó en el hilo." : "Hito cumplido.");
+            void acrmLeadOperar((client) => window.LRACRMLeads.cumplirHito(client, lead, a), a.mensaje ? "Hito cumplido: el mensaje quedó en el hilo." : "Hito cumplido.", { tocaElHilo: Boolean(a.mensaje) });
           })
         );
         cajon.querySelectorAll("[data-hito-editar]").forEach((boton) =>
@@ -33203,7 +33225,8 @@
           acrmLeads.formulario = "";
           void acrmLeadOperar(
             (client) => (existente ? window.LRACRMLeads.editarHito(client, existente, datos) : window.LRACRMLeads.crearHito(client, lead, datos)),
-            existente ? "Hito actualizado." : "Hito agregado."
+            existente ? "Hito actualizado." : "Hito agregado.",
+            { tocaElHilo: false }
           );
         });
         // ── La cotización del lead: cada cambio se guarda solo ──
