@@ -26704,6 +26704,14 @@
           .map((input) => input.value);
       }
 
+      // Dar de alta es dar lo mínimo: el formulario abre sin ninguna casilla marcada y el
+      // superadmin concede lo que quiera conceder. Antes abría con los once módulos marcados, así
+      // que crear a alguien sin tocar nada le daba la Suite entera: lo contrario de repartir
+      // permisos. No se usa defaultSuiteUserModules() a propósito —esa sigue siendo la reserva
+      // permisiva de suiteUserModuleIds() para cuando no se sabe qué tiene alguien, y vaciarla
+      // dejaría a todo el mundo sin pantallas cada vez que Supabase no contestara.
+      const MODULOS_DEL_ALTA = [];
+
       function accessModule() {
         // Sin fila de métricas: cuántos entran se ve contando la lista de abajo, y el rol y la
         // sesión los dice cada fila. Eran tres tarjetas repitiendo lo que ya está a la vista.
@@ -26734,7 +26742,7 @@
               </div>
               ${soyAdmin && state.accessNewUserOpen ? `
               <div class="access-new-user">
-                <p class="small">La fila lo deja ver estos módulos. Para que pueda entrar, su cuenta tiene que existir en <strong>Supabase &gt; Authentication &gt; Users</strong> con el mismo correo: desde aquí no se crean cuentas ni contraseñas.</p>
+                <p class="small">Empieza sin ningún módulo: ve lo que marques aquí y nada más. Para que pueda entrar, su cuenta tiene que existir en <strong>Supabase &gt; Authentication &gt; Users</strong> con el mismo correo: desde aquí no se crean cuentas ni contraseñas.</p>
                 <div class="access-new-user-fields">
                   <label class="auth-input">Usuario o correo
                     <input type="text" data-new-user-key placeholder="nombre o nombre@limaretail.com" autocomplete="off" />
@@ -26747,7 +26755,7 @@
                   </label>
                 </div>
                 <p class="small"><strong>Rol:</strong> Usuario. El de superadmin es de ${escapeHtml(SUITE_SUPERADMIN_KEYS[0])} y la base de datos no acepta otro.</p>
-                ${suiteModuleChoicesHtml("nuevo", defaultSuiteUserModules(""))}
+                ${suiteModuleChoicesHtml("nuevo", MODULOS_DEL_ALTA)}
                 <div class="access-new-user-actions">
                   <button class="btn primary" type="button" data-create-suite-user>Crear usuario</button>
                 </div>
