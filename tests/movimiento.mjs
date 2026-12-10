@@ -42,8 +42,8 @@ const bloquesReducidos = [...html.matchAll(/@media \(prefers-reduced-motion: red
 assert.ok(bloquesReducidos.length >= 3, 'se perdió algún bloque de prefers-reduced-motion');
 
 // Cada pieza que se mueve tiene que estar apagada en alguno de esos bloques.
-for (const selector of ['.undo-toast', '.pregunta[open]', '.pregunta[open]::backdrop']) {
-  assert.match(regla(selector), /animation:/, `${selector} se quedó sin su animación de entrada`);
+for (const selector of ['.undo-toast', '.pregunta[open]', '.pregunta[open]::backdrop', '.saliendo']) {
+  assert.match(regla(selector), /animation:/, `${selector} se quedó sin su animación`);
   const apagada = bloquesReducidos.some((bloque) => bloque.includes(selector) && /animation:\s*none/.test(bloque));
   assert.ok(apagada, `${selector} se mueve aunque el sistema pida menos movimiento`);
 }
@@ -65,9 +65,11 @@ for (const selector of ['.undo-toast', '.pregunta[open]', '.pregunta[open]::back
 }
 
 // Y la duración se queda corta: esto es un acuse de recibo, no una presentación.
-for (const selector of ['.undo-toast', '.pregunta[open]', '.pregunta[open]::backdrop']) {
+for (const selector of [".undo-toast", ".pregunta[open]", ".pregunta[open]::backdrop", ".saliendo"]) {
   const ms = Number((regla(selector).match(/animation:[^;]*?(\d+)ms/) || [])[1]);
-  assert.ok(ms > 0 && ms <= 250, `${selector} tarda ${ms}ms en entrar: se nota la espera`);
+  // La de salida además se espera antes de repintar, así que aquí un número grande no es solo
+  // feo: son milisegundos entre pulsar y ver el resultado.
+  assert.ok(ms > 0 && ms <= 250, `${selector} tarda ${ms}ms: se nota la espera`);
 }
 
-console.log('OK: 13 comprobaciones del movimiento, el centrado y el respeto a «menos movimiento».');
+console.log('OK: 17 comprobaciones del movimiento, la salida y el respeto a «menos movimiento».');

@@ -2962,6 +2962,21 @@
         to { opacity: 1; }
       }
 
+      /* Y la salida. Lo que se va se apaga antes de irse, en vez de desaparecer de golpe mientras
+         la lista se recoloca debajo del cursor.
+
+         A la altura no se le toca a propósito. Animar el alto es lo que da el salto del que ya
+         hablamos una vez: la fila se apaga en su sitio, y la lista se recoloca después, de una
+         vez, cuando se repinta. pointer-events: none porque lo que se está yendo no se pulsa. */
+      @keyframes salir {
+        to { opacity: 0; transform: translateY(-4px); }
+      }
+
+      .saliendo {
+        animation: salir 150ms ease-in forwards;
+        pointer-events: none;
+      }
+
       .undo-toast { animation: aviso-entra 160ms ease-out; }
       .pregunta[open] { animation: cuadro-entra 160ms ease-out; }
       .pregunta[open]::backdrop { animation: capa-entra 160ms ease-out; }
@@ -2971,6 +2986,13 @@
         .pregunta[open],
         .pregunta[open]::backdrop {
           animation: none;
+        }
+
+        /* salirSuave() ni siquiera pone la clase si se pide menos movimiento, así que esto es por
+           si alguien la escribe en el marcado: se va, pero sin animarse. */
+        .saliendo {
+          animation: none;
+          opacity: 0;
         }
       }
 
@@ -21351,7 +21373,8 @@
           event.preventDefault();
           event.stopPropagation();
           event.stopImmediatePropagation();
-          completeTask(completeButton.dataset.taskId);
+          // La tarjeta se apaga antes de que la lista se repinte sin ella.
+          void salirSuave(completeButton.closest(".task")).then(() => completeTask(completeButton.dataset.taskId));
           return;
         }
 
@@ -21371,7 +21394,7 @@
           event.preventDefault();
           event.stopPropagation();
           event.stopImmediatePropagation();
-          deleteTask(deleteButton.dataset.deleteTask);
+          void salirSuave(deleteButton.closest(".task")).then(() => deleteTask(deleteButton.dataset.deleteTask));
         }
       }
 
@@ -24368,6 +24391,22 @@
       // Lo prueba tests/pendientes/aviso-deshacer.mjs.
       let avisoDeshacerTimer = null;
 
+      // Desvanece algo que se va y devuelve una promesa que se cumple cuando acabó, para repintar
+      // la lista o quitar el nodo después. Quien pide menos movimiento no espera a ninguna
+      // animación: ahí no se pone la clase y vuelve en el acto.
+      //
+      // Se espera con un temporizador y no con animationend a propósito. Si el elemento se queda
+      // sin animación —porque está oculto, porque lo quitaron del documento mientras tanto o
+      // porque el navegador no la corre—, animationend no llega nunca y lo que se estaba borrando
+      // se quedaría a medias para siempre. El temporizador siempre vuelve.
+      //
+      // Lo prueba tests/pendientes/salida-suave.mjs.
+      function salirSuave(elemento, { ms = 150 } = {}) {
+        if (!elemento || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
+        elemento.classList.add("saliendo");
+        return new Promise((listo) => window.setTimeout(listo, ms));
+      }
+
       function ofrecerDeshacer({ texto, alDeshacer, segundos = 6 }) {
         document.querySelector(".undo-toast")?.remove();
         window.clearTimeout(avisoDeshacerTimer);
@@ -24383,7 +24422,7 @@
         document.body.append(toast);
         const cerrar = () => {
           window.clearTimeout(avisoDeshacerTimer);
-          toast.remove();
+          void salirSuave(toast).then(() => toast.remove());
         };
         button.addEventListener("click", () => {
           cerrar();
@@ -25639,11 +25678,11 @@
         });
 
         document.querySelectorAll(".complete").forEach((button) => {
-          button.addEventListener("click", () => completeTask(button.dataset.taskId));
+          button.addEventListener("click", () => void salirSuave(button.closest(".task")).then(() => completeTask(button.dataset.taskId)));
         });
 
         document.querySelectorAll("[data-delete-task]").forEach((button) => {
-          button.addEventListener("click", () => deleteTask(button.dataset.deleteTask));
+          button.addEventListener("click", () => void salirSuave(button.closest(".task")).then(() => deleteTask(button.dataset.deleteTask)));
         });
 
         document
@@ -27732,7 +27771,8 @@
 
         document.querySelectorAll("[data-client-archive]").forEach((button) => {
           button.addEventListener("click", () => {
-            void archivarMarcaDeCliente(button.dataset.clientArchive);
+            // La tarjeta de la marca se apaga mientras se guarda que queda archivada.
+            void salirSuave(button.closest("[data-client-card]")).then(() => archivarMarcaDeCliente(button.dataset.clientArchive));
           });
         });
 

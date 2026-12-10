@@ -47,6 +47,8 @@ function montar() {
     hijos: [],
     atributos: {},
     oyentes: {},
+    clases: [],
+    get classList() { return {add: (clase) => this.clases.push(clase)}; },
     className: '',
     textContent: '',
     type: '',
@@ -79,7 +81,8 @@ function montar() {
         relojes.set(id, {fn, cuando: ahora + ms});
         return id;
       },
-      clearTimeout(id) { relojes.delete(id); }
+      clearTimeout(id) { relojes.delete(id); },
+      matchMedia: () => ({matches: false})
     },
     restauradas: [],
     restoreDeletedSubtask(...argumentos) { contexto.restauradas.push(argumentos); }
@@ -87,7 +90,7 @@ function montar() {
 
   vm.createContext(contexto);
   vm.runInContext(
-    `let avisoDeshacerTimer = null;\n${extraer('ofrecerDeshacer')}\n${extraer('offerSubtaskUndo')}`,
+    `let avisoDeshacerTimer = null;\n${extraer('salirSuave')}\n${extraer('ofrecerDeshacer')}\n${extraer('offerSubtaskUndo')}`,
     contexto
   );
 
@@ -95,6 +98,13 @@ function montar() {
     contexto,
     avisos: () => cuerpo.hijos.filter((hijo) => hijo.className === 'undo-toast'),
     aviso: () => cuerpo.hijos.find((hijo) => hijo.className === 'undo-toast') || null,
+    // El aviso ya no desaparece en el acto: se apaga durante 150 ms y se quita al terminar. Esto
+    // es esperar a que acabe, que es lo que hace quien lo mira.
+    async irse() {
+      this.avanzar(150);
+      await Promise.resolve();
+      await Promise.resolve();
+    },
     avanzar(ms) {
       ahora += ms;
       for (const [id, reloj] of [...relojes]) {
@@ -126,6 +136,9 @@ const texto = (aviso) => aviso.hijos.map((hijo) => hijo.textContent).join(' | ')
   s.contexto.ofrecerDeshacer({texto: 'Lead borrado', alDeshacer: () => { veces++; }});
   s.aviso().hijos.find((hijo) => hijo.tag === 'button').pulsar();
   assert.equal(veces, 1);
+  assert.ok(s.aviso(), 'el aviso se fue de golpe: tiene que apagarse primero');
+  assert.deepEqual(s.aviso().clases, ['saliendo'], 'el aviso no se marcó como que se va');
+  await s.irse();
   assert.equal(s.aviso(), null, 'el aviso se queda en pantalla después de deshacer');
   s.avanzar(10000);
   assert.equal(veces, 1, 'el temporizador volvió a deshacer por su cuenta');
@@ -139,6 +152,7 @@ const texto = (aviso) => aviso.hijos.map((hijo) => hijo.textContent).join(' | ')
   s.avanzar(5999);
   assert.ok(s.aviso(), 'se fue antes de los seis segundos');
   s.avanzar(1);
+  await s.irse();
   assert.equal(s.aviso(), null, 'no se fue a los seis segundos');
   assert.equal(veces, 0, 'lo borrado tiene que quedarse borrado si nadie deshace');
 }
@@ -154,6 +168,7 @@ const texto = (aviso) => aviso.hijos.map((hijo) => hijo.textContent).join(' | ')
   s.avanzar(4000);
   assert.ok(s.aviso(), 'el temporizador del primero se llevó el segundo a los 6 s de ARRANCAR, no de salir');
   s.avanzar(2000);
+  await s.irse();
   assert.equal(s.aviso(), null, 'el segundo no se fue a sus propios seis segundos');
 }
 
@@ -165,6 +180,7 @@ const texto = (aviso) => aviso.hijos.map((hijo) => hijo.textContent).join(' | ')
   s.aviso().hijos.find((hijo) => hijo.tag === 'button').pulsar();
   s.contexto.ofrecerDeshacer({texto: 'Segundo', alDeshacer: () => {}});
   s.avanzar(6000);
+  await s.irse();
   assert.equal(s.aviso(), null, 'el reloj suelto del primero canceló el del segundo: se queda para siempre');
 }
 
@@ -175,7 +191,8 @@ const texto = (aviso) => aviso.hijos.map((hijo) => hijo.textContent).join(' | ')
   s.avanzar(6000);
   assert.ok(s.aviso(), 'ignoró los segundos que se le pasaron');
   s.avanzar(6000);
-  assert.equal(s.aviso(), null);
+  await s.irse();
+  assert.equal(s.aviso(), null, 'no se fue a los doce segundos que se le pidieron');
 }
 
 // Y el uso que ya estaba en producción sigue igual.
@@ -187,4 +204,4 @@ const texto = (aviso) => aviso.hijos.map((hijo) => hijo.textContent).join(' | ')
   assert.deepEqual(s.contexto.restauradas, [['tarea-7', {id: 'sub-3', title: 'Pintar'}, 2]]);
 }
 
-console.log('OK: 18 comprobaciones del aviso con Deshacer, incluido el uso de las tareas internas.');
+console.log('OK: 20 comprobaciones del aviso con Deshacer, incluido que se apaga antes de irse.');
