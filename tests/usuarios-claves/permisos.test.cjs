@@ -41,6 +41,7 @@ const fuente = [
   constante('SUITE_MEMBER_ROLE'),
   constante('SUITE_SUPERADMIN_KEYS'),
   constante('SUITE_ADMIN_ONLY_MODULES'),
+  constante('MODULOS_DEL_ALTA'),
   ...nombres.map((nombre) => {
     const match = html.match(new RegExp(`^      (?:async )?function ${nombre}\\([^]*?^      }`, 'm'));
     assert.ok(match, nombre);
@@ -255,6 +256,16 @@ test('cuando las dos consultas contestan, la BBDD manda', async () => {
   assert.deepEqual(ids(ctx.currentSuiteUserModules()), ['tasks', 'agenda']);
   assert.equal(ctx.suiteUserForEmail('exempleado@limaretail.com'), null);
   assert.equal(ctx.guardado, 1);
+});
+
+test('dar de alta no regala módulos', () => {
+  // El formulario abría con los once marcados: crear a alguien sin tocar nada le daba la Suite
+  // entera. Lo que se concede se marca a mano.
+  const ctx = entorno();
+  assert.deepEqual(lista(ctx.MODULOS_DEL_ALTA), []);
+  // Y la reserva de quien no se sabe qué tiene sigue siendo permisiva, que es otra cosa: vaciarla
+  // dejaría sin pantallas a todo el mundo cuando Supabase no contesta.
+  assert.equal(lista(ctx.defaultSuiteUserModules('')).length, MODULOS.length - 1);
 });
 
 test('el historial sigue reconociendo lo que completó alguien que ya no es superadmin', () => {
