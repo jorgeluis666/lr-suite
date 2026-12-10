@@ -2937,6 +2937,43 @@
         box-shadow: 0 12px 26px rgba(15, 23, 42, 0.22);
       }
 
+      /* El aviso y el cuadro aparecían de golpe, plantados encima de la pantalla sin decir de
+         dónde salían. Con 160 ms basta: lo justo para que el ojo siga de dónde viene la cosa, no
+         para hacer esperar a nadie.
+
+         Solo la entrada. La salida pide JavaScript —hay que esperar a que acabe la animación para
+         quitar el nodo— y eso ya no es pulir, es cambiar cómo funcionan; queda anotado para cuando
+         toque.
+
+         Nada de esto se mueve si el sistema pide menos movimiento, como el robot y el reloj de las
+         subtareas. */
+      @keyframes aviso-entra {
+        from { opacity: 0; transform: translate(-50%, 10px); }
+        to { opacity: 1; transform: translate(-50%, 0); }
+      }
+
+      @keyframes cuadro-entra {
+        from { opacity: 0; transform: scale(0.97); }
+        to { opacity: 1; transform: scale(1); }
+      }
+
+      @keyframes capa-entra {
+        from { opacity: 0; }
+        to { opacity: 1; }
+      }
+
+      .undo-toast { animation: aviso-entra 160ms ease-out; }
+      .pregunta[open] { animation: cuadro-entra 160ms ease-out; }
+      .pregunta[open]::backdrop { animation: capa-entra 160ms ease-out; }
+
+      @media (prefers-reduced-motion: reduce) {
+        .undo-toast,
+        .pregunta[open],
+        .pregunta[open]::backdrop {
+          animation: none;
+        }
+      }
+
       .undo-toast button {
         border: 0;
         background: transparent;
