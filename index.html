@@ -16314,25 +16314,44 @@
         return mergeSuiteUsers(directorio, propias);
       }
 
-      async function cargarPerfilesSuite() {
+      // Contesta tres cosas distintas, y confundirlas era el problema: "ok" es que la BBDD habló;
+      // "baja" es que habló para decir que esta cuenta ya no está dada de alta (el directorio exige
+      // is_lr_suite_pending_user(), así que una lista vacía es una respuesta y no un silencio); y
+      // "sin-respuesta" es un corte de red o un permiso denegado, donde se sigue con la copia del
+      // navegador. Tratar una baja como un silencio dejaba entrar con los módulos de la última vez
+      // a quien el superadmin acababa de dar de baja.
+      async function cargarPerfilesSuite(email) {
         const client = ensureSharedPendingClient();
-        if (!client) return false;
+        if (!client) return "sin-respuesta";
         try {
           const [perfiles, directorio] = await Promise.all([
             client.from("lr_suite_perfiles").select("email,nombre,rol,modulos,orden"),
             client.rpc("lr_suite_directorio")
           ]);
           if (directorio.error) throw directorio.error;
+          // Y si falla solo la tabla, tampoco se rehace la lista: el directorio no trae módulos,
+          // así que «no se sabe» acabaría valiendo «todos menos accesos» y un fallo a medias
+          // ampliaría los permisos de quien tuviera unos pocos.
+          if (perfiles.error) throw perfiles.error;
           const lista = aplicarPerfilesSuite(perfiles.data, directorio.data);
-          if (!lista) return false;
+          if (!lista) {
+            // Se la quita de la copia del navegador, que es lo que la dejaba pasar. El resto de la
+            // lista se queda: sin directorio no hay con qué rehacerla.
+            const baja = String(email || "").trim().toLowerCase();
+            if (baja) {
+              suiteUsers = suiteUsers.filter((user) => String(user.key || "").toLowerCase() !== baja);
+              saveSuiteUsers();
+            }
+            return "baja";
+          }
           suiteUsers = lista;
           saveSuiteUsers();
-          return true;
+          return "ok";
         } catch (error) {
           // Se sigue con la copia del navegador: quedarse fuera de la Suite por un corte de red
           // sería peor que trabajar un rato con los permisos de la última vez.
           console.warn("No se pudieron leer los perfiles de LR Suite:", error);
-          return false;
+          return "sin-respuesta";
         }
       }
 
@@ -16496,7 +16515,7 @@
         // Con la sesión ya abierta se puede preguntar quién es: antes la lista de usuarios era la
         // de fábrica más lo que hubiera en este navegador, así que una cuenta recién dada de alta
         // por el superadmin no podía entrar desde ninguna máquina nueva.
-        await cargarPerfilesSuite();
+        await cargarPerfilesSuite(data.user.email);
         const user = suiteUserForEmail(data.user.email);
         if (!user) {
           await client.auth.signOut({ scope: "local" });
@@ -16518,8 +16537,15 @@
         const { data } = await client.auth.getSession();
         // Los permisos de esta sesión se releen en cada arranque: si el superadmin le quitó un
         // módulo a alguien, su siguiente recarga ya no lo tiene.
-        if (data?.session?.user?.email) await cargarPerfilesSuite();
-        const user = suiteUserForEmail(data?.session?.user?.email);
+        const email = data?.session?.user?.email || "";
+        const perfiles = email ? await cargarPerfilesSuite(email) : "";
+        const user = suiteUserForEmail(email);
+        if (email && !user && perfiles === "baja") {
+          // Lo dice la BBDD, no un silencio: se cierra la sesión y se explica, en vez de devolver a
+          // la portada sin una palabra y con la sesión todavía abierta.
+          state.suiteAccessError = "Tu cuenta ya no tiene acceso a LR Suite.";
+          try { await client.auth.signOut({ scope: "local" }); } catch (error) { /* ya da igual */ }
+        }
         suiteAccessSession = user ? user.key : "";
         if (suiteAccessSession) {
           initSharedPendingLive();

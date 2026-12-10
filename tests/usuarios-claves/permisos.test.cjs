@@ -20,7 +20,8 @@ const sqlMigracion = path.join(raiz, 'supabase/migrations/20261210090000_perfile
 // vieja de la lógica.
 const nombres = [
   'normalizeSuiteUser', 'normalizeSuiteModuleIds', 'defaultSuiteUserModules', 'suiteUserModuleIds',
-  'mergeSuiteUsers', 'defaultSuiteUserOrder', 'aplicarPerfilesSuite', 'suiteUserForEmail',
+  'mergeSuiteUsers', 'defaultSuiteUserOrder', 'aplicarPerfilesSuite', 'cargarPerfilesSuite',
+  'suiteUserForEmail',
   'suiteUserCanAccessModule', 'currentSuiteUserCanAccessModule', 'currentSuiteUserModules',
   'currentSuiteUser', 'currentSuiteUserKey', 'currentSuiteUserIsSuperadmin', 'getSuiteAccessSession',
   'orderedSuiteModules', 'isCompletedTaskForActiveSuiteUser', 'suitePersonKey', 'suiteUserByAnyName',
@@ -41,7 +42,7 @@ const fuente = [
   constante('SUITE_SUPERADMIN_KEYS'),
   constante('SUITE_ADMIN_ONLY_MODULES'),
   ...nombres.map((nombre) => {
-    const match = html.match(new RegExp(`      function ${nombre}\\([^]*?^      }`, 'm'));
+    const match = html.match(new RegExp(`^      (?:async )?function ${nombre}\\([^]*?^      }`, 'm'));
     assert.ok(match, nombre);
     return match[0];
   })
@@ -55,9 +56,18 @@ const MODULOS = [...html.matchAll(/^ {8}\{\r?\n {10}id: "([a-z]+)",/gm)].map((m)
 const lista = (valor) => [...valor];
 const ids = (valor) => [...valor].map((module) => module.id);
 
-function entorno({ sesion = '', usuarios = [] } = {}) {
+// Lo que contesta Supabase, puesto a mano: `supabase` son las dos respuestas tal cual las devuelve
+// el cliente ({ data } o { error }), y `ctx.guardado` cuenta las veces que se escribió la copia del
+// navegador, para distinguir «no cambió nada» de «se reemplazó por lo mismo».
+function entorno({ sesion = '', usuarios = [], supabase = null } = {}) {
   const ctx = vm.createContext({
-    console,
+    console: { warn: () => {}, log: console.log, error: console.error },
+    guardado: 0,
+    ensureSharedPendingClient: () => (supabase ? {
+      from: () => ({ select: async () => supabase.perfiles }),
+      rpc: async () => supabase.directorio
+    } : null),
+    saveSuiteUsers() { ctx.guardado += 1; },
     modules: MODULOS.map((id) => ({ id, title: id, desc: '', icon: '' })),
     suiteUsers: [],
     suiteAccessSession: sesion,
@@ -181,6 +191,70 @@ test('lo que contesta Supabase reemplaza la lista del navegador, bajas incluidas
   // significa «esta cuenta no está dada de alta», no «no hay nadie».
   assert.equal(ctx.aplicarPerfilesSuite(propias, []), null);
   assert.equal(ctx.aplicarPerfilesSuite([], null), null);
+});
+
+// Las tres respuestas de cargarPerfilesSuite por separado, porque las tres acaban en una pantalla
+// distinta y confundirlas no se ve: la cuenta entra igual, con los permisos de la última vez.
+const DIRECTORIO = [
+  { email: 'jorgeluis@limaretail.com', nombre: 'Jorge Luis', orden: 2 },
+  { email: 'diegomachuca@limaretail.com', nombre: 'Diego', orden: 1 }
+];
+const COMO_ESTABA = [{ key: 'diegomachuca@limaretail.com', name: 'Diego', modules: ['tasks'] }];
+
+test('si Supabase falla a medias, los permisos no se amplían', async () => {
+  // El directorio contesta y la tabla no: antes se rehacía la lista con lo que trae el directorio,
+  // que no son los módulos, y «no se sabe» acababa valiendo «todos menos accesos».
+  const ctx = entorno({
+    sesion: 'diegomachuca@limaretail.com',
+    usuarios: COMO_ESTABA,
+    supabase: { perfiles: { error: { message: 'permission denied' } }, directorio: { data: DIRECTORIO } }
+  });
+  assert.equal(await ctx.cargarPerfilesSuite('diegomachuca@limaretail.com'), 'sin-respuesta');
+  assert.deepEqual(ids(ctx.currentSuiteUserModules()), ['tasks']);
+  assert.equal(ctx.currentSuiteUserCanAccessModule('financial'), false);
+  assert.equal(ctx.guardado, 0, 'no debería haberse guardado nada');
+});
+
+test('un directorio vacío es una baja y no un corte de red', async () => {
+  // El directorio exige is_lr_suite_pending_user(): si contesta sin error y sin nadie, es que a esta
+  // cuenta le borraron la fila. Antes se quedaba la copia del navegador y entraba igual.
+  const ctx = entorno({
+    sesion: 'diegomachuca@limaretail.com',
+    usuarios: COMO_ESTABA,
+    supabase: { perfiles: { data: [] }, directorio: { data: [] } }
+  });
+  assert.equal(await ctx.cargarPerfilesSuite('DiegoMachuca@limaretail.com'), 'baja');
+  assert.equal(ctx.suiteUserForEmail('diegomachuca@limaretail.com'), null);
+  assert.equal(ctx.guardado, 1, 'la baja tiene que quedar guardada');
+});
+
+test('un corte de red deja la lista como estaba', async () => {
+  const ctx = entorno({
+    sesion: 'diegomachuca@limaretail.com',
+    usuarios: COMO_ESTABA,
+    supabase: { perfiles: { data: [] }, directorio: { error: { message: 'Failed to fetch' } } }
+  });
+  assert.equal(await ctx.cargarPerfilesSuite('diegomachuca@limaretail.com'), 'sin-respuesta');
+  assert.equal(ctx.suiteUserForEmail('diegomachuca@limaretail.com').name, 'Diego');
+  assert.equal(ctx.guardado, 0);
+  // Y sin cliente de Supabase tampoco es una baja.
+  const sinCliente = entorno({ usuarios: COMO_ESTABA });
+  assert.equal(await sinCliente.cargarPerfilesSuite('diegomachuca@limaretail.com'), 'sin-respuesta');
+});
+
+test('cuando las dos consultas contestan, la BBDD manda', async () => {
+  const ctx = entorno({
+    sesion: 'diegomachuca@limaretail.com',
+    usuarios: [...COMO_ESTABA, { key: 'exempleado@limaretail.com', name: 'Ex', modules: ['tasks'] }],
+    supabase: {
+      perfiles: { data: [{ email: 'diegomachuca@limaretail.com', nombre: 'Diego', orden: 1, modulos: ['tasks', 'agenda'] }] },
+      directorio: { data: DIRECTORIO }
+    }
+  });
+  assert.equal(await ctx.cargarPerfilesSuite('diegomachuca@limaretail.com'), 'ok');
+  assert.deepEqual(ids(ctx.currentSuiteUserModules()), ['tasks', 'agenda']);
+  assert.equal(ctx.suiteUserForEmail('exempleado@limaretail.com'), null);
+  assert.equal(ctx.guardado, 1);
 });
 
 test('el historial sigue reconociendo lo que completó alguien que ya no es superadmin', () => {
