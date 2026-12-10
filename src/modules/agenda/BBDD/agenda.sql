@@ -289,7 +289,7 @@ begin
   -- Sin esa función no hay puerta que valga: mejor parar aquí que dejar las tablas abiertas.
   if to_regprocedure('public.is_lr_suite_pending_user()') is null then
     raise exception
-      'Falta public.is_lr_suite_pending_user(). Ejecuta antes src/modules/lista-pendientes/BBDD/security-hardening-2026-09.sql';
+      'Falta public.is_lr_suite_pending_user(). Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
   end if;
 
   foreach v_tabla in array v_tablas loop

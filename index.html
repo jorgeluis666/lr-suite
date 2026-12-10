@@ -2470,6 +2470,11 @@
       .acrm-kpi-canales b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
       /* El botón del agente en la barra: su dibujo a la izquierda del nombre, del alto del botón. */
       .acrm-agente-boton { gap: 7px; padding-left: 7px; }
+      /* El mismo botón vive en la tabla de leads y en la bandeja del agente. Cada contenedor le
+         daba su propio alto y su propia letra (34px/13px aquí, 40px/14px allá, y 11px en
+         pantallas angostas): ahora mide lo mismo en las dos vistas. */
+      .acrm-wa-top .btn.acrm-agente-boton,
+      .acrm-leads-acciones .btn.acrm-agente-boton { height: 34px; padding: 0 12px 0 7px; font-size: 13px; white-space: nowrap; flex: 0 0 auto; }
       .acrm-agente-boton img { width: 24px; height: 24px; object-fit: contain; flex: 0 0 auto; }
       /* La bandeja del agente: ocupa el centro del CRM en lugar de la tabla de leads. Tres
          columnas —carpetas, conversaciones y el hilo— como cualquier bandeja de mensajes. */
@@ -7307,6 +7312,101 @@
         height: 38px;
       }
 
+      /* El panel de permisos de una fila: ocupa el ancho entero de la rejilla, debajo de la
+         persona a la que pertenece. */
+      .access-row-panel {
+        grid-column: 1 / -1;
+        border-top: 1px dashed var(--line-soft);
+        padding: 14px 0 16px;
+      }
+
+      .access-row-panel-head {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 220px);
+        gap: 12px;
+        align-items: end;
+      }
+
+      .access-row-panel .auth-input input,
+      .access-row-panel .auth-input select {
+        height: 38px;
+      }
+
+      .access-row-panel p.small {
+        margin: 10px 0 0;
+        max-width: 86ch;
+      }
+
+      .access-row-panel .module-access-list {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        margin-top: 10px;
+        padding: 12px;
+      }
+
+      .access-row-panel-actions {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 12px;
+      }
+
+      .access-panel-head {
+        display: flex;
+        gap: 18px;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .access-panel-head > div {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .access-panel-head .btn {
+        flex: none;
+      }
+
+      .access-new-user {
+        border-top: 1px solid var(--line-soft);
+        padding: 14px 18px 18px;
+      }
+
+      .access-new-user p.small {
+        margin: 0 0 12px;
+        max-width: 86ch;
+      }
+
+      .access-new-user-fields {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 110px;
+        gap: 12px;
+        align-items: end;
+      }
+
+      .access-new-user .auth-input input {
+        height: 38px;
+      }
+
+      .access-new-user .module-access-list {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        margin-top: 12px;
+        padding: 12px;
+      }
+
+      .access-new-user-actions {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 12px;
+      }
+
+      @media (max-width: 760px) {
+        .access-row-panel-head,
+        .access-new-user-fields {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
       .module-access-details {
         border: 1px solid var(--line);
         border-radius: 8px;
@@ -11889,7 +11989,16 @@
       let tasks = [];
       let completedTasks = [];
       const SUITE_SUPERADMIN_ROLE = "superadmin";
-      const SUITE_SUPERADMIN_KEYS = ["jorgeluis@limaretail.com", "diegomachuca@limaretail.com"];
+      const SUITE_MEMBER_ROLE = "usuario";
+      // Superadmin es una sola cuenta: la que administra accesos y permisos. Antes esta lista
+      // llevaba las dos cuentas de la casa, así que Diego administraba igual que Jorge Luis. No es
+      // una convención de esta pantalla: la BBDD lo sostiene con una restricción de tabla
+      // (src/modules/usuarios-claves/BBDD/perfiles.sql), y el rol se deduce del correo y nunca de
+      // lo que venga guardado, que en el navegador se puede escribir a mano.
+      const SUITE_SUPERADMIN_KEYS = ["jorgeluis@limaretail.com"];
+      // El módulo de accesos no entra en lo que ve un usuario por defecto; el superadmin puede
+      // marcárselo igual que cualquier otro.
+      const SUITE_ADMIN_ONLY_MODULES = ["access"];
       const DEFAULT_SUITE_USERS = [
         {
           // El nombre con el que sale en el tablero, en los filtros y en el correo diario, que lo
@@ -11903,7 +12012,7 @@
         {
           name: "Diego",
           key: "diegomachuca@limaretail.com",
-          role: SUITE_SUPERADMIN_ROLE,
+          role: SUITE_MEMBER_ROLE,
           order: 1
         }
       ];
@@ -12039,6 +12148,11 @@
         // El cambio de la propia contraseña se abre bajo la fila del usuario; cerrado, la
         // lista de Usuarios y Claves es una fila por persona y nada mas.
         accessPasswordOpen: false,
+        // Correo de la fila cuyos permisos está editando el superadmin, y los módulos marcados
+        // mientras no le dé a «Guardar permisos». El formulario de alta se abre aparte.
+        accessEditingUser: "",
+        accessDraftModules: null,
+        accessNewUserOpen: false,
         notificationsOpen: false,
         notificationsScope: "todas",
         // Con la ruedita abierta, el panel muestra los correos de las alertas diarias y no los avisos.
@@ -15313,12 +15427,13 @@
         );
       }
 
+      // Si una completada es de alguien del equipo. Preguntaba por SUITE_SUPERADMIN_KEYS, que hasta
+      // hoy eran los dos correos de la casa y hoy es solo el del superadmin: con esa lista, el
+      // historial habría dejado de mostrar lo que completó Diego. La lista de la casa es suiteUsers.
       function isCompletedTaskForActiveSuiteUser(task) {
         const ownerKey = suitePersonKey(task?.owner || task?.responsable || "");
         if (!ownerKey) return false;
-        return SUITE_SUPERADMIN_KEYS.some((userKey) => {
-          return suitePersonKey(userKey) === ownerKey;
-        });
+        return suiteUsers.some((user) => suitePersonKey(user.key) === ownerKey);
       }
 
       // La lápida de una completada que alguien devolvió a pendientes. Usa la misma identidad
@@ -16060,27 +16175,50 @@
       }
 
       function normalizeSuiteUser(user) {
-        const key = String(user?.key || "").trim().toLowerCase();
-        const savedRole = String(user?.role || user?.rol || "").trim().toLowerCase();
+        const key = String(user?.key || user?.email || "").trim().toLowerCase();
         const savedOrder = Number(user?.order || user?.orden);
         const savedModules = Array.isArray(user?.modules)
           ? user.modules
           : Array.isArray(user?.moduleAccess)
             ? user.moduleAccess
-            : null;
+            : Array.isArray(user?.modulos)
+              ? user.modulos
+              : null;
         return {
-          name: String(user?.name || "").trim(),
+          name: String(user?.name || user?.nombre || "").trim(),
           key,
-          role: SUITE_SUPERADMIN_KEYS.includes(key) ? SUITE_SUPERADMIN_ROLE : savedRole || SUITE_SUPERADMIN_ROLE,
+          // El rol no se lee de lo guardado: lo decide el correo. Con el rol guardado, un
+          // localStorage editado a mano decía «superadmin» y la pantalla se lo creía; lo que hay
+          // detrás son las políticas RLS, que no se creen nada de eso, pero la barra sí se abría.
+          role: SUITE_SUPERADMIN_KEYS.includes(key) ? SUITE_SUPERADMIN_ROLE : SUITE_MEMBER_ROLE,
           order: Number.isFinite(savedOrder) && savedOrder > 0 ? savedOrder : defaultSuiteUserOrder(key),
-          modules: normalizeSuiteModuleIds(savedModules)
+          // null no es lo mismo que []: null es «todavía no se sabe» —una entrada vieja del
+          // navegador, o Supabase sin contestar— y cae en los módulos de fábrica; [] es el
+          // superadmin diciendo que esta persona no ve ningún módulo.
+          modules: savedModules === null ? null : normalizeSuiteModuleIds(savedModules)
         };
       }
 
       function normalizeSuiteModuleIds(moduleIds) {
-        const availableIds = orderedSuiteModules().map((module) => module.id);
-        if (!Array.isArray(moduleIds)) return availableIds;
+        const availableIds = modules.map((module) => module.id);
+        if (!Array.isArray(moduleIds)) return [];
         return [...new Set(moduleIds.map((moduleId) => String(moduleId || "").trim()).filter((moduleId) => availableIds.includes(moduleId)))];
+      }
+
+      // Lo que ve alguien de quien no se sabe qué tiene marcado: todo menos el módulo de accesos.
+      function defaultSuiteUserModules(key) {
+        const esSuperadmin = SUITE_SUPERADMIN_KEYS.includes(String(key || "").trim().toLowerCase());
+        return modules
+          .map((module) => module.id)
+          .filter((id) => esSuperadmin || !SUITE_ADMIN_ONLY_MODULES.includes(id));
+      }
+
+      // Los módulos de una persona: el superadmin los tiene todos por el rol, no por una lista que
+      // alguien pudiera dejar a medias.
+      function suiteUserModuleIds(user) {
+        if (!user) return [];
+        if (user.role === SUITE_SUPERADMIN_ROLE) return modules.map((module) => module.id);
+        return Array.isArray(user.modules) ? user.modules : defaultSuiteUserModules(user.key);
       }
 
       function orderedSuiteModules() {
@@ -16124,6 +16262,10 @@
         return mergeSuiteUsers(DEFAULT_SUITE_USERS);
       }
 
+      // Fusiona listas de usuarios: la última manda, campo por campo. El rol no se fusiona —lo
+      // decide el correo en normalizeSuiteUser—, y una lista de módulos desconocida (null) no pisa
+      // la que ya se sabía: el directorio de Supabase trae nombres y orden de todos, y solo la
+      // consulta a la tabla trae los módulos.
       function mergeSuiteUsers(...groups) {
         const byKey = new Map();
         groups.flat().forEach((user) => {
@@ -16133,10 +16275,8 @@
           byKey.set(normalizedUser.key, {
             ...existingUser,
             ...normalizedUser,
-            role:
-              existingUser?.role === SUITE_SUPERADMIN_ROLE || normalizedUser.role === SUITE_SUPERADMIN_ROLE
-                ? SUITE_SUPERADMIN_ROLE
-                : normalizedUser.role
+            name: normalizedUser.name || existingUser?.name || "",
+            modules: normalizedUser.modules === null ? existingUser?.modules ?? null : normalizedUser.modules
           });
         });
         return Array.from(byKey.values());
@@ -16144,6 +16284,75 @@
 
       function saveSuiteUsers() {
         writeStoredJson(SUITE_USERS_STORAGE_KEY, suiteUsers);
+      }
+
+      // Quién entra, con qué rol y qué módulos ve lo manda Supabase
+      // (src/modules/usuarios-claves/BBDD/perfiles.sql). Esta copia en el navegador existe solo
+      // para que un corte de red no deje a nadie fuera de la Suite: en cuanto la BBDD contesta, su
+      // respuesta la reemplaza entera, incluidos los permisos y la gente que ya no está.
+      //
+      // Son dos consultas porque son dos preguntas distintas. El directorio son los nombres y el
+      // orden de todo el equipo, que hacen falta en todas las pantallas (el responsable de un
+      // pendiente, los filtros del tablero): va por función y no devuelve roles ni módulos. La
+      // tabla trae la fila propia —y todas, si quien pregunta es el superadmin—, que es donde
+      // están los permisos.
+      function aplicarPerfilesSuite(filasPropias, filasDirectorio) {
+        const directorio = (filasDirectorio || []).map((fila) => ({
+          key: fila?.email,
+          name: fila?.nombre,
+          order: fila?.orden
+        }));
+        // Sin directorio no hay Suite: la función exige is_lr_suite_pending_user(), así que una
+        // lista vacía significa que esta cuenta no está dada de alta, no que no haya nadie.
+        if (!directorio.some((user) => String(user.key || "").trim())) return null;
+        const propias = (filasPropias || []).map((fila) => ({
+          key: fila?.email,
+          name: fila?.nombre,
+          order: fila?.orden,
+          modules: Array.isArray(fila?.modulos) ? fila.modulos : []
+        }));
+        return mergeSuiteUsers(directorio, propias);
+      }
+
+      // Contesta tres cosas distintas, y confundirlas era el problema: "ok" es que la BBDD habló;
+      // "baja" es que habló para decir que esta cuenta ya no está dada de alta (el directorio exige
+      // is_lr_suite_pending_user(), así que una lista vacía es una respuesta y no un silencio); y
+      // "sin-respuesta" es un corte de red o un permiso denegado, donde se sigue con la copia del
+      // navegador. Tratar una baja como un silencio dejaba entrar con los módulos de la última vez
+      // a quien el superadmin acababa de dar de baja.
+      async function cargarPerfilesSuite(email) {
+        const client = ensureSharedPendingClient();
+        if (!client) return "sin-respuesta";
+        try {
+          const [perfiles, directorio] = await Promise.all([
+            client.from("lr_suite_perfiles").select("email,nombre,rol,modulos,orden"),
+            client.rpc("lr_suite_directorio")
+          ]);
+          if (directorio.error) throw directorio.error;
+          // Y si falla solo la tabla, tampoco se rehace la lista: el directorio no trae módulos,
+          // así que «no se sabe» acabaría valiendo «todos menos accesos» y un fallo a medias
+          // ampliaría los permisos de quien tuviera unos pocos.
+          if (perfiles.error) throw perfiles.error;
+          const lista = aplicarPerfilesSuite(perfiles.data, directorio.data);
+          if (!lista) {
+            // Se la quita de la copia del navegador, que es lo que la dejaba pasar. El resto de la
+            // lista se queda: sin directorio no hay con qué rehacerla.
+            const baja = String(email || "").trim().toLowerCase();
+            if (baja) {
+              suiteUsers = suiteUsers.filter((user) => String(user.key || "").toLowerCase() !== baja);
+              saveSuiteUsers();
+            }
+            return "baja";
+          }
+          suiteUsers = lista;
+          saveSuiteUsers();
+          return "ok";
+        } catch (error) {
+          // Se sigue con la copia del navegador: quedarse fuera de la Suite por un corte de red
+          // sería peor que trabajar un rato con los permisos de la última vez.
+          console.warn("No se pudieron leer los perfiles de LR Suite:", error);
+          return "sin-respuesta";
+        }
       }
 
       function loadSuiteUsers() {
@@ -16154,11 +16363,6 @@
         suiteUsers = mergeSuiteUsers(defaultSuiteUsers(), normalizedUsers);
         migrateDiegoCredentialsOnce();
         migrateSuiteUserNamesOnce();
-        // Los módulos guardados por usuario ya no mandan: las dos cuentas ven todo. Se limpian al
-        // cargar para que no quede una lista vieja decidiendo nada.
-        suiteUsers.forEach((user) => {
-          delete user.modules;
-        });
         if (suiteUsers.length) saveSuiteUsers();
       }
 
@@ -16194,7 +16398,6 @@
           const currentDiego = suiteUsers.find((user) => user.key === currentKey);
           if (currentDiego) {
             currentDiego.name = previousDiego?.name || currentDiego.name || "Diego";
-            currentDiego.role = SUITE_SUPERADMIN_ROLE;
             currentDiego.order = previousDiego?.order || currentDiego.order || 1;
           }
           suiteUsers = suiteUsers.filter((user) => user.key !== previousKey);
@@ -16309,6 +16512,10 @@
           suiteSessionSavedAtLogin = false;
           suiteLastRefreshError = `getSession: ${sessionError?.message || sessionError}`;
         }
+        // Con la sesión ya abierta se puede preguntar quién es: antes la lista de usuarios era la
+        // de fábrica más lo que hubiera en este navegador, así que una cuenta recién dada de alta
+        // por el superadmin no podía entrar desde ninguna máquina nueva.
+        await cargarPerfilesSuite(data.user.email);
         const user = suiteUserForEmail(data.user.email);
         if (!user) {
           await client.auth.signOut({ scope: "local" });
@@ -16328,7 +16535,17 @@
         const client = ensureSharedPendingClient();
         if (!client) return;
         const { data } = await client.auth.getSession();
-        const user = suiteUserForEmail(data?.session?.user?.email);
+        // Los permisos de esta sesión se releen en cada arranque: si el superadmin le quitó un
+        // módulo a alguien, su siguiente recarga ya no lo tiene.
+        const email = data?.session?.user?.email || "";
+        const perfiles = email ? await cargarPerfilesSuite(email) : "";
+        const user = suiteUserForEmail(email);
+        if (email && !user && perfiles === "baja") {
+          // Lo dice la BBDD, no un silencio: se cierra la sesión y se explica, en vez de devolver a
+          // la portada sin una palabra y con la sesión todavía abierta.
+          state.suiteAccessError = "Tu cuenta ya no tiene acceso a LR Suite.";
+          try { await client.auth.signOut({ scope: "local" }); } catch (error) { /* ya da igual */ }
+        }
         suiteAccessSession = user ? user.key : "";
         if (suiteAccessSession) {
           initSharedPendingLive();
@@ -16408,14 +16625,13 @@
         return String(getSuiteAccessSession() || "").trim().toLowerCase();
       }
 
+      // El correo de la sesión, comparado entero. Antes el respaldo comparaba suitePersonKey(), que
+      // reduce cualquier cosa con «jorge» dentro a «jorge» (control.js, para firmar los cierres):
+      // con eso, dar de alta a un jorgemendoza@limaretail.com le habría dado el rol de superadmin.
       function currentSuiteUserIsSuperadmin() {
         const sessionKey = currentSuiteUserKey();
         if (!sessionKey) return false;
-        const currentUser = suiteUsers.find(
-          (user) => String(user.key || "").trim().toLowerCase() === sessionKey
-        );
-        if (currentUser?.role === SUITE_SUPERADMIN_ROLE) return true;
-        return SUITE_SUPERADMIN_KEYS.some((key) => suitePersonKey(key) === suitePersonKey(sessionKey));
+        return SUITE_SUPERADMIN_KEYS.includes(sessionKey);
       }
 
       // Con qué nombre sale una persona en el tablero: el que tenga en «Usuarios y Claves», que es
@@ -17188,21 +17404,25 @@
         return suiteUsers.find((user) => user.key === sessionKey) || null;
       }
 
-      // Las dos cuentas ven todos los módulos. La función se queda porque varios sitios preguntan
-      // por uno concreto, pero ya no hay permisos que consultar: los que había vivían solo en el
-      // localStorage de cada navegador y se deshacían al recargar.
+      // Qué módulos ve cada quien lo decide su perfil en Supabase. Los permisos de antes eran
+      // decorativos: vivían solo en el localStorage del navegador donde se marcaban y se deshacían
+      // al recargar, así que se quitaron y las dos cuentas veían todo. Ahora vienen de la BBDD, y
+      // lo que de verdad protege los datos de un módulo que alguien no tenga marcado son sus
+      // políticas RLS: esto es la barra lateral, no la cerradura.
       function suiteUserCanAccessModule(user, moduleId) {
-        return Boolean(user) && modules.some((module) => module.id === moduleId);
+        if (!user) return false;
+        if (!modules.some((module) => module.id === moduleId)) return false;
+        return suiteUserModuleIds(user).includes(moduleId);
       }
 
       function currentSuiteUserCanAccessModule(moduleId) {
         return suiteUserCanAccessModule(currentSuiteUser(), moduleId);
       }
 
-      // Las dos cuentas ven todo. Los permisos por módulo eran decorativos: vivían solo en el
-      // localStorage del navegador donde se marcaban y se deshacían al recargar.
       function currentSuiteUserModules() {
-        return orderedSuiteModules().filter((module) => !module.oculto);
+        return orderedSuiteModules().filter(
+          (module) => !module.oculto && currentSuiteUserCanAccessModule(module.id)
+        );
       }
 
       // Portada de acceso: el mismo formato que la pantalla de acceso de los dashboards de clientes.
@@ -17244,9 +17464,36 @@
         `);
       }
 
-      // Solo registra el usuario en la suite (nombre, orden, modulos). La cuenta y su contraseña se
-      // crean en Supabase > Authentication > Users; sin esa cuenta el usuario no puede entrar.
-      function updateSuiteUserName(userKey, name) {
+      // Solo registra el usuario en la suite (nombre, orden, módulos). La cuenta y su contraseña se
+      // crean en Supabase > Authentication > Users: la clave anónima no puede crear cuentas, así
+      // que sin ese paso la persona aparece en la lista pero todavía no puede entrar.
+      //
+      // Todo lo que se guarda aquí va a lr_suite_perfiles. Antes vivía solo en el localStorage del
+      // navegador donde se escribía: renombrar a alguien no se notaba en el equipo de al lado. Si
+      // Supabase rechaza el cambio —la política solo deja escribir al superadmin— no se toca la
+      // lista en memoria, para que la pantalla no diga que se guardó algo que no se guardó.
+      async function guardarPerfilSuite(userKey, cambios) {
+        const email = String(userKey || "").trim().toLowerCase();
+        if (!email) {
+          state.suiteUserMessage = "Usuario no encontrado.";
+          return false;
+        }
+        const client = ensureSharedPendingClient();
+        if (!client) {
+          state.suiteUserMessage = "No se pudo conectar con Supabase. Revisa tu conexión.";
+          return false;
+        }
+        const { error } = await client
+          .from("lr_suite_perfiles")
+          .upsert({ email, ...cambios }, { onConflict: "email" });
+        if (error) {
+          state.suiteUserMessage = `No se pudo guardar en Supabase: ${error.message || error}`;
+          return false;
+        }
+        return true;
+      }
+
+      async function updateSuiteUserName(userKey, name) {
         const normalizedKey = String(userKey || "").trim().toLowerCase();
         const nextName = String(name || "").trim();
 
@@ -17261,13 +17508,14 @@
           return false;
         }
 
+        if (!(await guardarPerfilSuite(normalizedKey, { nombre: nextName }))) return false;
         suiteUsers[index].name = nextName;
         state.suiteUserMessage = `Nombre actualizado para ${suiteUsers[index].key}.`;
         saveSuiteUsers();
         return true;
       }
 
-      function updateSuiteUserOrder(userKey, order) {
+      async function updateSuiteUserOrder(userKey, order) {
         const normalizedKey = String(userKey || "").trim().toLowerCase();
         const nextOrder = Math.max(1, Math.trunc(Number(order) || 1));
         const index = suiteUsers.findIndex((user) => user.key === normalizedKey);
@@ -17276,9 +17524,69 @@
           return false;
         }
 
+        if (!(await guardarPerfilSuite(normalizedKey, { orden: nextOrder }))) return false;
         suiteUsers[index].order = nextOrder;
         state.suiteUserMessage = `Orden actualizado para ${suiteUsers[index].key}.`;
         saveSuiteUsers();
+        return true;
+      }
+
+      // Los módulos que ve una persona. El rol no es parte de esto: lo decide el correo y la BBDD lo
+      // sostiene con una restricción, así que no hay nada que elegir ni que mandar.
+      async function updateSuiteUserModules(userKey, moduleIds) {
+        const normalizedKey = String(userKey || "").trim().toLowerCase();
+        const index = suiteUsers.findIndex((user) => user.key === normalizedKey);
+        if (index < 0) {
+          state.suiteUserMessage = "Usuario no encontrado.";
+          return false;
+        }
+        const permitidos = normalizeSuiteModuleIds(moduleIds);
+        if (!(await guardarPerfilSuite(normalizedKey, { modulos: permitidos }))) return false;
+        suiteUsers[index].modules = permitidos;
+        const persona = suiteUsers[index].name || suiteUsers[index].key;
+        state.suiteUserMessage = permitidos.length
+          ? `Permisos guardados para ${persona}: ${permitidos.length} ${permitidos.length === 1 ? "módulo" : "módulos"}.`
+          : `${persona} se queda sin módulos: al entrar no verá ninguna pantalla.`;
+        saveSuiteUsers();
+        return true;
+      }
+
+      const SUITE_EMAIL_PATTERN = /^[^\s@]+@limaretail\.com$/;
+
+      // Da de alta a alguien en la Suite con sus módulos ya marcados. La cuenta de Supabase Auth es
+      // un paso aparte y manual; mientras no exista, esta fila no deja entrar a nadie.
+      async function createSuiteUser({ key, name, order, moduleIds }) {
+        const bruto = String(key || "").trim().toLowerCase();
+        const email = bruto && !bruto.includes("@") ? `${bruto}@limaretail.com` : bruto;
+        if (!SUITE_EMAIL_PATTERN.test(email)) {
+          state.suiteUserMessage = "Usa un usuario o un correo @limaretail.com.";
+          return false;
+        }
+        if (suiteUsers.some((user) => user.key === email)) {
+          state.suiteUserMessage = `${email} ya está en la lista.`;
+          return false;
+        }
+        const nombre = String(name || "").trim();
+        if (!nombre) {
+          state.suiteUserMessage = "Ingresa el nombre con el que saldrá en el tablero.";
+          return false;
+        }
+        const orden = Math.max(1, Math.trunc(Number(order) || 99));
+        const permitidos = normalizeSuiteModuleIds(moduleIds);
+        const guardado = await guardarPerfilSuite(email, {
+          nombre,
+          rol: SUITE_MEMBER_ROLE,
+          modulos: permitidos,
+          orden
+        });
+        if (!guardado) return false;
+        suiteUsers = mergeSuiteUsers(suiteUsers, [
+          { key: email, name: nombre, order: orden, modules: permitidos }
+        ]);
+        saveSuiteUsers();
+        state.suiteUserMessage =
+          `${nombre} queda en la lista con ${permitidos.length} ${permitidos.length === 1 ? "módulo" : "módulos"}. ` +
+          "Para que pueda entrar, crea su cuenta en Supabase > Authentication > Users con ese mismo correo.";
         return true;
       }
 
@@ -26364,8 +26672,48 @@
         lastTasksRenderSignature = tasksRenderSignature();
       }
 
+      // Las casillas de módulos de una fila. Los ids son los del array `modules`, que es lo que se
+      // guarda en lr_suite_perfiles.modulos y lo que pregunta la barra lateral.
+      function suiteModuleChoicesHtml(userKey, marcados) {
+        return `
+          <div class="module-access-list">
+            ${modules
+              .map((module) => {
+                const marcado = marcados.includes(module.id);
+                return `
+                  <label class="module-access-option">
+                    <input
+                      type="checkbox"
+                      value="${escapeHtml(module.id)}"
+                      ${marcado ? "checked" : ""}
+                      data-suite-module-choice="${escapeHtml(userKey)}"
+                      aria-label="${escapeHtml(module.title)}"
+                    />
+                    <span>${escapeHtml(module.title)}</span>
+                  </label>
+                `;
+              })
+              .join("")}
+          </div>
+        `;
+      }
+
+      function suiteModuleChoiceValues(userKey) {
+        return [...document.querySelectorAll(`[data-suite-module-choice="${userKey}"]`)]
+          .filter((input) => input.checked)
+          .map((input) => input.value);
+      }
+
       function accessModule() {
         const currentSession = getSuiteAccessSession();
+        // El módulo entero es del superadmin. Un usuario normal no lo tiene en la barra y render()
+        // no lo deja abrir, pero si el superadmin se lo marca, ve su propia fila y su contraseña:
+        // nunca el rol ni los permisos de nadie más.
+        const soyAdmin = currentSuiteUserIsSuperadmin();
+        const visibles = soyAdmin
+          ? [...suiteUsers].sort((izq, der) => (izq.order || 99) - (der.order || 99))
+          : suiteUsers.filter((user) => user.key === currentSuiteUserKey());
+        const editando = soyAdmin ? String(state.accessEditingUser || "") : "";
 
         shell(`
           <section class="module">
@@ -26376,16 +26724,40 @@
             )}
 
             <div class="metrics">
-              ${metric("Quién entra", suiteUsers.length, "El acceso se define en Supabase, no aquí")}
+              ${metric("Quién entra", suiteUsers.length, "La lista vive en Supabase (lr_suite_perfiles)")}
               ${metric("Sesión actual", currentSession ? "Activa" : "Pendiente", currentSession || "Sin usuario activo")}
-              ${metric("Autenticación", "Supabase", "Las contraseñas viven en Supabase Auth")}
+              ${metric("Tu rol", soyAdmin ? "Superadmin" : "Usuario", soyAdmin ? "Puedes dar de alta y cambiar permisos" : "Solo tus propias credenciales")}
             </div>
 
             <div class="panel">
-              <div class="panel-head">
-                <strong>Credenciales de acceso</strong>
-                <p class="small">Clave de usuario, cambio de contraseña y restablecimiento operativo.</p>
+              <div class="panel-head access-panel-head">
+                <div>
+                  <strong>Credenciales de acceso</strong>
+                  <p class="small">Clave de usuario, cambio de contraseña y restablecimiento operativo.</p>
+                </div>
+                ${soyAdmin ? `<button class="btn primary" type="button" data-suite-new-user aria-expanded="${state.accessNewUserOpen ? "true" : "false"}">${state.accessNewUserOpen ? "Cancelar alta" : "Nuevo usuario"}</button>` : ""}
               </div>
+              ${soyAdmin && state.accessNewUserOpen ? `
+              <div class="access-new-user">
+                <p class="small">La fila lo deja ver estos módulos. Para que pueda entrar, su cuenta tiene que existir en <strong>Supabase &gt; Authentication &gt; Users</strong> con el mismo correo: desde aquí no se crean cuentas ni contraseñas.</p>
+                <div class="access-new-user-fields">
+                  <label class="auth-input">Usuario o correo
+                    <input type="text" data-new-user-key placeholder="nombre o nombre@limaretail.com" autocomplete="off" />
+                  </label>
+                  <label class="auth-input">Nombre en el tablero
+                    <input type="text" data-new-user-name placeholder="Nombre visible" autocomplete="off" />
+                  </label>
+                  <label class="auth-input">Orden
+                    <input type="number" min="1" value="${escapeHtml(suiteUsers.length + 1)}" data-new-user-order />
+                  </label>
+                </div>
+                <p class="small"><strong>Rol:</strong> Usuario. El de superadmin es de ${escapeHtml(SUITE_SUPERADMIN_KEYS[0])} y la base de datos no acepta otro.</p>
+                ${suiteModuleChoicesHtml("nuevo", defaultSuiteUserModules(""))}
+                <div class="access-new-user-actions">
+                  <button class="btn primary" type="button" data-create-suite-user>Crear usuario</button>
+                </div>
+              </div>
+              ` : ""}
               <div class="access-recovery">
                 <div>
                   <strong>Recuperación automática</strong>
@@ -26395,10 +26767,15 @@
               </div>
               ${state.suiteUserMessage ? `<p class="auth-message" style="margin:0 18px 14px">${escapeHtml(state.suiteUserMessage)}</p>` : ""}
               <div class="access-users">
-                ${suiteUsers
+                ${visibles
                   .map((user) => {
                     const isMe = user.key === currentSuiteUserKey();
                     const isAdmin = user.role === SUITE_SUPERADMIN_ROLE;
+                    const permitidos = suiteUserModuleIds(user);
+                    const abierto = editando === user.key;
+                    const marcados = abierto && Array.isArray(state.accessDraftModules)
+                      ? state.accessDraftModules
+                      : permitidos;
                     return `
                       <div class="access-row">
                         <div class="access-row-id">
@@ -26406,17 +26783,46 @@
                           <span class="user-key">${escapeHtml(user.key)}</span>
                         </div>
                         <span class="access-role${isAdmin ? " is-admin" : ""}">${isAdmin ? "Superadmin" : "Usuario"}</span>
+                        ${soyAdmin ? `
                         <label class="access-order">Orden
                           <input type="number" min="1" value="${escapeHtml(user.order || defaultSuiteUserOrder(user.key))}" data-suite-user-order="${escapeHtml(user.key)}" aria-label="Orden de ${escapeHtml(user.name || user.key)}" />
                         </label>
                         <div class="access-row-actions">
-                          <button class="access-link" type="button" data-edit-suite-user="${escapeHtml(user.key)}" aria-label="Editar nombre de ${escapeHtml(user.name || user.key)}">Editar</button>
+                          <button class="access-link" type="button" data-edit-suite-user="${escapeHtml(user.key)}" aria-expanded="${abierto ? "true" : "false"}" aria-label="Editar permisos de ${escapeHtml(user.name || user.key)}">${abierto ? "Cerrar" : "Editar"}</button>
                           ${isMe ? `
                           <button class="access-link" type="button" data-toggle-own-password aria-expanded="${state.accessPasswordOpen ? "true" : "false"}">${state.accessPasswordOpen ? "Cancelar" : "Cambiar contraseña"}</button>
                           <button class="access-link is-quiet" type="button" data-suite-sign-out>Cerrar sesión</button>
                           ` : ""}
                         </div>
+                        ` : `
+                        <span class="access-role">${escapeHtml(String(permitidos.length))} ${permitidos.length === 1 ? "módulo" : "módulos"}</span>
+                        <div class="access-row-actions">
+                          <button class="access-link" type="button" data-toggle-own-password aria-expanded="${state.accessPasswordOpen ? "true" : "false"}">${state.accessPasswordOpen ? "Cancelar" : "Cambiar contraseña"}</button>
+                          <button class="access-link is-quiet" type="button" data-suite-sign-out>Cerrar sesión</button>
+                        </div>
+                        `}
                       </div>
+                      ${abierto ? `
+                      <div class="access-row-panel">
+                        <div class="access-row-panel-head">
+                          <label class="auth-input">Nombre en el tablero
+                            <input type="text" value="${escapeHtml(user.name)}" data-suite-user-name="${escapeHtml(user.key)}" autocomplete="off" />
+                          </label>
+                          <label class="auth-input">Rol
+                            <select data-suite-user-role disabled aria-describedby="rol-fijo-${escapeHtml(user.key)}">
+                              <option${isAdmin ? " selected" : ""} value="superadmin">Superadmin</option>
+                              <option${isAdmin ? "" : " selected"} value="usuario">Usuario</option>
+                            </select>
+                          </label>
+                        </div>
+                        <p class="small" id="rol-fijo-${escapeHtml(user.key)}">El rol no se edita: el de superadmin es de ${escapeHtml(SUITE_SUPERADMIN_KEYS[0])} y la base de datos rechaza cualquier otra fila con ese rol.</p>
+                        <p class="small"><strong>Panel modular.</strong> Lo que quede marcado es lo que ve esta persona en la barra lateral${isAdmin ? ". El superadmin ve todo por su rol, así que aquí no hay nada que quitarle" : ""}.</p>
+                        ${isAdmin ? "" : suiteModuleChoicesHtml(user.key, marcados)}
+                        <div class="access-row-panel-actions">
+                          <button class="btn primary" type="button" data-save-suite-user="${escapeHtml(user.key)}">Guardar permisos</button>
+                        </div>
+                      </div>
+                      ` : ""}
                       ${isMe && state.accessPasswordOpen ? `
                       <div class="access-row-form">
                         <label class="auth-input">Nueva contraseña
@@ -26432,7 +26838,9 @@
                   })
                   .join("")}
               </div>
-              <p class="small" style="padding:0 18px 18px">Aquí puedes cambiar tu propia contraseña. Para agregar miembros o modificar permisos de acceso, contacta al administrador.</p>
+              <p class="small" style="padding:0 18px 18px">${soyAdmin
+                ? "Los permisos se guardan en Supabase y se aplican a esa persona en su siguiente entrada o recarga. Las cuentas y las contraseñas se crean en Supabase > Authentication > Users."
+                : "Aquí puedes cambiar tu propia contraseña. Para agregar miembros o cambiar permisos, escríbele al superadmin."}</p>
             </div>
           </section>
         `);
@@ -26440,12 +26848,57 @@
         document.querySelectorAll("[data-edit-suite-user]").forEach((button) => {
           button.addEventListener("click", () => {
             const key = button.dataset.editSuiteUser;
-            const user = suiteUsers.find((item) => item.key === key);
-            const nextName = window.prompt("Ingresa el nuevo nombre de usuario:", user?.name || "");
-            if (nextName === null) return;
-            updateSuiteUserName(key, nextName);
+            // Abrir otra fila descarta lo que estuviera marcado sin guardar en la anterior: el
+            // borrador es uno, el de la fila abierta.
+            state.accessEditingUser = state.accessEditingUser === key ? "" : key;
+            state.accessDraftModules = null;
+            state.suiteUserMessage = "";
             accessModule();
           });
+        });
+
+        document.querySelectorAll("[data-save-suite-user]").forEach((button) => {
+          button.addEventListener("click", async () => {
+            const key = button.dataset.saveSuiteUser;
+            const user = suiteUsers.find((item) => item.key === key);
+            const nombre = document.querySelector(`[data-suite-user-name="${key}"]`)?.value ?? user?.name ?? "";
+            button.disabled = true;
+            // El nombre primero: si falla, no se tocan los permisos y el aviso explica por qué.
+            let ok = String(nombre).trim() === String(user?.name || "").trim()
+              ? true
+              : await updateSuiteUserName(key, nombre);
+            // Al superadmin no se le listan módulos —los tiene todos por el rol—, así que no hay
+            // casillas que leer y guardarlas vacías lo dejaría sin barra lateral.
+            if (ok && user?.role !== SUITE_SUPERADMIN_ROLE) {
+              ok = await updateSuiteUserModules(key, suiteModuleChoiceValues(key));
+            }
+            if (ok) {
+              state.accessEditingUser = "";
+              state.accessDraftModules = null;
+            } else {
+              // Se conserva lo marcado para no perder el trabajo al repintar con el aviso.
+              state.accessDraftModules = suiteModuleChoiceValues(key);
+            }
+            accessModule();
+          });
+        });
+
+        document.querySelector("[data-suite-new-user]")?.addEventListener("click", () => {
+          state.accessNewUserOpen = !state.accessNewUserOpen;
+          state.suiteUserMessage = "";
+          accessModule();
+        });
+
+        document.querySelector("[data-create-suite-user]")?.addEventListener("click", async (evento) => {
+          evento.currentTarget.disabled = true;
+          const creado = await createSuiteUser({
+            key: document.querySelector("[data-new-user-key]")?.value || "",
+            name: document.querySelector("[data-new-user-name]")?.value || "",
+            order: document.querySelector("[data-new-user-order]")?.value || "",
+            moduleIds: suiteModuleChoiceValues("nuevo")
+          });
+          if (creado) state.accessNewUserOpen = false;
+          accessModule();
         });
 
         document.querySelector("[data-toggle-own-password]")?.addEventListener("click", () => {
@@ -26468,8 +26921,8 @@
         document.querySelector("[data-suite-sign-out]")?.addEventListener("click", () => signOutSuite());
 
         document.querySelectorAll("[data-suite-user-order]").forEach((input) => {
-          input.addEventListener("change", () => {
-            updateSuiteUserOrder(input.dataset.suiteUserOrder, input.value);
+          input.addEventListener("change", async () => {
+            await updateSuiteUserOrder(input.dataset.suiteUserOrder, input.value);
             accessModule();
           });
         });

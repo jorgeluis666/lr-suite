@@ -30,34 +30,18 @@
 -- realtime.messages:  select * from pg_policies where schemaname = 'realtime';
 -- ============================================================================
 
--- ── 0. Identidad: los dos usuarios de LR Suite, con email confirmado ───────
--- Se comprueba contra auth.users (no solo el claim del JWT) y se exige email confirmado: si una de las
--- cuentas se borrara y el registro estuviera abierto, recrearla sin confirmar no da acceso.
-create or replace function public.is_lr_suite_pending_user()
-returns boolean
-language sql
-stable
-security definer
-set search_path = public, auth
-as $$
-  select exists (
-    select 1
-    from auth.users u
-    where u.id = auth.uid()
-      and u.email_confirmed_at is not null
-      and lower(u.email) in ('jorgeluis@limaretail.com', 'diegomachuca@limaretail.com')
-  );
-$$;
-
-create or replace function public.is_lr_superadmin()
-returns boolean
-language sql
-stable
-security definer
-set search_path = public, auth
-as $$
-  select public.is_lr_suite_pending_user();
-$$;
+-- ── 0. Identidad: quién es un usuario de LR Suite ──────────────────────────
+-- Aquí vivían las dos funciones, con los dos correos de la casa escritos dentro y las dos cuentas
+-- como superadmin. Desde src/modules/usuarios-claves/BBDD/perfiles.sql las define esa tabla: el rol
+-- y los módulos de cada uno son una fila, no una lista en un archivo. Este script ya no las
+-- redefine —volver a ejecutarlo deshacía en silencio los roles— y solo comprueba que estén.
+do $identidad$
+begin
+  if to_regprocedure('public.is_lr_suite_pending_user()') is null
+    or to_regprocedure('public.lr_suite_es_superadmin()') is null then
+    raise exception 'Falta la identidad de LR Suite. Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
+  end if;
+end $identidad$;
 
 -- ── 1. Pendientes compartidos: solo Jorge Luis y Diego ─────────────────────
 -- Se borran TODAS las politicas de estas tablas (no solo las de nombre conocido): una politica vieja

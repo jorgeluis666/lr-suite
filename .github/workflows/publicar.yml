@@ -87,6 +87,14 @@ jobs:
       - name: Probar la bandeja, el bot y las notas de voz
         working-directory: tests/acrm
         run: node --test *.mjs
+      # Vive en tests/usuarios-claves, con el resto de su módulo, pero necesita el PGlite de aquí:
+      # es su único uso en el repo fuera de tests/acrm y tests/cobranzas, y no hace falta una
+      # tercera isla de npm para un archivo. Prueba el SQL de los roles y, sobre todo, que las
+      # políticas RLS contesten lo mismo que la pantalla. Por eso no entra en el glob de
+      # «verificar», que corre sin instalar nada.
+      - name: Probar el SQL de perfiles y permisos
+        working-directory: tests/acrm
+        run: node --test ../usuarios-claves/perfiles-sql.mjs
 
   publicar:
     name: Publicar en GitHub Pages

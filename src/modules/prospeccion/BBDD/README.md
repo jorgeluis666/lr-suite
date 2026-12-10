@@ -32,7 +32,8 @@ ejecuta completo en Supabase > SQL Editor.
 
 ## Instalación
 
-1. Ejecutar `src/modules/lista-pendientes/BBDD/security-hardening-2026-09.sql`
+1. Ejecutar `src/modules/usuarios-claves/BBDD/perfiles.sql` (define quien entra y con que rol) y
+   despues `src/modules/lista-pendientes/BBDD/security-hardening-2026-09.sql`
    si todavía no existe `public.is_lr_suite_pending_user()`. Sin esa función el
    script de prospección se detiene a propósito, para no dejar la tabla abierta.
    Ojo: el SQL Editor corre todo en una transacción, así que si se detiene ahí
