@@ -17644,6 +17644,35 @@
         return true;
       }
 
+      // Archivar no borra nada: la marca sale de la lista y queda en «Archivadas» con sus accesos
+      // y su rama de carpetas. Antes lo preguntaba un confirm() cuyo propio texto acababa en «Se
+      // puede restaurar cuando quieras», que es justo la señal de que la pregunta no hacía falta.
+      // Ahora se archiva y queda el aviso con «Deshacer», que hace lo mismo que el botón de
+      // restaurar de la pestaña «Archivadas».
+      //
+      // Se espera a que Supabase conteste antes de ofrecer el deshacer. La pantalla ya se
+      // actualizó sola —guardarClientesArchivadas cambia la lista y repinta antes de guardar—, así
+      // que la espera no se ve; y si el guardado falla, esa función devuelve la lista a como estaba
+      // y lo dice, de modo que ofrecer «Deshacer» ahí sería ofrecer deshacer algo que no pasó.
+      //
+      // Con nombre y fuera del manejador del botón para que se pueda probar: lo hace
+      // tests/archivar-marca.mjs.
+      async function archivarMarcaDeCliente(marca) {
+        if (!(await guardarClientesArchivadas([...clientesArchivadas, marca]))) return false;
+        ofrecerDeshacer({
+          texto: `${marca} está en «Archivadas»`,
+          // La lista se lee al pulsar «Deshacer», no al archivar: entre medias pudo cambiar, y
+          // quitar solo esta marca de la lista de ahora no se lleva por delante lo que haya
+          // archivado alguien más mientras el aviso estaba en pantalla.
+          alDeshacer: () =>
+            guardarClientesArchivadas(clientesArchivadas.filter((nombre) => nombre !== marca)),
+          // Más margen que los seis de una tarea interna: que falte una marca se nota más tarde,
+          // cuando se mira la lista y se la echa en falta.
+          segundos: 10
+        });
+        return true;
+      }
+
       // Anuncios: una fila (clave "ads") con los anuncios de cada marca y mes ya sumados, y la pieza de
       // Drive de cada uno. Hoy son ~12 KB para una marca y un mes. Una lectura por sesion.
       let adsPayload = null;
@@ -27513,15 +27542,7 @@
 
         document.querySelectorAll("[data-client-archive]").forEach((button) => {
           button.addEventListener("click", () => {
-            const marca = button.dataset.clientArchive;
-            if (
-              !window.confirm(
-                `¿Archivar ${marca}?\n\nSale de la lista de clientes y queda guardada en «Archivadas», con sus accesos y su rama de carpetas. Se puede restaurar cuando quieras.`
-              )
-            ) {
-              return;
-            }
-            guardarClientesArchivadas([...clientesArchivadas, marca]);
+            void archivarMarcaDeCliente(button.dataset.clientArchive);
           });
         });
 
