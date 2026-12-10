@@ -101,7 +101,7 @@ begin
     from pg_constraint con
    where con.conrelid = 'public.lr_suite_agenda_log'::regclass
      and con.contype = 'c'
-     and pg_get_constraintdef(con) like '%origen%';
+     and pg_get_constraintdef(con.oid) like '%origen%';
   if v_check is not null then
     execute format('alter table public.lr_suite_agenda_log drop constraint %I', v_check);
   end if;

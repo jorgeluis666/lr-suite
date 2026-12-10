@@ -307,6 +307,26 @@ for (const tabla of ['lr_agente_consumo', 'lr_suite_agente_uso', 'lr_agente_lead
     `${tabla} no se lee desde una sesión de cliente`);
 }
 
+// ── 8.bis La bitácora admite los orígenes que el motor escribe ─────────────
+// Venía de la Suite: el CHECK admitía cinco orígenes y el motor escribe siete. Los dos que
+// sobraban —«datos» y «voz»— los rechazaba la base, y como `anotar()` se traga el error para no
+// cortar la conversación, esos apuntes no se escribían nunca. O sea que el rastro faltaba justo
+// cuando fallaba leer los criterios o transcribir una nota de voz, que es cuando se va a buscar.
+for (const origen of ['webhook', 'claude', 'validacion', 'calendar', 'panel', 'datos', 'voz']) {
+  await db.query(
+    `insert into public.lr_suite_agenda_log(tenant_id, nivel, origen, evento) values($1,'info',$2,'prueba')`,
+    [sur, origen]);
+}
+const apuntes = await q(`select count(*)::int as n from public.lr_suite_agenda_log where evento='prueba'`);
+assert.equal(apuntes[0].n, 7, 'los siete orígenes que usa el motor caben en la bitácora');
+
+// Y uno inventado sigue sin caber: el CHECK se amplía, no se quita.
+await assert.rejects(
+  () => db.query(`insert into public.lr_suite_agenda_log(tenant_id, nivel, origen, evento)
+                  values('${sur}','info','inventado','prueba')`),
+  /check|restricción|constraint/i,
+  'un origen que nadie escribe sigue rechazado');
+
 // ── 8.c Y que no quede rastro del cliente cero ─────────────────────────────
 // Es la diferencia entre la Suite y el producto que más caro saldría: allí una fila sin `tenant_id`
 // es de Lima Retail y acierta; aquí tiene que fallar, porque «no sé de quién es» no puede resolverse

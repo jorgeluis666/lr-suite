@@ -1841,6 +1841,34 @@ begin
   end if;
 end $log_sin_tenant$;
 
+-- ── Un defecto que venía de la Suite y aquí se arregla ─────────────────────
+-- `lr_suite_agenda_log.origen` solo admite cinco valores, y el motor escribe dos más: «datos»
+-- (cuando no pudo leer los criterios o el conocimiento) y «voz» (cuando no pudo transcribir una
+-- nota). El CHECK los rechaza, `anotar()` se traga el error para no cortar la conversación, y el
+-- resultado es que esos dos apuntes no se escriben jamás.
+--
+-- O sea que el rastro desaparece exactamente en los dos casos en los que alguien iría a buscarlo.
+-- No se nota porque nadie echa de menos una línea que nunca existió.
+do $origenes$
+declare
+  v_check text;
+begin
+  if to_regclass('public.lr_suite_agenda_log') is null then
+    return;
+  end if;
+  select con.conname into v_check
+    from pg_constraint con
+   where con.conrelid = 'public.lr_suite_agenda_log'::regclass
+     and con.contype = 'c'
+     and pg_get_constraintdef(con.oid) like '%origen%';
+  if v_check is not null then
+    execute format('alter table public.lr_suite_agenda_log drop constraint %I', v_check);
+  end if;
+  execute $$alter table public.lr_suite_agenda_log
+              add constraint lr_suite_agenda_log_origen_valido
+              check (origen in ('webhook', 'claude', 'validacion', 'calendar', 'panel', 'datos', 'voz'))$$;
+end $origenes$;
+
 -- Y la función que devolvía el respaldo deja de devolverlo.
 --
 -- No se borra: `lr_suite_agenda_huecos`, `lr_suite_agenda_reservar` y `lr_suite_agenda_cancelar` la
