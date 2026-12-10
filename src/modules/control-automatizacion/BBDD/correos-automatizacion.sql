@@ -3,14 +3,15 @@
 -- Proyecto: brfsipssqfsuoplxxcth (plan gratuito)
 --
 -- El módulo «Control de Automatización» dibuja el camino por el que llegan los datos de las marcas:
--- fuentes -> descarga -> Drive -> carga -> dashboard. Los dos correos automáticos no viajan por ahí:
+-- fuentes -> descarga -> Drive -> carga -> dashboard. Los correos automáticos no viajan por ahí:
 -- no traen datos, los sacan. Por eso entran como una etapa aparte, 'correos', que el index.html
 -- dibuja debajo del proceso y sin flecha, igual que el asistente de la Agenda, pero que sí cuenta en
 -- las métricas y en la lista de corridas.
 --
--- Las dos piezas:
---   · correo-gasto       8:30 a. m. todos los días  · cron lr-suite-alertas-gasto
---   · correo-pendientes  1 y 5 p. m. de lunes a viernes · cron lr-suite-resumen-persona
+-- Las tres piezas:
+--   · correo-gasto           8:30 a. m. todos los días      · cron lr-suite-alertas-gasto
+--   · correo-pendientes      1 y 5 p. m. de lunes a viernes  · cron lr-suite-resumen-persona
+--   · correo-agenda-pedidos  8:45 a. m. todos los días      · cron lr-suite-agenda-pedidos
 --
 -- Por qué hacía falta: hasta ahora un correo podía dejar de salir sin que nadie se enterara. Con la
 -- pieza registrada, el módulo lo dice.
@@ -21,7 +22,7 @@
 -- lr_suite_correo_anotar(), y es esa la que dice si el correo salió de verdad. Si falta la segunda,
 -- el workflow se cayó; si la segunda viene con error, falló el envío (casi siempre el SMTP).
 --
--- Ninguna de las dos piezas lleva run_function: «Ejecutar ahora» mandaría correos de verdad a todo
+-- Ninguna de las tres piezas lleva run_function: «Ejecutar ahora» mandaría correos de verdad a todo
 -- el equipo con un clic, y eso no es un botón que deba existir en un tablero. Para reenviar a mano
 -- están Actions -> Run workflow y las funciones lr_suite_disparar_*.
 --
@@ -30,6 +31,15 @@
 --   · src/modules/alertas-gasto/BBDD/alertas-gasto-correo.sql (la tabla de claves)
 -- Es aditivo. Si ya se instaló la etapa 'asistente' (src/modules/agenda/BBDD/agenda-automatizacion.sql),
 -- no importa el orden: el check se reescribe con las seis etapas.
+--
+-- ESTE ARCHIVO Y LA MIGRACIÓN SON EL MISMO SQL, A PROPÓSITO.
+-- La tercera pieza llegó después, con supabase/migrations/20261208234500_correo_agenda_pedidos_control.sql,
+-- y lr_suite_correo_anotar() se define aquí: si este archivo se hubiera quedado con dos piezas,
+-- volver a ejecutarlo habría reescrito la función sin el mapeo de la tercera y el correo de pedidos
+-- habría dejado de poder anotar sus corridas, en silencio y sin que nada en el SQL lo delatara.
+-- Teniendo los dos el mismo contenido, el orden deja de importar: se ejecuten en el orden que sea,
+-- una vez o diez, el estado final es el mismo —tres piezas y tres mapeos—. Si mañana se añade un
+-- cuarto correo, hay que tocar LOS DOS sitios en el mismo commit.
 --
 -- Ejecutar completo en Supabase > SQL Editor. Es idempotente.
 -- ============================================================================
@@ -67,7 +77,7 @@ begin
     check (stage in ('descarga', 'drive', 'carga', 'modulo', 'asistente', 'correos'));
 end $etapa$;
 
--- ── 2. Las dos piezas ──────────────────────────────────────────────────────
+-- ── 2. Las tres piezas ─────────────────────────────────────────────────────
 -- Con cron_job: el módulo lee de cron.job si el job existe y está activo, y de cron.job_run_details
 -- sus últimas corridas. Sin data_key (no dejan un dato en lr_suite_private_data): su antigüedad se
 -- mide desde su última corrida correcta. Sin run_function, por lo dicho arriba.
@@ -79,13 +89,20 @@ values
    'activo', 'diaria', 'lr-suite-alertas-gasto', null, null, null, 160),
   ('correo-pendientes', 'correos', 'Resumen personal de pendientes (1 y 5 p. m.)', null, null,
    'De lunes a viernes, a la 1 y a las 5, cada persona recibe su control: lo que cerró hoy, lo que lleva en el mes y lo que le queda abierto o vencido.',
-   'activo', 'diaria', 'lr-suite-resumen-persona', null, null, null, 170)
+   'activo', 'diaria', 'lr-suite-resumen-persona', null, null, null, 170),
+  -- Este correo solo sale cuando hay algún pedido de más de un día, así que la mayoría de los días
+  -- la corrida que anota el script dice «ok, 0 enviados»: el correo hizo lo que tenía que hacer. Si
+  -- no fuera «ok», el módulo pintaría de rojo los días tranquilos, que son casi todos.
+  ('correo-agenda-pedidos', 'correos', 'Pedidos de la Agenda sin atender (8:45 a. m.)', null, null,
+   'Todos los días a las 8:45, pg_cron le pide a GitHub que avise por correo de los pedidos que el asistente de WhatsApp dejó en la bandeja de la Agenda y llevan más de un día esperando. Si no hay ninguno viejo, no manda correo.',
+   'activo', 'diaria', 'lr-suite-agenda-pedidos', null, null, null, 180)
 on conflict (id) do nothing;
 
 -- ── 3. Lo que anota cada script al terminar ────────────────────────────────
--- La llaman scripts/correo/alertas-gasto.mjs y scripts/correo/resumen-persona.mjs desde GitHub
--- Actions, con la misma clave que ya usan para pedir los datos: no hace falta ningún secreto nuevo
--- ni la clave de servicio de Supabase. Cada clave solo puede anotar su propia pieza.
+-- La llaman scripts/correo/alertas-gasto.mjs, scripts/correo/resumen-persona.mjs y
+-- scripts/correo/agenda-pedidos.mjs desde GitHub Actions, con la misma clave que ya usan para pedir
+-- los datos: no hace falta ningún secreto nuevo ni la clave de servicio de Supabase. Cada clave
+-- solo puede anotar las piezas que le corresponden.
 create or replace function public.lr_suite_correo_anotar(
   p_clave text,
   p_pieza text,
@@ -102,10 +119,13 @@ as $anotar$
 declare
   v_clave_id text;
 begin
-  -- Qué clave manda sobre qué pieza. Una clave no puede anotar la corrida de la otra.
+  -- Qué clave manda sobre qué pieza. Una clave no puede anotar la corrida de otra pieza que no sea
+  -- suya. El correo de pedidos de la Agenda comparte la clave 'alertas-gasto' con el de gasto,
+  -- igual que comparte la lista de destinatarios: es el mismo equipo y así no hay secreto nuevo.
   v_clave_id := case p_pieza
     when 'correo-gasto' then 'alertas-gasto'
     when 'correo-pendientes' then 'pendientes-persona'
+    when 'correo-agenda-pedidos' then 'alertas-gasto'
   end;
   if v_clave_id is null then
     raise exception 'Esta función solo anota los correos automáticos: %', p_pieza using errcode = '22023';
@@ -139,7 +159,7 @@ grant execute on function public.lr_suite_correo_anotar(text, text, text, jsonb,
 notify pgrst, 'reload schema';
 
 -- ── 5. Comprobación ────────────────────────────────────────────────────────
--- Lo que debe devolver: las dos piezas, activas, con su job de pg_cron.
+-- Lo que debe devolver: las tres piezas, activas, con su job de pg_cron.
 select c.id, c.name, c.status, c.cron_job,
        exists (select 1 from cron.job j where j.jobname = c.cron_job) as job_instalado
 from public.lr_suite_automation_components c

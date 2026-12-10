@@ -58,6 +58,9 @@ al entrar.
 - `BBDD/agenda-automatizacion.sql`: registra el asistente en el **Control de Automatización**. Se
   ejecuta después de `agenda.sql` y del SQL de ese módulo (es idempotente).
 - `BBDD/README.md`: qué guarda cada tabla y qué devuelve cada RPC.
+- `supabase/migrations/20261208220000_agenda_pedidos_correo.sql`, `scripts/correo/agenda-pedidos.mjs`
+  y `.github/workflows/agenda-pedidos.yml`: el correo de los pedidos que llevan días esperando.
+  Ver «El aviso de los pedidos sin atender».
 - `supabase/functions/whatsapp/`: el webhook (público, lo llama Meta).
 - `supabase/functions/agenda-panel/`: lo que necesita el panel (enviar, citas, probar). Exige sesión.
 - `supabase/functions/_shared/`: secretos, datos, WhatsApp, Google Calendar y el asistente.
@@ -140,6 +143,41 @@ dos modelos de `lr_suite_agenda_config`) y no se mudan a los recursos del agente
 filtro de `_shared/asistente.ts` los lee campo por campo y los comprueba en código. Como texto
 suelto, esas comprobaciones se quedarían sin nada que leer.
 
+## El aviso de los pedidos sin atender
+
+Cuando el asistente no puede resolver algo deja un pedido en `lr_suite_agenda_solicitudes`, y la
+vista de Conversaciones lo muestra arriba de los chats, en **«Pendiente de una persona»**, con el
+botón **Resuelta**. Ese panel solo avisa a quien lo abre, así que un pedido podía quedarse ahí días
+sin que nadie lo viera. Para eso está el correo:
+
+- **Cuándo**: todos los días a las **8:45 a. m. de Lima** (13:45 UTC), lanzado por el cron
+  `lr-suite-agenda-pedidos` de `pg_cron`, que le pide a GitHub que corra
+  `.github/workflows/agenda-pedidos.yml`. No usa el `schedule` de GitHub, que no cumple la hora.
+- **Qué lleva**: los pedidos abiertos que llevan **más de un día** —quién espera, su teléfono, lo que
+  pidió y cuántos días lleva—. Los de tres días o más salen marcados en rojo. Los de las últimas 24
+  horas solo se cuentan al pie.
+- **Si no hay ninguno viejo, no sale correo.** Un aviso diario que casi siempre dice «nada» se deja
+  de leer, y entonces ya no avisa.
+- **El umbral se cambia en `DIAS_AVISO`** (`scripts/correo/agenda-pedidos.mjs`), no en la base: la
+  función de Postgres devuelve todos los pedidos abiertos y el corte lo hace el script.
+- **A quién**: la misma lista que las alertas de gasto (la fila `alertas-gasto` de
+  `lr_suite_notificaciones`, que se edita con la ruedita del panel de Notificaciones), y con la misma
+  clave, que ya vive en el secreto `LR_GASTO_CLAVE`. Es a propósito: el equipo es el mismo y así este
+  correo no necesita ningún secreto nuevo. Si algún día se rota esa clave, hay que acordarse de los
+  dos correos.
+- **El registro del workflow es público**, así que el script imprime cuentas y nada más: ni
+  teléfonos, ni nombres, ni el texto de un pedido, ni los correos del equipo. Lo comprueba
+  `tests/acrm/correo-pedidos-agenda.mjs`.
+- **Se ve en el Control de Automatización**, en la etapa `correos`, como la pieza
+  `correo-agenda-pedidos`. Al terminar, el script anota su corrida con `lr_suite_correo_anotar()`: la
+  del cron solo dice que GitHub aceptó arrancar, esta dice si el correo salió. Un día sin pedidos
+  viejos se anota igual, y como **corrida correcta** —el correo hizo lo que tenía que hacer—, así que
+  lo que pone la pieza en rojo es que el envío se caiga o que el workflow no llegue a anotar nada.
+
+Probar sin enviar: en GitHub, Actions → «Pedidos de la Agenda sin atender» → Run workflow con la
+casilla de simulación marcada; o desde Supabase, `select public.lr_suite_disparar_agenda_pedidos(true);`.
+Para ver el correo armado, `node scripts/correo/agenda-pedidos.mjs --datos datos.json --preview correo.html`.
+
 ## En el Control de Automatización
 
 El asistente también se ve en la vista **Automatización** de Clientes, que es el mapa de todo lo que
@@ -165,6 +203,11 @@ tiene «Ejecutar ahora»: no hay nada que volver a correr.
 
 Una firma inválida no pone nada en rojo: es una petición de fuera que se descartó bien. Queda en la
 bitácora del módulo, no en el Control.
+
+El correo de los pedidos sin atender no va con estas tres, sino en la etapa `correos`, junto a los
+otros avisos de la casa: no recibe datos del dashboard, los saca. Es la pieza
+`correo-agenda-pedidos`, y llega con
+`supabase/migrations/20261208234500_correo_agenda_pedidos_control.sql`.
 
 Para traer al Control lo que ya está en la bitácora (al instalar, o después de un rato sin mirar):
 `select public.lr_suite_agenda_automation_sembrar();`. Anota como mucho una corrida por pieza y no
@@ -214,8 +257,14 @@ supabase functions deploy whatsapp --no-verify-jwt
 supabase functions deploy agenda-panel
 ```
 
-Opcionales: `WHATSAPP_GRAPH_VERSION` (por defecto `v22.0`), `GOOGLE_CALENDARIOS_EXTRA` (otros
-calendarios que también bloquean huecos) y `PANEL_ORIGEN` (origen permitido para el panel).
+Opcionales: `WHATSAPP_GRAPH_VERSION` (por defecto `v22.0`) y `PANEL_ORIGEN` (origen permitido para
+el panel).
+
+Los huecos se miran contra **un solo calendario**: el `calendar_id` de la configuración. Antes se
+miraban también el `primary` de la cuenta que dio el `GOOGLE_REFRESH_TOKEN` y los de
+`GOOGLE_CALENDARIOS_EXTRA`; esa variable ya no se lee y ponerla no hace nada. Se quitó porque
+tapaba horas sin dejar rastro: quien abría el calendario de la agenda lo veía libre y el asistente
+decía que no, porque la reunión estaba en otro calendario que esa pantalla no muestra.
 
 ### 5. Webhook en Meta
 

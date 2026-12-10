@@ -34,9 +34,12 @@ marca; sigue la infraestructura común.
 - `BBDD/README.md`: tablas, RPC y cómo sumar una automatización nueva.
 - `src/modules/agenda/BBDD/agenda-automatizacion.sql`: la etapa `asistente` y sus tres piezas. Vive en
   la Agenda porque es suyo; se ejecuta después de los dos SQL (este y el de la Agenda).
-- `BBDD/correos-automatizacion.sql`: la etapa `correos` y sus dos piezas (las alertas de gasto de las
-  8:30 y el resumen personal de pendientes de la 1 y las 5), más `lr_suite_correo_anotar()`, con la que
-  cada script anota si el correo salió de verdad.
+- `BBDD/correos-automatizacion.sql`: la etapa `correos` y sus tres piezas (las alertas de gasto de las
+  8:30, el resumen personal de pendientes de la 1 y las 5, y los pedidos de la Agenda sin atender de
+  las 8:45), más `lr_suite_correo_anotar()`, con la que cada script anota si el correo salió de verdad.
+  La tercera pieza llegó con `supabase/migrations/20261208234500_correo_agenda_pedidos_control.sql`, que
+  es el mismo SQL: los dos archivos tienen que decir lo mismo, porque ejecutar el del módulo reescribe
+  `lr_suite_correo_anotar()`. Un correo nuevo se añade en los dos sitios, en el mismo commit.
 - La interfaz (`automationModule()` y funciones `automation*`) y sus estilos (`.automation-*`) viven en el
   `index.html`, como el resto de módulos.
 

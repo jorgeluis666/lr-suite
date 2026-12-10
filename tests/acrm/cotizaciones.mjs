@@ -41,7 +41,10 @@ for (const name of [
   '20261109090317_acrm_atribucion_orden_eventos.sql',
   '20261109213000_acrm_embudo_mensajes.sql',
   '20261110010000_acrm_cotizaciones.sql',
-  '20261110020000_acrm_cotizaciones_campos.sql'
+  '20261110020000_acrm_cotizaciones_campos.sql',
+  // La fecha de envío se lee en hora de Lima: sin esto, una cotización del día 1 cae en el mes
+  // anterior y el marcador de más abajo no cuadra.
+  '20261208030000_acrm_fecha_envio_en_hora_de_lima.sql'
 ]) await db.exec(readFileSync('../../supabase/migrations/' + name, 'utf8'));
 
 const user = async (n) => db.exec(`RESET ROLE;SELECT set_config('request.jwt.claim.sub','${uid(n)}',false);SET ROLE authenticated;`);

@@ -19,6 +19,15 @@
 -- horarios se escriben desde el panel.
 --
 -- Ejecutar completo en Supabase > SQL Editor. Es idempotente.
+--
+-- Multicliente: este archivo describe la Agenda de UN negocio, que es como nació. Lo que la hace
+-- por cliente son dos migraciones, 20261209093000_agente_multicliente.sql y
+-- 20261209093100_agente_multicliente_choque_por_cliente.sql, y hay tres sitios de aquí que saben
+-- de ellas y se apartan si ya corrieron: la restricción anti-choque de citas y las funciones
+-- `lr_suite_agenda_huecos` y `lr_suite_agenda_reservar`. Sin esos tres guardas, reinstalar el
+-- módulo dejaría la restricción global otra vez —una cita de un cliente bloqueando la hora de
+-- todos— y dos versiones de la misma función. Lo comprueba tests/acrm/agente-multicliente.mjs,
+-- que ejecuta este archivo, las migraciones y este archivo otra vez.
 -- ============================================================================
 
 -- ── 1. Configuración: horario, tipos de reunión y reglas ───────────────────
@@ -156,8 +165,22 @@ create table if not exists public.lr_suite_agenda_citas (
 );
 
 -- Dos citas confirmadas no pueden pisarse: lo garantiza la base, no el código del bot.
+--
+-- Si la base ya sabe de clientes (migración 20261209093000), esta restricción global NO se toca:
+-- la buena es la de 20261209093100, que lleva el cliente dentro. Volver a ponerla global desde aquí
+-- haría que una cita de un cliente bloqueara esa hora para todos los demás, y reinstalar el módulo
+-- reintroduciría el error en silencio.
 do $cita_choque$
 begin
+  if exists (
+    select 1 from pg_attribute
+    where attrelid = 'public.lr_suite_agenda_citas'::regclass
+      and attname = 'tenant_id' and not attisdropped
+  ) then
+    raise notice 'Citas: la restricción anti-choque la pone 20261209093100 (por cliente). No se toca.';
+    return;
+  end if;
+
   alter table public.lr_suite_agenda_citas
     add constraint lr_suite_agenda_citas_sin_choque
     exclude using gist ((tstzrange(inicio, fin, '[)')) with &&)
@@ -386,6 +409,17 @@ end $huecos$;
 revoke all on function public.lr_suite_agenda_huecos(date, integer, integer) from public, anon;
 grant execute on function public.lr_suite_agenda_huecos(date, integer, integer) to authenticated, service_role;
 
+-- Si la migración del multicliente (20261209093000) ya corrió, la versión buena es la suya, que
+-- recibe `p_tenant`. La de aquí se suelta en el acto: con las dos puestas, una llamada de tres
+-- argumentos sería ambigua y la base la rechazaría con «function is not unique».
+do $huecos_una_sola$
+begin
+  if to_regprocedure('public.lr_suite_agenda_huecos(date, integer, integer, uuid)') is not null then
+    drop function if exists public.lr_suite_agenda_huecos(date, integer, integer);
+    raise notice 'Huecos: manda la versión por cliente de 20261209093000.';
+  end if;
+end $huecos_una_sola$;
+
 -- ── 10. Reservar ───────────────────────────────────────────────────────────
 -- Reserva atómica: si el hueco se ocupó entremedio, la restricción de solapamiento la rechaza y
 -- devuelve { "ok": false, "motivo": "ocupado" } para que el asistente ofrezca otro horario.
@@ -458,6 +492,17 @@ revoke all on function public.lr_suite_agenda_reservar(
 grant execute on function public.lr_suite_agenda_reservar(
   timestamptz, integer, text, text, text, text, text, text, text, jsonb, text, boolean
 ) to authenticated, service_role;
+
+-- Lo mismo que con los huecos: con el multicliente aplicado, la buena es la que recibe `p_tenant`.
+do $reservar_una_sola$
+begin
+  if to_regprocedure('public.lr_suite_agenda_reservar(timestamptz, integer, text, text, text, text, text, text, text, jsonb, text, boolean, uuid)') is not null then
+    drop function if exists public.lr_suite_agenda_reservar(
+      timestamptz, integer, text, text, text, text, text, text, text, jsonb, text, boolean
+    );
+    raise notice 'Reservar: manda la versión por cliente de 20261209093000.';
+  end if;
+end $reservar_una_sola$;
 
 -- ── 11. Mover y cancelar (las usa el panel) ────────────────────────────────
 -- Devuelven el google_event_id para que la función del panel actualice o borre el evento.

@@ -1,0 +1,6 @@
+{
+  "name": "lr-suite-calendar-tests",
+  "private": true,
+  "scripts": {"test": "node --test month-selectors.cjs"},
+  "devDependencies": {"typescript": "5.9.3"}
+}

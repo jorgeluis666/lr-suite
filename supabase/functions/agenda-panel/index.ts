@@ -7,6 +7,7 @@ import { anotar, db, json, secreto } from "../_shared/base.ts";
 import { createClient } from "@supabase/supabase-js";
 import {
   CLASE_TEXTO,
+  comprobarNumeroEnMeta,
   crearPlantilla,
   enviarMedia,
   enviarPlantilla,
@@ -28,6 +29,11 @@ import {
   leerEstandares,
   marcarConversacion,
 } from "../_shared/datos.ts";
+// El panel lo usa hoy el equipo de Lima Retail, así que todo lo que lee y escribe es del cliente
+// cero. El día que entre aquí el panel del cliente, esto tiene que salir de la pertenencia de su
+// sesión (lr_agente_tenant_actual()) y no de una constante: es el sitio donde un filtro mal puesto
+// le enseñaría a un cliente las conversaciones de otro.
+import { clienteCero } from "../_shared/cliente.ts";
 import { borrarEvento, crearEvento, moverEvento, ocupado, pisa } from "../_shared/google.ts";
 import { responder, type Contexto } from "../_shared/asistente.ts";
 
@@ -69,12 +75,27 @@ async function quien(peticion: Request): Promise<string | null> {
   return correo;
 }
 
+// El mismo cliente de arriba, pero devuelto para poder llamar a una función SQL **como quien
+// llama** y no como la service_role. Importa para el alta de un cliente: la comprobación de quién
+// da de alta vive dentro de `lr_agente_alta_cliente()` y se apoya en `auth.uid()`. Si se llamara
+// con la service_role, `auth.uid()` sería nulo, la guarda de la base no comprobaría nada y la
+// autorización quedaría solo en esta función. Así la comprueban las dos, y la de la base es la que
+// sigue en pie el día que alguien se equivoque aquí.
+function comoQuienLlama(peticion: Request) {
+  const autorizacion = peticion.headers.get("authorization") ?? "";
+  return createClient(secreto("SUPABASE_URL"), secreto("SUPABASE_ANON_KEY"), {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: autorizacion } },
+  });
+}
+
 async function contexto(waId: string, nombre: string | null = null): Promise<Contexto> {
+  const cliente = await clienteCero();
   const [config, estandares, conocimiento, criterios] = await Promise.all([
-    leerConfig(),
-    leerEstandares(),
-    leerConocimiento(),
-    leerCriterios(),
+    leerConfig(cliente),
+    leerEstandares(cliente),
+    leerConocimiento(cliente),
+    leerCriterios(cliente),
   ]);
   return {
     conversacion: {
@@ -114,6 +135,98 @@ Deno.serve(async (peticion) => {
   const accion = String(cuerpo.accion || "");
 
   try {
+    // ── Dar de alta a un cliente ──────────────────────────────────────────
+    // El orden importa y es el motivo de que esto viva en una Edge Function y no en la pantalla:
+    // primero se le pregunta a Meta si el número y el token existen y van juntos, y solo si
+    // contesta que sí se escribe la fila. Al revés —guardar y ya veremos— produce un cliente cuyo
+    // bot nace muerto, y eso no se descubre hasta que un consumidor escribe y nadie le contesta.
+    //
+    // El token llega aquí desde el navegador por HTTPS, se usa dos veces —preguntar a Meta y
+    // escribirlo— y no se anota en ninguna parte. Lo que va a la bitácora es el motivo que devuelve
+    // Meta, que no lo contiene.
+    if (accion === "alta_cliente") {
+      const campos = {
+        clave: String(cuerpo.clave || "").trim(),
+        nombre: String(cuerpo.nombre || "").trim(),
+        phone_number_id: String(cuerpo.phone_number_id || "").trim(),
+        waba_id: String(cuerpo.waba_id || "").trim(),
+        numero: String(cuerpo.numero || "").trim(),
+        negocio_nombre: String(cuerpo.negocio_nombre || "").trim(),
+        negocio_servicios: String(cuerpo.negocio_servicios || "").trim(),
+        asesor_nombre: String(cuerpo.asesor_nombre || "").trim(),
+        cita_nombre: String(cuerpo.cita_nombre || "").trim(),
+        admin_email: String(cuerpo.admin_email || "").trim(),
+      };
+      const token = String(cuerpo.token || "").trim();
+
+      if (!campos.clave || !campos.phone_number_id || !token) {
+        return respuesta({ error: "Faltan la clave del cliente, el número o el token." }, 400);
+      }
+
+      const enMeta = await comprobarNumeroEnMeta(campos.phone_number_id, token);
+      if (!enMeta.ok) {
+        // No se guarda nada. El motivo se devuelve para que la pantalla lo muestre tal cual: es el
+        // que distingue «token vencido» de «ese token es de otro número».
+        await anotar("info", "panel", "el alta no pasó la comprobación de Meta", {
+          phone_number_id: campos.phone_number_id,
+          motivo: enMeta.motivo,
+          por: correo,
+        });
+        return respuesta({ error: `Meta no acepta ese número con ese token: ${enMeta.motivo}` }, 400);
+      }
+
+      // Como quien llama, no como la service_role: ver comoQuienLlama().
+      const { data, error } = await comoQuienLlama(peticion).rpc("lr_agente_alta_cliente", {
+        p_clave: campos.clave,
+        p_nombre: campos.nombre || campos.clave,
+        p_phone_number_id: campos.phone_number_id,
+        p_waba_id: campos.waba_id,
+        p_numero: campos.numero || enMeta.numero || "",
+        p_token: token,
+        p_negocio_nombre: campos.negocio_nombre,
+        p_negocio_servicios: campos.negocio_servicios,
+        p_asesor_nombre: campos.asesor_nombre,
+        p_cita_nombre: campos.cita_nombre,
+        p_admin_email: campos.admin_email,
+      });
+      if (error) return respuesta({ error: error.message }, 400);
+
+      await anotar("info", "panel", "cliente dado de alta", {
+        clave: campos.clave,
+        phone_number_id: campos.phone_number_id,
+        numero_en_meta: enMeta.numero ?? null,
+        por: correo,
+      });
+      return respuesta({
+        ok: true,
+        tenant_id: data,
+        numero: enMeta.numero ?? null,
+        nombre_en_meta: enMeta.nombre ?? null,
+      });
+    }
+
+    // Cambiar el token de un número ya dado de alta. Se comprueba contra Meta igual que en el alta:
+    // escribir un token que no sirve encima de uno que sí servía deja al cliente mudo.
+    if (accion === "rotar_token") {
+      const phoneNumberId = String(cuerpo.phone_number_id || "").trim();
+      const token = String(cuerpo.token || "").trim();
+      if (!phoneNumberId || !token) return respuesta({ error: "Falta el número o el token." }, 400);
+
+      const enMeta = await comprobarNumeroEnMeta(phoneNumberId, token);
+      if (!enMeta.ok) {
+        return respuesta({ error: `Meta no acepta ese número con ese token: ${enMeta.motivo}` }, 400);
+      }
+
+      const { error } = await comoQuienLlama(peticion).rpc("lr_agente_rotar_token", {
+        p_phone_number_id: phoneNumberId,
+        p_token: token,
+      });
+      if (error) return respuesta({ error: error.message }, 400);
+
+      await anotar("info", "panel", "token cambiado", { phone_number_id: phoneNumberId, por: correo });
+      return respuesta({ ok: true });
+    }
+
     if (accion === "sincronizar_agenda") {
       const desde = cuerpo.desde == null ? null : String(cuerpo.desde);
       if (desde && !/^\d{4}-\d{2}-\d{2}$/.test(desde)) return respuesta({error:"Fecha inválida"},400);
@@ -122,7 +235,7 @@ Deno.serve(async (peticion) => {
       });
       const {data,error}=await client.rpc("lr_suite_agenda_resumen",{p_desde:desde,p_dias:Math.min(60,Math.max(1,Number(cuerpo.dias)||7)),p_chats:40});
       if(error) throw new Error(error.message);
-      const config=await leerConfig();
+      const config=await leerConfig(await clienteCero());
       return respuesta({ok:true,resumen:await sincronizarCalendarios(data,config.calendar_id)});
     }
 
@@ -210,12 +323,12 @@ Deno.serve(async (peticion) => {
       const texto = String(cuerpo.texto || "").trim();
       if (!waId || !texto) return respuesta({ error: "faltan wa_id o texto" }, 400);
 
-      const id = await enviarTexto(waId, texto);
-      await guardarMensajePropio(waId, texto, "equipo", id, correo);
+      const id = await enviarTexto(await clienteCero(), waId, texto);
+      await guardarMensajePropio(await clienteCero(), waId, texto, "equipo", id, correo);
       // Y en el hilo del lead, con el nombre de quien lo escribió: si no, en el CRM parece que
       // nadie le contestó.
-      await anotarDelEquipoEnAcrm(waId, texto, correo);
-      await marcarConversacion(waId, { atencion: null });
+      await anotarDelEquipoEnAcrm(await clienteCero(), waId, texto, correo);
+      await marcarConversacion(await clienteCero(), waId, { atencion: null });
       await anotar("info", "panel", "mensaje enviado a mano", { por: correo }, waId);
       return respuesta({ ok: true, wa_message_id: id });
     }
@@ -256,16 +369,16 @@ Deno.serve(async (peticion) => {
       }
 
       const clase = claseDeMime(mime, nombre);
-      const mediaId = await subirMediaAMeta(bytes, mime || "application/octet-stream", nombre);
-      const id = await enviarMedia(waId, clase, mediaId, pie, nombre);
+      const mediaId = await subirMediaAMeta(await clienteCero(), bytes, mime || "application/octet-stream", nombre);
+      const id = await enviarMedia(await clienteCero(), waId, clase, mediaId, pie, nombre);
 
       const ruta = await guardarMedia(waId, id || crypto.randomUUID(), bytes, mime, nombre, "panel");
       const texto = pie || `(${clase})`;
       const adjunto = { clase, ruta, mime, archivo: nombre, bytes: bytes.byteLength };
-      await guardarMensajePropio(waId, texto, "equipo", id, correo, adjunto);
+      await guardarMensajePropio(await clienteCero(), waId, texto, "equipo", id, correo, adjunto);
       // En el hilo del lead del CRM va contado con palabras: ahí no se pintan adjuntos.
-      await anotarDelEquipoEnAcrm(waId, pie ? `${pie} (${clase})` : `Le envió ${CLASE_TEXTO[clase]}`, correo);
-      await marcarConversacion(waId, { atencion: null });
+      await anotarDelEquipoEnAcrm(await clienteCero(), waId, pie ? `${pie} (${clase})` : `Le envió ${CLASE_TEXTO[clase]}`, correo);
+      await marcarConversacion(await clienteCero(), waId, { atencion: null });
       await anotar("info", "panel", "archivo enviado a mano", { por: correo, clase }, waId);
       return respuesta({ ok: true, wa_message_id: id, clase, ruta });
     }
@@ -303,13 +416,13 @@ Deno.serve(async (peticion) => {
         );
       }
 
-      const id = await enviarPlantilla(waId, elegida.nombre, elegida.idioma, variables.slice(0, elegida.variables));
+      const id = await enviarPlantilla(await clienteCero(), waId, elegida.nombre, elegida.idioma, variables.slice(0, elegida.variables));
       // En el hilo se guarda el texto que recibió el cliente, no el nombre técnico: quien abra la
       // conversación mañana tiene que poder leer lo que se envió.
       const texto = plantillaRellenada(elegida, variables);
-      await guardarMensajePropio(waId, texto, "equipo", id, correo);
-      await anotarDelEquipoEnAcrm(waId, texto, correo);
-      await marcarConversacion(waId, { atencion: null });
+      await guardarMensajePropio(await clienteCero(), waId, texto, "equipo", id, correo);
+      await anotarDelEquipoEnAcrm(await clienteCero(), waId, texto, correo);
+      await marcarConversacion(await clienteCero(), waId, { atencion: null });
       await anotar("info", "panel", "plantilla enviada", { por: correo, plantilla: elegida.nombre }, waId);
       return respuesta({ ok: true, wa_message_id: id, texto });
     }
@@ -399,6 +512,7 @@ Deno.serve(async (peticion) => {
         try {
           if (i > 0) await new Promise((listo) => setTimeout(listo, 1200));
           const waMessageId = await enviarPlantilla(
+            await clienteCero(),
             String(data.telefono),
             elegida.nombre,
             elegida.idioma,
@@ -432,7 +546,7 @@ Deno.serve(async (peticion) => {
       const waId = String(cuerpo.wa_id || "");
       const estado = cuerpo.estado === "humano" ? "humano" : "bot";
       if (!waId) return respuesta({ error: "falta wa_id" }, 400);
-      await marcarConversacion(waId, { estado, ...(estado === "bot" ? { atencion: null } : {}) });
+      await marcarConversacion(await clienteCero(), waId, { estado, ...(estado === "bot" ? { atencion: null } : {}) });
       await anotar("info", "panel", `conversación en modo ${estado}`, { por: correo }, waId);
       return respuesta({ ok: true, estado });
     }
@@ -449,7 +563,7 @@ Deno.serve(async (peticion) => {
 
     // ── Huecos (para el selector del panel) ───────────────────────────────
     if (accion === "huecos") {
-      const config = await leerConfig();
+      const config = await leerConfig(await clienteCero());
       const duracion = Number(cuerpo.duracion_min ?? config.duracion_default_min);
       const { data, error } = await db().rpc("lr_suite_agenda_huecos", {
         p_desde: cuerpo.desde ?? null,
@@ -472,7 +586,7 @@ Deno.serve(async (peticion) => {
 
     // ── Citas: la base manda y Google Calendar refleja ────────────────────
     if (accion === "crear_cita") {
-      const config = await leerConfig();
+      const config = await leerConfig(await clienteCero());
       const duracion = Number(cuerpo.duracion_min ?? config.duracion_default_min);
       const inicio = String(cuerpo.inicio || "");
       if (!Date.parse(inicio)) return respuesta({ error: "inicio inválido" }, 400);
@@ -530,7 +644,7 @@ Deno.serve(async (peticion) => {
     }
 
     if (accion === "mover_cita") {
-      const config = await leerConfig();
+      const config = await leerConfig(await clienteCero());
       const inicio = String(cuerpo.inicio || "");
       if (!cuerpo.cita_id || !Date.parse(inicio)) {
         return respuesta({ error: "faltan cita_id o inicio" }, 400);
@@ -558,7 +672,7 @@ Deno.serve(async (peticion) => {
     }
 
     if (accion === "cancelar_cita") {
-      const config = await leerConfig();
+      const config = await leerConfig(await clienteCero());
       if (!cuerpo.cita_id) return respuesta({ error: "falta cita_id" }, 400);
 
       const { data, error } = await db().rpc("lr_suite_agenda_cancelar", {
@@ -589,7 +703,7 @@ Deno.serve(async (peticion) => {
       // Con wa_id se prueba sobre la conversación real (sin escribirle); sin él, en seco.
       const waId = String(cuerpo.wa_id || "prueba");
       const ctx = { ...(await contexto(waId)), prueba: true };
-      const previos = cuerpo.wa_id ? await historial(waId, 10) : [];
+      const previos = cuerpo.wa_id ? await historial(await clienteCero(), waId, 10) : [];
       // Con qué número de respuesta se prueba. Sirve para ver qué diría pasado el tope sin tener
       // que mantener una conversación de cuatro mensajes: en una conversación real se cuenta
       // sola, aquí se dice. Sobre la conversación real manda lo que haya en el hilo.

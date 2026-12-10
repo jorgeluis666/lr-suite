@@ -40,22 +40,31 @@ jobs:
           node-version: "22"
       - name: Revisar index.html y sus módulos
         run: node scripts/check-index.js
-      - name: Probar vista mensual de Pérdidas y Ganancias
-        run: node --test tests/financial/monthly.cjs
-      - name: Probar fichas y concurrencia de ingreso
-        run: node --test tests/clientes-ingreso.cjs
-      - name: Probar supervisor sin llamadas externas
-        run: node --test tests/clientes-supervisor.mjs
-      - name: Probar guardado del catálogo de agentes
-        run: node --test tests/agentes-guardar.cjs
-      - name: Probar funciones del agente de Pendientes
-        run: node --test tests/pendientes/agente-funciones.mjs
-      - name: Probar cierre y restauración de pendientes
-        run: node --test tests/pendientes/cierre-seguro.mjs tests/pendientes/regresar-no-resucita.mjs
-      - name: Probar recuperación de contraseñas
-        run: node --test tests/usuarios-claves/recovery.test.cjs
-      - name: Probar roles y permisos por módulo
-        run: node --test tests/usuarios-claves/permisos.test.cjs
+      # Todas las de estas carpetas, sin lista a mano. La lista que había aquí nombraba nueve
+      # archivos de los cuarenta que hay en tests/, así que treinta y uno no se corrían nunca y
+      # seis llevaban semanas o meses rotos sin que nada avisara: la CSP (worker-src cambió al
+      # llegar los avisos push), el vídeo privado (media-src ganó el host de Supabase), las tres
+      # de tareas (la identidad pasó a resolverse por la lista de usuarios) y la del cambio de
+      # año, que medía la copia Next retirada en 6d67ecb. Una prueba roja fuera de CI no avisa de
+      # nada: es un archivo, no una prueba. Así una nueva entra sola, y si alguna se pone roja hay
+      # que arreglarla, no sacarla de aquí.
+      - name: Probar todo lo que no necesita instalar nada
+        run: node --test tests/*.cjs tests/*.mjs tests/financial/*.cjs tests/pendientes/*.mjs tests/usuarios-claves/*.cjs
+      # Estas dos carpetas traen su propio package.json, como tests/acrm: una necesita TypeScript
+      # para sacar las funciones del index.html y la otra PGlite, un Postgres de verdad dentro del
+      # proceso. Se instalan donde viven; la del cambio de año se corre desde la raíz, que es donde
+      # está el index.html que lee.
+      - name: Instalar lo que pide la prueba del cambio de año
+        working-directory: tests/calendar
+        run: npm ci
+      - name: Probar el cambio de año
+        run: node --test tests/calendar/month-selectors.cjs
+      - name: Instalar lo que piden las pruebas de Cobranzas
+        working-directory: tests/cobranzas
+        run: npm ci
+      - name: Probar Cobranzas
+        working-directory: tests/cobranzas
+        run: node --test *.test.mjs
 
   crm:
     name: Probar el CRM y el asistente
@@ -71,28 +80,18 @@ jobs:
         working-directory: tests/acrm
         run: npm ci
       # Estas pruebas abren los archivos por ruta relativa, así que solo encuentran nada si se
-      # corren desde su propia carpeta. Van todas las del directorio, no una lista: así una
-      # prueba nueva entra sola y nadie se olvida de añadirla aquí.
+      # corren desde su propia carpeta. Van todas las del directorio, sin lista ni excepciones:
+      # así una prueba nueva entra sola, y si alguna se pone roja hay que arreglarla, no
+      # apartarla. Si algún día hiciera falta apartar una, que sea con su nombre y su porqué
+      # escritos aquí: una exclusión que nadie ve es una prueba que no existe.
       - name: Probar la bandeja, el bot y las notas de voz
         working-directory: tests/acrm
-        run: |
-          # cotizaciones.mjs está roja porque tiene razón: una cotización fechada el día 1 de un
-          # mes no cuenta en ese mes. La fecha de envío se guarda como medianoche UTC y el
-          # marcador corta los meses en hora de Lima, cinco horas después, así que cae en el mes
-          # anterior. Hoy no hay ninguna fila así en la base, pero la habrá en cuanto alguien
-          # importe cotizaciones con su fecha. Sale de aquí cuando se aplique la migración que lo
-          # arregla, no antes: taparla sería perder el único sitio donde esto está dicho.
-          DESFASADAS="cotizaciones.mjs"
-          lista=""
-          for f in *.mjs; do
-            case " $DESFASADAS " in *" $f "*) continue ;; esac
-            lista="$lista $f"
-          done
-          echo "Corriendo:$lista"
-          node --test $lista
-      # Vive en tests/usuarios-claves pero necesita el PGlite de aquí: es la única isla de npm del
-      # repo. Prueba el SQL de los roles y, sobre todo, que las políticas RLS contesten lo mismo
-      # que la pantalla.
+        run: node --test *.mjs
+      # Vive en tests/usuarios-claves, con el resto de su módulo, pero necesita el PGlite de aquí:
+      # es su único uso en el repo fuera de tests/acrm y tests/cobranzas, y no hace falta una
+      # tercera isla de npm para un archivo. Prueba el SQL de los roles y, sobre todo, que las
+      # políticas RLS contesten lo mismo que la pantalla. Por eso no entra en el glob de
+      # «verificar», que corre sin instalar nada.
       - name: Probar el SQL de perfiles y permisos
         working-directory: tests/acrm
         run: node --test ../usuarios-claves/perfiles-sql.mjs

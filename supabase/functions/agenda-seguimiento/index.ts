@@ -13,6 +13,7 @@
 // exige un pase de un solo uso que solo da la base a quien tenga el token de base de datos.
 import { anotar, corrida, db, json, secreto } from "../_shared/base.ts";
 import { enviarTexto } from "../_shared/whatsapp.ts";
+import { clienteCero, type Cliente } from "../_shared/cliente.ts";
 import {
   anotarEnAcrm,
   guardarMensajePropio,
@@ -45,13 +46,13 @@ type Pendiente = {
 // pedirle al modelo que hable.
 const TURNO = "(El sistema pide retomar esta conversación.)";
 
-async function seguir(p: Pendiente, inicio: number): Promise<"enviado" | "frenado" | "saltado"> {
+async function seguir(p: Pendiente, inicio: number, cliente: Cliente): Promise<"enviado" | "frenado" | "saltado"> {
   const [config, estandares, conocimiento, criterios, lead] = await Promise.all([
-    leerConfig(),
-    leerEstandares(),
-    leerConocimiento(),
-    leerCriterios(),
-    leerLead(p.wa_id),
+    leerConfig(cliente),
+    leerEstandares(cliente),
+    leerConocimiento(cliente),
+    leerCriterios(cliente),
+    leerLead(cliente, p.wa_id),
   ]);
 
   // Los mismos interruptores que callan al asistente lo callan aquí. Un agente apagado que sigue
@@ -60,7 +61,7 @@ async function seguir(p: Pendiente, inicio: number): Promise<"enviado" | "frenad
   const suyo = p.wa_id.replace(/\D/g, "");
   if (config.numeros_permitidos.length && !config.numeros_permitidos.includes(suyo)) return "saltado";
 
-  const previos = await historial(p.wa_id, 20);
+  const previos = await historial(cliente, p.wa_id, 20);
   const conversacion: Conversacion = {
     wa_id: p.wa_id,
     nombre: p.nombre,
@@ -88,7 +89,7 @@ async function seguir(p: Pendiente, inicio: number): Promise<"enviado" | "frenad
   // Eso, como respuesta a una pregunta, vale; como mensaje que sale de la nada después de un día
   // de silencio, es absurdo. Si el filtro no aprobó nada, no se escribe y lo mira una persona.
   if (resultado.veredicto === "frenado" || resultado.transferido || !resultado.texto.trim()) {
-    await marcarConversacion(p.wa_id, { atencion: "validacion" });
+    await marcarConversacion(cliente, p.wa_id, { atencion: "validacion" });
     await anotar("info", "panel", "seguimiento no enviado", {
       motivo: resultado.transferido ? "el borrador transfería" : "el filtro lo frenó",
       observaciones: resultado.observaciones.slice(0, 3),
@@ -98,9 +99,9 @@ async function seguir(p: Pendiente, inicio: number): Promise<"enviado" | "frenad
     return "frenado";
   }
 
-  const waMessageId = await enviarTexto(p.wa_id, resultado.texto);
-  await guardarMensajePropio(p.wa_id, resultado.texto, "asistente", waMessageId);
-  await anotarEnAcrm(p.wa_id, resultado.texto, waMessageId);
+  const waMessageId = await enviarTexto(cliente, p.wa_id, resultado.texto);
+  await guardarMensajePropio(cliente, p.wa_id, resultado.texto, "asistente", waMessageId);
+  await anotarEnAcrm(cliente, p.wa_id, resultado.texto, waMessageId);
   await db().rpc("lr_suite_agenda_seguimiento_anotar", { p_wa_id: p.wa_id });
   await anotar("info", "panel", "seguimiento enviado", {
     horas_callado: p.horas_callado,
@@ -144,7 +145,7 @@ Deno.serve(async (peticion) => {
   // qué permiso tiene sobre el calendario configurado. Es la única forma de saberlo desde fuera,
   // porque el refresh token vive como secreto de Supabase.
   if (cuerpo.diagnostico === true) {
-    const config = await leerConfig();
+    const config = await leerConfig(await clienteCero());
     return json({ ok: true, google: await diagnosticoGoogle(config?.calendar_id || "") });
   }
 
@@ -153,7 +154,7 @@ Deno.serve(async (peticion) => {
   // sin invitar a nadie. Que el permiso diga «writer» y que Google acepte el evento no son lo
   // mismo, y esto es lo segundo.
   if (cuerpo.prueba_calendario === true) {
-    const config = await leerConfig();
+    const config = await leerConfig(await clienteCero());
     const calendario = config?.calendar_id || "";
     if (!calendario) return json({ ok: false, error: "no hay calendario configurado" }, 400);
     const zona = config?.zona_horaria || "America/Lima";
@@ -178,7 +179,7 @@ Deno.serve(async (peticion) => {
 
   // Y deshacerla, para no dejar basura en el calendario de nadie.
   if (typeof cuerpo.borrar_prueba === "string" && cuerpo.borrar_prueba.trim()) {
-    const config = await leerConfig();
+    const config = await leerConfig(await clienteCero());
     const calendario = config?.calendar_id || "";
     if (!calendario) return json({ ok: false, error: "no hay calendario configurado" }, 400);
     await borrarEvento(calendario, cuerpo.borrar_prueba.trim());
@@ -201,9 +202,14 @@ Deno.serve(async (peticion) => {
     }
 
     let enviados = 0, frenados = 0, saltados = 0;
+    // Todo esto es de Lima Retail, y por ahora solo de Lima Retail: este cron lee los pendientes
+    // de todos los clientes a la vez y los atendería con la configuración del cliente cero. El día
+    // que haya un segundo cliente hay que recorrer cliente por cliente, leyendo cada uno su
+    // configuración y su token. Está escrito aquí para que no se descubra en producción.
+    const cliente = await clienteCero();
     for (const pendiente of pendientes) {
       try {
-        const salida = await seguir(pendiente, inicio);
+        const salida = await seguir(pendiente, inicio, cliente);
         if (salida === "enviado") enviados += 1;
         else if (salida === "frenado") frenados += 1;
         else saltados += 1;

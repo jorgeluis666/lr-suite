@@ -74,7 +74,10 @@ vm.runInContext(
     linea('SHEET_MONTH_NAMES'),
     objeto('AGENTES_NOMBRES'),
     objeto('AGENTES_FOTOS'),
-    'let agentesDias = 30; let agentesPanel = null;',
+    // agentesOcupado es la fila que está esperando respuesta del servidor: agentesFilaHtml la
+    // consulta para deshabilitar su interruptor mientras tanto. Sin declararla aquí, el módulo
+    // entero reventaba al pintar la primera fila.
+    'let agentesDias = 30; let agentesPanel = null; let agentesOcupado = null;',
     extraer('monthLabelFor'),
     extraer('badgeTone'),
     extraer('badge'),
@@ -109,6 +112,15 @@ const datos = {
      esfuerzo: 'low', tiene_marco: true, recursos_activos: 2, caracteres: 1200, ultimo: '2026-11-11T09:00:00Z',
      llamadas: 30, entrada: 700000, salida: 20000, cache_lee: 0, busquedas: 7, codigo: 2, costo: 1.6,
      costo_reciente: 1, costo_previo: 0.6, por_dia: [{dia: '2026-11-11', llamadas: 16, costo: 0.6}]},
+    // La transcripción de notas de voz. Desde que la tarifa de Gemini está en la tabla de precios
+    // (9/12/2026), una fila así —cuatro llamadas y costo cero— ya no es lo normal: es la señal de
+    // que el proveedor no devolvió el consumo. Se deja tal cual a propósito, porque es justo el caso
+    // que el tablero tiene que delatar en vez de dejar que se lea como «esto fue gratis».
+    {clave: 'voz', nombre: 'Notas de voz a texto', activo: true, sin_ficha: false,
+     donde: 'WhatsApp', funcion: 'whatsapp', modelo: 'gemini-3.5-transcribe', modelo_real: 'gemini-3.5-transcribe',
+     esfuerzo: null, tiene_marco: false, recursos_activos: 0, caracteres: 0, ultimo: '2026-11-11T08:00:00Z',
+     llamadas: 4, entrada: 0, salida: 0, cache_lee: 0, busquedas: 0, codigo: 0, costo: 0,
+     costo_reciente: 0, costo_previo: 0, por_dia: []},
     {clave: 'reglas', nombre: 'Análisis de reglas', activo: true, sin_ficha: false,
      donde: 'Edge Function', funcion: 'reglas', modelo: 'claude-sonnet-5-5', modelo_real: 'claude-opus-5-5',
      esfuerzo: null, tiene_marco: false, recursos_activos: 0, caracteres: 0, ultimo: '2026-11-10T09:00:00Z',
@@ -148,6 +160,51 @@ const lista = contexto.agentesListaHtml(datos);
 assert.ok(lista.includes('claude-sonnet-5-5'), 'el modelo del agente sale de su última llamada');
 assert.ok(lista.includes('claude-opus-5-5'), 'un agente con otro modelo tiene que delatarse');
 assert.ok(lista.includes('Modelo cambiado'), 'y si no es el de su ficha, el tablero lo avisa');
+
+// ── Un costo en cero que no significa gratis ───────────────────────────────
+// Hasta el 9/12/2026 este aviso decía «Costo sin tarifa» y solo miraba la clave «voz», porque Gemini
+// no estaba en la tabla de precios y su costo se anotaba en cero adrede. Con la tarifa puesta, ese
+// aviso sería falso, y un panel que avisa de un problema resuelto gasta la credibilidad de todos sus
+// avisos.
+//
+// Lo que queda por avisar es el caso que el cálculo hace posible: hubo llamadas y el costo salió
+// cero. Con tarifa, eso solo pasa si el proveedor no devolvió el consumo, y entonces ese cero es
+// indistinguible de una llamada baratísima.
+assert.ok(lista.includes('Costo incompleto'), 'una fila con llamadas y sin costo avisa de que su cero no es gratis');
+// Comparado campo por campo: el array viene de dentro del vm y no comparte prototipo con los de
+// aquí, así que un deepStrictEqual falla aunque el contenido sea idéntico.
+const sinCosto = {clave: 'voz', activo: true, sin_ficha: false, llamadas: 4, costo_reciente: 0, costo_previo: 0};
+const avisoVoz = contexto.agentesAlertas(sinCosto).at(-1);
+assert.equal(avisoVoz[0], 'Costo incompleto', 'el aviso va al final, después de «Al día»');
+assert.equal(avisoVoz[1], '', 'en tono neutro: no es una avería, es una cifra que no se lee igual');
+
+// Y esto es lo que cambió de fondo: el aviso ya no es de un agente ni de un proveedor. Le puede
+// pasar a cualquiera, así que mira la cifra y no el nombre. Si alguien vuelve a atarlo a «voz»,
+// esta aserción se cae.
+assert.equal(
+  contexto.agentesAlertas({clave: 'pendientes', activo: true, sin_ficha: false, llamadas: 30, costo_reciente: 0, costo_previo: 0}).at(-1)[0],
+  'Costo incompleto',
+  'un agente de Claude con llamadas y sin costo tiene el mismo problema y el mismo aviso',
+);
+
+// Y al contrario, que es lo que antes no se podía comprobar: una fila de voz con su costo calculado
+// NO lleva aviso. Mientras el cero era deliberado, esta comprobación no existía.
+assert.ok(
+  contexto.agentesAlertas({clave: 'voz', activo: true, sin_ficha: false, llamadas: 4, costo_reciente: 0.004, costo_previo: 0.002})
+    .every(([texto]) => texto !== 'Costo incompleto'),
+  'con la tarifa puesta, una nota de voz con costo real es una fila normal',
+);
+assert.ok(
+  contexto.agentesAlertas({clave: 'voz', activo: true, sin_ficha: false, llamadas: 0})
+    .every(([texto]) => texto !== 'Costo incompleto'),
+  'sin llamadas no hay nada que aclarar'
+);
+
+// Y la nota del panel: ahora dice que las notas de voz SÍ entran, y de dónde salen las cifras.
+assert.ok(lista.includes('también'), 'la nota del panel dice que el costo incluye las notas de voz');
+assert.ok(lista.includes('no de la factura'),
+  'y que son listas de precios publicadas: sirven para comparar agentes, no para cuadrar el cobro');
+assert.ok(!lista.includes('Costo sin tarifa'), 'y ya no queda rastro del aviso viejo');
 assert.ok(lista.includes('esfuerzo low'), 'el esfuerzo de la última llamada también se ve');
 assert.ok(lista.includes('Pendientes') && lista.includes('Análisis de reglas'), 'cada agente con su nombre de la agencia');
 
@@ -163,8 +220,8 @@ assert.ok(
 // «reglas» no gastó nada en el periodo: ni barras ni pie, que era la raya ploma de lado a lado.
 assert.equal(
   (lista.match(/class="agentes-fila-foto"/g) || []).length,
-  2,
-  'el hueco del dibujo se reserva también en el agente que todavía no tiene uno'
+  3,
+  'el hueco del dibujo se reserva en los tres, también en los dos que todavía no tienen uno'
 );
 assert.equal(
   (lista.match(/class="agentes-fila-pie"/g) || []).length,

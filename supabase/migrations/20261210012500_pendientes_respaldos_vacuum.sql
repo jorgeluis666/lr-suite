@@ -1,0 +1,29 @@
+-- Devolver al disco el espacio muerto de lr_suite_pending_backups. Una sola vez.
+--
+-- Esto NO es un cambio de esquema. Está en supabase/migrations porque el workflow «Aplicar una
+-- migración» solo acepta archivos de esta carpeta, y porque así queda en la historia del
+-- repositorio qué se ejecutó contra la base y cuándo. Volver a ejecutarlo no rompe nada: un
+-- VACUUM FULL sobre una tabla ya compacta no tiene trabajo que hacer.
+--
+-- Por qué hace falta. La tabla ocupaba 42 MB: 208 kB la tabla en sí y el resto su TOAST, donde van
+-- los JSON de cada copia. Las copias vivas pesan unos 2 MB comprimidas. La diferencia es espacio
+-- muerto de las 2 458 filas que el disparador ha borrado desde que la tabla existe, más las 22 que
+-- borró 20261210011500 al bajar el tope a 20. Postgres marca ese espacio como reutilizable —por eso
+-- la tabla llevaba meses estable en 42 MB en vez de creciendo— pero no se lo devuelve al sistema de
+-- archivos: un DELETE nunca encoge el archivo. Reescribirlo pide un VACUUM FULL.
+--
+-- Sin BEGIN/COMMIT, a propósito y al contrario que el resto de las migraciones de este
+-- repositorio: VACUUM no admite ir dentro de una transacción. Se comprobó antes de escribir este
+-- archivo que la API de Supabase no envuelve lo que recibe —un VACUUM normal corrió y contestó
+-- sin error—, así que el workflow sirve. Si algún día dejara de servir, esta única sentencia se
+-- puede pegar en el editor de Supabase: ahí el peligro de siempre es que ejecute solo lo
+-- seleccionado, y con una sola sentencia no hay nada que seleccionar a medias.
+--
+-- El precio: VACUUM FULL toma un bloqueo exclusivo sobre la tabla mientras la reescribe, y a este
+-- tamaño eso es cosa de un segundo. Un guardado de Pendientes que caiga justo en ese instante
+-- espera su turno; no falla. Y necesita sitio temporal para la copia nueva —otros 42 MB— que
+-- devuelve al terminar.
+--
+-- Comprobación: 42 MB antes, unos 2-3 MB después, y las 28 copias intactas.
+
+VACUUM (FULL, ANALYZE) public.lr_suite_pending_backups;

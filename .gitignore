@@ -2,6 +2,11 @@
 
 # dependencies
 /node_modules
+# Y los de las carpetas de pruebas que traen su propio package.json —tests/acrm, tests/cobranzas,
+# tests/calendar—. La regla de arriba solo tapa la raíz: hasta hoy esas tres carpetas salían como
+# sin seguimiento y lo único que las mantenía fuera del repositorio era que nadie hiciera
+# `git add .` con las dependencias instaladas.
+node_modules/
 /.pnp
 .pnp.*
 .yarn/*

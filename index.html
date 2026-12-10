@@ -65,7 +65,7 @@
     <script src="./src/modules/prospeccion/acrm-leads.js?v=14"></script>
     <script src="./src/modules/prospeccion/acrm-rubros.js?v=1"></script>
     <link rel="stylesheet" href="./src/modules/prospeccion/acrm-rubros.css?v=1" />
-    <script src="./src/modules/prospeccion/acrm-mensajes.js?v=12"></script>
+    <script src="./src/modules/prospeccion/acrm-mensajes.js?v=14"></script>
     <link rel="stylesheet" href="./src/modules/prospeccion/acrm-mensajes.css?v=12" />
     <script src="./src/modules/prospeccion/acrm-resegmentar.js?v=1"></script>
     <script src="./src/modules/prospeccion/acrm-tandas.js?v=8"></script>
@@ -2864,6 +2864,67 @@
         outline: 0;
       }
 
+      /* La pregunta de las de parar, para lo que no se puede deshacer. Lo demás no pregunta: se
+         hace y queda el aviso de abajo con «Deshacer». */
+      .pregunta {
+        max-width: 420px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fff;
+        color: var(--ink);
+        padding: 0;
+        box-shadow: 0 18px 44px rgba(15, 23, 42, 0.18);
+      }
+
+      .pregunta::backdrop {
+        background: rgba(15, 23, 42, 0.38);
+      }
+
+      .pregunta form {
+        display: grid;
+        gap: 12px;
+        padding: 20px;
+      }
+
+      .pregunta h2 {
+        margin: 0;
+        font-size: 16px;
+        line-height: 1.35;
+      }
+
+      .pregunta p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.5;
+        white-space: pre-line;
+      }
+
+      .pregunta label {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 13px;
+        cursor: pointer;
+      }
+
+      .pregunta label:hover { border-color: var(--line-soft); background: #f8fafc; }
+      .pregunta label input { margin-top: 2px; }
+
+      .pregunta menu {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin: 4px 0 0;
+        padding: 0;
+      }
+
+      .pregunta .btn.peligro { border-color: #b91c1c; background: #b91c1c; color: #fff; }
+      .pregunta .btn.peligro:hover { border-color: #991b1b; background: #991b1b; }
+
       .undo-toast {
         position: fixed;
         bottom: 24px;
@@ -2879,6 +2940,65 @@
         padding: 10px 12px 10px 16px;
         font-size: 13px;
         box-shadow: 0 12px 26px rgba(15, 23, 42, 0.22);
+      }
+
+      /* El aviso y el cuadro aparecían de golpe, plantados encima de la pantalla sin decir de
+         dónde salían. Con 160 ms basta: lo justo para que el ojo siga de dónde viene la cosa, no
+         para hacer esperar a nadie.
+
+         Solo la entrada. La salida pide JavaScript —hay que esperar a que acabe la animación para
+         quitar el nodo— y eso ya no es pulir, es cambiar cómo funcionan; queda anotado para cuando
+         toque.
+
+         Nada de esto se mueve si el sistema pide menos movimiento, como el robot y el reloj de las
+         subtareas. */
+      @keyframes aviso-entra {
+        from { opacity: 0; transform: translate(-50%, 10px); }
+        to { opacity: 1; transform: translate(-50%, 0); }
+      }
+
+      @keyframes cuadro-entra {
+        from { opacity: 0; transform: scale(0.97); }
+        to { opacity: 1; transform: scale(1); }
+      }
+
+      @keyframes capa-entra {
+        from { opacity: 0; }
+        to { opacity: 1; }
+      }
+
+      /* Y la salida. Lo que se va se apaga antes de irse, en vez de desaparecer de golpe mientras
+         la lista se recoloca debajo del cursor.
+
+         A la altura no se le toca a propósito. Animar el alto es lo que da el salto del que ya
+         hablamos una vez: la fila se apaga en su sitio, y la lista se recoloca después, de una
+         vez, cuando se repinta. pointer-events: none porque lo que se está yendo no se pulsa. */
+      @keyframes salir {
+        to { opacity: 0; transform: translateY(-4px); }
+      }
+
+      .saliendo {
+        animation: salir 150ms ease-in forwards;
+        pointer-events: none;
+      }
+
+      .undo-toast { animation: aviso-entra 160ms ease-out; }
+      .pregunta[open] { animation: cuadro-entra 160ms ease-out; }
+      .pregunta[open]::backdrop { animation: capa-entra 160ms ease-out; }
+
+      @media (prefers-reduced-motion: reduce) {
+        .undo-toast,
+        .pregunta[open],
+        .pregunta[open]::backdrop {
+          animation: none;
+        }
+
+        /* salirSuave() ni siquiera pone la clase si se pide menos movimiento, así que esto es por
+           si alguien la escribe en el marcado: se va, pero sin animarse. */
+        .saliendo {
+          animation: none;
+          opacity: 0;
+        }
       }
 
       .undo-toast button {
@@ -17926,6 +18046,35 @@
         return true;
       }
 
+      // Archivar no borra nada: la marca sale de la lista y queda en «Archivadas» con sus accesos
+      // y su rama de carpetas. Antes lo preguntaba un confirm() cuyo propio texto acababa en «Se
+      // puede restaurar cuando quieras», que es justo la señal de que la pregunta no hacía falta.
+      // Ahora se archiva y queda el aviso con «Deshacer», que hace lo mismo que el botón de
+      // restaurar de la pestaña «Archivadas».
+      //
+      // Se espera a que Supabase conteste antes de ofrecer el deshacer. La pantalla ya se
+      // actualizó sola —guardarClientesArchivadas cambia la lista y repinta antes de guardar—, así
+      // que la espera no se ve; y si el guardado falla, esa función devuelve la lista a como estaba
+      // y lo dice, de modo que ofrecer «Deshacer» ahí sería ofrecer deshacer algo que no pasó.
+      //
+      // Con nombre y fuera del manejador del botón para que se pueda probar: lo hace
+      // tests/archivar-marca.mjs.
+      async function archivarMarcaDeCliente(marca) {
+        if (!(await guardarClientesArchivadas([...clientesArchivadas, marca]))) return false;
+        ofrecerDeshacer({
+          texto: `${marca} está en «Archivadas»`,
+          // La lista se lee al pulsar «Deshacer», no al archivar: entre medias pudo cambiar, y
+          // quitar solo esta marca de la lista de ahora no se lleva por delante lo que haya
+          // archivado alguien más mientras el aviso estaba en pantalla.
+          alDeshacer: () =>
+            guardarClientesArchivadas(clientesArchivadas.filter((nombre) => nombre !== marca)),
+          // Más margen que los seis de una tarea interna: que falte una marca se nota más tarde,
+          // cuando se mira la lista y se la echa en falta.
+          segundos: 10
+        });
+        return true;
+      }
+
       // Anuncios: una fila (clave "ads") con los anuncios de cada marca y mes ya sumados, y la pieza de
       // Drive de cada uno. Hoy son ~12 KB para una marca y un mes. Una lectura por sesion.
       let adsPayload = null;
@@ -19220,6 +19369,15 @@
         };
       }
 
+      // La línea naranja del tablero es para los problemas, no para el trabajo normal. Guardar es
+      // trabajo normal: aparecía y desaparecía en cada tachado y en cada borrado, y como ocupa
+      // sitio, la lista entera daba un salto cada vez. El estado «guardando» no se pierde: sigue
+      // en el icono de la barra de arriba, que cambia sin mover la página, y en su globo de
+      // detalle. Aquí abajo solo se asoma lo que pide hacer algo.
+      function esProblemaDeSincronizacion(tone) {
+        return tone === "warn" || tone === "danger";
+      }
+
       function pendingStatusIcon(tone) {
         if (tone === "busy") return icons.refresh;
         return `<svg class="svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7z"></path>${tone === "ok" ? '<path d="m8 12 3 3 5-6"></path>' : '<path d="M12 8v5"></path><path d="M12 16h.01"></path>'}</svg>`;
@@ -19268,7 +19426,7 @@
         if (toolbarDetail) toolbarDetail.textContent = `${status.label}: ${status.detail}`;
         if (topMessage) {
           topMessage.textContent = status.detail;
-          topMessage.hidden = status.tone === "ok";
+          topMessage.hidden = !esProblemaDeSincronizacion(status.tone);
         }
         if (label) {
           label.className = `pending-sync-label ${status.tone}`;
@@ -20965,10 +21123,12 @@
       }
 
 
+      // Devuelve si de verdad cerró: false cuando no hay tal pendiente, cuando ya se está cerrando
+      // —dos clics seguidos en la papelera— o cuando algo falló por el camino.
       function moveTaskToCompleted(id, action = "completada") {
-        if (!id || closingTaskIds.has(id)) return;
+        if (!id || closingTaskIds.has(id)) return false;
         const index = tasks.findIndex((task, taskIndex) => taskId(task, taskIndex) === id);
-        if (index < 0) return;
+        if (index < 0) return false;
 
         closingTaskIds.add(id);
         const task = tasks[index];
@@ -21015,7 +21175,16 @@
           };
           completedTasks = mergeCompletedTaskHistory(completedTasks, [completedRecord]);
           lastClosedTaskKey = completedRecord.completedRecordId;
-          pendingTaskFeedback = "";
+          // La cuenta de tareas internas la decía el confirm() que había antes de cerrar. Cerrar ya
+          // no pregunta —se deshace desde este mismo aviso, que a diferencia de un toast no
+          // caduca—, así que la cuenta se dice aquí: es la única información que el cuadro del
+          // navegador aportaba de verdad, y no se ve si la tarjeta está plegada.
+          const internas = pendingSubtasks(task);
+          const sinCompletar = internas.filter((item) => normalizeText(item.status) !== "completado").length;
+          pendingTaskFeedback =
+            `«${task[0]}» se ${action === "eliminada" ? "eliminó" : "terminó"} con ` +
+            `${internas.length} ${internas.length === 1 ? "tarea interna" : "tareas internas"}` +
+            `${sinCompletar ? `, ${sinCompletar} sin completar` : ""}.`;
           tasks.splice(index, 1);
           collapsedSubtaskIds.delete(String(id));
           if (editingState.taskId === id) setEditingPresence(null);
@@ -21044,10 +21213,12 @@
             .finally(() => {
               closingTaskIds.delete(id);
             });
+          return true;
         } catch (error) {
           closingTaskIds.delete(id);
           console.error("No se pudo cerrar la tarea:", error);
           window.alert("No se pudo cerrar la tarea. Recarga la pagina e intenta nuevamente.");
+          return false;
         }
       }
 
@@ -21138,30 +21309,20 @@
         }
       }
 
-      function confirmPendingTaskClose(id, action) {
-        const { task } = findPendingTaskById(id);
-        if (!task || closingTaskIds.has(id)) return false;
-        const subtasks = pendingSubtasks(task);
-        const remaining = subtasks.filter((item) => normalizeText(item.status) !== "completado").length;
-        const verb = action === "eliminada" ? "eliminar" : "terminar";
-        return window.confirm(
-          `¿Seguro que quieres ${verb} el pendiente completo «${task[0]}»?\n\n` +
-          `Incluye ${subtasks.length} tareas internas (${remaining} sin completar). El tablero saldrá de Pendientes.\n` +
-          `Podrás recuperarlo con todas sus tareas desde Terminados → Restaurar.\n\n` +
-          `Si fue un error, pulsa Cancelar.`
-        );
-      }
-
+      // Cerrar un pendiente completo no pregunta. Preguntaba con un confirm(), y resultó que
+      // preguntaba de más: el aviso que sale al cerrar ya trae «Deshacer», restaura el tablero con
+      // todas sus tareas y, al contrario que un toast, no caduca. O sea que la Suite pedía permiso
+      // antes Y ofrecía marcha atrás después. Lo que el cuadro sí aportaba era la cuenta de tareas
+      // internas sin completar, y eso ahora lo dice el aviso (ver moveTaskToCompleted).
+      //
+      // Había además un confirmPendingTaskClose() que solo repetía la guarda del doble cierre que
+      // moveTaskToCompleted ya hace por su cuenta, así que se fue con el confirm().
       function completeTask(id) {
-        if (!confirmPendingTaskClose(id, "completada")) return false;
-        moveTaskToCompleted(id, "completada");
-        return true;
+        return moveTaskToCompleted(id, "completada");
       }
 
       function deleteTask(id) {
-        if (!confirmPendingTaskClose(id, "eliminada")) return false;
-        moveTaskToCompleted(id, "eliminada");
-        return true;
+        return moveTaskToCompleted(id, "eliminada");
       }
 
       function handleTaskModuleClick(event) {
@@ -21494,7 +21655,8 @@
           event.preventDefault();
           event.stopPropagation();
           event.stopImmediatePropagation();
-          completeTask(completeButton.dataset.taskId);
+          // La tarjeta se apaga antes de que la lista se repinte sin ella.
+          void salirSuave(completeButton.closest(".task")).then(() => completeTask(completeButton.dataset.taskId));
           return;
         }
 
@@ -21514,7 +21676,7 @@
           event.preventDefault();
           event.stopPropagation();
           event.stopImmediatePropagation();
-          deleteTask(deleteButton.dataset.deleteTask);
+          void salirSuave(deleteButton.closest(".task")).then(() => deleteTask(deleteButton.dataset.deleteTask));
         }
       }
 
@@ -24414,33 +24576,155 @@
         return true;
       }
 
-      // Borrar una tarea interna ya no pide confirm(): se borra al instante y queda unos
-      // segundos un aviso para deshacer. Deshacer la vuelve a crear con un id nuevo, porque
-      // la lapida del id original ya pudo sincronizarse y se fusiona por union.
-      let subtaskUndoTimer = null;
+      // La pregunta de las de parar, para lo que NO se puede deshacer: lo que se va y no vuelve, o
+      // lo que se lleva por delante el trabajo de otra persona. Todo lo demás no pregunta: se hace
+      // y queda el aviso con «Deshacer» de aquí abajo.
+      //
+      // Devuelve null si se cancela y {extra} si se confirma, de modo que
+      // `if (!(await preguntar(…))) return;` se lee igual que el viejo confirm(). `extra` es una
+      // casilla opcional para la pregunta de dentro de la pregunta: antes eso eran dos cuadros del
+      // navegador encadenados, y el segundo salía tapando al primero, así que se contestaba a
+      // ciegas y sin poder volver atrás.
+      //
+      // Un <dialog> de verdad y no un div: el navegador se ocupa de Esc, de encerrar el foco
+      // dentro y de la capa de atrás, que hechos a mano son tres errores de accesibilidad
+      // esperando. El foco empieza en «Cancelar», que es lo que hay que pulsar si uno llegó aquí
+      // sin querer, y Esc cancela igual.
+      //
+      // El texto se pone con textContent y no con innerHTML: aquí entran nombres de leads y de
+      // marcas que vienen de la base, y uno con un «<» no puede romper el cuadro ni meter nada.
+      //
+      // Lo prueba tests/pendientes/preguntar.mjs.
+      function preguntar({ titulo, detalle = "", confirmar = "Borrar", cancelar = "Cancelar", extra = null }) {
+        return new Promise((resolve) => {
+          const dialogo = document.createElement("dialog");
+          dialogo.className = "pregunta";
+          const form = document.createElement("form");
+          form.method = "dialog";
 
-      function offerSubtaskUndo(parentTaskId, subtask, index) {
+          const encabezado = document.createElement("h2");
+          encabezado.textContent = titulo;
+          form.append(encabezado);
+
+          if (detalle) {
+            const parrafo = document.createElement("p");
+            parrafo.textContent = detalle;
+            form.append(parrafo);
+          }
+
+          let casilla = null;
+          if (extra) {
+            const etiqueta = document.createElement("label");
+            casilla = document.createElement("input");
+            casilla.type = "checkbox";
+            casilla.checked = Boolean(extra.marcada);
+            const texto = document.createElement("span");
+            texto.textContent = extra.texto;
+            etiqueta.append(casilla, texto);
+            form.append(etiqueta);
+          }
+
+          const botones = document.createElement("menu");
+          const no = document.createElement("button");
+          no.type = "submit";
+          no.value = "no";
+          no.className = "btn";
+          no.textContent = cancelar;
+          no.autofocus = true;
+          const si = document.createElement("button");
+          si.type = "submit";
+          si.value = "si";
+          si.className = "btn peligro";
+          si.textContent = confirmar;
+          botones.append(no, si);
+          form.append(botones);
+          dialogo.append(form);
+
+          dialogo.addEventListener(
+            "close",
+            () => {
+              const acepto = dialogo.returnValue === "si";
+              const marcada = Boolean(casilla?.checked);
+              dialogo.remove();
+              resolve(acepto ? { extra: marcada } : null);
+            },
+            { once: true }
+          );
+
+          document.body.append(dialogo);
+          dialogo.showModal();
+        });
+      }
+
+      // Un borrado que se puede deshacer no pide confirm(): se borra al instante y queda unos
+      // segundos un aviso con «Deshacer». El cuadro del navegador corta la interfaz y obliga a
+      // decidir antes de ver el resultado; el aviso deja ver el resultado y da marcha atrás.
+      //
+      // Esto nació para las tareas internas y ahora es de toda la Suite. Dos reglas, por si se
+      // usa en otro sitio:
+      //
+      //  1. Solo para lo que de verdad se puede deshacer. Si la acción ya salió de la Suite —un
+      //     mensaje enviado, un evento borrado del calendario del invitado— un «Deshacer» de seis
+      //     segundos es mentira, y eso pide una confirmación de las de parar.
+      //  2. Hay un solo aviso a la vez: si llega otro, el anterior se va y su deshacer se pierde.
+      //     Es a propósito; dos avisos apilados al pie de la pantalla son peores que uno.
+      //
+      // Devuelve la función de cerrar, para quien necesite quitarlo antes de tiempo.
+      // Lo prueba tests/pendientes/aviso-deshacer.mjs.
+      let avisoDeshacerTimer = null;
+
+      // Desvanece algo que se va y devuelve una promesa que se cumple cuando acabó, para repintar
+      // la lista o quitar el nodo después. Quien pide menos movimiento no espera a ninguna
+      // animación: ahí no se pone la clase y vuelve en el acto.
+      //
+      // Se espera con un temporizador y no con animationend a propósito. Si el elemento se queda
+      // sin animación —porque está oculto, porque lo quitaron del documento mientras tanto o
+      // porque el navegador no la corre—, animationend no llega nunca y lo que se estaba borrando
+      // se quedaría a medias para siempre. El temporizador siempre vuelve.
+      //
+      // Lo prueba tests/pendientes/salida-suave.mjs.
+      function salirSuave(elemento, { ms = 150 } = {}) {
+        if (!elemento || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
+        elemento.classList.add("saliendo");
+        return new Promise((listo) => window.setTimeout(listo, ms));
+      }
+
+      function ofrecerDeshacer({ texto, alDeshacer, segundos = 6 }) {
         document.querySelector(".undo-toast")?.remove();
-        window.clearTimeout(subtaskUndoTimer);
+        window.clearTimeout(avisoDeshacerTimer);
         const toast = document.createElement("div");
         toast.className = "undo-toast";
         toast.setAttribute("role", "status");
         const label = document.createElement("span");
-        label.textContent = "Tarea interna borrada";
+        label.textContent = texto;
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = "Deshacer";
         toast.append(label, button);
         document.body.append(toast);
-        const close = () => {
-          window.clearTimeout(subtaskUndoTimer);
-          toast.remove();
+        const cerrar = () => {
+          window.clearTimeout(avisoDeshacerTimer);
+          void salirSuave(toast).then(() => toast.remove());
         };
         button.addEventListener("click", () => {
-          close();
-          restoreDeletedSubtask(parentTaskId, subtask, index);
+          cerrar();
+          alDeshacer();
         });
-        subtaskUndoTimer = window.setTimeout(close, 6000);
+        avisoDeshacerTimer = window.setTimeout(cerrar, segundos * 1000);
+        return cerrar;
+      }
+
+      // Deshacer la vuelve a crear con un id nuevo, porque la lapida del id original ya pudo
+      // sincronizarse y se fusiona por union.
+      //
+      // El nombre se queda tal cual: dos pruebas de Pendientes lo sustituyen por un doble para
+      // medir el borrado sin pintar nada (tests/pendientes/agente-funciones.mjs y
+      // tarea-compartida.mjs). Si algún día se renombra, hay que renombrarlo también ahí.
+      function offerSubtaskUndo(parentTaskId, subtask, index) {
+        ofrecerDeshacer({
+          texto: "Tarea interna borrada",
+          alDeshacer: () => restoreDeletedSubtask(parentTaskId, subtask, index)
+        });
       }
 
       function restoreDeletedSubtask(parentTaskId, subtask, index) {
@@ -25676,11 +25960,11 @@
         });
 
         document.querySelectorAll(".complete").forEach((button) => {
-          button.addEventListener("click", () => completeTask(button.dataset.taskId));
+          button.addEventListener("click", () => void salirSuave(button.closest(".task")).then(() => completeTask(button.dataset.taskId)));
         });
 
         document.querySelectorAll("[data-delete-task]").forEach((button) => {
-          button.addEventListener("click", () => deleteTask(button.dataset.deleteTask));
+          button.addEventListener("click", () => void salirSuave(button.closest(".task")).then(() => deleteTask(button.dataset.deleteTask)));
         });
 
         document
@@ -25893,7 +26177,7 @@
                   <button class="btn board-subtasks-toggle" type="button" data-subtasks-toggle-all aria-label="Minimizar todos los pendientes" title="Minimizar todos los pendientes">−</button>
                 </div>
               </div>
-              <p class="pending-sync-message pending-sync-top-message" id="pendingSyncTopMessage" ${syncStatus.tone === "ok" ? "hidden" : ""}>${escapeHtml(syncStatus.detail)}</p>
+              <p class="pending-sync-message pending-sync-top-message" id="pendingSyncTopMessage" ${esProblemaDeSincronizacion(syncStatus.tone) ? "" : "hidden"}>${escapeHtml(syncStatus.detail)}</p>
               <div class="tasks">
 
                 ${
@@ -27914,15 +28198,8 @@
 
         document.querySelectorAll("[data-client-archive]").forEach((button) => {
           button.addEventListener("click", () => {
-            const marca = button.dataset.clientArchive;
-            if (
-              !window.confirm(
-                `¿Archivar ${marca}?\n\nSale de la lista de clientes y queda guardada en «Archivadas», con sus accesos y su rama de carpetas. Se puede restaurar cuando quieras.`
-              )
-            ) {
-              return;
-            }
-            guardarClientesArchivadas([...clientesArchivadas, marca]);
+            // La tarjeta de la marca se apaga mientras se guarda que queda archivada.
+            void salirSuave(button.closest("[data-client-card]")).then(() => archivarMarcaDeCliente(button.dataset.clientArchive));
           });
         });
 
@@ -29547,7 +29824,8 @@
         { id: "asistente-agenda", stage: "asistente", name: "Asistente de la agenda", status: "activo", cadence: "semanal", description: "Redacta la respuesta, la pasa por el filtro de estándares y la envía por WhatsApp." },
         { id: "asistente-calendar", stage: "asistente", name: "Reuniones en Google Calendar", status: "activo", cadence: "semanal", description: "Crea el evento y el enlace de Meet cuando el asistente cierra una reunión." },
         { id: "correo-gasto", stage: "correos", name: "Alertas de gasto (8:30 a. m.)", status: "activo", cadence: "diaria", cronJob: "lr-suite-alertas-gasto", description: "Todos los días a las 8:30, pg_cron le pide a GitHub que mande por correo las mismas alertas que da la campana: pacing por marca y saltos del gasto diario." },
-        { id: "correo-pendientes", stage: "correos", name: "Resumen personal de pendientes (1 y 5 p. m.)", status: "activo", cadence: "diaria", cronJob: "lr-suite-resumen-persona", description: "De lunes a viernes, a la 1 y a las 5, cada persona recibe su control: lo que cerró hoy, lo que lleva en el mes y lo que le queda abierto o vencido." }
+        { id: "correo-pendientes", stage: "correos", name: "Resumen personal de pendientes (1 y 5 p. m.)", status: "activo", cadence: "diaria", cronJob: "lr-suite-resumen-persona", description: "De lunes a viernes, a la 1 y a las 5, cada persona recibe su control: lo que cerró hoy, lo que lleva en el mes y lo que le queda abierto o vencido." },
+        { id: "correo-agenda-pedidos", stage: "correos", name: "Pedidos de la Agenda sin atender (8:45 a. m.)", status: "activo", cadence: "diaria", cronJob: "lr-suite-agenda-pedidos", description: "Todos los días a las 8:45, pg_cron le pide a GitHub que avise por correo de los pedidos que el asistente de WhatsApp dejó en la bandeja de la Agenda y llevan más de un día esperando. Si no hay ninguno viejo, no manda correo." }
       ];
       // salud -> [texto, clase del badge, gravedad]
       const AUTOMATION_HEALTH = {
@@ -30546,7 +30824,8 @@
       const AGENDA_VISTAS = [
         ["agenda", "Agenda"],
         ["chats", "Conversaciones"],
-        ["reglas", "Horario y reserva"]
+        ["reglas", "Horario y reserva"],
+        ["alta", "Alta de cliente"]
       ];
       const AGENDA_DIAS_SEMANA = [
         ["1", "Lunes"], ["2", "Martes"], ["3", "Miércoles"], ["4", "Jueves"],
@@ -30554,6 +30833,10 @@
       ];
 
       let agendaVista = "agenda";
+      // Lo que se escribió en el formulario del alta, menos el token: ese no se guarda en ningún
+      // sitio del navegador. Se lee del campo en el momento de enviar y el campo se vacía después.
+      let agendaAlta = null;
+      let agendaAltaHecha = null;
       let agendaResumen = null;
       let agendaCargado = false;
       let agendaCargando = false;
@@ -31393,6 +31676,95 @@
           </div>`;
       }
 
+      // ── Alta de un cliente ───────────────────────────────────────────────
+      // Esta pantalla vive dentro del módulo Agenda, que ya está detrás de hasSuiteAccess(): solo
+      // Jorge Luis y Diego. No se pone en Agentes IA porque ahí vive el guion, no los clientes.
+      //
+      // Las cuatro frases de la identidad son obligatorias y el formulario lo dice: sin ellas el
+      // bot del cliente nuevo se presentaría como Lima Retail ante los consumidores de otro
+      // negocio. La base las exige también —no se confía en esta pantalla—, pero avisar aquí evita
+      // el viaje.
+      const AGENDA_ALTA_CAMPOS = [
+        ["clave", "Clave del cliente", "clinica-sur", "Minúsculas, números y guiones. Identifica al cliente en la base y no se puede cambiar después."],
+        ["nombre", "Nombre del negocio", "Clínica Sur", "Como se le llama por dentro, para las listas del equipo."],
+        ["phone_number_id", "phone_number_id de Meta", "109876543210987", "El identificador del número en Meta, no el número de teléfono."],
+        ["waba_id", "WABA id", "", "La cuenta de WhatsApp Business a la que pertenece el número."],
+        ["numero", "Número visible", "+51 999 000 777", "Solo para mostrarlo. Si se deja vacío se toma el que diga Meta."],
+        ["admin_email", "Correo de quien contrató", "ana@clinicasur.pe", "A quién avisar del tope. No le crea cuenta: el panel del cliente es una fase posterior."]
+      ];
+      const AGENDA_ALTA_IDENTIDAD = [
+        ["negocio_nombre", "Cómo se presenta el bot", "Clínica Sur", "La frase con la que saluda. Sin esto diría «Agencia Lima Retail»."],
+        ["negocio_servicios", "Qué ofrece", "Odontología, Ortodoncia, Implantes", "Sin esto ofrecería Google Ads y Meta Ads."],
+        ["asesor_nombre", "A quién pasa la conversación", "Ana", "Sin esto diría que pasa con Diego."],
+        ["cita_nombre", "Cómo se llama la cita", "cita de evaluación", "Sin esto ofrecería una «llamada de exploración de 30 minutos»."]
+      ];
+
+      function agendaAltaCampoHtml([id, etiqueta, ejemplo, ayuda]) {
+        const valor = agendaAlta?.[id] ?? "";
+        return `
+          <label class="agenda-field">
+            <span>${escapeHtml(etiqueta)}</span>
+            <input class="agenda-input" type="text" data-agenda-alta="${id}" value="${escapeHtml(valor)}" placeholder="${escapeHtml(ejemplo)}" />
+            <small class="clients-sub">${escapeHtml(ayuda)}</small>
+          </label>`;
+      }
+
+      function agendaVistaAltaHtml() {
+        if (agendaAltaHecha) {
+          return `
+            <div class="panel">
+              <div class="panel-head"><strong>Cliente dado de alta</strong></div>
+              <p class="agenda-estado">
+                ${escapeHtml(agendaAltaHecha.clave)} quedó dado de alta y su número ya contesta.
+                ${agendaAltaHecha.numero ? "Meta lo reconoce como " + escapeHtml(agendaAltaHecha.numero) + "." : ""}
+                ${agendaAltaHecha.nombre_en_meta ? "Nombre verificado: " + escapeHtml(agendaAltaHecha.nombre_en_meta) + "." : ""}
+              </p>
+              <p class="clients-sub">
+                Nadie del cliente puede entrar todavía: el alta no crea usuarios, y el panel del
+                cliente es una fase posterior. Mientras tanto sus conversaciones se atienden desde
+                aquí, en Conversaciones.
+              </p>
+              <button class="btn" type="button" data-agenda-accion="alta-otro">Dar de alta a otro</button>
+            </div>`;
+        }
+        return `
+          <div class="panel">
+            <div class="panel-head"><strong>Quién es el cliente</strong></div>
+            <div class="agenda-form">
+              ${AGENDA_ALTA_CAMPOS.map(agendaAltaCampoHtml).join("")}
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><strong>Cómo habla su bot</strong></div>
+            <p class="clients-sub">
+              Las cuatro son obligatorias. Sin ellas el bot de este cliente se presentaría como
+              Lima Retail ante los consumidores de otro negocio.
+            </p>
+            <div class="agenda-form">
+              ${AGENDA_ALTA_IDENTIDAD.map(agendaAltaCampoHtml).join("")}
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><strong>Su token de WhatsApp</strong></div>
+            <p class="clients-sub">
+              Antes de guardar se le pregunta a Meta si este token sirve para ese número. Si no
+              sirve, no se guarda nada: un token mal copiado dejaría al cliente sin bot y nadie se
+              enteraría hasta que alguien le escribiera.
+            </p>
+            <p class="clients-sub">
+              <strong>No se puede volver a ver.</strong> Queda guardado donde ni el navegador ni
+              esta pantalla pueden leerlo. Para cambiarlo se escribe otro, no se consulta el que hay.
+            </p>
+            <div class="agenda-form">
+              <label class="agenda-field">
+                <span>Token</span>
+                <input class="agenda-input" type="password" id="agendaAltaToken" autocomplete="off" spellcheck="false" placeholder="EAAG…" />
+              </label>
+            </div>
+            <button class="btn" type="button" data-agenda-accion="alta-guardar">Comprobar con Meta y dar de alta</button>
+          </div>`;
+      }
+
       function agendaModule() {
         if (!agendaCargado && !agendaCargando) { agendaCalendarioConfigurar(); cargarAgendaResumen(); }
         if (agendaVista === "reglas" && !agendaConfig) cargarAgendaConfig();
@@ -31419,7 +31791,9 @@
               ? agendaVistaChatsHtml()
               : agendaVista === "reglas"
                 ? agendaVistaReglasHtml()
-                : agendaVistaAgendaHtml()}
+                : agendaVista === "alta"
+                  ? agendaVistaAltaHtml()
+                  : agendaVistaAgendaHtml()}
           </section>
         `);
 
@@ -31449,6 +31823,46 @@
         agendaAviso = "";
 
         try {
+          if (accion === "alta-otro") { agendaAltaHecha = null; agendaAlta = null; agendaModule(); return; }
+
+          if (accion === "alta-guardar") {
+            // Se recoge del DOM, no de un estado que se fuera arrastrando: lo que vale es lo que
+            // está escrito en la pantalla ahora.
+            const campos = {};
+            document.querySelectorAll("[data-agenda-alta]").forEach((campo) => {
+              campos[campo.dataset.agendaAlta] = campo.value.trim();
+            });
+            agendaAlta = campos;
+
+            const faltan = [...AGENDA_ALTA_IDENTIDAD, ["clave","Clave del cliente"], ["phone_number_id","phone_number_id de Meta"]]
+              .filter(([id]) => !campos[id])
+              .map(([, etiqueta]) => etiqueta);
+            const campoToken = document.getElementById("agendaAltaToken");
+            const token = campoToken?.value.trim() || "";
+            if (!token) faltan.push("Token");
+            if (faltan.length) {
+              agendaAviso = "Falta rellenar: " + faltan.join(", ") + ".";
+              agendaModule();
+              return;
+            }
+
+            boton.disabled = true;
+            boton.textContent = "Preguntando a Meta…";
+            try {
+              const salida = await agendaLlamar("alta_cliente", { ...campos, token });
+              // El token se va de la pantalla y de la memoria en cuanto se usa. No se guarda en
+              // agendaAlta ni en ninguna otra parte: la tabla donde quedó no se puede leer, y
+              // dejarlo aquí sería la copia que sí se puede.
+              if (campoToken) campoToken.value = "";
+              agendaAltaHecha = { clave: campos.clave, numero: salida?.numero, nombre_en_meta: salida?.nombre_en_meta };
+              agendaAlta = null;
+            } finally {
+              boton.disabled = false;
+            }
+            agendaModule();
+            return;
+          }
+
           if (accion === "cal-vista" || accion === "cal-nav" || accion === "cal-hoy" || accion === "ir-dia") {
             if (accion === "cal-vista") agendaCalendarioVista = boton.dataset.valor;
             if (accion === "ir-dia") { agendaCalendarioVista = "dia"; agendaCalendarioFecha = boton.dataset.fecha; }
@@ -32275,7 +32689,14 @@
           acrmLeadAviso("Elige primero la plantilla que quieres borrar.", true);
           return;
         }
-        if (!window.confirm(`¿Borrar la plantilla «${plantilla.nombre}»? Desaparece para todo el equipo.`)) return;
+        if (
+          !(await preguntar({
+            titulo: `¿Borrar la plantilla «${plantilla.nombre}»?`,
+            detalle: "Desaparece para todo el equipo, no solo para ti. No se puede deshacer."
+          }))
+        ) {
+          return;
+        }
         try {
           acrmLeads.plantillas = await window.LRACRMPlantillas.borrar(ensureSharedPendingClient(), id, { quien: currentSuiteUserName() });
           acrmLeadAviso(`Plantilla «${plantilla.nombre}» borrada.`);
@@ -32820,7 +33241,8 @@
         await acrmLeadsCargar({ desdeCero: false, conResumen: true });
       }
 
-      async function acrmLeadAbrir(captura, { conservarFormulario = false } = {}) {
+      // sinHilo: no vuelvas a pedir los mensajes. Lo piden los cambios que no escriben ninguno.
+      async function acrmLeadAbrir(captura, { conservarFormulario = false, sinHilo = false } = {}) {
         // Releer el mismo lead (después de aplicar algo) no vacía el hilo ni cierra lo que estaba abierto.
         const mismo = acrmLeads.abierto === captura;
         acrmLeads.abierto = captura;
@@ -32835,11 +33257,23 @@
         void acrmLeadTomar(lead);
         const telefonoLead = lead ? acrmLeadCotizacion(lead)?.telefono || (lead.telefono ? `+${lead.telefono}` : "") : "";
         const claveWa = window.LRACRMLeads.claveWhatsapp?.(captura, telefonoLead) || "";
+        // Los mensajes son lo más caro de la ficha: el hilo trae 20 y la conversación de WhatsApp
+        // hasta 60. Hasta aquí se volvían a pedir después de CADA cambio, y la mayoría no escribe
+        // ningún mensaje: cambiar la etapa, corregir un correo, agregar un hito, devolver el lead a
+        // «Sin tocar» o tomarle la conversación al bot. En esos casos los mensajes que ya están en
+        // pantalla son exactamente los mismos que volverían, así que se quedan.
+        //
+        // Solo cuando se reabre el MISMO lead y el hilo ya está cargado. Abrir otro lead, o uno sin
+        // hilo todavía, pide los mensajes igual que siempre, y quien escribe uno —registrar un
+        // contacto, enviar por WhatsApp, cumplir un hito con mensaje— no pasa por aquí.
+        const releerMensajes = !(sinHilo && mismo && Array.isArray(acrmLeads.hilo));
         const [hilo, detalle, bot, chat] = await Promise.allSettled([
-          window.LRACRMLeads.hilo(client, captura),
+          releerMensajes ? window.LRACRMLeads.hilo(client, captura) : Promise.resolve(acrmLeads.hilo),
           lead ? window.LRACRMLeads.detalle(client, lead) : Promise.reject(new Error("el lead ya no está en la lista")),
           claveWa && window.LRACRMLeads.botEstado ? window.LRACRMLeads.botEstado(client, claveWa) : Promise.resolve(null),
-          claveWa && window.LRACRMLeads.chatWhatsapp ? window.LRACRMLeads.chatWhatsapp(client, window.LRACRMLeads.waDe(telefonoLead) || window.LRACRMLeads.telefonoDe(captura)) : Promise.resolve(null)
+          releerMensajes && claveWa && window.LRACRMLeads.chatWhatsapp
+            ? window.LRACRMLeads.chatWhatsapp(client, window.LRACRMLeads.waDe(telefonoLead) || window.LRACRMLeads.telefonoDe(captura))
+            : Promise.resolve(acrmLeads.chat?.captura === captura ? acrmLeads.chat.mensajes : null)
         ]);
         acrmLeads.chat = { captura, mensajes: chat.status === "fulfilled" ? chat.value : null };
         if (acrmLeads.abierto !== captura) return;
@@ -32877,15 +33311,21 @@
         }
       }
 
-      async function acrmLeadOperar(trabajo, mensaje) {
+      // tocaElHilo: si este cambio escribe un mensaje en el hilo o en el chat de WhatsApp. Por
+      // omisión sí, que es lo seguro: un cambio nuevo que se añada sin pensar en esto relee los
+      // mensajes y se ve bien, aunque cueste una lectura de más. Marcarlo en false es la decisión
+      // explícita de que ese cambio no escribe ninguno.
+      async function acrmLeadOperar(trabajo, mensaje, { tocaElHilo = true } = {}) {
         try {
           await trabajo(ensureSharedPendingClient());
           acrmLeadAviso(mensaje);
         } catch (error) {
           acrmLeadAviso(error.message || String(error), true);
         }
+        // La lista sí se relee: el cambio mueve la etapa o el responsable, y eso se ve en la tabla.
+        // Las cifras de arriba son conteos sin filas, así que pedirlas de nuevo no trae datos.
         await acrmLeadsCargar({ conResumen: true });
-        if (acrmLeads.abierto) await acrmLeadAbrir(acrmLeads.abierto);
+        if (acrmLeads.abierto) await acrmLeadAbrir(acrmLeads.abierto, { sinHilo: !tocaElHilo });
       }
 
       function acrmLeadsEnlazar() {
@@ -32904,7 +33344,7 @@
             if (!lead) return;
             const usuario = select.value;
             select.disabled = true;
-            await acrmLeadOperar(client => window.LRACRMLeads.guardarContactadoPor(client, lead, usuario), "Contactado por actualizado.");
+            await acrmLeadOperar(client => window.LRACRMLeads.guardarContactadoPor(client, lead, usuario), "Contactado por actualizado.", { tocaElHilo: false });
           };
         });
         raiz.querySelectorAll("[data-lead-etapa]").forEach((select) => {
@@ -32925,7 +33365,7 @@
               void guardarCotizacion(quote, `${quote.cliente || "La cotización"}: ${quote.estado.toLowerCase()}.`).then(() => acrmLeadsCargar({ conResumen: true }));
               return;
             }
-            void acrmLeadOperar((client) => window.LRACRMLeads.cambiarEtapa(client, lead, etapa), `${lead.nombre || "Lead"}: ${window.LRACRMLeads.ETAPA_TEXTO[etapa]}.`);
+            void acrmLeadOperar((client) => window.LRACRMLeads.cambiarEtapa(client, lead, etapa), `${lead.nombre || "Lead"}: ${window.LRACRMLeads.ETAPA_TEXTO[etapa]}.`, { tocaElHilo: false });
           };
         });
         raiz.querySelectorAll("[data-lead-cotizar]").forEach((boton) => {
@@ -32990,7 +33430,8 @@
             acrmLeadsPintar();
             void acrmLeadOperar(
               (client) => window.LRACRMLeads.guardarDatos(client, lead, { [campo]: lead[campo] }),
-              `${ACRM_DATOS[campo]} de ${lead.nombre || "el lead"}: guardado.`
+              `${ACRM_DATOS[campo]} de ${lead.nombre || "el lead"}: guardado.`,
+              { tocaElHilo: false }
             );
           };
         });
@@ -33040,14 +33481,31 @@
         cajon.querySelector("[data-lead-borrar]")?.addEventListener("click", async (evento) => {
           const clave = evento.currentTarget.dataset.leadBorrar;
           const quien = lead?.nombre || "este lead";
-          if (!window.confirm(`¿Borrar ${quien}? Se van su ficha, su hilo de mensajes y sus cotizaciones. No se puede deshacer.`)) return;
+          // Antes eran dos cuadros del navegador, uno detrás de otro: primero «¿Borrar?» y luego
+          // «¿también la conversación?», que salía tapando al primero. Para cuando llegaba el
+          // segundo ya no se veía a quién se estaba borrando, y «Cancelar» ahí no cancelaba el
+          // borrado —solo dejaba la conversación en paz—, que es de las cosas que uno aprende
+          // borrando algo que no quería. Ahora es una sola pantalla: la decisión principal arriba
+          // y la de la conversación como casilla, sin marcar.
           const esWhatsapp = String(clave || "").startsWith("wa:");
-          const conConversacion = esWhatsapp && window.confirm(
-            "¿Borrar también la conversación de WhatsApp?\n\n" +
-            "Aceptar: el asistente olvida lo que habló con esa persona y la próxima vez empieza de cero.\n" +
-            "Cancelar: la conversación se queda en la Agenda y el asistente seguirá recordándola.\n\n" +
-            "Las citas ya agendadas no se tocan: siguen en Google Calendar."
-          );
+          const respuesta = await preguntar({
+            titulo: `¿Borrar ${quien}?`,
+            detalle: [
+              "Se van su ficha, su hilo de mensajes y sus cotizaciones. No se puede deshacer.",
+              esWhatsapp ? "Las citas ya agendadas no se tocan: siguen en Google Calendar." : ""
+            ]
+              .filter(Boolean)
+              .join("\n"),
+            extra: esWhatsapp
+              ? {
+                  texto:
+                    "Borrar también la conversación de WhatsApp. El asistente olvida lo que habló con esta persona y la próxima vez empieza de cero; sin marcar, la conversación se queda en la Agenda y el asistente la seguirá recordando.",
+                  marcada: false
+                }
+              : null
+          });
+          if (!respuesta) return;
+          const conConversacion = respuesta.extra;
           const client = ensureSharedPendingClient();
           if (!client) {
             acrmLeadAviso(motivoSinLibreria() || "Sin conexión con Supabase.", true);
@@ -33075,7 +33533,8 @@
           acrmLeads.devuelto = lead.captura;
           void acrmLeadOperar(
             (client) => window.LRACRMLeads.devolverSinTocar(client, lead),
-            `${lead.nombre || "El lead"} vuelve a «Sin tocar»: nadie le ha escrito todavía.`
+            `${lead.nombre || "El lead"} vuelve a «Sin tocar»: nadie le ha escrito todavía.`,
+            { tocaElHilo: false }
           );
         });
         cajon.querySelectorAll("[data-lead-form]").forEach((boton) => {
@@ -33110,7 +33569,7 @@
             void acrmLeadOperar(async (client) => {
               await window.LRACRMLeads.contactar(client, lead, accion, { version: r?.version || 0 });
               if (enviado) await window.LRACRMLeads.registrarContacto(client, lead, enviado);
-            }, mensajes[accion]);
+            }, mensajes[accion], { tocaElHilo: Boolean(enviado) });
           })
         );
         // ── El bot de WhatsApp ──
@@ -33118,7 +33577,8 @@
           const humano = event.currentTarget.dataset.botTomar === "1";
           void acrmLeadOperar(
             (client) => window.LRACRMLeads.botControl(client, window.LRACRMLeads.claveWhatsapp(lead.captura, acrmLeadCotizacion(lead)?.telefono || (lead.telefono ? `+${lead.telefono}` : "")), humano),
-            humano ? "Tomaste la conversación: el bot ya no responde a este lead." : "Conversación devuelta: el bot vuelve a responder."
+            humano ? "Tomaste la conversación: el bot ya no responde a este lead." : "Conversación devuelta: el bot vuelve a responder.",
+            { tocaElHilo: false }
           );
         });
         // ── El chat de WhatsApp: escribir desde la ficha ──
@@ -33150,7 +33610,7 @@
             const a = hitoDe(boton.dataset.hitoCumplir);
             if (!a) return;
             if (a.mensaje && !window.confirm("¿Ya enviaste este mensaje? Queda en el hilo como enviado y el hito se cierra.")) return;
-            void acrmLeadOperar((client) => window.LRACRMLeads.cumplirHito(client, lead, a), a.mensaje ? "Hito cumplido: el mensaje quedó en el hilo." : "Hito cumplido.");
+            void acrmLeadOperar((client) => window.LRACRMLeads.cumplirHito(client, lead, a), a.mensaje ? "Hito cumplido: el mensaje quedó en el hilo." : "Hito cumplido.", { tocaElHilo: Boolean(a.mensaje) });
           })
         );
         cajon.querySelectorAll("[data-hito-editar]").forEach((boton) =>
@@ -33232,7 +33692,8 @@
           acrmLeads.formulario = "";
           void acrmLeadOperar(
             (client) => (existente ? window.LRACRMLeads.editarHito(client, existente, datos) : window.LRACRMLeads.crearHito(client, lead, datos)),
-            existente ? "Hito actualizado." : "Hito agregado."
+            existente ? "Hito actualizado." : "Hito agregado.",
+            { tocaElHilo: false }
           );
         });
         // ── La cotización del lead: cada cambio se guarda solo ──
@@ -38106,6 +38567,21 @@
         if (Number(fila.caracteres || 0) > 8000) alertas.push(["Material pesado", "amber"]);
         if (!Number(fila.llamadas || 0) && fila.activo && !fila.sin_ficha) alertas.push(["Sin uso", ""]);
         if (!alertas.length) alertas.push(["Al día", "green"]);
+        // Va después de «Al día» a propósito: no es que algo ande mal en el agente, es que esa cifra
+        // no se puede leer como las demás.
+        //
+        // Antes esto decía «Costo sin tarifa» y solo miraba la clave «voz», porque Gemini no estaba
+        // en la tabla de precios y su costo se anotaba en cero adrede. Desde que la tarifa está
+        // puesta, ese aviso sería falso: avisar de un problema resuelto gasta la credibilidad de
+        // todos los avisos del panel, no solo de este.
+        //
+        // Lo que queda por avisar es el caso que el cálculo hace posible: **hubo llamadas y el costo
+        // salió cero**. Con tarifa, eso solo pasa si el proveedor no devolvió el consumo, y entonces
+        // el cero de la fila es indistinguible de una llamada baratísima. Y ya no es cosa de un
+        // agente ni de una clave: le puede pasar a cualquiera que llame a cualquier proveedor, así
+        // que se mira la cifra y no el nombre. Es lo que el comentario viejo dejaba dicho que había
+        // que hacer el día que hubiera más de un proveedor.
+        if (Number(fila.llamadas || 0) && reciente + previo === 0) alertas.push(["Costo incompleto", ""]);
         return alertas;
       }
 
@@ -38237,10 +38713,15 @@
               ${filas.map((fila) => agentesFilaHtml(fila, datos)).join("")}
             </div>
             <p class="agentes-nota">
-              El costo lleva dentro los tokens y las búsquedas web ($10 por cada 1.000). No lleva la
-              ejecución de código: esa se cobra por tiempo de contenedor, con 1.550 horas gratis al
-              mes, así que se cuenta pero no se suma para no inflar la cifra. «Gasto al alza» compara
-              la segunda mitad del periodo con la primera.
+              El costo lleva dentro los tokens y las búsquedas web ($10 por cada 1.000), y también
+              las notas de voz, que las oye Gemini y no Anthropic. No lleva la ejecución de código:
+              esa se cobra por tiempo de contenedor, con 1.550 horas gratis al mes, así que se cuenta
+              pero no se suma para no inflar la cifra. Todas estas cifras salen de las listas de
+              precios que publican los proveedores, no de la factura: sirven para comparar agentes y
+              ver tendencias, no para cuadrar lo que llega a cobro. Si una fila tiene llamadas y el
+              costo sale cero, va marcada «Costo incompleto»: significa que el proveedor no devolvió
+              el consumo de esa llamada, no que fuera gratis. «Gasto al alza» compara la segunda
+              mitad del periodo con la primera.
             </p>
           </div>
         `;
@@ -38924,7 +39405,14 @@
         }
 
         if (accion === "borrar-conocimiento") {
-          if (!window.confirm("¿Borrar esta ficha del conocimiento? El asistente deja de poder decirlo.")) return;
+          if (
+            !(await preguntar({
+              titulo: "¿Borrar esta ficha del conocimiento?",
+              detalle: "El asistente deja de poder decirlo en sus respuestas. No se puede deshacer."
+            }))
+          ) {
+            return;
+          }
           await agentesWaEscribir(
             `wa-conocimiento:${id}`,
             (client) => client.from("lr_suite_agenda_conocimiento").delete().eq("id", id),
@@ -39073,7 +39561,14 @@
         }
 
         if (accion === "borrar-criterio") {
-          if (!window.confirm("¿Borrar este ejemplo? El asistente deja de aprender de él.")) return;
+          if (
+            !(await preguntar({
+              titulo: "¿Borrar este ejemplo?",
+              detalle: "El asistente deja de aprender de él. No se puede deshacer."
+            }))
+          ) {
+            return;
+          }
           await agentesWaEscribir(
             `wa-criterio:${id}`,
             (client) => client.from("lr_suite_agenda_criterio").delete().eq("id", id),
@@ -40637,11 +41132,19 @@
         });
 
         document.querySelectorAll("[data-agentes-recurso-accion]").forEach((boton) => {
-          boton.addEventListener("click", () => {
+          boton.addEventListener("click", async () => {
             const accion = boton.dataset.agentesRecursoAccion;
             const id = Number(boton.dataset.id);
             const tarjeta = boton.closest("[data-agentes-recurso]");
-            if (accion === "borrar" && !window.confirm("¿Borrar este recurso? El agente deja de leerlo en su próxima llamada.")) return;
+            if (
+              accion === "borrar" &&
+              !(await preguntar({
+                titulo: "¿Borrar este recurso?",
+                detalle: "El agente deja de leerlo en su próxima llamada. No se puede deshacer."
+              }))
+            ) {
+              return;
+            }
             const datos = { id };
             if (accion === "editar" && tarjeta) {
               const campo = (nombre) => tarjeta.querySelector(`[data-agentes-recurso-campo="${nombre}"]`)?.value.trim() ?? "";

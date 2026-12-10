@@ -44,8 +44,12 @@ const ctx = (extra = {}) => ({
 
 // ── El prompt lleva lo que pidió la agencia ──
 const prompt = A.promptSistema(ctx());
-for (const frase of ['parte del equipo comercial de Agencia Lima Retail', 'llamada\nde exploración de 30 minutos con nuestro equipo (Diego)', 'como máximo 2 horarios', 'Máximo 2 a 3 oraciones', 'ÚNICAMENTE', 'transferir_a_humano'])
-  assert.ok(prompt.includes(frase), `el prompt incluye «${frase}»`);
+// Se compara con los espacios normalizados: dónde parte cada línea es cosa de cómo está escrito el
+// archivo, no de lo que el prompt dice, y desde que el negocio y la cita salen de la configuración
+// las frases se parten en otro sitio. Lo que se comprueba es la frase.
+const seguido = prompt.replace(/\s+/g, ' ');
+for (const frase of ['parte del equipo comercial de Agencia Lima Retail', 'llamada de exploración de 30 minutos con nuestro equipo (Diego)', 'como máximo 2 horarios', 'Máximo 2 a 3 oraciones', 'ÚNICAMENTE', 'transferir_a_humano'])
+  assert.ok(seguido.includes(frase), `el prompt incluye «${frase}»`);
 
 // ── Cómo se presenta: una persona más del equipo, sin mentir si le preguntan en serio ──
 // El cliente no tiene por qué oír «agente», «humano», «asesor» ni «transferir»: son palabras de un
@@ -103,5 +107,14 @@ assert.equal(r.texto, A.TRANSFERENCIA);
 // del cliente ni la cola del equipo.
 const noDebia = escrito.filter(([t]) => t !== 'lr_suite_agente_uso' && t !== 'lr_suite_agenda_log');
 assert.deepEqual(noDebia, [], 'probar en el panel no transfiere de verdad');
+
+// Y cada fila de consumo dice de qué conversación habla. Sin el wa_id solo se puede saber lo que
+// costó el mes; con él se sabe lo que costó atender a una persona, que es el número con el que se
+// le pone un tope a una cuenta.
+const consumo = escrito.filter(([t, op]) => t === 'lr_suite_agente_uso' && op === 'insert');
+assert.ok(consumo.length > 0, 'la llamada al modelo deja su fila de consumo');
+for (const [, , fila] of consumo) {
+  assert.equal(fila.wa_id, '51987654321', 'la fila de consumo sabe de qué conversación es');
+}
 
 console.log('PASS bot-formato: el prompt lleva el rol comercial, la llamada de 30 min con Diego, 2 horarios y 2-3 oraciones; las banderas no llegan al cliente; PAUSE_BOT y transferir_a_humano responden la frase fija y callan al bot; el filtro frena markdown y más de 2 horarios.');

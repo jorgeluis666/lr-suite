@@ -88,7 +88,10 @@ assert.match(W.plantillaRellenada(nueva, ['Ana']), /interesó \{\{2\}\}/);
 // ── El envío ──────────────────────────────────────────────────────────────
 peticiones.length = 0;
 responder({messages: [{id: 'wamid.1'}]});
-const id = await W.enviarPlantilla('51999', 'lr_lead_nuevo_a', 'es', ['Ana', 'Meta Ads']);
+// La plantilla sale del número del cliente y con su token. Los valores son los mismos que tenía
+// el entorno, así que lo de debajo sigue comprobando lo mismo.
+const LR = {tenantId: 'cero', phoneNumberId: '555', token: 'tok'};
+const id = await W.enviarPlantilla(LR, '51999', 'lr_lead_nuevo_a', 'es', ['Ana', 'Meta Ads']);
 assert.equal(id, 'wamid.1');
 const enviado = JSON.parse(peticiones[0].opciones.body);
 assert.equal(peticiones[0].url.includes('/555/messages'), true);
@@ -99,13 +102,13 @@ assert.deepEqual(enviado.template.components[0].parameters.map((p) => p.text), [
 
 // Sin variables no se manda «components» vacío: Meta lo rechaza.
 peticiones.length = 0;
-await W.enviarPlantilla('51999', 'lr_aparcado_cierre', 'es', []);
+await W.enviarPlantilla(LR, '51999', 'lr_aparcado_cierre', 'es', []);
 assert.equal('components' in JSON.parse(peticiones[0].opciones.body).template, false);
 
 // Un rechazo de Meta llega con su motivo, no como «HTTP 400» a secas.
 responder({error: {message: 'Template name does not exist'}}, false);
 await assert.rejects(
-  () => W.enviarPlantilla('51999', 'lr_viejo', 'es', []),
+  () => W.enviarPlantilla(LR, '51999', 'lr_viejo', 'es', []),
   /Template name does not exist/
 );
 

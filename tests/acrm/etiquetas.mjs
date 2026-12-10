@@ -46,15 +46,21 @@ GRANT SELECT ON public.lr_acrm_capturas, public.lr_acrm_mensajes TO authenticate
 await db.exec(migracion('20261201160000_acrm_etiquetas.sql'));
 await db.exec(migracion('20261201180000_acrm_etiquetas_afinar.sql'));
 await db.exec(`INSERT INTO public.lr_acrm_capturas(clave,nombre) VALUES
- ('wa:0:51900000090','Quedó del modelo anterior'),('wa:0:51900000091','Lo fijó una persona');
+ ('wa:0:51900000090','Quedó del modelo anterior'),('wa:0:51900000091','Lo fijó una persona'),
+ ('wa:0:51900000092','Fijado a mano con una etiqueta que ya no existe');
  INSERT INTO public.lr_acrm_lead_etiqueta(captura,etiqueta,origen,fijada) VALUES
  ('wa:0:51900000090','wa_lead_nuevo','regla',false),
- ('wa:0:51900000091','descartado_no_contactar','persona',true);`);
+ ('wa:0:51900000091','descartado_no_contactar','persona',true),
+ ('wa:0:51900000092','wa_react_curso_ads','persona',true);
+ INSERT INTO public.lr_acrm_etiqueta_historia(captura,de,a,motivo,origen)
+ VALUES ('wa:0:51900000092',NULL,'wa_react_curso_ads','Preguntó por el curso','persona');`);
 
 await db.exec(migracion('20261201120000_acrm_tandas.sql'));
 await db.exec(migracion('20261201200000_acrm_tanda_de_etiqueta.sql'));
 await db.exec(migracion('20261201220000_acrm_etiqueta_mensaje.sql'));
 await db.exec(migracion('20261207140000_acrm_segmentos_por_tiempo.sql'));
+// Y la que los borra del todo, que es la que deja el catálogo como lo ve el equipo.
+await db.exec(migracion('20261208120000_acrm_retirar_segmentos_viejos.sql'));
 
 // ── La migración deja el catálogo y limpia lo viejo ──────────────────────
 const activas = (await db.query('SELECT id,estado FROM public.lr_acrm_etiquetas WHERE activa ORDER BY orden')).rows;
@@ -62,8 +68,11 @@ assert.deepEqual(activas.map((e) => e.id),
   ['wa_agendado', 'wa_conversacion_viva', 'wa_conversando', 'wa_caliente', 'wa_tibio', 'wa_frio', 'descartado_no_contactar']);
 assert.deepEqual(activas.filter((e) => e.estado === 'envio').map((e) => e.id), ['wa_caliente', 'wa_tibio', 'wa_frio'],
   'solo tres segmentos de broadcast, y son los de tiempo');
-assert.equal(Number((await db.query(`SELECT count(*) n FROM public.lr_acrm_etiquetas WHERE id='wa_lead_nuevo' AND activa`)).rows[0].n), 0,
-  'las de situación, nacidas del historial de ManyChat, se retiran');
+assert.deepEqual((await db.query('SELECT id FROM public.lr_acrm_etiquetas ORDER BY orden')).rows.map((e) => e.id),
+  ['wa_agendado', 'wa_conversacion_viva', 'wa_conversando', 'wa_caliente', 'wa_tibio', 'wa_frio', 'descartado_no_contactar'],
+  'las de situación, nacidas del historial de ManyChat, ya no están ni desactivadas: el catálogo es solo el nuevo');
+assert.equal(Number((await db.query(`SELECT count(*) n FROM public.lr_acrm_etiqueta_historia WHERE a='wa_react_curso_ads'`)).rows[0].n), 1,
+  'la historia de por qué se le escribió a cada lead no se toca');
 assert.equal((await db.query(`SELECT nombre FROM public.lr_acrm_etiquetas WHERE id='wa_conversacion_viva'`)).rows[0].nombre,
   'Con una persona', '«conversación viva» pasa a ser lo que dice la regla 4');
 
@@ -151,7 +160,8 @@ assert.equal(aplicado.movidos, simulado.movidos, 'aplicar mueve lo mismo que sim
 assert.equal(aplicado.reparto.wa_caliente >= 3, true, 'el reparto dice cuántos hay en cada segmento');
 const otraVez = (await db.query('SELECT public.lr_acrm_resegmentar(false) AS r')).rows[0].r;
 assert.equal(otraVez.movidos, 0, 'correrlo dos veces el mismo día no mueve nada');
-assert.equal(Number((await db.query('SELECT count(*) n FROM public.lr_acrm_etiqueta_historia')).rows[0].n), aplicado.movidos,
+// El +1 es la fila de historia de la etiqueta retirada, que la limpieza deja a propósito.
+assert.equal(Number((await db.query('SELECT count(*) n FROM public.lr_acrm_etiqueta_historia')).rows[0].n), aplicado.movidos + 1,
   'y la historia guarda los cambios, no las pasadas');
 
 // Lo que puso una persona no lo mueve nada: ni aunque ahora escriba y le toque otro tramo.

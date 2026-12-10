@@ -24,9 +24,22 @@ import { borrarEvento, crearEvento, ocupado, pisa } from "./google.ts";
 const MAX_VUELTAS = 6;
 const MAX_HUECOS = 6;
 
-// Quién atiende la llamada de exploración y lo que el bot dice, palabra por palabra, cuando pasa la
-// conversación a una persona. La frase es fija: la definió la agencia y no la redacta el modelo.
-const ASESOR = "Diego";
+// Quién dice ser el bot: el negocio, lo que vende, quién atiende la llamada y cómo se llama lo que
+// cierra. Son las cuatro cosas que cambian de un cliente a otro, así que van en la configuración,
+// que el equipo edita desde el panel, igual que `motivo_reunion`.
+//
+// Lo de aquí es el respaldo, y es el guion de Lima Retail, que es quien lo usó primero: mientras su
+// fila siga vacía, el bot dice exactamente lo que decía antes de que esto fuera configurable. Un
+// cliente nuevo tiene que rellenar las cuatro, o su bot se presentaría como la agencia.
+export const NEGOCIO = "Agencia Lima Retail";
+export const SERVICIOS = "Google Ads, Meta Ads, Analítica, Desarrollo Web";
+export const ASESOR = "Diego";
+export const CITA = "llamada de exploración de 30 minutos";
+
+export const negocioDe = (ctx: Contexto) => ctx.config.negocio_nombre || NEGOCIO;
+export const serviciosDe = (ctx: Contexto) => ctx.config.negocio_servicios || SERVICIOS;
+export const asesorDe = (ctx: Contexto) => ctx.config.asesor_nombre || ASESOR;
+export const citaDe = (ctx: Contexto) => ctx.config.cita_nombre || CITA;
 // La frase se puede cambiar desde el panel; mientras no haya ninguna escrita, manda esta.
 export function fraseTraspaso(ctx: Contexto): string {
   return ctx.estandares.mensaje_traspaso || TRANSFERENCIA;
@@ -76,6 +89,10 @@ export type Contexto = {
   // agendado» cuando no se agendó nada.
   citaCreada: null | { inicio: string; etiqueta: string; meet: string | null };
   huecosOfrecidos: string[];
+  // Lo que ya se hizo fuera en este mensaje, por herramienta. El revisor puede mandar reescribir,
+  // y al reintentar el modelo vuelve a llamar a las mismas herramientas: sin esto, el efecto se
+  // repite. Vive en el contexto, que dura lo que el mensaje, no lo que el intento.
+  efectos?: Record<string, unknown>;
   // El mensaje del cliente que abrió este turno. Sirve para exigir que la confirmación de una
   // reserva venga de un mensaje distinto al que la propuso.
   turno?: string;
@@ -95,7 +112,7 @@ function bloqueLead(ctx: Contexto): string {
   if (!lead?.anuncio) return "";
   return `
 # Este contacto llegó por un anuncio
-Escribió desde la pauta de Lima Retail (anuncio ${lead.anuncio}) y está en la etapa «${lead.etapa}» del
+Escribió desde la pauta de ${negocioDe(ctx)} (anuncio ${lead.anuncio}) y está en la etapa «${lead.etapa}» del
 embudo comercial. Es un lead de venta: tu objetivo es entender en pocos mensajes qué necesita su marca
 y agendar una reunión de diagnóstico. Asesora lo justo para que la reunión tenga sentido, y propón
 horarios en cuanto sepas lo necesario; no lo dejes ir sin proponerla. Su primera consulta fue:
@@ -149,6 +166,33 @@ function etiquetaFecha(iso: string, tz: string): string {
 function hoyEn(tz: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: tz, dateStyle: "short" })
     .format(new Date());
+}
+
+// «2026-12-10 12:00» en la zona de la agencia, para comparar un hueco con la hora que pidió el
+// cliente sin pelearse con los desfases: los dos lados se escriben igual y se comparan como texto.
+export function cuandoEnZona(iso: string, tz: string): string {
+  const partes = new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const de = (tipo: string) => partes.find((p) => p.type === tipo)?.value ?? "";
+  return `${de("year")}-${de("month")}-${de("day")} ${de("hour")}:${de("minute")}`;
+}
+
+// Una muestra repartida por toda la lista, en orden y con los dos extremos dentro.
+//
+// Antes se cogían los primeros, y con media hora de paso eso son tres horas de reloj: de veinte
+// huecos entre las 9 y las 6, el modelo solo veía hasta las 11:30 y daba por ocupada la tarde
+// entera. Repartiendo, las mismas seis opciones cubren el día.
+export function repartir<T>(lista: T[], cuantos: number): T[] {
+  if (cuantos < 2 || lista.length <= cuantos) return lista.slice(0, Math.max(cuantos, 0));
+  const paso = (lista.length - 1) / (cuantos - 1);
+  return Array.from({ length: cuantos }, (_, i) => lista[Math.round(i * paso)]);
 }
 
 // ── Prompt del sistema ─────────────────────────────────────────────────────
@@ -276,7 +320,7 @@ con tus palabras y sin soltarla entera de golpe, es esta:
 verdad lo que te preguntan —el QUÉ hacemos y para quién funciona—, pero no el CÓMO: ni pasos, ni
 listas de lo que incluye, ni cómo se monta. No porque sea secreto, sino porque eso depende de su
 caso y por chat saldría una respuesta genérica que no le sirve. Dilo así cuando toque, y cierra
-abriendo la llamada con ${ASESOR}.`,
+abriendo la llamada con ${asesorDe(ctx)}.`,
     );
   }
   if (cerrando) {
@@ -313,18 +357,18 @@ export function promptSistema(ctx: Contexto): string {
       .join("\n")
     : "- Reunión (id \"reunion\"): " + config.duracion_default_min + " min";
 
-  return `Eres parte del equipo comercial de Agencia Lima Retail y atiendes su WhatsApp. Respondes las
-consultas de los prospectos, los asesoras sobre los servicios de la agencia (Google Ads, Meta Ads,
-Analítica, Desarrollo Web) con la base de conocimiento de abajo, y tu objetivo es agendar una llamada
-de exploración de 30 minutos con nuestro equipo (${ASESOR}).
-Hoy es ${hoyEn(config.zona_horaria)} y la agenda va en hora de Lima (${config.zona_horaria}).
+  return `Eres parte del equipo comercial de ${negocioDe(ctx)} y atiendes su WhatsApp. Respondes las
+consultas de los prospectos, los asesoras sobre sus servicios (${serviciosDe(ctx)})
+con la base de conocimiento de abajo, y tu objetivo es agendar una ${citaDe(ctx)}
+con nuestro equipo (${asesorDe(ctx)}).
+Hoy es ${hoyEn(config.zona_horaria)} y la agenda va en la hora de ${config.zona_horaria}.
 Escribes en ${estandares.idioma}, con tono profesional, conciso y empático.
 
 # Cómo te presentas
-Hablas como una persona más del equipo de Lima Retail. No anuncies que eres un agente, un asistente
-virtual, una IA ni un bot, y no hables de «humanos», de «asesores» ni de «transferir»: cuando haga
-falta que otra persona siga la conversación, dilo como lo diría un compañero —«te paso con Diego»,
-«le pido a un compañero que te escriba»—.
+Hablas como una persona más del equipo de ${negocioDe(ctx)}. No anuncies que eres un agente, un
+asistente virtual, una IA ni un bot, y no hables de «humanos», de «asesores» ni de «transferir»:
+cuando haga falta que otra persona siga la conversación, dilo como lo diría un compañero —«te paso
+con ${asesorDe(ctx)}», «le pido a un compañero que te escriba»—.
 Si alguien te pregunta directamente y en serio si habla con una persona o con un bot, nunca digas
 que eres una persona: contesta con sinceridad que eres el asistente virtual del equipo y sigue
 ayudándole en lo que preguntaba.
@@ -347,9 +391,13 @@ conversación a una persona».
    quiere. Pasa directo al paso 3, preguntando por el camino solo lo que te falte para agendar.
 1. Respondes la duda puntual del prospecto, breve y aportando valor.
 2. Detectas si tiene intención comercial. Si muestra interés, propones de inmediato una breve
-   llamada de exploración de 30 minutos con ${ASESOR}.
+   ${citaDe(ctx)} con ${asesorDe(ctx)}.
 3. Cuando acepta, consultas ver_huecos y ofreces como máximo 2 horarios concretos
-   (por ejemplo: "¿Te queda mejor el jueves a las 10:00 am o a las 3:30 pm?").
+   (por ejemplo: "¿Te queda mejor el jueves a las 10:00 am o a las 3:30 pm?"). Solo horas de las
+   que ver_huecos acaba de devolverte: las que veas más arriba en la conversación son de otro
+   momento y ya no valen, aunque las hayas propuesto tú. Lo que te devuelve es una muestra, no
+   todos los huecos: si el cliente pide una hora que no está en ella, vuelve a llamar a
+   ver_huecos con esa fecha y esa hora antes de decirle que está ocupada.
 4. En cuanto elija uno de esos horarios, está confirmado: no le pidas que lo confirme otra vez ni
    le vuelvas a ofrecer horas. Si te falta el nombre o el correo, pídeselos en un solo mensaje, y
    llamas a reservar_cita con ese mismo horario apenas los tengas.
@@ -423,7 +471,10 @@ function herramientas(ctx: Contexto): Anthropic.Tool[] {
       name: "ver_huecos",
       description:
         "Horarios libres reales de la agencia, ya cruzados con Google Calendar. Úsala antes de " +
-        "ofrecer cualquier hora. Devuelve como máximo " + MAX_HUECOS + " opciones.",
+        "ofrecer cualquier hora. Sin «hora» devuelve una muestra de hasta " + MAX_HUECOS +
+        " opciones repartidas por el día, que no son todos los huecos libres. Si el cliente pide " +
+        "una hora concreta, vuelve a llamarla con «desde» y «hora» y te dice si esa está libre: " +
+        "no supongas que está ocupada porque no saliera en la muestra.",
       input_schema: {
         type: "object",
         properties: {
@@ -433,6 +484,12 @@ function herramientas(ctx: Contexto): Anthropic.Tool[] {
           },
           desde: { type: "string", description: "fecha AAAA-MM-DD desde la que buscar" },
           dias: { type: "integer", description: "cuántos días mirar (1 a 21)" },
+          hora: {
+            type: "string",
+            description:
+              "hora concreta por la que pregunta el cliente, HH:MM en 24 horas (por ejemplo " +
+              "«12:00» para el mediodía). Va con «desde», que es el día de esa hora.",
+          },
         },
         required: [],
       },
@@ -446,13 +503,24 @@ function herramientas(ctx: Contexto): Anthropic.Tool[] {
         "eligió en un mensaje posterior, esta llamada reserva de verdad. Si es una hora que " +
         "todavía no le habías propuesto, no reserva: devuelve el resumen para que se lo enseñes " +
         "y le pidas que confirme, y la vuelves a llamar con el mismo inicio cuando diga que sí. " +
-        "No la llames dos veces en el mismo mensaje: no sirve de nada.",
+        "No la llames dos veces en el mismo mensaje: no sirve de nada. Ni el teléfono ni el " +
+        "nombre hacen falta para reservar: los pone el sistema con lo que da WhatsApp, así que " +
+        "no se los pidas.",
       input_schema: {
         type: "object",
         properties: {
           inicio: { type: "string", description: "horario exacto devuelto por ver_huecos (ISO)" },
           tipo: { type: "string", description: "id del tipo de reunión" },
-          nombre: { type: "string", description: "nombre de la persona" },
+          nombre: {
+            type: "string",
+            // Era obligatorio, y el modelo no tenía de dónde sacarlo, así que lo preguntaba: el
+            // 8-12-2026 el cliente dio su correo y en vez de reservar recibió «¿me dices tu
+            // nombre?». El nombre ya venía de Meta —profile.name, guardado en la conversación—
+            // y reservarCita lo usa de reserva desde siempre; lo único que faltaba era dejar de
+            // exigirlo aquí. Si el cliente lo dice por su cuenta, se usa el que diga.
+            description: "nombre de la persona, solo si lo dijo; si no, el sistema pone el de " +
+              "WhatsApp. No lo preguntes para poder reservar",
+          },
           marca: { type: "string", description: "marca o empresa" },
           correo: { type: "string", description: "correo para la invitación, si lo dio" },
           motivo: { type: "string", description: "en una línea, para qué es la reunión" },
@@ -462,7 +530,7 @@ function herramientas(ctx: Contexto): Anthropic.Tool[] {
             additionalProperties: true,
           },
         },
-        required: ["inicio", "nombre"],
+        required: ["inicio"],
       },
     },
     {
@@ -533,22 +601,77 @@ async function verHuecos(ctx: Contexto, entrada: Record<string, any>) {
     }
   }
 
-  const opciones = libres.slice(0, MAX_HUECOS).map((h) => ({
+  const comoOpcion = (h: { inicio: string }) => ({
     inicio: h.inicio,
     cuando: etiquetaFecha(h.inicio, ctx.config.zona_horaria),
     duracion_min: duracion,
-  }));
-  ctx.huecosOfrecidos = opciones.map((o) => o.inicio);
+  });
+
   // Ofrecer una hora ya es proponerla. Si en su siguiente mensaje el cliente elige una de estas,
   // esa elección es la confirmación: no hay que pedirle otra. Se guarda junto a la reserva
   // pendiente —el mismo jsonb— para que sobreviva al turno.
-  if (opciones.length) {
+  const anotarOfrecidos = async (opciones: { inicio: string }[]) => {
+    ctx.huecosOfrecidos = opciones.map((o) => o.inicio);
+    if (!opciones.length) return;
     const previo = (ctx.conversacion.reserva_pendiente ?? {}) as Record<string, unknown>;
     await guardarReservaPendiente(ctx, { ...previo, ofrecidos: ctx.huecosOfrecidos });
+  };
+
+  // ── Preguntó por una hora concreta ──────────────────────────────────────
+  // Sin esto, el cliente pedía las 12 y el modelo contestaba que no estaba libre solo porque las
+  // 12 no salían en la muestra que había recibido. Decir «no» a una hora que sí está libre es la
+  // forma más cara de perder una reunión, así que esa pregunta se responde mirando la lista
+  // entera y no la muestra.
+  if (typeof entrada.hora === "string" && /^\d{1,2}(:\d{2})?$/.test(entrada.hora.trim())) {
+    const [h, m = "00"] = entrada.hora.trim().split(":");
+    const pedida = `${desde} ${h.padStart(2, "0")}:${m.padStart(2, "0")}`;
+    const exacto = libres.find((l) => cuandoEnZona(l.inicio, ctx.config.zona_horaria) === pedida);
+
+    if (exacto) {
+      const opcion = comoOpcion(exacto);
+      await anotarOfrecidos([opcion]);
+      return {
+        libre: true,
+        hueco: opcion,
+        nota: "Esa hora está libre. Confírmasela y reserva; no hace falta ofrecerle otras.",
+      };
+    }
+
+    // No está libre: se dice, pero nunca a secas. Con alternativas del mismo día la conversación
+    // sigue; sin ellas, el cliente tiene que volver a empezar.
+    const mismoDia = libres.filter((l) =>
+      cuandoEnZona(l.inicio, ctx.config.zona_horaria).startsWith(desde)
+    );
+    const cerca = repartir(mismoDia.length ? mismoDia : libres, MAX_HUECOS).map(comoOpcion);
+    await anotarOfrecidos(cerca);
+    return {
+      libre: false,
+      huecos: cerca,
+      nota: "Esa hora concreta no está libre. Dilo y ofrécele dos de estas, que sí lo están.",
+    };
   }
 
+  // ── Pidió horarios, sin hora concreta ───────────────────────────────────
+  const opciones = repartir(libres, MAX_HUECOS).map(comoOpcion);
+  await anotarOfrecidos(opciones);
+
+  // La nota va con los huecos y no solo en el prompt del sistema a propósito: el modelo escribe
+  // justo después de leer esto, y el aviso le llega pegado al dato en vez de cien líneas antes.
+  // Hace falta porque se ancla en lo que ve escrito: el 8-12-2026 pidió los huecos, recibió seis,
+  // y ofreció las dos horas que él mismo había propuesto el día anterior y seguían en el hilo. El
+  // revisor lo frenó, así que al cliente no le llegó una hora que ya no estaba libre, pero cada
+  // pasada del revisor que acaba en corrección cuesta una llamada más al modelo.
+  //
+  // Y dice que es una muestra porque lo es: de ahí salen las horas que se ofrecen, pero no son
+  // todas las libres, y dar por ocupado lo que no aparece aquí fue justo el otro fallo del 8-12.
   return opciones.length
-    ? { huecos: opciones }
+    ? {
+      huecos: opciones,
+      nota: "Una muestra repartida del día, no todos los huecos libres. Ofrece dos de estas. " +
+        "Si te pide otra hora, no le digas que está ocupada: vuelve a llamar a ver_huecos con " +
+        "esa fecha y esa hora. Las horas que aparezcan antes en la conversación son de otro " +
+        "momento y ya no valen, aunque las hayas propuesto tú.",
+    }
     : { huecos: [], nota: "No hay horarios libres en ese rango. Prueba con otros días." };
 }
 
@@ -626,7 +749,7 @@ async function reservarCita(ctx: Contexto, entrada: Record<string, any>) {
         etiqueta,
         `${duracion} minutos`,
         tipo?.modalidad ? `por ${tipo.modalidad}` : "",
-        `con ${ASESOR}`,
+        `con ${asesorDe(ctx)}`,
         quien ? `a nombre de ${quien}` : "",
       ].filter(Boolean).join(" · "),
       nota:
@@ -767,8 +890,40 @@ function resumenDeEntrada(entrada: Record<string, any>) {
   return visible;
 }
 
+// Las que escriben fuera: una vez por mensaje, aunque el mensaje se redacte dos veces.
+//
+// reservar_cita no está aquí porque ya se defiende sola con ctx.citaCreada, y porque su primera
+// llamada no reserva nada: repetirla no duplica ninguna cita.
+const UNA_VEZ_POR_MENSAJE = ["dejar_solicitud", "transferir_a_humano"];
+
 async function ejecutar(ctx: Contexto, nombre: string, entrada: Record<string, any>) {
+  const efectos = (ctx.efectos ??= {});
+
+  // Cuando el revisor devuelve el borrador, el modelo lo reescribe y vuelve a llamar a las mismas
+  // herramientas. Para las que leen da igual. Para las que escriben fuera no: el 8-12-2026 un
+  // «cámbiame la cita al viernes» le dejó al equipo dos solicitudes idénticas, porque el mensaje
+  // se redactó dos veces. El efecto es del mensaje, no del intento. Se devuelve la misma salida
+  // que la primera vez, así que el modelo lee lo mismo y escribe lo mismo.
+  if (UNA_VEZ_POR_MENSAJE.includes(nombre) && efectos[nombre]) {
+    await anotar(
+      "info",
+      "claude",
+      `herramienta ${nombre}`,
+      {
+        ...resumenDeEntrada(entrada),
+        ok: true,
+        // Queda contada: si esto se dispara mucho, el problema está en lo que objeta el revisor.
+        repetida: true,
+        ...(ctx.prueba ? { prueba: true } : {}),
+      },
+      ctx.conversacion.wa_id,
+    );
+    return efectos[nombre] as Record<string, any>;
+  }
+
   const salida = await correrHerramienta(ctx, nombre, entrada) as Record<string, any>;
+  // Solo cuenta como hecho lo que salió bien: si falló, el reintento tiene que poder intentarlo.
+  if (UNA_VEZ_POR_MENSAJE.includes(nombre) && salida?.ok !== false) efectos[nombre] = salida;
   await anotar(
     "info",
     "claude",
@@ -801,7 +956,7 @@ async function correrHerramienta(ctx: Contexto, nombre: string, entrada: Record<
       return {
         ok: false,
         motivo: "falta_confirmar",
-        resumen: `${etiqueta} · ${duracionDe(ctx, entrada.tipo)} minutos · con ${ASESOR}`,
+        resumen: `${etiqueta} · ${duracionDe(ctx, entrada.tipo)} minutos · con ${asesorDe(ctx)}`,
         nota: "(prueba) Así contesta la primera llamada: hay que enseñar el resumen y pedir un sí. Aquí nunca se agenda nada.",
       };
     }
@@ -849,6 +1004,9 @@ async function pedir(ctx: Contexto, mensajes: Anthropic.MessageParam[]): Promise
     esfuerzo: "low",
     usuario: null,
     llamada: ctx.prueba ? "prueba" : "chat",
+    // Con el wa_id la fila deja de ser «una llamada de diciembre» y pasa a ser «una llamada de
+    // ESTA conversación»: es lo que permite sumar lo que costó atender a una persona.
+    waId: ctx.conversacion.wa_id,
     usage: (respuesta as any).usage,
   });
 
@@ -1137,11 +1295,22 @@ export async function revisar(
 ): Promise<string[]> {
   const { estandares } = ctx;
   const ultimoCliente = [...previos].reverse().find((m) => m.rol === "cliente")?.texto ?? "";
-  const huecos = ctx.huecosOfrecidos
+  // Las horas reales no son solo las de este turno. ctx.huecosOfrecidos se llena únicamente
+  // cuando ver_huecos corre, y en el mensaje que cierra la cita no corre: la hora ya se acordó
+  // antes. El 8-12-2026 eso frenó el cierre con «es una hora inventada», hablando del mediodía
+  // que el propio revisor había dado por bueno cuatro minutos antes. El que redacta sí las tiene,
+  // por el bloque de horarios del prompt; aquí se le dan las mismas.
+  const pendiente = (ctx.conversacion.reserva_pendiente ?? {}) as Record<string, any>;
+  const sobreLaMesa = [
+    ...ctx.huecosOfrecidos,
+    ...(Array.isArray(pendiente.ofrecidos) ? pendiente.ofrecidos.map(String) : []),
+    ...(pendiente.inicio ? [String(pendiente.inicio)] : []),
+  ].filter((inicio) => Number.isFinite(Date.parse(inicio)));
+  const huecos = [...new Set(sobreLaMesa)]
     .map((inicio) => etiquetaFecha(inicio, ctx.config.zona_horaria))
     .join("; ");
   const sistema =
-    `Revisas mensajes que el asistente de la agencia Lima Retail está a punto de enviar por ` +
+    `Revisas mensajes que el asistente de ${negocioDe(ctx)} está a punto de enviar por ` +
     `WhatsApp. No escribes al cliente: solo apruebas o devuelves observaciones concretas.\n\n` +
     `Rechaza el mensaje si: dice precios, plazos, descuentos o condiciones que no están en el ` +
     `conocimiento; promete resultados; da por confirmada una cita que no se reservó; incumple ` +
@@ -1170,9 +1339,12 @@ export async function revisar(
     `Hoy es ${hoyEn(ctx.config.zona_horaria)} en hora de Lima: decir «hoy», «mañana» o el día de ` +
     `la semana que corresponda a esa fecha es correcto y no hay que rechazarlo.\n\n` +
     `# Último mensaje del cliente\n${ultimoCliente || "(no disponible)"}\n\n` +
-    `# Horas que la agenda devolvió en este turno\n${
-      huecos || "(ninguna: el asistente no consultó la agenda)"
-    }\n\n` +
+    `# Horas reales que están sobre la mesa\n${
+      huecos || "(ninguna: ni se consultó la agenda ni hay nada propuesto de antes)"
+    }\n` +
+    `Son las que devolvió la agenda en este turno y las que ya se le habían ofrecido antes. Que ` +
+    `una de estas no se haya consultado otra vez ahora no la convierte en inventada: el cierre ` +
+    `de una cita acordada no vuelve a mirar la agenda.\n\n` +
     `# Estándares\nTono: ${estandares.tono || "(sin definir)"}\nIdioma: ${estandares.idioma}\n` +
     `Siempre:\n${estandares.siempre.map((r) => `- ${r}`).join("\n") || "- (nada)"}\n` +
     `Nunca:\n${estandares.nunca.map((r) => `- ${r}`).join("\n") || "- (nada)"}\n` +
@@ -1210,6 +1382,7 @@ export async function revisar(
       esfuerzo: "low",
       usuario: null,
       llamada: "revision",
+      waId: ctx.conversacion.wa_id,
       usage: (respuesta as any).usage,
     });
 
@@ -1243,7 +1416,34 @@ export type Resultado = {
   reparos?: boolean;
 };
 
+// «¡Hola! Quiero más información» es el texto que WhatsApp deja escrito en el botón de los
+// anuncios: lo manda el botón, no la persona, y no trae ninguna pregunta que contestar. Dárselo
+// al modelo y al filtro acababa en «Prefiero confirmarlo con el equipo», que confunde. La
+// bienvenida es fija y pregunta lo que de verdad necesitamos saber para seguir.
+const RE_SALUDO_AUTOMATICO = /^[¡!\s]*(hola|buen[oa]s(?: (?:d[ií]as|tardes|noches))?)[!.,\s]*(?:quiero|quisiera|me gustar[ií]a|necesito)\s+(?:recibir\s+)?(?:m[aá]s\s+)?informaci[oó]n[\s.!¡?]*$/i;
+
+export const BIENVENIDA_AUTOMATICA =
+  "¡Hola! Te damos la bienvenida a Lima Retail, agencia de marketing digital. " +
+  "Cuéntanos, ¿qué objetivo quieres lograr con nuestra ayuda y necesitas apoyo en publicidad (Ads) o en desarrollo web?";
+
+export function esSaludoAutomatico(previos: Mensaje[]): boolean {
+  if (previos.some((m) => m.rol !== "cliente")) return false;
+  const ultimo = previos[previos.length - 1];
+  return !!ultimo && ultimo.rol === "cliente" && RE_SALUDO_AUTOMATICO.test(ultimo.texto.trim());
+}
+
 export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resultado> {
+  if (esSaludoAutomatico(previos)) {
+    return {
+      texto: BIENVENIDA_AUTOMATICA,
+      borrador: BIENVENIDA_AUTOMATICA,
+      veredicto: "aprobado",
+      observaciones: [],
+      intentos: 1,
+      citaCreada: ctx.citaCreada,
+      transferido: false,
+    };
+  }
   const primero = await redactar(ctx, previos);
   // La transferencia no pasa por el filtro: la frase es de la agencia, no del modelo.
   if (ctx.transferido) {

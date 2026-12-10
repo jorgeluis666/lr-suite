@@ -59,8 +59,13 @@ assert.deepEqual(politica['base-uri'], ["'self'"]);
 assert.deepEqual(politica['form-action'], ["'self'"]);
 assert.deepEqual(politica['font-src'], ["'self'"], 'no hay @font-face: no hace falta abrirlo');
 assert.equal(html.includes('@font-face'), false);
-assert.deepEqual(politica['worker-src'], ["'none'"]);
-assert.equal(html.includes('new Worker'), false, 'si apareciera un worker habría que abrir worker-src');
+// worker-src dejó de estar cerrado al llegar los avisos push (93d3fe1): el service worker es el
+// que hace sonar un lead nuevo con la Suite cerrada. Así que aquí no se vigila que esté cerrado
+// —cerrarlo apagaría los avisos— sino que siga abierto solo al propio origen: un worker de un
+// tercero vería todo lo que pasa por la página.
+assert.deepEqual(politica['worker-src'], ["'self'"]);
+assert.ok(html.includes('navigator.serviceWorker'), 'si se fueran los avisos push, worker-src vuelve a none');
+assert.equal(html.includes('new Worker'), false, 'un worker suelto no hace falta: si aparece, hay que saber por qué');
 
 // Un comodín suelto dejaría salir los datos a cualquier parte: es justo lo que esto evita.
 for (const [nombre, valores] of Object.entries(politica)) {

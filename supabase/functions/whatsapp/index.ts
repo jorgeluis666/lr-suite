@@ -7,6 +7,13 @@
 // Despliegue: supabase functions deploy whatsapp --no-verify-jwt
 // (tiene que ser pública: la llama Meta, no un usuario con sesión; la autenticidad se comprueba
 // con la firma del App Secret, no con JWT).
+//
+// ORDEN DE DESPLIEGUE, y no es un detalle: **primero la migración, después las funciones.** Desde
+// el multicliente, esta función y las otras tres de la Agenda leen y escriben por `tenant_id` y
+// resuelven el cliente con `lr_agente_tenant_cero()`. Si se despliegan antes de aplicar
+// `20261209093000_agente_multicliente.sql`, nada de eso existe y **el bot se queda mudo para
+// todos**: los mensajes se guardan sin responder y el Control de Automatización pone la pieza en
+// rojo. El error de la bitácora lo dice con esas palabras, pero más vale no llegar ahí.
 import { anotar, corrida, db, erroresDesde, secreto } from "../_shared/base.ts";
 import {
   aBase64,
@@ -20,6 +27,7 @@ import {
   wabaDeWebhook,
   type Entrante,
 } from "../_shared/whatsapp.ts";
+import { clienteDelMensaje, type Cliente } from "../_shared/cliente.ts";
 import { guardarMedia } from "../_shared/media.ts";
 import { hayTranscripcion, transcribir } from "../_shared/voz.ts";
 import {
@@ -49,8 +57,8 @@ const sinLeer = (que: string) =>
 
 // inicio: el reloj de esta atención. Con él se miden las corridas que ve el Control de
 // Automatización y se sabe qué errores de la bitácora son de este mensaje y no de otro.
-async function atender(entrante: Entrante, inicio: number) {
-  const conversacion = await abrirConversacion(entrante.waId, entrante.nombre);
+async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
+  const conversacion = await abrirConversacion(cliente, entrante.waId, entrante.nombre);
 
   // Lo que vino sin ser texto. Una imagen o un sticker los mira el modelo; lo demás —una nota de
   // voz, un video, un PDF— se reconoce, se dice qué llegó y lo ve una persona.
@@ -68,7 +76,7 @@ async function atender(entrante: Entrante, inicio: number) {
   let transcrito = false;
   if (entrante.media) {
     const nombre = entrante.media.archivo || "";
-    const bajada = await descargarMediaBytes(entrante.media.id);
+    const bajada = await descargarMediaBytes(cliente, entrante.media.id);
     if (bajada) {
       const mime = bajada.mime || entrante.media.mime;
       adjunto = {
@@ -109,6 +117,7 @@ async function atender(entrante: Entrante, inicio: number) {
         : CLASE_TEXTO[entrante.media.clase];
       const aviso = sinLeer(que);
       const nuevo = await guardarMensajeCliente(
+        cliente,
         entrante.waId,
         entrante.media.pie || `(${entrante.media.clase})`,
         entrante.waMessageId,
@@ -117,14 +126,15 @@ async function atender(entrante: Entrante, inicio: number) {
       if (!nuevo) return;
       await corrida("asistente-webhook", "ok", inicio, { mensaje: entrante.media.clase });
       await db().from("lr_suite_agenda_solicitudes").insert({
+        tenant_id: cliente.tenantId,
         wa_id: entrante.waId,
         tipo: "otro",
         detalle: `Envió ${que} y el asistente no lo lee.`,
       });
-      await marcarConversacion(entrante.waId, { atencion: "solicitud" });
-      const id = await enviarTexto(entrante.waId, aviso);
-      await guardarMensajePropio(entrante.waId, aviso, "asistente", id);
-      await anotarEnAcrm(entrante.waId, aviso, id);
+      await marcarConversacion(cliente, entrante.waId, { atencion: "solicitud" });
+      const id = await enviarTexto(cliente, entrante.waId, aviso);
+      await guardarMensajePropio(cliente, entrante.waId, aviso, "asistente", id);
+      await anotarEnAcrm(cliente, entrante.waId, aviso, id);
       return;
     }
   }
@@ -133,6 +143,7 @@ async function atender(entrante: Entrante, inicio: number) {
 
   // Idempotencia: Meta reintenta el mismo webhook y no se contesta dos veces lo mismo.
   const nuevo = await guardarMensajeCliente(
+    cliente,
     entrante.waId,
     entrante.texto,
     entrante.waMessageId,
@@ -149,14 +160,14 @@ async function atender(entrante: Entrante, inicio: number) {
   // Antes de contestar, que exista en el CRM. Se hace aquí y no al final para que esté también
   // cuando el asistente esté apagado o el número no sea de la lista de prueba: el lead no depende
   // de que le contestemos.
-  await asegurarLeadAcrm(entrante.waId, entrante.nombre, entrante.texto);
+  await asegurarLeadAcrm(cliente, entrante.waId, entrante.nombre, entrante.texto);
 
   const [config, estandares, conocimiento, criterios, lead] = await Promise.all([
-    leerConfig(),
-    leerEstandares(),
-    leerConocimiento(),
-    leerCriterios(),
-    leerLead(entrante.waId),
+    leerConfig(cliente),
+    leerEstandares(cliente),
+    leerConocimiento(cliente),
+    leerCriterios(cliente),
+    leerLead(cliente, entrante.waId),
   ]);
 
   // El asistente calla si lo apagaron —en la Agenda o con el interruptor de su fila en Agentes
@@ -164,7 +175,7 @@ async function atender(entrante: Entrante, inicio: number) {
   // este asistente, y el de Agentes IA es el mismo que apaga a cualquier otro agente.
   const apagadoEnCatalogo = await agenteApagado("whatsapp");
   if (!config.bot_activo || apagadoEnCatalogo || conversacion.estado === "humano") {
-    await marcarConversacion(entrante.waId, { atencion: "solicitud" });
+    await marcarConversacion(cliente, entrante.waId, { atencion: "solicitud" });
     await anotar("info", "webhook", "mensaje guardado sin responder", {
       motivo: conversacion.estado === "humano"
         ? "conversacion_humana"
@@ -181,7 +192,7 @@ async function atender(entrante: Entrante, inicio: number) {
   // avisada sin que el número quede expuesto.
   const suyo = entrante.waId.replace(/\D/g, "");
   if (config.numeros_permitidos.length && !config.numeros_permitidos.includes(suyo)) {
-    await marcarConversacion(entrante.waId, { atencion: "solicitud" });
+    await marcarConversacion(cliente, entrante.waId, { atencion: "solicitud" });
     await anotar("info", "webhook", "mensaje guardado sin responder", {
       motivo: "fuera_de_la_lista_de_prueba",
     }, entrante.waId);
@@ -203,7 +214,7 @@ async function atender(entrante: Entrante, inicio: number) {
     lead,
   };
 
-  const previos = await historial(entrante.waId, 20);
+  const previos = await historial(cliente, entrante.waId, 20);
   // Cuántas veces ha contestado ya el asistente aquí. Se cuenta sobre los últimos 20 mensajes y
   // no sobre la conversación entera: con un tope de tres o cuatro, que es para lo que sirve, los
   // veinte últimos lo cubren de sobra, y en una conversación más larga la cuenta se queda corta
@@ -212,12 +223,13 @@ async function atender(entrante: Entrante, inicio: number) {
 
   const resultado = await responder(ctx, previos);
 
-  const waMessageId = await enviarTexto(entrante.waId, resultado.texto);
-  await guardarMensajePropio(entrante.waId, resultado.texto, "asistente", waMessageId);
+  const waMessageId = await enviarTexto(cliente, entrante.waId, resultado.texto);
+  await guardarMensajePropio(cliente, entrante.waId, resultado.texto, "asistente", waMessageId);
   // En el hilo del lead del ACRM, con la reunión como hito si la agendó.
   // Si lo transfirió a una persona, la tarea de responder queda abierta para el equipo.
-  await anotarEnAcrm(entrante.waId, resultado.texto, waMessageId, resultado.citaCreada, resultado.transferido);
+  await anotarEnAcrm(cliente, entrante.waId, resultado.texto, waMessageId, resultado.citaCreada, resultado.transferido);
   await anotarRevision(
+    cliente,
     entrante.waId,
     resultado.borrador,
     resultado.texto,
@@ -227,7 +239,7 @@ async function atender(entrante: Entrante, inicio: number) {
     config.modelo_validacion!,
   );
 
-  await marcarConversacion(entrante.waId, {
+  await marcarConversacion(cliente, entrante.waId, {
     ...(resultado.citaCreada ? { etapa: "agendado" } : {}),
     // Frenado: salió la respuesta segura. Con reparos: salió el mensaje del asistente pero el
     // revisor seguía objetando. Los dos casos los mira una persona, por motivos distintos.
@@ -235,10 +247,21 @@ async function atender(entrante: Entrante, inicio: number) {
     ...(entrante.nombre ? { nombre: entrante.nombre } : {}),
   });
 
+  // Qué objetó el revisor, cuando objetó algo. Sin esto en la bitácora queda que hubo corrección
+  // pero no por qué, que es justo el dato con el que se afina el asistente: si siempre objeta lo
+  // mismo, el arreglo está en el prompt y no en seguir corrigiendo uno a uno. Solo va cuando hay
+  // algo que decir, para no engordar cada fila con una lista vacía. Se recorta porque es una
+  // bitácora, no un archivo: con las tres primeras y su punta se ve el patrón.
+  const observaciones = (resultado.observaciones ?? []).slice(0, 3).map((o) => o.slice(0, 200));
+
   await anotar("info", "webhook", "respondido", {
     veredicto: resultado.veredicto,
     intentos: resultado.intentos,
     cita: resultado.citaCreada?.etiqueta ?? null,
+    ...(observaciones.length ? { observaciones } : {}),
+    // Salió con el revisor todavía objetando: la conversación ya quedó marcada para que alguien
+    // la mire, y aquí queda dicho para poder contarlas.
+    ...(resultado.reparos ? { reparos: true } : {}),
   }, entrante.waId);
 
   // Lo que el Control de Automatización verá de esta atención. El asistente y el calendario
@@ -276,8 +299,28 @@ async function procesar(payload: unknown) {
 
   for (const entrante of mensajesEntrantes(payload)) {
     const inicio = Date.now();
+
+    // De quién es este mensaje. Si el número al que llegó no está dado de alta, no se atiende:
+    // ver _shared/cliente.ts. Con un solo número esto resuelve siempre a Lima Retail y el
+    // comportamiento es el de siempre.
+    let cliente: Cliente | null = null;
     try {
-      await atender(entrante, inicio);
+      cliente = await clienteDelMensaje(entrante.phoneNumberId);
+    } catch (error) {
+      await anotar("error", "webhook", "no se pudo resolver de quién es el mensaje", {
+        error: String(error),
+        phone_number_id: entrante.phoneNumberId,
+      }, entrante.waId);
+    }
+    if (!cliente) {
+      await corrida("asistente-webhook", "error", inicio, {
+        phone_number_id: entrante.phoneNumberId,
+      }, "el número no está dado de alta");
+      continue;
+    }
+
+    try {
+      await atender(entrante, inicio, cliente);
     } catch (error) {
       await anotar("error", "webhook", "no se pudo atender el mensaje", {
         error: String(error),
@@ -300,7 +343,7 @@ async function procesar(payload: unknown) {
       // Vale igual para un fallo cualquiera y para quedarse sin saldo en el modelo: sin tokens no
       // hay agente, pero sí hay chat.
       try {
-        await marcarConversacion(entrante.waId, { atencion: "error" });
+        await marcarConversacion(cliente, entrante.waId, { atencion: "error" });
       } catch (fallo) {
         await anotar("error", "webhook", "no se pudo dejar la conversación al equipo", {
           error: String(fallo),

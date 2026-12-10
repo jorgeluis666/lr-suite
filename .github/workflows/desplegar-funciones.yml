@@ -35,9 +35,15 @@ on:
           - push-avisos
           - reglas-analisis
           - whatsapp
-  # Los cuatro agentes (el de la ficha del lead incluido) se despliegan solos al tocarlos. Las otras tres no: ninguna está desplegada
-  # todavía y una de ellas es el webhook de WhatsApp, que no debe aparecer en línea por un cambio
-  # de paso.
+  # Los cuatro agentes (el de la ficha del lead incluido) se despliegan solos al tocarlos. El resto
+  # de las del menú de arriba van a mano, y la razón es `whatsapp`: es el webhook que contesta a
+  # Meta, y no debe aparecer en línea —ni cambiar en línea— por un cambio que no iba con él. Como
+  # `_shared/**` sí dispara esta lista, un cambio ahí que toque al webhook se queda a medio camino:
+  # las cuatro de abajo se actualizan solas y el webhook no, así que hay que lanzarlo a mano con
+  # `funcion: whatsapp`. Es a propósito, no un olvido: entre que el webhook se quede un rato con el
+  # código viejo y que se reinicie solo cada vez que alguien toca una utilidad compartida, lo
+  # segundo es peor. (Aquí decía además «ninguna está desplegada todavía», que dejó de ser cierto
+  # el 9/12/2026; un comentario no lleva la cuenta de lo que está desplegado, eso lo dice Supabase.)
   push:
     branches: [main]
     paths:
@@ -95,10 +101,13 @@ jobs:
         run: |
           for funcion in $FUNCIONES; do
             echo "Desplegando $funcion"
-            if [ "$funcion" = "cobranzas-apertura" ] || [ "$funcion" = "acrm-meta" ]; then
-              # Dos funciones a las que llama alguien de fuera sin sesión: el destinatario de un
-              # correo de cobranzas, y Meta cuando entra un mensaje de WhatsApp. Desplegar
-              # acrm-meta sin este flag deja al webhook contestando 401 a Meta, o sea sin leads.
+            if [ "$funcion" = "cobranzas-apertura" ] || [ "$funcion" = "acrm-meta" ] || [ "$funcion" = "whatsapp" ]; then
+              # Tres funciones a las que llama alguien de fuera sin sesión: el destinatario de un
+              # correo de cobranzas, y Meta cuando entra un mensaje de WhatsApp —por acrm-meta, que
+              # es la URL que tiene configurada, y también directamente a whatsapp—. Desplegar
+              # cualquiera de las dos de Meta sin este flag la deja contestando 401, o sea sin
+              # leads y sin conversaciones. Su autenticidad se comprueba con la firma del App
+              # Secret, que es lo que mira firmaValida(), no con un JWT.
               supabase functions deploy "$funcion" --remote="$REF" --yes --no-verify-jwt
             else
               supabase functions deploy "$funcion" --remote="$REF" --yes
@@ -111,14 +120,35 @@ jobs:
           REF: ${{ secrets.SUPABASE_PROJECT_REF }}
         # Sin sesión de la Suite la función tiene que contestar 401 «sin permiso». Un 404 significa
         # que no quedó publicada.
+        #
+        # El webhook de WhatsApp es el caso aparte, y por dos razones. La primera: un POST sin firma
+        # es, para esa función, una petición falsificada, así que anota un error en la bitácora del
+        # módulo —la que alimenta la tira de estado— cada vez que se despliega. Llevaba cinco filas
+        # de «firma inválida» que no eran un ataque ni un fallo: eran esta comprobación. Se le
+        # pregunta con GET, que es la verificación de Meta: sin su token contesta 403 y no anota
+        # nada. La segunda: el 403 dice más que el 404. Esa función tiene que ser pública —la llama
+        # Meta, no un usuario con sesión—, y si alguien la despliega sin `--no-verify-jwt` la
+        # plataforma contesta 401 antes de que el código corra. Así que aquí un 401 es un fallo: el
+        # bot habría quedado mudo con el despliegue en verde, que es exactamente lo que pasó el
+        # 8-12-2026 y se arregló en 2d1a941.
         run: |
           for funcion in $FUNCIONES; do
-            codigo=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
-              "https://$REF.supabase.co/functions/v1/$funcion" \
-              -H 'content-type: application/json' -d '{}')
+            if [ "$funcion" = "whatsapp" ]; then
+              codigo=$(curl -s -o /dev/null -w '%{http_code}' \
+                "https://$REF.supabase.co/functions/v1/$funcion?hub.mode=subscribe")
+            else
+              codigo=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+                "https://$REF.supabase.co/functions/v1/$funcion" \
+                -H 'content-type: application/json' -d '{}')
+            fi
             echo "$funcion respondió $codigo"
             if [ "$codigo" = "404" ]; then
               echo "$funcion no quedó publicada."
+              exit 1
+            fi
+            if [ "$funcion" = "whatsapp" ] && [ "$codigo" = "401" ]; then
+              echo "whatsapp quedó pidiendo JWT: Meta no puede llamarla y el bot se queda mudo."
+              echo "Hay que desplegarla con --no-verify-jwt."
               exit 1
             fi
           done

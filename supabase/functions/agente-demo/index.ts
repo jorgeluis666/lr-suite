@@ -17,6 +17,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { anotar, db, json, secreto } from "../_shared/base.ts";
 import { leerConfig, leerConocimiento, leerEstandares, type Mensaje } from "../_shared/datos.ts";
+import { clienteCero } from "../_shared/cliente.ts";
 import { reglasDuras, revisar, type Contexto } from "../_shared/asistente.ts";
 import { registrarUso } from "../_shared/uso.ts";
 
@@ -274,10 +275,12 @@ Deno.serve(async (peticion) => {
 
     await db().from("lr_demo_mensajes").insert({ sesion: sesion.id, rol: "cliente", texto });
 
+    // La demo de la web es siempre de Lima Retail: es su landing y su guion el que se enseña.
+    const cliente = await clienteCero();
     const [config, estandares, conocimiento, previosRaw] = await Promise.all([
-      leerConfig(),
-      leerEstandares(),
-      leerConocimiento(),
+      leerConfig(cliente),
+      leerEstandares(cliente),
+      leerConocimiento(cliente),
       db().from("lr_demo_mensajes").select("rol,texto").eq("sesion", sesion.id).order("creado_en").limit(30),
     ]);
     const previos: Mensaje[] = (previosRaw.data ?? []).map((m: any) => ({
