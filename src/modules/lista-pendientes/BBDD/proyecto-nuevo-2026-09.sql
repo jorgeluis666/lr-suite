@@ -181,6 +181,10 @@ begin
   )
   on conflict (backup_key) do nothing;
 
+  -- 20 copias más allá de los 7 días, no 50: lo bajó 20261210011500. Si este archivo se vuelve a
+  -- ejecutar con el 50, deshace esa migración sin que nada se queje, porque es un
+  -- `create or replace` de la misma función. Los últimos 7 días se conservan siempre, en
+  -- cualquiera de los dos casos: lo que el número decide es el historial más viejo que eso.
   delete from public.lr_suite_pending_backups b
   where b.app_id = new.app_id
     and b.created_at < now() - interval '7 days'
@@ -189,7 +193,7 @@ begin
       from public.lr_suite_pending_backups recent
       where recent.app_id = new.app_id
       order by recent.created_at desc
-      limit 50
+      limit 20
     );
 
   return new;
