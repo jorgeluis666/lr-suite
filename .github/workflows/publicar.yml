@@ -54,6 +54,8 @@ jobs:
         run: node --test tests/pendientes/cierre-seguro.mjs tests/pendientes/regresar-no-resucita.mjs
       - name: Probar recuperación de contraseñas
         run: node --test tests/usuarios-claves/recovery.test.cjs
+      - name: Probar roles y permisos por módulo
+        run: node --test tests/usuarios-claves/permisos.test.cjs
 
   crm:
     name: Probar el CRM y el asistente
@@ -88,6 +90,12 @@ jobs:
           done
           echo "Corriendo:$lista"
           node --test $lista
+      # Vive en tests/usuarios-claves pero necesita el PGlite de aquí: es la única isla de npm del
+      # repo. Prueba el SQL de los roles y, sobre todo, que las políticas RLS contesten lo mismo
+      # que la pantalla.
+      - name: Probar el SQL de perfiles y permisos
+        working-directory: tests/acrm
+        run: node --test ../usuarios-claves/perfiles-sql.mjs
 
   publicar:
     name: Publicar en GitHub Pages

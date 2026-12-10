@@ -1,0 +1,248 @@
+// Roles y permisos por módulo de LR Suite.
+//
+// Lo que esto cuida: que superadmin sea una sola cuenta —y que no se pueda conseguir el rol
+// escribiendo en el localStorage ni dándose de alta con un correo parecido—, que la barra lateral
+// muestre exactamente lo que tenga marcado cada quien, y que el archivo del módulo y la migración
+// sigan diciendo lo mismo.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+
+const raiz = path.resolve(__dirname, '../..');
+const html = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8');
+const control = fs.readFileSync(path.join(raiz, 'src/modules/lista-pendientes/control.js'), 'utf8');
+const sqlModulo = path.join(raiz, 'src/modules/usuarios-claves/BBDD/perfiles.sql');
+const sqlMigracion = path.join(raiz, 'supabase/migrations/20261210090000_perfiles_permisos.sql');
+
+// Las funciones salen del index.html tal cual: así la prueba no puede quedarse probando una copia
+// vieja de la lógica.
+const nombres = [
+  'normalizeSuiteUser', 'normalizeSuiteModuleIds', 'defaultSuiteUserModules', 'suiteUserModuleIds',
+  'mergeSuiteUsers', 'defaultSuiteUserOrder', 'aplicarPerfilesSuite', 'suiteUserForEmail',
+  'suiteUserCanAccessModule', 'currentSuiteUserCanAccessModule', 'currentSuiteUserModules',
+  'currentSuiteUser', 'currentSuiteUserKey', 'currentSuiteUserIsSuperadmin', 'getSuiteAccessSession',
+  'orderedSuiteModules', 'isCompletedTaskForActiveSuiteUser', 'suitePersonKey', 'suiteUserByAnyName',
+  'normalizeText'
+];
+
+// `const` dentro de vm.runInContext no se cuelga del global del contexto: se queda en el ámbito del
+// script y la prueba no lo vería. Se pasa a `var`, que sí.
+function constante(nombre) {
+  const match = html.match(new RegExp(`^      const ${nombre} = [^;]*;`, 'm'));
+  assert.ok(match, nombre);
+  return match[0].replace(/^      const /, '      var ');
+}
+
+const fuente = [
+  constante('SUITE_SUPERADMIN_ROLE'),
+  constante('SUITE_MEMBER_ROLE'),
+  constante('SUITE_SUPERADMIN_KEYS'),
+  constante('SUITE_ADMIN_ONLY_MODULES'),
+  ...nombres.map((nombre) => {
+    const match = html.match(new RegExp(`      function ${nombre}\\([^]*?^      }`, 'm'));
+    assert.ok(match, nombre);
+    return match[0];
+  })
+].join('\n');
+
+// Los módulos reales de la barra, leídos del propio index.html: si mañana se añade uno, la prueba
+// cuenta con él sin tocarla.
+const MODULOS = [...html.matchAll(/^ {8}\{\r?\n {10}id: "([a-z]+)",/gm)].map((m) => m[1]);
+
+// Las listas que cruzan el vm llevan el Array de ese otro realm y deepEqual las rechaza por eso.
+const lista = (valor) => [...valor];
+const ids = (valor) => [...valor].map((module) => module.id);
+
+function entorno({ sesion = '', usuarios = [] } = {}) {
+  const ctx = vm.createContext({
+    console,
+    modules: MODULOS.map((id) => ({ id, title: id, desc: '', icon: '' })),
+    suiteUsers: [],
+    suiteAccessSession: sesion,
+    // El orden de la barra es una preferencia de pantalla y vive en el navegador: aquí, el de
+    // fábrica.
+    getStoredModuleOrder: () => [],
+    window: { localStorage: { getItem: () => null, setItem: () => {} } }
+  });
+  // La identidad con la que se firman los cierres. control.js se cuelga del global del navegador,
+  // no de module.exports: se ejecuta dentro del contexto y se deja donde el index.html la busca.
+  vm.runInContext(control, ctx);
+  ctx.window.LRControl = ctx.LRControl;
+  vm.runInContext(fuente, ctx);
+  ctx.suiteUsers = ctx.mergeSuiteUsers(usuarios);
+  return ctx;
+}
+
+test('los módulos de la barra se leen del index.html y están los de siempre', () => {
+  assert.ok(MODULOS.length >= 12, `solo se encontraron ${MODULOS.length} módulos`);
+  for (const id of ['tasks', 'prospeccion', 'agenda', 'clientes', 'gasto', 'financial', 'agentes', 'access']) {
+    assert.ok(MODULOS.includes(id), id);
+  }
+});
+
+test('superadmin es solo jorgeluis; Diego es usuario aunque lo guardado diga otra cosa', () => {
+  const ctx = entorno();
+  assert.deepEqual(lista(ctx.SUITE_SUPERADMIN_KEYS), ['jorgeluis@limaretail.com']);
+  // Lo guardado en el navegador se puede escribir a mano: el rol se deduce del correo.
+  const diego = ctx.normalizeSuiteUser({ key: 'diegomachuca@limaretail.com', role: 'superadmin' });
+  assert.equal(diego.role, 'usuario');
+  const jorge = ctx.normalizeSuiteUser({ key: 'jorgeluis@limaretail.com', role: 'usuario' });
+  assert.equal(jorge.role, 'superadmin');
+  // Y fusionar listas tampoco promueve: antes el rol «superadmin» de cualquiera de las dos ganaba.
+  const fusion = ctx.mergeSuiteUsers(
+    [{ key: 'diegomachuca@limaretail.com', name: 'Diego', role: 'superadmin' }],
+    [{ key: 'diegomachuca@limaretail.com', name: 'Diego' }]
+  );
+  assert.equal(fusion[0].role, 'usuario');
+});
+
+test('un correo que lleva «jorge» dentro no hereda el rol', () => {
+  // suitePersonKey() reduce cualquier cosa con «jorge» a «jorge» para firmar los cierres: el rol no
+  // puede salir de ahí.
+  const ctx = entorno({
+    sesion: 'jorgemendoza@limaretail.com',
+    usuarios: [{ key: 'jorgemendoza@limaretail.com', name: 'Jorge Mendoza', modules: ['tasks'] }]
+  });
+  assert.equal(ctx.suitePersonKey('jorgemendoza@limaretail.com'), 'jorge');
+  assert.equal(ctx.currentSuiteUserIsSuperadmin(), false);
+  assert.equal(ctx.currentSuiteUserCanAccessModule('access'), false);
+  assert.deepEqual(ids(ctx.currentSuiteUserModules()), ['tasks']);
+});
+
+test('el superadmin ve todos los módulos, el módulo de accesos incluido', () => {
+  const ctx = entorno({
+    sesion: 'jorgeluis@limaretail.com',
+    usuarios: [{ key: 'jorgeluis@limaretail.com', name: 'Jorge Luis', modules: [] }]
+  });
+  assert.equal(ctx.currentSuiteUserIsSuperadmin(), true);
+  // Ni una lista vacía guardada le quita la barra: los tiene por el rol.
+  assert.deepEqual(ids(ctx.currentSuiteUserModules()).sort(), [...MODULOS].sort());
+  assert.equal(ctx.currentSuiteUserCanAccessModule('access'), true);
+});
+
+test('un usuario ve exactamente lo que tiene marcado, y nunca «Usuarios y Claves» sin que se lo marquen', () => {
+  const ctx = entorno({
+    sesion: 'diegomachuca@limaretail.com',
+    usuarios: [{ key: 'diegomachuca@limaretail.com', name: 'Diego', modules: ['tasks', 'prospeccion', 'access'] }]
+  });
+  assert.equal(ctx.currentSuiteUserIsSuperadmin(), false);
+  assert.deepEqual(ids(ctx.currentSuiteUserModules()), ['tasks', 'prospeccion', 'access']);
+  assert.equal(ctx.currentSuiteUserCanAccessModule('financial'), false);
+
+  // Por defecto —sin lista marcada todavía— ve todo menos el módulo de accesos.
+  const porDefecto = entorno({
+    sesion: 'diegomachuca@limaretail.com',
+    usuarios: [{ key: 'diegomachuca@limaretail.com', name: 'Diego' }]
+  });
+  assert.equal(porDefecto.currentSuiteUserCanAccessModule('access'), false);
+  assert.equal(porDefecto.currentSuiteUserCanAccessModule('financial'), true);
+  assert.deepEqual(
+    ids(porDefecto.currentSuiteUserModules()).sort(),
+    MODULOS.filter((id) => id !== 'access').sort()
+  );
+});
+
+test('sin ningún módulo marcado no queda ninguna pantalla abierta', () => {
+  const ctx = entorno({
+    sesion: 'diegomachuca@limaretail.com',
+    usuarios: [{ key: 'diegomachuca@limaretail.com', name: 'Diego', modules: [] }]
+  });
+  assert.deepEqual(lista(ctx.currentSuiteUserModules()), []);
+  for (const id of MODULOS) assert.equal(ctx.currentSuiteUserCanAccessModule(id), false);
+  // Y un id inventado tampoco entra por la puerta de atrás.
+  assert.equal(ctx.suiteUserCanAccessModule({ role: 'usuario', modules: ['inventado'] }, 'inventado'), false);
+});
+
+test('lo que contesta Supabase reemplaza la lista del navegador, bajas incluidas', () => {
+  const ctx = entorno({
+    sesion: 'diegomachuca@limaretail.com',
+    usuarios: [
+      { key: 'diegomachuca@limaretail.com', name: 'Diego', modules: ['tasks', 'financial'] },
+      { key: 'exempleado@limaretail.com', name: 'Ex', modules: ['tasks'] }
+    ]
+  });
+  const directorio = [
+    { email: 'jorgeluis@limaretail.com', nombre: 'Jorge Luis', orden: 2 },
+    { email: 'diegomachuca@limaretail.com', nombre: 'Diego M.', orden: 1 }
+  ];
+  const propias = [{ email: 'diegomachuca@limaretail.com', nombre: 'Diego M.', orden: 1, modulos: ['tasks'] }];
+  ctx.suiteUsers = ctx.aplicarPerfilesSuite(propias, directorio);
+
+  // El que ya no está en la BBDD se cae de la lista, aunque siguiera en este navegador.
+  assert.equal(ctx.suiteUserForEmail('exempleado@limaretail.com'), null);
+  // El nombre lo trae el directorio; los módulos, la consulta a la tabla.
+  assert.equal(ctx.suiteUserForEmail('jorgeluis@limaretail.com').name, 'Jorge Luis');
+  assert.deepEqual(ids(ctx.currentSuiteUserModules()), ['tasks']);
+  assert.equal(ctx.currentSuiteUserCanAccessModule('financial'), false);
+
+  // Sin directorio no se toca la lista: la función exige is_lr_suite_pending_user(), así que vacío
+  // significa «esta cuenta no está dada de alta», no «no hay nadie».
+  assert.equal(ctx.aplicarPerfilesSuite(propias, []), null);
+  assert.equal(ctx.aplicarPerfilesSuite([], null), null);
+});
+
+test('el historial sigue reconociendo lo que completó alguien que ya no es superadmin', () => {
+  // Esto preguntaba por SUITE_SUPERADMIN_KEYS, que hasta hoy eran los dos correos de la casa.
+  const ctx = entorno({
+    sesion: 'jorgeluis@limaretail.com',
+    usuarios: [
+      { key: 'jorgeluis@limaretail.com', name: 'Jorge Luis' },
+      { key: 'diegomachuca@limaretail.com', name: 'Diego' }
+    ]
+  });
+  assert.equal(ctx.isCompletedTaskForActiveSuiteUser({ owner: 'Diego' }), true);
+  assert.equal(ctx.isCompletedTaskForActiveSuiteUser({ owner: 'Jorge Luis' }), true);
+  assert.equal(ctx.isCompletedTaskForActiveSuiteUser({ owner: 'Alguien de fuera' }), false);
+  assert.equal(ctx.isCompletedTaskForActiveSuiteUser({ owner: '' }), false);
+});
+
+test('el archivo del módulo y la migración son el mismo archivo', () => {
+  // La regla de la casa: lo que se ejecuta a mano al reinstalar y lo que aplica CI tienen que decir
+  // lo mismo, o reinstalar deshace la migración en silencio.
+  assert.equal(fs.readFileSync(sqlModulo, 'utf8'), fs.readFileSync(sqlMigracion, 'utf8'));
+});
+
+test('el SQL sostiene el rol único y la puerta ya no lleva correos escritos dentro', () => {
+  const sql = fs.readFileSync(sqlModulo, 'utf8');
+  // Un solo superadmin, por restricción de tabla y no por convención.
+  assert.match(sql, /constraint lr_suite_perfiles_un_solo_superadmin\s+check \(rol <> 'superadmin' or email = 'jorgeluis@limaretail\.com'\)/);
+  // La puerta de la Suite lee la tabla.
+  const puerta = sql.match(/create or replace function public\.is_lr_suite_pending_user\(\)[^]*?\$puerta\$;/);
+  assert.ok(puerta, 'falta is_lr_suite_pending_user()');
+  assert.match(puerta[0], /join public\.lr_suite_perfiles/);
+  assert.doesNotMatch(puerta[0], /diegomachuca/);
+  assert.match(puerta[0], /email_confirmed_at is not null/);
+  // Escribir la tabla es solo del superadmin, y cada quien lee su fila.
+  assert.match(sql, /create policy lr_suite_perfiles_escritura[^]*?using \(\(select public\.lr_suite_es_superadmin\(\)\)\)/);
+  assert.match(sql, /create policy lr_suite_perfiles_lectura[^]*?auth\.jwt\(\) ->> 'email'/);
+  assert.match(sql, /revoke all on public\.lr_suite_perfiles from anon;/);
+  // El directorio no reparte roles ni módulos.
+  const directorio = sql.match(/create or replace function public\.lr_suite_directorio\(\)[^]*?\$directorio\$;/);
+  assert.ok(directorio, 'falta lr_suite_directorio()');
+  assert.doesNotMatch(directorio[0], /modulos|p\.rol/);
+  // Y no se puede quedar sin superadmin.
+  assert.match(sql, /create constraint trigger lr_suite_perfiles_guardar_superadmin/);
+});
+
+test('ningún otro SQL vuelve a definir la identidad con los correos escritos dentro', () => {
+  // security-hardening y superadmin.sql se ejecutan a mano al reinstalar: si redefinieran estas
+  // funciones, deshacerían los roles sin que nadie lo relacione con eso meses después.
+  for (const relativo of [
+    'src/modules/lista-pendientes/BBDD/security-hardening-2026-09.sql',
+    'src/modules/control-roas/BBDD/superadmin.sql'
+  ]) {
+    const sql = fs.readFileSync(path.join(raiz, relativo), 'utf8');
+    assert.doesNotMatch(
+      sql,
+      /create or replace function public\.is_lr_suite_pending_user/,
+      `${relativo} redefine la puerta de la Suite`
+    );
+    assert.doesNotMatch(
+      sql,
+      /create or replace function public\.is_lr_superadmin/,
+      `${relativo} redefine el rol de superadmin`
+    );
+  }
+});
