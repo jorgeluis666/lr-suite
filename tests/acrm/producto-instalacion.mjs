@@ -77,7 +77,38 @@ assert.equal(
               and qual like '%is_lr_suite_pending_user%'`)).n,
   0, 'no queda ninguna política preguntando por el portero de la agencia');
 
+// ── 4. El alta manual, sobre esta misma base recién instalada ──────────────
+// Se prueba aquí porque es lo primero que alguien ejecuta después de instalar, y si falla lo hace
+// delante de una base nueva donde cuesta distinguir «el alta está mal» de «la instalación está mal».
+await db.exec(`insert into auth.users(id, email, email_confirmed_at)
+               values('00000000-0000-0000-0000-00000000c0c0','ana@clinicasur.pe',now())`);
+
+const alta = readFileSync('../../producto/BBDD/alta-manual.sql', 'utf8');
+
+// Primero la negativa: con un correo que no se registró, tiene que decirlo con esas palabras en vez
+// de reventar con un error de clave nula que no lleva a ninguna parte.
+await assert.rejects(
+  () => db.exec(alta.replace('CAMBIA_ESTO@tucorreo.com', 'nadie@ejemplo.com')),
+  /No hay ningún usuario con el correo/,
+  'el alta se niega si el usuario no se ha registrado todavía');
+await db.exec('rollback;');
+
+// Y ahora con el correo bueno. Se sustituye el único valor que el documento manda cambiar.
+await db.exec(alta.replace('CAMBIA_ESTO@tucorreo.com', 'ana@clinicasur.pe'));
+
+assert.equal(
+  (await una(`select rol from public.lr_agente_miembros
+              where user_id='00000000-0000-0000-0000-00000000c0c0'`)).rol,
+  'admin', 'el alta deja a la persona como admin de su cuenta');
+
+// Y lo que el alta NO debe hacer: conectar un número. Sin verificación contra Meta no se escribe
+// un token, y sin token el agente no le contesta a nadie — que es lo correcto.
+assert.equal(
+  (await una(`select count(*)::int n from public.lr_agente_numeros`)).n, 0,
+  'el alta manual no conecta ningún número ni guarda ningún token');
+
 console.log('PASS instalación del producto: INSTALAR-TODO.sql coincide con sus fuentes y se ' +
   'instala entero en una base limpia — 12 tablas, 38 políticas «producto …», el portero de la ' +
   'agencia fuera y el del producto dentro, la tabla del token sin un solo permiso y ninguna ' +
-  'política de la Suite superviviente.');
+  'política de la Suite superviviente. Y el alta manual deja admin a quien se registró, se niega ' +
+  'con un correo que no existe y no conecta ningún número.');
