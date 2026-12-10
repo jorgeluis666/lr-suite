@@ -1,7 +1,7 @@
-// Arma INSTALAR-TODO.sql: los ocho pasos de INSTALAR.md en un solo archivo, en orden.
+// Arma INSTALAR-TODO.sql: los nueve pasos de INSTALAR.md en un solo archivo, en orden.
 //
 // Por qué existe: el editor SQL de Supabase ejecuta solo lo que está seleccionado y contesta
-// «Success» igual. Ocho pegadas son ocho oportunidades de dejarse media selección; una sola es una.
+// «Success» igual. Nueve pegadas son nueve oportunidades de dejarse media selección; una sola es una.
 //
 // Se corre desde esta carpeta:  node armar-instalacion.mjs
 //
@@ -38,12 +38,13 @@ const PASOS = [
   ['Paso 5', '00-portero.sql', null],
   ['Paso 6', '10-politicas.sql', null],
   ['Paso 7', '20-cuentas.sql', null],
-  ['Paso 8', '99-comprobar.sql', null],
+  ['Paso 8', '30-planes.sql', null],
+  ['Paso 9', '99-comprobar.sql', null],
 ];
 
 export function armar() {
   const trozos = [
-    `-- INSTALAR-TODO.sql — los ocho pasos de INSTALAR.md, en orden, en un solo archivo.
+    `-- INSTALAR-TODO.sql — los nueve pasos de INSTALAR.md, en orden, en un solo archivo.
 --
 -- ⚠️ ESTE ARCHIVO NO SE APLICA AL PROYECTO DE LA AGENCIA. ⚠️
 -- Va al proyecto de Supabase de agente.limaretail.com y a ninguno más. Aplicado al de
@@ -55,7 +56,7 @@ export function armar() {
 --
 -- Cómo se ejecuta: pégalo ENTERO en el editor SQL y córrelo sin nada seleccionado. El editor
 -- ejecuta solo la selección si hay una, así que una selección a medias instala a medias y contesta
--- «Success» igual. El Paso 8 es lo que convierte ese silencio en un error.
+-- «Success» igual. El Paso 9 es lo que convierte ese silencio en un error.
 `,
   ];
 

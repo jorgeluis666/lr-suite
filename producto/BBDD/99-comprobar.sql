@@ -47,7 +47,34 @@ begin
       ('solo hay ' || v_politicas || ' políticas «producto …» de las 38 esperadas: la instalación quedó a medias');
   end if;
 
-  -- 5. Y que nadie haya abierto la tabla donde vive el token de WhatsApp de cada cliente.
+  -- 5. Las columnas del plan. Sin ellas el panel entra igual —pide de lo más completo a lo más
+  -- pelado y se queda con lo que funcione— pero trata a todo el mundo como sin plan, así que nadie
+  -- podría activar nada y no habría ni un error que lo delatara.
+  foreach v_tabla in array array[
+    'plan', 'plan_activo', 'limite_leads', 'limite_tokens', 'vigente_hasta', 'numero_conectado'
+  ] loop
+    if not exists (
+      select 1 from information_schema.columns
+       where table_schema = 'public' and table_name = 'lr_agente_tenants' and column_name = v_tabla
+    ) then
+      v_faltan := v_faltan || ('la columna ' || v_tabla || ' de lr_agente_tenants (producto/BBDD/30-planes.sql)');
+    end if;
+  end loop;
+
+  -- Y que el cliente no pueda escribir en esa tabla. Es lo que impide que se regale el plan Escala
+  -- con una llamada desde el navegador: una política de UPDATE no bastaría, porque RLS filtra filas
+  -- y no columnas, y «su» fila es justo la que lleva activo y los topes.
+  if exists (
+    select 1 from information_schema.role_table_grants
+     where table_schema = 'public' and table_name = 'lr_agente_tenants'
+       and grantee in ('anon', 'authenticated')
+       and privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')
+  ) then
+    v_faltan := v_faltan ||
+      'que anon/authenticated NO escriban en lr_agente_tenants: con ese permiso un cliente se pone plan_activo = true y el plan que quiera';
+  end if;
+
+  -- 6. Y que nadie haya abierto la tabla donde vive el token de WhatsApp de cada cliente.
   select string_agg(distinct privilege_type, ', ') into v_permisos
     from information_schema.role_table_grants
    where table_schema = 'public' and table_name = 'lr_agente_numeros'

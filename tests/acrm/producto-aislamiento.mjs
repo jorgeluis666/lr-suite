@@ -16,6 +16,12 @@ import {PGlite} from '@electric-sql/pglite';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
+// Las rutas van contra `import.meta.url` y no contra el directorio desde el que se corre. Antes eran
+// relativas al cwd, así que la prueba solo pasaba si la lanzabas desde esta misma carpeta: desde la
+// raíz del repositorio —que es como corre en CI— no encontraba los archivos y fallaba por la ruta,
+// sin llegar a probar nada. Una prueba que falla por dónde la lanzas no prueba lo que dice.
+const aqui = (ruta) => new URL(ruta, import.meta.url);
+
 const db = new PGlite();
 const q = async (sql, p = []) => (await db.query(sql, p)).rows;
 
@@ -33,14 +39,14 @@ CREATE FUNCTION public.is_lr_suite_pending_user() RETURNS boolean LANGUAGE sql S
 // una prueba que instala de otra manera no está probando el procedimiento que alguien va a seguir.
 
 // El esquema de hoy, tal cual está en la Suite.
-await db.exec(readFileSync('../../src/modules/agenda/BBDD/agenda.sql', 'utf8'));
-await db.exec(readFileSync('../../supabase/migrations/20261209093000_agente_multicliente.sql', 'utf8'));
+await db.exec(readFileSync(aqui('../../src/modules/agenda/BBDD/agenda.sql'), 'utf8'));
+await db.exec(readFileSync(aqui('../../supabase/migrations/20261209093000_agente_multicliente.sql'), 'utf8'));
 
 // El port. `00-portero.sql` se niega a instalarse si el portero de la Suite existe —y aquí existe,
 // porque acabamos de cargar el esquema de la agencia—, que es exactamente la comprobación que tiene
 // que hacer. Así que primero se prueba esa negativa, y después se quita la función para seguir,
 // igual que el proyecto nuevo no la tendrá nunca.
-const portero = readFileSync('../../producto/BBDD/00-portero.sql', 'utf8');
+const portero = readFileSync(aqui('../../producto/BBDD/00-portero.sql'), 'utf8');
 await assert.rejects(
   () => db.exec(portero),
   /is_lr_suite_pending_user/,
@@ -52,13 +58,14 @@ await db.exec(`rollback;`);
 
 await db.exec(`DROP FUNCTION public.is_lr_suite_pending_user() CASCADE;`);
 await db.exec(portero);
-await db.exec(readFileSync('../../producto/BBDD/10-politicas.sql', 'utf8'));
-await db.exec(readFileSync('../../producto/BBDD/20-cuentas.sql', 'utf8'));
+await db.exec(readFileSync(aqui('../../producto/BBDD/10-politicas.sql'), 'utf8'));
+await db.exec(readFileSync(aqui('../../producto/BBDD/20-cuentas.sql'), 'utf8'));
+await db.exec(readFileSync(aqui('../../producto/BBDD/30-planes.sql'), 'utf8'));
 
 // La comprobación de instalación, corrida aquí para que su cuenta de políticas no sea un número
 // que alguien calculó de cabeza: si no cuadra con lo que estos archivos crean de verdad, la prueba
 // se cae y nadie publica una comprobación que no comprueba.
-await db.exec(readFileSync('../../producto/BBDD/99-comprobar.sql', 'utf8'));
+await db.exec(readFileSync(aqui('../../producto/BBDD/99-comprobar.sql'), 'utf8'));
 
 // Supabase concede esto por su cuenta y PGlite no. Sin ello, el insert de la prueba 3 lo pararía la
 // secuencia del `id` y no la política: la prueba pasaría por el motivo equivocado, que es la forma
@@ -176,6 +183,29 @@ assert.equal(miCuenta[0].rol, 'admin', 'con su rol, que es de donde salen los pe
 const misTenants = await comoAna(`select id, nombre from public.lr_agente_tenants`);
 assert.deepEqual(misTenants.map((t) => t.nombre), ['Clínica Sur'],
   'y ve su cuenta, no el catálogo de clientes de la agencia');
+
+// ── 6.b bis El plan se lee y no se toca ───────────────────────────────────
+// Ana tiene que ver su plan y sus topes: son lo que compró y lo que le queda. Lo que no puede es
+// cambiarlos, y aquí se prueba intentándolo de verdad en vez de confiar en que el permiso está.
+// Si alguien concede UPDATE sobre esta tabla «para que el cliente edite el nombre del negocio»,
+// esto se cae — porque con ese permiso se edita también el plan: RLS filtra filas, no columnas.
+const miPlan = await comoAna(`select plan, plan_activo, limite_leads, limite_tokens from public.lr_agente_tenants`);
+assert.equal(miPlan.length, 1, 'Ana ve el plan de su cuenta');
+assert.equal(miPlan[0].plan, 'sin_plan', 'que nace sin plan, no con uno de regalo');
+assert.equal(miPlan[0].plan_activo, false, 'y sin pagar');
+
+await assert.rejects(
+  () => comoAna(`update public.lr_agente_tenants set plan_activo = true, plan = 'escala',
+                        limite_leads = 999999, limite_tokens = 999999999`),
+  /permission denied|permiso/i,
+  'y no puede regalarse el plan Escala desde el navegador');
+
+// `activo` es otra cosa y tiene que seguir siéndolo: dice si Lima Retail habilitó la cuenta, y vino
+// en true desde la migración del multicliente. Si alguien lo reutilizara para el pago, toda cuenta
+// que ya existe pasaría a parecer un plan pagado.
+const habilitada = await q(`select activo, plan_activo from public.lr_agente_tenants where id = '${sur}'`);
+assert.equal(habilitada[0].activo, true, 'la cuenta está habilitada');
+assert.equal(habilitada[0].plan_activo, false, 'y aun así no tiene plan pagado: son dos preguntas distintas');
 
 // ── 6.c El token del otro, que es lo más grave que se puede escapar ────────
 // Con el token de un cliente se le escribe a SUS consumidores haciéndose pasar por él. Por eso

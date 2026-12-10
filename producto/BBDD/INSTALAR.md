@@ -5,10 +5,10 @@ cabecera de `00-portero.sql`.
 
 ## La forma corta
 
-**Pega `INSTALAR-TODO.sql` entero en el editor SQL y córrelo sin nada seleccionado.** Lleva los ocho
-pasos de abajo en orden, incluido el Paso 8, que revienta si algo quedó a medias.
+**Pega `INSTALAR-TODO.sql` entero en el editor SQL y córrelo sin nada seleccionado.** Lleva los nueve
+pasos de abajo en orden, incluido el Paso 9, que revienta si algo quedó a medias.
 
-Ocho pegadas son ocho oportunidades de dejarse media selección; una sola es una.
+Nueve pegadas son nueve oportunidades de dejarse media selección; una sola es una.
 
 Ese archivo está generado: si cambias alguno de los `.sql`, vuelve a correr `node
 armar-instalacion.mjs` desde esta carpeta. No hace falta acordarse —
@@ -66,9 +66,12 @@ El `cascade` se lleva por delante las políticas que lo usaban, que son las que 
 **7. `20-cuentas.sql`** — `lr_agente_tenants` y `lr_agente_miembros`, y deja cerrada
 `lr_agente_numeros`, donde vive el token de WhatsApp de cada cliente.
 
-**8. `99-comprobar.sql`** — revienta si falta algo. **No te saltes este paso.**
+**8. `30-planes.sql`** — las seis columnas del plan en `lr_agente_tenants`, y deja esa tabla en
+solo lectura para el cliente: sin eso podría ponerse `activo = true` desde el navegador.
 
-## Por qué el paso 8 no es opcional
+**9. `99-comprobar.sql`** — revienta si falta algo. **No te saltes este paso.**
+
+## Por qué el paso 9 no es opcional
 
 **El editor SQL de Supabase ejecuta solo lo que está seleccionado.** Si te dejas media selección sin
 querer, contesta «Success» y la instalación queda a medias sin un solo aviso. En LR Suite eso se
@@ -76,7 +79,7 @@ resuelve aplicando las migraciones con el workflow «Aplicar una migración» en
 mano, y este proyecto todavía no tiene ese workflow.
 
 Mientras no lo tenga, `99-comprobar.sql` es lo que convierte ese silencio en un error: comprueba el
-portero, que el de la agencia no esté, las doce tablas, las 38 políticas y que la tabla del token
+portero, que el de la agencia no esté, las doce tablas, las 38 políticas, las columnas del plan y que la tabla del token
 siga cerrada.
 
 Ese 38 no es un número calculado a mano: `tests/acrm/producto-aislamiento.mjs` ejecuta esta misma

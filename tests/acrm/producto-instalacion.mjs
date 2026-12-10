@@ -12,8 +12,14 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {armar} from '../../producto/BBDD/armar-instalacion.mjs';
 
+// Las rutas van contra `import.meta.url` y no contra el directorio desde el que se corre. Antes eran
+// relativas al cwd, así que la prueba solo pasaba si la lanzabas desde esta misma carpeta: desde la
+// raíz del repositorio —que es como corre en CI— no encontraba los archivos y fallaba por la ruta,
+// sin llegar a probar nada. Una prueba que falla por dónde la lanzas no prueba lo que dice.
+const aqui = (ruta) => new URL(ruta, import.meta.url);
+
 // ── 1. ¿Está al día? ───────────────────────────────────────────────────────
-const enDisco = readFileSync('../../producto/BBDD/INSTALAR-TODO.sql', 'utf8');
+const enDisco = readFileSync(aqui('../../producto/BBDD/INSTALAR-TODO.sql'), 'utf8');
 
 // Se comparan con los finales de línea normalizados. Git los convierte al sacar el repositorio, así
 // que en un clon de Windows el archivo en disco llega con CRLF mientras el script une sus trozos
@@ -83,7 +89,7 @@ assert.equal(
 await db.exec(`insert into auth.users(id, email, email_confirmed_at)
                values('00000000-0000-0000-0000-00000000c0c0','ana@clinicasur.pe',now())`);
 
-const alta = readFileSync('../../producto/BBDD/alta-manual.sql', 'utf8');
+const alta = readFileSync(aqui('../../producto/BBDD/alta-manual.sql'), 'utf8');
 
 // Primero la negativa: con un correo que no se registró, tiene que decirlo con esas palabras en vez
 // de reventar con un error de clave nula que no lleva a ninguna parte.
