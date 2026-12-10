@@ -2859,6 +2859,67 @@
         outline: 0;
       }
 
+      /* La pregunta de las de parar, para lo que no se puede deshacer. Lo demás no pregunta: se
+         hace y queda el aviso de abajo con «Deshacer». */
+      .pregunta {
+        max-width: 420px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fff;
+        color: var(--ink);
+        padding: 0;
+        box-shadow: 0 18px 44px rgba(15, 23, 42, 0.18);
+      }
+
+      .pregunta::backdrop {
+        background: rgba(15, 23, 42, 0.38);
+      }
+
+      .pregunta form {
+        display: grid;
+        gap: 12px;
+        padding: 20px;
+      }
+
+      .pregunta h2 {
+        margin: 0;
+        font-size: 16px;
+        line-height: 1.35;
+      }
+
+      .pregunta p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.5;
+        white-space: pre-line;
+      }
+
+      .pregunta label {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 13px;
+        cursor: pointer;
+      }
+
+      .pregunta label:hover { border-color: var(--line-soft); background: #f8fafc; }
+      .pregunta label input { margin-top: 2px; }
+
+      .pregunta menu {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin: 4px 0 0;
+        padding: 0;
+      }
+
+      .pregunta .btn.peligro { border-color: #b91c1c; background: #b91c1c; color: #fff; }
+      .pregunta .btn.peligro:hover { border-color: #991b1b; background: #991b1b; }
+
       .undo-toast {
         position: fixed;
         bottom: 24px;
@@ -24173,6 +24234,86 @@
         return true;
       }
 
+      // La pregunta de las de parar, para lo que NO se puede deshacer: lo que se va y no vuelve, o
+      // lo que se lleva por delante el trabajo de otra persona. Todo lo demás no pregunta: se hace
+      // y queda el aviso con «Deshacer» de aquí abajo.
+      //
+      // Devuelve null si se cancela y {extra} si se confirma, de modo que
+      // `if (!(await preguntar(…))) return;` se lee igual que el viejo confirm(). `extra` es una
+      // casilla opcional para la pregunta de dentro de la pregunta: antes eso eran dos cuadros del
+      // navegador encadenados, y el segundo salía tapando al primero, así que se contestaba a
+      // ciegas y sin poder volver atrás.
+      //
+      // Un <dialog> de verdad y no un div: el navegador se ocupa de Esc, de encerrar el foco
+      // dentro y de la capa de atrás, que hechos a mano son tres errores de accesibilidad
+      // esperando. El foco empieza en «Cancelar», que es lo que hay que pulsar si uno llegó aquí
+      // sin querer, y Esc cancela igual.
+      //
+      // El texto se pone con textContent y no con innerHTML: aquí entran nombres de leads y de
+      // marcas que vienen de la base, y uno con un «<» no puede romper el cuadro ni meter nada.
+      //
+      // Lo prueba tests/pendientes/preguntar.mjs.
+      function preguntar({ titulo, detalle = "", confirmar = "Borrar", cancelar = "Cancelar", extra = null }) {
+        return new Promise((resolve) => {
+          const dialogo = document.createElement("dialog");
+          dialogo.className = "pregunta";
+          const form = document.createElement("form");
+          form.method = "dialog";
+
+          const encabezado = document.createElement("h2");
+          encabezado.textContent = titulo;
+          form.append(encabezado);
+
+          if (detalle) {
+            const parrafo = document.createElement("p");
+            parrafo.textContent = detalle;
+            form.append(parrafo);
+          }
+
+          let casilla = null;
+          if (extra) {
+            const etiqueta = document.createElement("label");
+            casilla = document.createElement("input");
+            casilla.type = "checkbox";
+            casilla.checked = Boolean(extra.marcada);
+            const texto = document.createElement("span");
+            texto.textContent = extra.texto;
+            etiqueta.append(casilla, texto);
+            form.append(etiqueta);
+          }
+
+          const botones = document.createElement("menu");
+          const no = document.createElement("button");
+          no.type = "submit";
+          no.value = "no";
+          no.className = "btn";
+          no.textContent = cancelar;
+          no.autofocus = true;
+          const si = document.createElement("button");
+          si.type = "submit";
+          si.value = "si";
+          si.className = "btn peligro";
+          si.textContent = confirmar;
+          botones.append(no, si);
+          form.append(botones);
+          dialogo.append(form);
+
+          dialogo.addEventListener(
+            "close",
+            () => {
+              const acepto = dialogo.returnValue === "si";
+              const marcada = Boolean(casilla?.checked);
+              dialogo.remove();
+              resolve(acepto ? { extra: marcada } : null);
+            },
+            { once: true }
+          );
+
+          document.body.append(dialogo);
+          dialogo.showModal();
+        });
+      }
+
       // Un borrado que se puede deshacer no pide confirm(): se borra al instante y queda unos
       // segundos un aviso con «Deshacer». El cuadro del navegador corta la interfaz y obliga a
       // decidir antes de ver el resultado; el aviso deja ver el resultado y da marcha atrás.
@@ -32044,7 +32185,14 @@
           acrmLeadAviso("Elige primero la plantilla que quieres borrar.", true);
           return;
         }
-        if (!window.confirm(`¿Borrar la plantilla «${plantilla.nombre}»? Desaparece para todo el equipo.`)) return;
+        if (
+          !(await preguntar({
+            titulo: `¿Borrar la plantilla «${plantilla.nombre}»?`,
+            detalle: "Desaparece para todo el equipo, no solo para ti. No se puede deshacer."
+          }))
+        ) {
+          return;
+        }
         try {
           acrmLeads.plantillas = await window.LRACRMPlantillas.borrar(ensureSharedPendingClient(), id, { quien: currentSuiteUserName() });
           acrmLeadAviso(`Plantilla «${plantilla.nombre}» borrada.`);
@@ -32809,14 +32957,31 @@
         cajon.querySelector("[data-lead-borrar]")?.addEventListener("click", async (evento) => {
           const clave = evento.currentTarget.dataset.leadBorrar;
           const quien = lead?.nombre || "este lead";
-          if (!window.confirm(`¿Borrar ${quien}? Se van su ficha, su hilo de mensajes y sus cotizaciones. No se puede deshacer.`)) return;
+          // Antes eran dos cuadros del navegador, uno detrás de otro: primero «¿Borrar?» y luego
+          // «¿también la conversación?», que salía tapando al primero. Para cuando llegaba el
+          // segundo ya no se veía a quién se estaba borrando, y «Cancelar» ahí no cancelaba el
+          // borrado —solo dejaba la conversación en paz—, que es de las cosas que uno aprende
+          // borrando algo que no quería. Ahora es una sola pantalla: la decisión principal arriba
+          // y la de la conversación como casilla, sin marcar.
           const esWhatsapp = String(clave || "").startsWith("wa:");
-          const conConversacion = esWhatsapp && window.confirm(
-            "¿Borrar también la conversación de WhatsApp?\n\n" +
-            "Aceptar: el asistente olvida lo que habló con esa persona y la próxima vez empieza de cero.\n" +
-            "Cancelar: la conversación se queda en la Agenda y el asistente seguirá recordándola.\n\n" +
-            "Las citas ya agendadas no se tocan: siguen en Google Calendar."
-          );
+          const respuesta = await preguntar({
+            titulo: `¿Borrar ${quien}?`,
+            detalle: [
+              "Se van su ficha, su hilo de mensajes y sus cotizaciones. No se puede deshacer.",
+              esWhatsapp ? "Las citas ya agendadas no se tocan: siguen en Google Calendar." : ""
+            ]
+              .filter(Boolean)
+              .join("\n"),
+            extra: esWhatsapp
+              ? {
+                  texto:
+                    "Borrar también la conversación de WhatsApp. El asistente olvida lo que habló con esta persona y la próxima vez empieza de cero; sin marcar, la conversación se queda en la Agenda y el asistente la seguirá recordando.",
+                  marcada: false
+                }
+              : null
+          });
+          if (!respuesta) return;
+          const conConversacion = respuesta.extra;
           const client = ensureSharedPendingClient();
           if (!client) {
             acrmLeadAviso(motivoSinLibreria() || "Sin conexión con Supabase.", true);
@@ -38713,7 +38878,14 @@
         }
 
         if (accion === "borrar-conocimiento") {
-          if (!window.confirm("¿Borrar esta ficha del conocimiento? El asistente deja de poder decirlo.")) return;
+          if (
+            !(await preguntar({
+              titulo: "¿Borrar esta ficha del conocimiento?",
+              detalle: "El asistente deja de poder decirlo en sus respuestas. No se puede deshacer."
+            }))
+          ) {
+            return;
+          }
           await agentesWaEscribir(
             `wa-conocimiento:${id}`,
             (client) => client.from("lr_suite_agenda_conocimiento").delete().eq("id", id),
@@ -38862,7 +39034,14 @@
         }
 
         if (accion === "borrar-criterio") {
-          if (!window.confirm("¿Borrar este ejemplo? El asistente deja de aprender de él.")) return;
+          if (
+            !(await preguntar({
+              titulo: "¿Borrar este ejemplo?",
+              detalle: "El asistente deja de aprender de él. No se puede deshacer."
+            }))
+          ) {
+            return;
+          }
           await agentesWaEscribir(
             `wa-criterio:${id}`,
             (client) => client.from("lr_suite_agenda_criterio").delete().eq("id", id),
@@ -40426,11 +40605,19 @@
         });
 
         document.querySelectorAll("[data-agentes-recurso-accion]").forEach((boton) => {
-          boton.addEventListener("click", () => {
+          boton.addEventListener("click", async () => {
             const accion = boton.dataset.agentesRecursoAccion;
             const id = Number(boton.dataset.id);
             const tarjeta = boton.closest("[data-agentes-recurso]");
-            if (accion === "borrar" && !window.confirm("¿Borrar este recurso? El agente deja de leerlo en su próxima llamada.")) return;
+            if (
+              accion === "borrar" &&
+              !(await preguntar({
+                titulo: "¿Borrar este recurso?",
+                detalle: "El agente deja de leerlo en su próxima llamada. No se puede deshacer."
+              }))
+            ) {
+              return;
+            }
             const datos = { id };
             if (accion === "editar" && tarjeta) {
               const campo = (nombre) => tarjeta.querySelector(`[data-agentes-recurso-campo="${nombre}"]`)?.value.trim() ?? "";
