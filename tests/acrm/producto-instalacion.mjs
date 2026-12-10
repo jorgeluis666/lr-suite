@@ -1,0 +1,83 @@
+// INSTALAR-TODO.sql: que el archivo que alguien va a pegar en el editor de Supabase instale de
+// verdad, y que no se haya quedado viejo.
+//
+// Son dos riesgos distintos y los dos silenciosos. Un archivo generado se queda atrás en cuanto
+// alguien toca una fuente y no lo regenera, y nada avisa. Y un archivo que instala a medias en el
+// editor contesta «Success» igual. Aquí se cierran los dos.
+//
+// La hermana `producto-aislamiento.mjs` prueba otra cosa: que las políticas aíslen. Esta solo
+// prueba que el paquete esté al día y se instale entero.
+import {PGlite} from '@electric-sql/pglite';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {armar} from '../../producto/BBDD/armar-instalacion.mjs';
+
+// ── 1. ¿Está al día? ───────────────────────────────────────────────────────
+const enDisco = readFileSync('../../producto/BBDD/INSTALAR-TODO.sql', 'utf8');
+
+// Se comparan con los finales de línea normalizados. Git los convierte al sacar el repositorio, así
+// que en un clon de Windows el archivo en disco llega con CRLF mientras el script une sus trozos
+// con LF: sin esto, la prueba fallaría en una máquina donde no hay nada roto, que es la peor clase
+// de fallo porque enseña a desconfiar de la prueba.
+const sinCR = (s) => s.replace(/\r\n/g, '\n');
+assert.equal(sinCR(enDisco), sinCR(armar()),
+  'INSTALAR-TODO.sql no coincide con sus fuentes: alguien cambió un .sql y no volvió a correr ' +
+  '`node armar-instalacion.mjs` desde producto/BBDD/.');
+
+// ── 2. ¿Se instala entero? ─────────────────────────────────────────────────
+const db = new PGlite();
+
+// Lo que Supabase pone y PGlite no. Nada de esto es parte de la instalación: es el suelo sobre el
+// que corre.
+await db.exec(`CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role BYPASSRLS;
+CREATE SCHEMA auth;CREATE TABLE auth.users(id uuid PRIMARY KEY, email text, email_confirmed_at timestamptz);
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;`);
+
+// Si algo del paquete falla —incluido el Paso 8, que revienta si la instalación quedó a medias—,
+// esto lanza y la prueba se cae con el motivo dentro.
+await db.exec(enDisco);
+
+// ── 3. Y lo que el Paso 8 promete, comprobado desde fuera ──────────────────
+// Repetirlo aquí no es redundante: el Paso 8 podría estar mal escrito y pasar siempre. Esto mira
+// la base directamente, sin pasar por él.
+const una = async (sql) => (await db.query(sql)).rows[0];
+
+assert.equal(
+  (await una(`select count(*)::int n from pg_tables where schemaname='public'
+              and tablename in ('lr_agente_tenants','lr_agente_numeros','lr_agente_miembros',
+                'lr_suite_agenda_config','lr_suite_agenda_estandares','lr_suite_agenda_conocimiento',
+                'lr_suite_agenda_conversaciones','lr_suite_agenda_mensajes','lr_suite_agenda_citas',
+                'lr_suite_agenda_revisiones','lr_suite_agenda_solicitudes','lr_suite_agenda_log')`)).n,
+  12, 'las doce tablas');
+
+assert.equal(
+  (await una(`select count(*)::int n from pg_policies where schemaname='public' and policyname like 'producto %'`)).n,
+  38, 'las 38 políticas del producto');
+
+// El portero de la agencia tiene que haberse ido con el Paso 4. Si sigue ahí, la base quedó con
+// políticas que dejan entrar a dos correos de Lima Retail a los datos de los clientes.
+assert.equal(
+  (await una(`select to_regprocedure('public.is_lr_suite_pending_user()')::text t`)).t, null,
+  'el portero provisional de la agencia se fue');
+assert.notEqual(
+  (await una(`select to_regprocedure('public.lr_agente_mis_tenants()')::text t`)).t, null,
+  'y el del producto se quedó');
+
+// Y la tabla del token, cerrada.
+assert.equal(
+  (await una(`select count(*)::int n from information_schema.role_table_grants
+              where table_schema='public' and table_name='lr_agente_numeros'
+                and grantee in ('anon','authenticated')`)).n,
+  0, 'lr_agente_numeros sin un solo permiso para anon ni authenticated');
+
+// Ninguna política de la Suite sobrevivió: si quedara una, se sumaría con OR a la del producto y
+// bastaría ella sola para que no hubiera aislamiento, sin dar ningún error.
+assert.equal(
+  (await una(`select count(*)::int n from pg_policies where schemaname='public'
+              and qual like '%is_lr_suite_pending_user%'`)).n,
+  0, 'no queda ninguna política preguntando por el portero de la agencia');
+
+console.log('PASS instalación del producto: INSTALAR-TODO.sql coincide con sus fuentes y se ' +
+  'instala entero en una base limpia — 12 tablas, 38 políticas «producto …», el portero de la ' +
+  'agencia fuera y el del producto dentro, la tabla del token sin un solo permiso y ninguna ' +
+  'política de la Suite superviviente.');

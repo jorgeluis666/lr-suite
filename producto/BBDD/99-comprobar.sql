@@ -1,0 +1,64 @@
+-- La comprobación de que la instalación quedó entera. Se ejecuta al final, y existe por una razón
+-- concreta: **el editor SQL de Supabase ejecuta solo lo que está seleccionado.** Si alguien pega un
+-- archivo, se deja media selección sin querer y le da a correr, el editor contesta «Success» y la
+-- instalación queda a medias. Esto es lo que convierte ese silencio en un error.
+--
+-- No cambia nada: solo mira y revienta si falta algo.
+do $comprobar$
+declare
+  v_faltan text[] := '{}';
+  v_tabla text;
+  v_politicas integer;
+  v_permisos text;
+begin
+  -- 1. El portero del producto.
+  if to_regprocedure('public.lr_agente_mis_tenants()') is null then
+    v_faltan := v_faltan || 'la función lr_agente_mis_tenants() (producto/BBDD/00-portero.sql)';
+  end if;
+
+  -- 2. Y el de la agencia, que aquí no debe estar. Si aparece, alguien ejecutó en este proyecto un
+  --    archivo de la herramienta interna, y lo que viene detrás son políticas que dejan entrar a
+  --    dos correos de Lima Retail a los datos de los clientes.
+  if to_regprocedure('public.is_lr_suite_pending_user()') is not null then
+    v_faltan := v_faltan || 'QUITAR is_lr_suite_pending_user(), que es el portero de la herramienta interna';
+  end if;
+
+  -- 3. Las tablas.
+  foreach v_tabla in array array[
+    'lr_agente_tenants', 'lr_agente_numeros', 'lr_agente_miembros',
+    'lr_suite_agenda_config', 'lr_suite_agenda_estandares', 'lr_suite_agenda_conocimiento',
+    'lr_suite_agenda_conversaciones', 'lr_suite_agenda_mensajes', 'lr_suite_agenda_citas',
+    'lr_suite_agenda_revisiones', 'lr_suite_agenda_solicitudes', 'lr_suite_agenda_log'
+  ] loop
+    if to_regclass('public.' || v_tabla) is null then
+      v_faltan := v_faltan || ('la tabla ' || v_tabla);
+    end if;
+  end loop;
+
+  -- 4. Las políticas del producto. Se cuentan por nombre: las del producto empiezan por «producto»
+  --    y las de la Suite no, así que una base a medio portar se ve aquí.
+  select count(*) into v_politicas
+    from pg_policies
+   where schemaname = 'public' and policyname like 'producto %';
+
+  -- Nueve tablas de la agenda por cuatro políticas, más las dos de cuentas: 38.
+  if v_politicas < 38 then
+    v_faltan := v_faltan ||
+      ('solo hay ' || v_politicas || ' políticas «producto …» de las 38 esperadas: la instalación quedó a medias');
+  end if;
+
+  -- 5. Y que nadie haya abierto la tabla donde vive el token de WhatsApp de cada cliente.
+  select string_agg(distinct privilege_type, ', ') into v_permisos
+    from information_schema.role_table_grants
+   where table_schema = 'public' and table_name = 'lr_agente_numeros'
+     and grantee in ('anon', 'authenticated');
+  if v_permisos is not null then
+    v_faltan := v_faltan || ('QUITAR los permisos de lr_agente_numeros (' || v_permisos || '): ahí está el token');
+  end if;
+
+  if array_length(v_faltan, 1) is not null then
+    raise exception E'La instalación NO está completa. Falta:\n  · %', array_to_string(v_faltan, E'\n  · ');
+  end if;
+
+  raise notice 'Instalación completa: portero del producto puesto, el de la agencia ausente, 12 tablas, % políticas y la tabla del token cerrada.', v_politicas;
+end $comprobar$;

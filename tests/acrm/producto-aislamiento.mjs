@@ -1,0 +1,210 @@
+// El aislamiento entre clientes del producto: la prueba que intenta la fuga.
+//
+// Es la única cosa que hay que demostrar antes de que entre el primer cliente que paga. Todo lo
+// demás, si falla, es un error; esto, si falla, son los teléfonos y las conversaciones de los
+// clientes de otra empresa, y la responsabilidad legal que eso trae.
+//
+// Lo que monta: el esquema real de la agenda y el del multicliente —los archivos de verdad, no una
+// maqueta—, y encima el port del portero (`producto/BBDD/`), que es lo que correrá en el proyecto de
+// agente.limaretail.com. O sea que esto no prueba un diseño: prueba los archivos que se van a
+// ejecutar.
+//
+// Y lo que intenta: entrar como Ana, de Clínica Sur, y leer las conversaciones de Repuestos Norte.
+// Por las cuatro operaciones, no solo por select, porque escribir en casa de otro es tan grave como
+// leer en ella y se olvida más.
+import {PGlite} from '@electric-sql/pglite';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+
+const db = new PGlite();
+const q = async (sql, p = []) => (await db.query(sql, p)).rows;
+
+const ANA = '00000000-0000-0000-0000-00000000a11a';   // Clínica Sur
+const BRUNO = '00000000-0000-0000-0000-0000000b7000'; // Repuestos Norte
+
+await db.exec(`CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role BYPASSRLS;
+CREATE SCHEMA auth;CREATE TABLE auth.users(id uuid PRIMARY KEY, email text, email_confirmed_at timestamptz);
+INSERT INTO auth.users VALUES('${ANA}','ana@clinicasur.pe',now()),('${BRUNO}','bruno@repuestosnorte.pe',now());
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+CREATE FUNCTION public.is_lr_suite_pending_user() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT false $$;`);
+// Ese `false` no es un detalle: es el portero provisional que describe producto/BBDD/INSTALAR.md,
+// el que vive solo durante la instalación. Devuelve false para que una instalación que se corte a
+// mitad deje la base CERRADA y no abierta. La prueba lo monta igual que el documento manda, porque
+// una prueba que instala de otra manera no está probando el procedimiento que alguien va a seguir.
+
+// El esquema de hoy, tal cual está en la Suite.
+await db.exec(readFileSync('../../src/modules/agenda/BBDD/agenda.sql', 'utf8'));
+await db.exec(readFileSync('../../supabase/migrations/20261209093000_agente_multicliente.sql', 'utf8'));
+
+// El port. `00-portero.sql` se niega a instalarse si el portero de la Suite existe —y aquí existe,
+// porque acabamos de cargar el esquema de la agencia—, que es exactamente la comprobación que tiene
+// que hacer. Así que primero se prueba esa negativa, y después se quita la función para seguir,
+// igual que el proyecto nuevo no la tendrá nunca.
+const portero = readFileSync('../../producto/BBDD/00-portero.sql', 'utf8');
+await assert.rejects(
+  () => db.exec(portero),
+  /is_lr_suite_pending_user/,
+  'el portero del producto se niega a instalarse en una base que tiene el portero de la agencia');
+
+// El `raise exception` dejó la transacción abortada, y PGlite envuelve cada exec en una: sin este
+// rollback, todo lo que viene después falla con 25P02 y parecería que el portero está roto.
+await db.exec(`rollback;`);
+
+await db.exec(`DROP FUNCTION public.is_lr_suite_pending_user() CASCADE;`);
+await db.exec(portero);
+await db.exec(readFileSync('../../producto/BBDD/10-politicas.sql', 'utf8'));
+await db.exec(readFileSync('../../producto/BBDD/20-cuentas.sql', 'utf8'));
+
+// La comprobación de instalación, corrida aquí para que su cuenta de políticas no sea un número
+// que alguien calculó de cabeza: si no cuadra con lo que estos archivos crean de verdad, la prueba
+// se cae y nadie publica una comprobación que no comprueba.
+await db.exec(readFileSync('../../producto/BBDD/99-comprobar.sql', 'utf8'));
+
+// Supabase concede esto por su cuenta y PGlite no. Sin ello, el insert de la prueba 3 lo pararía la
+// secuencia del `id` y no la política: la prueba pasaría por el motivo equivocado, que es la forma
+// que tiene una prueba de aislamiento de no estar probando nada.
+await db.exec(`grant usage, select on all sequences in schema public to authenticated;`);
+
+// Dos clientes y un miembro cada uno. Y una conversación por cliente, con el MISMO wa_id: el mismo
+// consumidor escribiéndole a los dos negocios, que es el caso que hacía falta la clave compuesta.
+await db.exec(`
+  insert into public.lr_agente_tenants(clave, nombre) values
+    ('clinica-sur','Clínica Sur'),
+    ('repuestos-norte','Repuestos Norte');`);
+
+const sur = (await q(`select id from public.lr_agente_tenants where clave='clinica-sur'`))[0].id;
+const norte = (await q(`select id from public.lr_agente_tenants where clave='repuestos-norte'`))[0].id;
+
+await db.query(`insert into public.lr_agente_miembros(user_id, tenant_id, rol) values($1,$2,'admin')`, [ANA, sur]);
+await db.query(`insert into public.lr_agente_miembros(user_id, tenant_id, rol) values($1,$2,'admin')`, [BRUNO, norte]);
+
+// Un número conectado por cuenta, con su token. El token es lo que hay que poder robar aquí: con
+// él se le escribe a los consumidores de ese cliente haciéndose pasar por él.
+await db.query(
+  `insert into public.lr_agente_numeros(phone_number_id, tenant_id, numero, token) values
+     ('111111111111111',$1,'51900000001','EAAG-token-de-clinica-sur'),
+     ('222222222222222',$2,'51900000002','EAAG-token-de-repuestos-norte')`,
+  [sur, norte]);
+
+await db.query(
+  `insert into public.lr_suite_agenda_conversaciones(tenant_id, wa_id) values($1,'51999111222'),($2,'51999111222')`,
+  [sur, norte]);
+await db.query(
+  `insert into public.lr_suite_agenda_mensajes(tenant_id, wa_id, rol, texto) values
+     ($1,'51999111222','cliente','quiero una cita de ortodoncia'),
+     ($2,'51999111222','cliente','tienen filtros para una Hilux 2018?')`,
+  [sur, norte]);
+
+// A partir de aquí se deja de ser service_role: se entra como entra un navegador con la clave
+// anónima y una sesión. Sin esto la prueba no probaría nada, porque service_role se salta la RLS.
+const comoAna = async (sql, p = []) => {
+  await db.exec(`set role authenticated; set request.jwt.claim.sub = '${ANA}';`);
+  try { return (await db.query(sql, p)).rows; }
+  finally { await db.exec(`reset role; reset request.jwt.claim.sub;`); }
+};
+
+// ── 1. Ana ve lo suyo ──────────────────────────────────────────────────────
+// Primero esto, porque una política que no deja ver nada también pasaría todas las pruebas de fuga.
+const suyas = await comoAna(`select tenant_id, wa_id from public.lr_suite_agenda_conversaciones`);
+assert.equal(suyas.length, 1, 'Ana ve una conversación: la suya');
+assert.equal(suyas[0].tenant_id, sur, 'y es la de Clínica Sur');
+
+const susMensajes = await comoAna(`select texto from public.lr_suite_agenda_mensajes`);
+assert.deepEqual(susMensajes.map((m) => m.texto), ['quiero una cita de ortodoncia'],
+  'y el mensaje que ve es el que le escribieron a ella');
+
+// ── 2. Y no ve lo de Repuestos Norte, ni preguntando por él ────────────────
+// El mismo wa_id en las dos cuentas: si el aislamiento se apoyara en el teléfono y no en el cliente,
+// aquí saldrían dos filas y nadie lo notaría hasta que dos clientes compartieran un consumidor.
+assert.equal(
+  (await comoAna(`select 1 from public.lr_suite_agenda_conversaciones where tenant_id = $1`, [norte])).length,
+  0, 'preguntar por el tenant_id de otro no devuelve nada');
+assert.equal(
+  (await comoAna(`select 1 from public.lr_suite_agenda_mensajes where texto like '%Hilux%'`)).length,
+  0, 'ni buscar por el contenido del mensaje ajeno');
+assert.equal(
+  (await comoAna(`select count(*)::int n from public.lr_suite_agenda_conversaciones`))[0].n, 1,
+  'ni contar: un count que delatara cuántas conversaciones tiene el otro ya sería una fuga');
+
+// ── 3. Escribir en casa ajena ──────────────────────────────────────────────
+// Tan grave como leer, y se olvida más: sin `with check` en el insert, Ana podría meter mensajes en
+// la conversación de Repuestos Norte sin verlos nunca. El bot del otro los leería como propios.
+await assert.rejects(
+  () => comoAna(`insert into public.lr_suite_agenda_mensajes(tenant_id, wa_id, rol, texto)
+                 values($1,'51999111222','equipo','le escribo yo')`, [norte]),
+  /policy|política|row-level/i,
+  'Ana no puede escribir un mensaje con el tenant_id de otro');
+
+// ── 4. Regalarse una conversación ajena, y regalar la suya ─────────────────
+// Las dos mitades del update. `using` ya impide tocar la fila del otro; lo que falta comprobar es el
+// `with check`: que Ana no pueda coger una fila SUYA y cambiarle el dueño.
+assert.equal(
+  (await comoAna(`update public.lr_suite_agenda_conversaciones set wa_id='51000000000'
+                  where tenant_id = $1 returning 1`, [norte])).length,
+  0, 'no puede modificar la conversación de otro: no existe para ella');
+
+await assert.rejects(
+  () => comoAna(`update public.lr_suite_agenda_conversaciones set tenant_id = $1
+                 where tenant_id = $2`, [norte, sur]),
+  /policy|política|row-level/i,
+  'ni mover una conversación suya a la cuenta de otro');
+
+// ── 5. Borrar lo ajeno ─────────────────────────────────────────────────────
+assert.equal(
+  (await comoAna(`delete from public.lr_suite_agenda_conversaciones where tenant_id = $1 returning 1`, [norte])).length,
+  0, 'no puede borrar lo de otro');
+assert.equal(
+  (await q(`select count(*)::int n from public.lr_suite_agenda_conversaciones`))[0].n, 2,
+  'y las dos conversaciones siguen ahí: el delete no borró nada, no es que no se viera');
+
+// ── 6. Alguien sin cuenta no ve nada ───────────────────────────────────────
+// El caso del que se registra y todavía no tiene cliente: tiene sesión válida y cero pertenencias.
+// Si el portero devolviera «todos» ante una lista vacía, este sería el agujero.
+await db.exec(`set role authenticated; set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';`);
+const deNadie = (await db.query(`select count(*)::int n from public.lr_suite_agenda_conversaciones`)).rows[0].n;
+await db.exec(`reset role; reset request.jwt.claim.sub;`);
+assert.equal(deNadie, 0, 'un usuario recién registrado, sin cliente todavía, no ve ninguna conversación');
+
+// ── 6.b Las tablas de cuentas ──────────────────────────────────────────────
+// Lo que la app pregunta nada más entrar. Si esto falla, no sabe si enseñar la bandeja o la
+// pantalla del primer número, y acabaría diciéndole a un cliente que conecte un número que ya tiene.
+const miCuenta = await comoAna(`select tenant_id, rol from public.lr_agente_miembros`);
+assert.equal(miCuenta.length, 1, 'Ana ve su pertenencia, una sola');
+assert.equal(miCuenta[0].tenant_id, sur, 'y es la de Clínica Sur');
+assert.equal(miCuenta[0].rol, 'admin', 'con su rol, que es de donde salen los permisos');
+
+const misTenants = await comoAna(`select id, nombre from public.lr_agente_tenants`);
+assert.deepEqual(misTenants.map((t) => t.nombre), ['Clínica Sur'],
+  'y ve su cuenta, no el catálogo de clientes de la agencia');
+
+// ── 6.c El token del otro, que es lo más grave que se puede escapar ────────
+// Con el token de un cliente se le escribe a SUS consumidores haciéndose pasar por él. Por eso
+// lr_agente_numeros no se abre a authenticated ni para leer el número propio: RLS filtra filas, no
+// columnas, así que conceder select «solo para ver el número» entrega el token en la misma fila.
+await assert.rejects(
+  () => comoAna(`select token from public.lr_agente_numeros`),
+  /permission denied|permiso/i,
+  'ni su propio número puede leer: en esa tabla está el token');
+
+// Y la comprobación que no depende de cómo esté escrita la consulta: que no haya ni un permiso
+// concedido sobre esa tabla. Una política bien escrita no sirve de nada si alguien hizo un grant.
+const permisos = await q(`select privilege_type from information_schema.role_table_grants
+                          where table_schema='public' and table_name='lr_agente_numeros'
+                            and grantee in ('anon','authenticated')`);
+assert.equal(permisos.length, 0, 'la tabla del token no tiene ni un permiso para anon ni authenticated');
+
+// ── 7. Y anon no llega a la tabla ──────────────────────────────────────────
+await db.exec(`set role anon;`);
+await assert.rejects(
+  () => db.query(`select 1 from public.lr_suite_agenda_conversaciones`),
+  /permission denied|permiso/i,
+  'con la clave anónima y sin sesión no se llega ni a mirar');
+await db.exec(`reset role;`);
+
+console.log('PASS aislamiento del producto: Ana ve su conversación y ninguna de la otra cuenta —ni ' +
+  'listando, ni filtrando por el tenant ajeno, ni buscando por texto, ni contando—, no puede ' +
+  'escribir ni borrar en casa ajena, no puede mover una conversación suya a otra cuenta, un ' +
+  'usuario sin cliente no ve nada y anon no llega a la tabla. Ve su pertenencia y su cuenta, y no ' +
+  'las de nadie más. El token de WhatsApp no se lee desde una sesión de cliente, ni el propio, y ' +
+  'esa tabla no tiene ni un permiso concedido. Y el portero del producto se niega a instalarse ' +
+  'donde vive el de la agencia.');

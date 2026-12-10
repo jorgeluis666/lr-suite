@@ -1,0 +1,1609 @@
+-- INSTALAR-TODO.sql — los ocho pasos de INSTALAR.md, en orden, en un solo archivo.
+--
+-- ⚠️ ESTE ARCHIVO NO SE APLICA AL PROYECTO DE LA AGENCIA. ⚠️
+-- Va al proyecto de Supabase de agente.limaretail.com y a ninguno más. Aplicado al de
+-- suite.limaretail.com reemplazaría las políticas de la Suite por otras que preguntan por una
+-- pertenencia que ahí no existe, y la Suite se quedaría sin ver sus propios datos.
+--
+-- GENERADO por armar-instalacion.mjs. No lo edites a mano: cambia el .sql que corresponda y vuelve
+-- a correr  node armar-instalacion.mjs  desde producto/BBDD/.
+--
+-- Cómo se ejecuta: pégalo ENTERO en el editor SQL y córrelo sin nada seleccionado. El editor
+-- ejecuta solo la selección si hay una, así que una selección a medias instala a medias y contesta
+-- «Success» igual. El Paso 8 es lo que convierte ese silencio en un error.
+
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Paso 1
+-- ═══════════════════════════════════════════════════════════════════════════
+-- ── Paso 1: el portero provisional ─────────────────────────────────────────
+-- Vive solo durante esta instalación. `agenda.sql` se niega a instalarse sin él (su línea 290) y
+-- la migración del multicliente lo usa en sus políticas. Devuelve false para que una instalación a
+-- medias deje la base cerrada: no funciona nada, que es el fallo correcto.
+create or replace function public.is_lr_suite_pending_user() returns boolean
+  language sql stable as $provisional$ select false $provisional$;
+
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Paso 2  (src/modules/agenda/BBDD/agenda.sql)
+-- ═══════════════════════════════════════════════════════════════════════════
+-- ============================================================================
+-- Agenda con asistente de WhatsApp
+-- Proyecto: brfsipssqfsuoplxxcth (plan gratuito)
+--
+-- Qué guarda:
+--   · config        horario de atención, tipos de reunión y reglas de reserva
+--   · estandares    cómo debe responder el asistente (lo escribe la agencia en el panel)
+--   · conocimiento  lo que el asistente sabe y usa para asesorar (servicios, precios, casos…)
+--   · conversaciones + mensajes   la memoria de cada chat de WhatsApp
+--   · citas         las reuniones, con el id del evento de Google Calendar
+--   · revisiones    cada respuesta: borrador, veredicto del filtro y lo que se envió
+--   · solicitudes   lo que el asistente no resuelve solo (reprogramar, cancelar, dudas)
+--
+-- Quién escribe: la Edge Function "whatsapp" con la service_role key (salta RLS y nunca sale
+-- del servidor). Quién lee: el módulo «Agenda» del index.html con la sesión de Jorge Luis o
+-- Diego, con la misma puerta que el resto de la Suite: public.is_lr_suite_pending_user().
+--
+-- Ningún dato del negocio vive en el repositorio, que es público: los textos, precios y
+-- horarios se escriben desde el panel.
+--
+-- Ejecutar completo en Supabase > SQL Editor. Es idempotente.
+--
+-- Multicliente: este archivo describe la Agenda de UN negocio, que es como nació. Lo que la hace
+-- por cliente son dos migraciones, 20261209093000_agente_multicliente.sql y
+-- 20261209093100_agente_multicliente_choque_por_cliente.sql, y hay tres sitios de aquí que saben
+-- de ellas y se apartan si ya corrieron: la restricción anti-choque de citas y las funciones
+-- `lr_suite_agenda_huecos` y `lr_suite_agenda_reservar`. Sin esos tres guardas, reinstalar el
+-- módulo dejaría la restricción global otra vez —una cita de un cliente bloqueando la hora de
+-- todos— y dos versiones de la misma función. Lo comprueba tests/acrm/agente-multicliente.mjs,
+-- que ejecuta este archivo, las migraciones y este archivo otra vez.
+-- ============================================================================
+
+-- ── 1. Configuración: horario, tipos de reunión y reglas ───────────────────
+-- Una sola fila: una sola agenda de la agencia.
+--   horario: { "1": [["09:00","13:00"],["15:00","18:00"]], … } por día ISO (1 lunes … 7 domingo)
+--   tipos:   [{ "id": "diagnostico", "nombre": "…", "duracion_min": 30, "modalidad": "Meet",
+--              "descripcion": "…", "requisitos": ["marca", "rubro"] }]
+create table if not exists public.lr_suite_agenda_config (
+  app_id text primary key default 'lr-suite-agenda' check (app_id = 'lr-suite-agenda'),
+  zona_horaria text not null default 'America/Lima',
+  horario jsonb not null default '{}'::jsonb,
+  tipos jsonb not null default '[]'::jsonb,
+  duracion_default_min integer not null default 30 check (duracion_default_min between 10 and 480),
+  granularidad_min integer not null default 30 check (granularidad_min between 5 and 120),
+  anticipacion_min integer not null default 120 check (anticipacion_min >= 0),
+  tope_dia integer not null default 4 check (tope_dia > 0),
+  feriados jsonb not null default '[]'::jsonb,
+  calendar_id text,
+  bot_activo boolean not null default true,
+  -- Se puede cambiar de modelo desde el panel sin desplegar nada: Haiku para conversar y
+  -- validar, Sonnet si hace falta más criterio en la asesoría.
+  modelo_conversacion text not null default 'claude-haiku-5-5',
+  modelo_validacion text not null default 'claude-haiku-5-5',
+  updated_at timestamptz not null default now()
+);
+
+-- Migración para una instalación anterior del módulo.
+alter table public.lr_suite_agenda_config
+  add column if not exists modelo_conversacion text not null default 'claude-haiku-5-5';
+
+alter table public.lr_suite_agenda_config
+  add column if not exists modelo_validacion text not null default 'claude-haiku-5-5';
+
+insert into public.lr_suite_agenda_config (app_id) values ('lr-suite-agenda')
+on conflict (app_id) do nothing;
+
+-- ── 2. Estándares de respuesta: el input de la agencia ─────────────────────
+-- Alimenta la redacción y, sobre todo, la validación del borrador antes de enviarlo.
+create table if not exists public.lr_suite_agenda_estandares (
+  app_id text primary key default 'lr-suite-agenda' check (app_id = 'lr-suite-agenda'),
+  tono text not null default '',
+  idioma text not null default 'es-PE',
+  largo_max integer not null default 700 check (largo_max between 120 and 4000),
+  siempre jsonb not null default '[]'::jsonb,
+  nunca jsonb not null default '[]'::jsonb,
+  limites jsonb not null default '{}'::jsonb,
+  derivar_si jsonb not null default '[]'::jsonb,
+  requisitos_cita jsonb not null default '[]'::jsonb,
+  respuesta_segura text not null default 'Lo reviso con el equipo y te confirmo en un momento.',
+  updated_at timestamptz not null default now()
+);
+
+insert into public.lr_suite_agenda_estandares (app_id) values ('lr-suite-agenda')
+on conflict (app_id) do nothing;
+
+-- ── 3. Conocimiento del negocio ────────────────────────────────────────────
+create table if not exists public.lr_suite_agenda_conocimiento (
+  id uuid primary key default gen_random_uuid(),
+  tipo text not null default 'faq'
+    check (tipo in ('servicio', 'precio', 'caso', 'objecion', 'diagnostico', 'faq', 'regla')),
+  titulo text not null,
+  contenido text not null default '',
+  orden integer not null default 100,
+  activo boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists lr_suite_agenda_conocimiento_orden_idx
+  on public.lr_suite_agenda_conocimiento(activo, tipo, orden);
+
+-- ── 4. Conversaciones y mensajes (la memoria del chat) ─────────────────────
+-- estado 'humano': alguien del equipo tomó la conversación y el asistente deja de responder.
+create table if not exists public.lr_suite_agenda_conversaciones (
+  wa_id text primary key,
+  nombre text,
+  estado text not null default 'bot' check (estado in ('bot', 'humano')),
+  etapa text not null default 'nuevo'
+    check (etapa in ('nuevo', 'diagnostico', 'asesoria', 'propuesta', 'datos', 'agendado', 'cerrado')),
+  resumen text not null default '',
+  atencion text check (atencion in ('validacion', 'solicitud', 'error')),
+  mensajes_count integer not null default 0,
+  ultimo_mensaje_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists lr_suite_agenda_conversaciones_ultimo_idx
+  on public.lr_suite_agenda_conversaciones(ultimo_mensaje_at desc);
+
+-- wa_message_id: Meta reintenta el mismo webhook, así que el id del mensaje es la defensa
+-- contra contestar dos veces lo mismo.
+-- media_*: el adjunto, cuando el mensaje no es solo texto. media_ruta es la ruta dentro del
+-- bucket privado «wa-media», nunca una URL: las firmadas caducan. Ver la migración
+-- 20261207120000_agenda_media.sql, que es la que crea el bucket y añade esto a una base ya hecha.
+create table if not exists public.lr_suite_agenda_mensajes (
+  id bigserial primary key,
+  wa_id text not null references public.lr_suite_agenda_conversaciones(wa_id) on delete cascade,
+  rol text not null check (rol in ('cliente', 'asistente', 'equipo')),
+  texto text not null default '',
+  wa_message_id text unique,
+  enviado_por text,
+  media_clase text check (media_clase in ('imagen', 'sticker', 'audio', 'video', 'documento', 'otro')),
+  media_ruta text,
+  media_mime text,
+  media_archivo text,
+  media_bytes integer,
+  creado_at timestamptz not null default now()
+);
+
+create index if not exists lr_suite_agenda_mensajes_chat_idx
+  on public.lr_suite_agenda_mensajes(wa_id, creado_at desc);
+
+-- ── 5. Citas ───────────────────────────────────────────────────────────────
+-- diagnostico: lo que se averiguó en la conversación, para que quien atienda llegue informado.
+create table if not exists public.lr_suite_agenda_citas (
+  id uuid primary key default gen_random_uuid(),
+  inicio timestamptz not null,
+  fin timestamptz not null,
+  tipo text not null default 'reunion',
+  estado text not null default 'confirmada'
+    check (estado in ('confirmada', 'cancelada', 'atendida', 'no_asistio')),
+  nombre text not null,
+  marca text,
+  wa_id text,
+  telefono text,
+  correo text,
+  motivo text,
+  diagnostico jsonb not null default '{}'::jsonb,
+  origen text not null default 'asistente' check (origen in ('asistente', 'equipo')),
+  google_event_id text,
+  meet_url text,
+  notas text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint lr_suite_agenda_citas_rango check (fin > inicio)
+);
+
+-- Dos citas confirmadas no pueden pisarse: lo garantiza la base, no el código del bot.
+--
+-- Si la base ya sabe de clientes (migración 20261209093000), esta restricción global NO se toca:
+-- la buena es la de 20261209093100, que lleva el cliente dentro. Volver a ponerla global desde aquí
+-- haría que una cita de un cliente bloqueara esa hora para todos los demás, y reinstalar el módulo
+-- reintroduciría el error en silencio.
+do $cita_choque$
+begin
+  if exists (
+    select 1 from pg_attribute
+    where attrelid = 'public.lr_suite_agenda_citas'::regclass
+      and attname = 'tenant_id' and not attisdropped
+  ) then
+    raise notice 'Citas: la restricción anti-choque la pone 20261209093100 (por cliente). No se toca.';
+    return;
+  end if;
+
+  alter table public.lr_suite_agenda_citas
+    add constraint lr_suite_agenda_citas_sin_choque
+    exclude using gist ((tstzrange(inicio, fin, '[)')) with &&)
+    where (estado = 'confirmada');
+exception
+  when duplicate_table then null;
+  when duplicate_object then null;
+end $cita_choque$;
+
+create index if not exists lr_suite_agenda_citas_inicio_idx
+  on public.lr_suite_agenda_citas(inicio);
+
+create index if not exists lr_suite_agenda_citas_wa_idx
+  on public.lr_suite_agenda_citas(wa_id, inicio desc);
+
+-- ── 6. Revisiones: qué se corrigió o se frenó antes de enviar ──────────────
+create table if not exists public.lr_suite_agenda_revisiones (
+  id bigserial primary key,
+  wa_id text,
+  borrador text not null default '',
+  enviado text not null default '',
+  veredicto text not null check (veredicto in ('aprobado', 'corregido', 'frenado')),
+  observaciones jsonb not null default '[]'::jsonb,
+  intentos integer not null default 1,
+  modelo text,
+  creado_at timestamptz not null default now()
+);
+
+create index if not exists lr_suite_agenda_revisiones_creado_idx
+  on public.lr_suite_agenda_revisiones(creado_at desc);
+
+-- ── 7. Solicitudes: lo que el asistente no resuelve solo ───────────────────
+create table if not exists public.lr_suite_agenda_solicitudes (
+  id bigserial primary key,
+  wa_id text,
+  cita_id uuid references public.lr_suite_agenda_citas(id) on delete set null,
+  tipo text not null default 'consulta'
+    check (tipo in ('reprogramar', 'cancelar', 'consulta', 'otro')),
+  detalle text not null default '',
+  estado text not null default 'abierta' check (estado in ('abierta', 'resuelta')),
+  creado_at timestamptz not null default now(),
+  resuelta_at timestamptz,
+  resuelta_por text
+);
+
+create index if not exists lr_suite_agenda_solicitudes_abiertas_idx
+  on public.lr_suite_agenda_solicitudes(estado, creado_at desc);
+
+-- ── 7 bis. Bitácora del asistente ──────────────────────────────────────────
+-- Lo que hace la Edge Function: mensajes que entran, respuestas que salen y errores (Meta,
+-- Claude, Google). Es lo que alimenta la tira de estado del módulo. Se conserva un mes.
+create table if not exists public.lr_suite_agenda_log (
+  id bigserial primary key,
+  nivel text not null default 'info' check (nivel in ('info', 'error')),
+  origen text not null check (origen in ('webhook', 'claude', 'validacion', 'calendar', 'panel')),
+  evento text not null,
+  wa_id text,
+  detalle jsonb not null default '{}'::jsonb,
+  creado_at timestamptz not null default now()
+);
+
+create index if not exists lr_suite_agenda_log_creado_idx
+  on public.lr_suite_agenda_log(creado_at desc);
+
+create index if not exists lr_suite_agenda_log_nivel_idx
+  on public.lr_suite_agenda_log(nivel, creado_at desc);
+
+-- Limpieza: la llama la propia función de vez en cuando, así no hace falta otro pg_cron.
+create or replace function public.lr_suite_agenda_log_limpiar(p_dias integer default 30)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $limpiar$
+declare
+  v_borradas integer;
+begin
+  delete from public.lr_suite_agenda_log
+  where creado_at < now() - make_interval(days => least(greatest(coalesce(p_dias, 30), 7), 365));
+  get diagnostics v_borradas = row_count;
+  return v_borradas;
+end $limpiar$;
+
+revoke all on function public.lr_suite_agenda_log_limpiar(integer) from public, anon, authenticated;
+grant execute on function public.lr_suite_agenda_log_limpiar(integer) to service_role;
+
+-- ── 8. Seguridad: solo Jorge Luis y Diego, con sesión ──────────────────────
+-- is_lr_suite_pending_user() es la misma puerta del resto de la Suite
+-- (src/modules/lista-pendientes/BBDD/security-hardening-2026-09.sql). La service_role de la
+-- Edge Function no pasa por aquí: salta RLS por diseño.
+do $politicas$
+declare
+  v_tabla text;
+  v_tablas text[] := array[
+    'lr_suite_agenda_config',
+    'lr_suite_agenda_estandares',
+    'lr_suite_agenda_conocimiento',
+    'lr_suite_agenda_conversaciones',
+    'lr_suite_agenda_mensajes',
+    'lr_suite_agenda_citas',
+    'lr_suite_agenda_revisiones',
+    'lr_suite_agenda_solicitudes',
+    'lr_suite_agenda_log'
+  ];
+begin
+  -- Sin esa función no hay puerta que valga: mejor parar aquí que dejar las tablas abiertas.
+  if to_regprocedure('public.is_lr_suite_pending_user()') is null then
+    raise exception
+      'Falta public.is_lr_suite_pending_user(). Ejecuta antes src/modules/lista-pendientes/BBDD/security-hardening-2026-09.sql';
+  end if;
+
+  foreach v_tabla in array v_tablas loop
+    execute format('alter table public.%I enable row level security', v_tabla);
+    -- Supabase concede privilegios a anon y authenticated por defecto: anon se queda sin nada y
+    -- authenticated pasa además por las políticas de abajo.
+    execute format('revoke all on public.%I from anon', v_tabla);
+    execute format('grant select, insert, update, delete on public.%I to authenticated', v_tabla);
+
+    execute format('drop policy if exists "agenda lee" on public.%I', v_tabla);
+    execute format('drop policy if exists "agenda inserta" on public.%I', v_tabla);
+    execute format('drop policy if exists "agenda actualiza" on public.%I', v_tabla);
+    execute format('drop policy if exists "agenda borra" on public.%I', v_tabla);
+
+    execute format(
+      'create policy "agenda lee" on public.%I for select to authenticated
+         using (public.is_lr_suite_pending_user())', v_tabla);
+    execute format(
+      'create policy "agenda inserta" on public.%I for insert to authenticated
+         with check (public.is_lr_suite_pending_user())', v_tabla);
+    execute format(
+      'create policy "agenda actualiza" on public.%I for update to authenticated
+         using (public.is_lr_suite_pending_user())
+         with check (public.is_lr_suite_pending_user())', v_tabla);
+    execute format(
+      'create policy "agenda borra" on public.%I for delete to authenticated
+         using (public.is_lr_suite_pending_user())', v_tabla);
+  end loop;
+end $politicas$;
+
+-- ── 9. Huecos libres ───────────────────────────────────────────────────────
+-- Devuelve los huecos de p_duracion_min que caben dentro del horario de atención, respetan la
+-- anticipación mínima y el tope del día, y no pisan ninguna cita confirmada. Lo ocupado en
+-- Google Calendar lo descarta la Edge Function con freebusy: aquí no se sale a internet.
+create or replace function public.lr_suite_agenda_huecos(
+  p_desde date default null,
+  p_dias integer default 7,
+  p_duracion_min integer default null
+)
+returns table (inicio timestamptz, fin timestamptz)
+language plpgsql
+security definer
+set search_path = public
+stable
+as $huecos$
+declare
+  v_cfg public.lr_suite_agenda_config;
+  v_tz text;
+  v_desde date;
+  v_dias integer := least(greatest(coalesce(p_dias, 7), 1), 60);
+  v_dur interval;
+  v_paso interval;
+  v_minimo timestamptz;
+  v_dia date;
+  v_dow text;
+  v_bloque jsonb;
+  v_abre timestamptz;
+  v_cierra timestamptz;
+  v_slot timestamptz;
+  v_del_dia integer;
+begin
+  select * into v_cfg from public.lr_suite_agenda_config where app_id = 'lr-suite-agenda';
+  if not found then
+    return;
+  end if;
+
+  v_tz := coalesce(nullif(v_cfg.zona_horaria, ''), 'America/Lima');
+  v_desde := coalesce(p_desde, (now() at time zone v_tz)::date);
+  v_dur := make_interval(mins => coalesce(p_duracion_min, v_cfg.duracion_default_min));
+  v_paso := make_interval(mins => v_cfg.granularidad_min);
+  v_minimo := now() + make_interval(mins => v_cfg.anticipacion_min);
+
+  for v_dia in
+    select d::date from generate_series(v_desde, v_desde + (v_dias - 1), interval '1 day') as d
+  loop
+    continue when v_cfg.feriados ? to_char(v_dia, 'YYYY-MM-DD');
+
+    select count(*) into v_del_dia
+    from public.lr_suite_agenda_citas c
+    where c.estado = 'confirmada'
+      and (c.inicio at time zone v_tz)::date = v_dia;
+
+    continue when v_del_dia >= v_cfg.tope_dia;
+
+    v_dow := to_char(v_dia, 'ID');
+
+    for v_bloque in
+      select jsonb_array_elements(coalesce(v_cfg.horario -> v_dow, '[]'::jsonb))
+    loop
+      -- Un bloque mal escrito en el panel se salta en lugar de tumbar la consulta.
+      continue when coalesce(v_bloque ->> 0, '') !~ '^[0-9]{1,2}:[0-9]{2}$'
+        or coalesce(v_bloque ->> 1, '') !~ '^[0-9]{1,2}:[0-9]{2}$';
+
+      v_abre := (v_dia::text || ' ' || (v_bloque ->> 0))::timestamp at time zone v_tz;
+      v_cierra := (v_dia::text || ' ' || (v_bloque ->> 1))::timestamp at time zone v_tz;
+
+      v_slot := v_abre;
+      while v_slot + v_dur <= v_cierra loop
+        if v_slot >= v_minimo
+          and not exists (
+            select 1
+            from public.lr_suite_agenda_citas c
+            where c.estado = 'confirmada'
+              and tstzrange(c.inicio, c.fin, '[)') && tstzrange(v_slot, v_slot + v_dur, '[)')
+          )
+        then
+          inicio := v_slot;
+          fin := v_slot + v_dur;
+          return next;
+        end if;
+        v_slot := v_slot + v_paso;
+      end loop;
+    end loop;
+  end loop;
+end $huecos$;
+
+revoke all on function public.lr_suite_agenda_huecos(date, integer, integer) from public, anon;
+grant execute on function public.lr_suite_agenda_huecos(date, integer, integer) to authenticated, service_role;
+
+-- Si la migración del multicliente (20261209093000) ya corrió, la versión buena es la suya, que
+-- recibe `p_tenant`. La de aquí se suelta en el acto: con las dos puestas, una llamada de tres
+-- argumentos sería ambigua y la base la rechazaría con «function is not unique».
+do $huecos_una_sola$
+begin
+  if to_regprocedure('public.lr_suite_agenda_huecos(date, integer, integer, uuid)') is not null then
+    drop function if exists public.lr_suite_agenda_huecos(date, integer, integer);
+    raise notice 'Huecos: manda la versión por cliente de 20261209093000.';
+  end if;
+end $huecos_una_sola$;
+
+-- ── 10. Reservar ───────────────────────────────────────────────────────────
+-- Reserva atómica: si el hueco se ocupó entremedio, la restricción de solapamiento la rechaza y
+-- devuelve { "ok": false, "motivo": "ocupado" } para que el asistente ofrezca otro horario.
+-- p_forzar lo usa el panel para anotar algo fuera del horario de atención a propósito; el choque
+-- con otra cita confirmada no se puede forzar nunca.
+create or replace function public.lr_suite_agenda_reservar(
+  p_inicio timestamptz,
+  p_duracion_min integer,
+  p_tipo text,
+  p_nombre text,
+  p_marca text default null,
+  p_wa_id text default null,
+  p_telefono text default null,
+  p_correo text default null,
+  p_motivo text default null,
+  p_diagnostico jsonb default '{}'::jsonb,
+  p_origen text default 'asistente',
+  p_forzar boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $reservar$
+declare
+  v_fin timestamptz;
+  v_cita public.lr_suite_agenda_citas;
+begin
+  if p_inicio is null or coalesce(p_duracion_min, 0) <= 0 or coalesce(trim(p_nombre), '') = '' then
+    return jsonb_build_object('ok', false, 'motivo', 'datos_incompletos');
+  end if;
+
+  v_fin := p_inicio + make_interval(mins => p_duracion_min);
+
+  if not p_forzar then
+    if not exists (
+      select 1
+      from public.lr_suite_agenda_huecos((p_inicio at time zone 'UTC')::date - 1, 3, p_duracion_min) h
+      where h.inicio = p_inicio
+    ) then
+      return jsonb_build_object('ok', false, 'motivo', 'fuera_de_horario');
+    end if;
+  end if;
+
+  begin
+    insert into public.lr_suite_agenda_citas
+      (inicio, fin, tipo, nombre, marca, wa_id, telefono, correo, motivo, diagnostico, origen)
+    values
+      (p_inicio, v_fin, coalesce(nullif(p_tipo, ''), 'reunion'), trim(p_nombre), p_marca, p_wa_id,
+       p_telefono, p_correo, p_motivo, coalesce(p_diagnostico, '{}'::jsonb),
+       case when p_origen = 'equipo' then 'equipo' else 'asistente' end)
+    returning * into v_cita;
+  exception
+    when exclusion_violation then
+      return jsonb_build_object('ok', false, 'motivo', 'ocupado');
+  end;
+
+  if p_wa_id is not null then
+    update public.lr_suite_agenda_conversaciones
+    set etapa = 'agendado'
+    where wa_id = p_wa_id;
+  end if;
+
+  return jsonb_build_object('ok', true, 'cita', to_jsonb(v_cita));
+end $reservar$;
+
+revoke all on function public.lr_suite_agenda_reservar(
+  timestamptz, integer, text, text, text, text, text, text, text, jsonb, text, boolean
+) from public, anon;
+grant execute on function public.lr_suite_agenda_reservar(
+  timestamptz, integer, text, text, text, text, text, text, text, jsonb, text, boolean
+) to authenticated, service_role;
+
+-- Lo mismo que con los huecos: con el multicliente aplicado, la buena es la que recibe `p_tenant`.
+do $reservar_una_sola$
+begin
+  if to_regprocedure('public.lr_suite_agenda_reservar(timestamptz, integer, text, text, text, text, text, text, text, jsonb, text, boolean, uuid)') is not null then
+    drop function if exists public.lr_suite_agenda_reservar(
+      timestamptz, integer, text, text, text, text, text, text, text, jsonb, text, boolean
+    );
+    raise notice 'Reservar: manda la versión por cliente de 20261209093000.';
+  end if;
+end $reservar_una_sola$;
+
+-- ── 11. Mover y cancelar (las usa el panel) ────────────────────────────────
+-- Devuelven el google_event_id para que la función del panel actualice o borre el evento.
+create or replace function public.lr_suite_agenda_mover(
+  p_cita_id uuid,
+  p_inicio timestamptz,
+  p_duracion_min integer default null,
+  p_forzar boolean default true
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $mover$
+declare
+  v_cita public.lr_suite_agenda_citas;
+  v_dur integer;
+begin
+  select * into v_cita from public.lr_suite_agenda_citas where id = p_cita_id;
+  if not found then
+    return jsonb_build_object('ok', false, 'motivo', 'no_existe');
+  end if;
+
+  v_dur := coalesce(p_duracion_min, (extract(epoch from (v_cita.fin - v_cita.inicio)) / 60)::integer);
+
+  if not p_forzar and not exists (
+    select 1
+    from public.lr_suite_agenda_huecos((p_inicio at time zone 'UTC')::date - 1, 3, v_dur) h
+    where h.inicio = p_inicio
+  ) then
+    return jsonb_build_object('ok', false, 'motivo', 'fuera_de_horario');
+  end if;
+
+  begin
+    update public.lr_suite_agenda_citas
+    set inicio = p_inicio,
+        fin = p_inicio + make_interval(mins => v_dur),
+        updated_at = now()
+    where id = p_cita_id
+    returning * into v_cita;
+  exception
+    when exclusion_violation then
+      return jsonb_build_object('ok', false, 'motivo', 'ocupado');
+  end;
+
+  return jsonb_build_object('ok', true, 'cita', to_jsonb(v_cita));
+end $mover$;
+
+revoke all on function public.lr_suite_agenda_mover(uuid, timestamptz, integer, boolean) from public, anon;
+grant execute on function public.lr_suite_agenda_mover(uuid, timestamptz, integer, boolean) to authenticated, service_role;
+
+create or replace function public.lr_suite_agenda_cancelar(
+  p_cita_id uuid,
+  p_motivo text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $cancelar$
+declare
+  v_cita public.lr_suite_agenda_citas;
+begin
+  update public.lr_suite_agenda_citas
+  set estado = 'cancelada',
+      notas = case
+                when coalesce(trim(p_motivo), '') = '' then notas
+                else trim(coalesce(notas || E'\n', '') || 'Cancelada: ' || trim(p_motivo))
+              end,
+      updated_at = now()
+  where id = p_cita_id
+  returning * into v_cita;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'motivo', 'no_existe');
+  end if;
+
+  return jsonb_build_object('ok', true, 'cita', to_jsonb(v_cita));
+end $cancelar$;
+
+revoke all on function public.lr_suite_agenda_cancelar(uuid, text) from public, anon;
+grant execute on function public.lr_suite_agenda_cancelar(uuid, text) to authenticated, service_role;
+
+-- ── 12. Resumen para el panel ──────────────────────────────────────────────
+-- Una sola lectura por pantalla: citas del rango, conversaciones recientes, solicitudes
+-- abiertas y contadores. Pensada para gastar poco egress (plan gratuito).
+create or replace function public.lr_suite_agenda_resumen(
+  p_desde date default null,
+  p_dias integer default 7,
+  p_chats integer default 40
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+stable
+as $resumen$
+declare
+  v_cfg public.lr_suite_agenda_config;
+  v_tz text;
+  v_desde date;
+  v_hasta date;
+begin
+  if not public.is_lr_suite_pending_user() then
+    raise exception 'sin permiso';
+  end if;
+
+  select * into v_cfg from public.lr_suite_agenda_config where app_id = 'lr-suite-agenda';
+  v_tz := coalesce(nullif(v_cfg.zona_horaria, ''), 'America/Lima');
+  v_desde := coalesce(p_desde, (now() at time zone v_tz)::date);
+  v_hasta := v_desde + least(greatest(coalesce(p_dias, 7), 1), 60);
+
+  return jsonb_build_object(
+    'zona_horaria', v_tz,
+    'bot_activo', coalesce(v_cfg.bot_activo, true),
+    'desde', v_desde,
+    'hasta', v_hasta,
+    'citas', coalesce((
+      select jsonb_agg(to_jsonb(c) order by c.inicio)
+      from public.lr_suite_agenda_citas c
+      where c.inicio >= (v_desde::text || ' 00:00')::timestamp at time zone v_tz
+        and c.inicio < (v_hasta::text || ' 00:00')::timestamp at time zone v_tz
+    ), '[]'::jsonb),
+    'conversaciones', coalesce((
+      select jsonb_agg(to_jsonb(t))
+      from (
+        select *
+        from public.lr_suite_agenda_conversaciones
+        order by ultimo_mensaje_at desc
+        limit least(greatest(coalesce(p_chats, 40), 1), 200)
+      ) t
+    ), '[]'::jsonb),
+    'solicitudes', coalesce((
+      select jsonb_agg(to_jsonb(s) order by s.creado_at desc)
+      from public.lr_suite_agenda_solicitudes s
+      where s.estado = 'abierta'
+    ), '[]'::jsonb),
+    'salud', jsonb_build_object(
+      'ultimo_entrante', (
+        select max(creado_at) from public.lr_suite_agenda_mensajes where rol = 'cliente'
+      ),
+      'ultima_respuesta', (
+        select max(creado_at) from public.lr_suite_agenda_mensajes where rol = 'asistente'
+      ),
+      'errores_7d', (
+        select count(*)
+        from public.lr_suite_agenda_log
+        where nivel = 'error' and creado_at > now() - interval '7 days'
+      ),
+      'ultimo_error', (
+        select to_jsonb(t)
+        from (
+          select origen, evento, detalle, creado_at
+          from public.lr_suite_agenda_log
+          where nivel = 'error'
+          order by creado_at desc
+          limit 1
+        ) t
+      ),
+      'calendario', case when coalesce(nullif(v_cfg.calendar_id, ''), '') = '' then 'sin_configurar' else 'configurado' end
+    ),
+    'contadores', jsonb_build_object(
+      'citas_hoy', (
+        select count(*)
+        from public.lr_suite_agenda_citas c
+        where c.estado = 'confirmada'
+          and (c.inicio at time zone v_tz)::date = (now() at time zone v_tz)::date
+      ),
+      'chats_atencion', (
+        select count(*) from public.lr_suite_agenda_conversaciones where atencion is not null
+      ),
+      'chats_humano', (
+        select count(*) from public.lr_suite_agenda_conversaciones where estado = 'humano'
+      ),
+      'revisiones_frenadas_7d', (
+        select count(*)
+        from public.lr_suite_agenda_revisiones
+        where veredicto = 'frenado' and creado_at > now() - interval '7 days'
+      )
+    )
+  );
+end $resumen$;
+
+revoke all on function public.lr_suite_agenda_resumen(date, integer, integer) from public, anon;
+grant execute on function public.lr_suite_agenda_resumen(date, integer, integer) to authenticated;
+
+-- ── 13. Historial de un chat ───────────────────────────────────────────────
+create or replace function public.lr_suite_agenda_chat(
+  p_wa_id text,
+  p_limite integer default 60
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+stable
+as $chat$
+begin
+  if not public.is_lr_suite_pending_user() then
+    raise exception 'sin permiso';
+  end if;
+
+  return jsonb_build_object(
+    'conversacion', (
+      select to_jsonb(c) from public.lr_suite_agenda_conversaciones c where c.wa_id = p_wa_id
+    ),
+    'mensajes', coalesce((
+      select jsonb_agg(to_jsonb(t) order by (t.creado_at))
+      from (
+        select *
+        from public.lr_suite_agenda_mensajes
+        where wa_id = p_wa_id
+        order by creado_at desc
+        limit least(greatest(coalesce(p_limite, 60), 1), 300)
+      ) t
+    ), '[]'::jsonb),
+    'citas', coalesce((
+      select jsonb_agg(to_jsonb(c) order by c.inicio desc)
+      from public.lr_suite_agenda_citas c
+      where c.wa_id = p_wa_id
+    ), '[]'::jsonb),
+    'revisiones', coalesce((
+      select jsonb_agg(to_jsonb(t))
+      from (
+        select *
+        from public.lr_suite_agenda_revisiones
+        where wa_id = p_wa_id
+        order by creado_at desc
+        limit 20
+      ) t
+    ), '[]'::jsonb)
+  );
+end $chat$;
+
+revoke all on function public.lr_suite_agenda_chat(text, integer) from public, anon;
+grant execute on function public.lr_suite_agenda_chat(text, integer) to authenticated;
+
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Paso 3  (supabase/migrations/20261209093000_agente_multicliente.sql)
+-- ═══════════════════════════════════════════════════════════════════════════
+-- ============================================================================
+-- Multicliente del Agente de WhatsApp · paso 1: de quién es cada conversación
+--
+-- Hoy la Agenda es de un solo negocio: una fila de configuración, un número en los secretos y
+-- `wa_id` como clave de las conversaciones. Eso último no es solo un problema de permisos: si el
+-- mismo consumidor le escribe a dos negocios atendidos desde aquí, **es la misma fila**, con el
+-- mismo historial y los dos negocios mezclados, sin que nadie se equivoque en nada. Esta migración
+-- cierra eso: cada fila dice de qué cliente es.
+--
+-- **Es invisible en producción, a propósito.** Lima Retail entra como cliente cero, todo lo que ya
+-- existe queda suyo, cada columna nueva tiene como valor por defecto ese cliente y las políticas no
+-- se tocan: `is_lr_suite_pending_user()` sigue dejando a Jorge Luis y a Diego ver todo. El día que
+-- se aplique, nada cambia de comportamiento.
+--
+-- Lo que NO hace, y es deliberado: no crea políticas por cliente (eso va con el panel del cliente,
+-- cuando haya a quién dárselas), no toca `lr_suite_agenda_resumen` ni `_chat` (son del panel) y no
+-- cambia la restricción anti-choque de citas, que necesita la extensión `btree_gist` y por eso va en
+-- su propia migración, `20261209093100_agente_multicliente_choque_por_cliente.sql`. Aplicar las dos
+-- en orden.
+--
+-- Se aplica con el workflow «Aplicar una migración». Es idempotente.
+-- El archivo del módulo, src/modules/agenda/BBDD/agenda.sql, dice lo mismo que esto a propósito:
+-- es el que alguien ejecuta a mano al reinstalar, y si los dos no coinciden, reinstalar deshace
+-- esto en silencio.
+-- ============================================================================
+
+-- ── 1. Los clientes ────────────────────────────────────────────────────────
+-- Todo en una transacción, como las otras 60 migraciones del repositorio. Aquí no es una
+-- formalidad: este archivo cambia la clave primaria de las conversaciones, suelta y recrea la llave
+-- foránea de los mensajes y borra lr_suite_agenda_huecos para recrearla con el cliente dentro. Si se
+-- cortara a medio camino quedaría una Agenda a medias, y el bot sin poder ofrecer horarios **también
+-- para Lima Retail**, que es el cliente que está en producción.
+--
+-- Que lo de dentro se deshace **está comprobado**, no supuesto: corriendo este archivo con un fallo
+-- metido a mitad, la base queda exactamente como estaba —ni la tabla nueva, ni tenant_id en las
+-- citas, ni rastro—. Nada de esto es CONCURRENTLY, VACUUM, REINDEX ni ALTER SYSTEM, que son las
+-- sentencias que no admiten ir en transacción; si algún día hiciera falta una, ese trozo va en su
+-- propio archivo con su orden, como la restricción de btree_gist en 20261209093100.
+--
+-- Dónde sirve de verdad la envoltura, para que nadie la quite pensando que sobra: el workflow manda
+-- el archivo entero como una sola consulta a la API de Supabase, y desde aquí no se puede ver si ese
+-- endpoint lo envuelve por su cuenta. Con BEGIN/COMMIT la atomicidad es una propiedad de este
+-- archivo y no una suposición sobre un servicio ajeno.
+BEGIN;
+
+create table if not exists public.lr_agente_tenants (
+  id uuid primary key default gen_random_uuid(),
+  -- La clave es estable y legible: es la que se escribe en un secreto o en una consulta a mano.
+  clave text not null unique check (clave ~ '^[a-z0-9-]{2,40}$'),
+  nombre text not null,
+  activo boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- Lima Retail es el cliente cero: lo que ya existe es suyo y es el respaldo de todo lo que
+-- todavía no sabe de clientes.
+insert into public.lr_agente_tenants (clave, nombre)
+values ('lima-retail', 'Lima Retail')
+on conflict (clave) do nothing;
+
+-- El respaldo, en una función para no repetir el literal en veinte sitios. Es lo que hace que
+-- esta migración no cambie nada: toda columna nueva nace apuntando aquí.
+create or replace function public.lr_agente_tenant_cero()
+returns uuid
+language sql
+stable
+security definer
+set search_path = public
+as $cero$
+  select id from public.lr_agente_tenants where clave = 'lima-retail'
+$cero$;
+
+revoke all on function public.lr_agente_tenant_cero() from public, anon;
+grant execute on function public.lr_agente_tenant_cero() to authenticated, service_role;
+
+-- ── 2. Los números: de qué cliente es el WhatsApp que recibió el mensaje ───
+-- `phone_number_id` es el identificador que Meta manda en cada webhook
+-- (entry[].changes[].value.metadata.phone_number_id). Es la llave del enrutado: con una app de
+-- Meta y una WABA por cliente, es lo único que distingue a quién le escribieron.
+--
+-- El token es el del cliente (rol Tech Provider: cada cliente pone su método de pago en su propia
+-- cuenta). Vive aquí y no en los secretos de las Edge Functions porque los secretos son del
+-- proyecto entero: no hay forma de tener uno por cliente. Solo lo lee la service_role.
+create table if not exists public.lr_agente_numeros (
+  phone_number_id text primary key,
+  tenant_id uuid not null references public.lr_agente_tenants(id) on delete cascade,
+  waba_id text,
+  -- Para mostrar en el panel: +51 999 888 777. No se usa para enrutar.
+  numero text,
+  token text,
+  activo boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists lr_agente_numeros_tenant_idx
+  on public.lr_agente_numeros(tenant_id);
+
+-- ── 3. Quién entra al panel de qué cliente ─────────────────────────────────
+-- Todavía no la usa ninguna política: el panel del cliente es un paso posterior. Se crea ahora
+-- para que la forma la decida este archivo y no la invente cada quien a su manera.
+create table if not exists public.lr_agente_miembros (
+  user_id uuid not null,
+  tenant_id uuid not null references public.lr_agente_tenants(id) on delete cascade,
+
+  -- Tres valores, y cada uno tiene que significar algo distinto porque de aquí van a salir
+  -- permisos:
+  --   · 'admin'    — la persona del cliente que contrató. Compra créditos, recibe los avisos del
+  --                  tope y da de alta al segundo usuario. Hay exactamente uno por cuenta.
+  --   · 'miembro'  — el segundo usuario del cliente. Atiende conversaciones y nada más: no compra
+  --                  ni cambia la configuración.
+  --   · 'agencia'  — personal de Lima Retail, que ve más de un cliente.
+  --
+  -- NO hay un valor 'cliente', y es a propósito: sería el conjunto de 'admin' + 'miembro', así que
+  -- una fila con ese valor querría decir «alguien del cliente, rango desconocido» y la pregunta
+  -- «¿este puede comprar créditos?» se contestaría con un quizá. Eso no es flexibilidad.
+  --
+  -- Y NO hay valor por defecto, también a propósito: esta columna concede permisos y no debe
+  -- rellenarse en silencio. Un defecto 'admin' regalaría la cuenta entera por un insert
+  -- distraído; un defecto 'miembro' dejaría al primer usuario sin poder comprar. Quien inserte
+  -- tiene que decir cuál es.
+  rol text not null check (rol in ('admin', 'miembro', 'agencia')),
+
+  created_at timestamptz not null default now(),
+  primary key (user_id, tenant_id)
+);
+
+-- El cliente de la sesión, o null si quien entra es personal de Lima Retail (que ve todo).
+--
+-- `is_lr_suite_pending_user()` NO se toca ni cambia de significado: sigue queriendo decir «es
+-- personal de Lima Retail», que es lo que quiere decir hoy, y sigue viviendo en sus seis archivos.
+-- Reescribirla sería tener que auditar de golpe todas las políticas de todos los módulos.
+create or replace function public.lr_agente_tenant_actual()
+returns uuid
+language sql
+stable
+security definer
+set search_path = public, auth
+as $actual$
+  select case
+    when public.is_lr_suite_pending_user() then null
+    else (
+      -- El `order by` no es adorno: sin él, una persona que perteneciera a dos clientes resolvería
+      -- a uno u otro según le diera a Postgres, y eso en una función que decide qué datos se ven
+      -- es la clase de fallo que aparece una vez cada mil sesiones y no se reproduce. Así, al
+      -- menos, es siempre el mismo.
+      --
+      -- Dicho lo cual, elegir por antigüedad es una respuesta arbitraria a una pregunta que esta
+      -- función no puede contestar. La buena, el día que alguien atienda a dos clientes, es que el
+      -- panel le deje elegir con cuál está trabajando y lo mande en la petición. Hoy no pasa: los
+      -- de la agencia salen por la rama de arriba y los del cliente pertenecen a uno solo.
+      select m.tenant_id from public.lr_agente_miembros m
+      where m.user_id = auth.uid()
+      order by m.created_at, m.tenant_id
+      limit 1
+    )
+  end
+$actual$;
+
+revoke all on function public.lr_agente_tenant_actual() from public, anon;
+grant execute on function public.lr_agente_tenant_actual() to authenticated, service_role;
+
+-- Las tres tablas nuevas: cerradas. `anon` sin nada, `authenticated` solo lectura de los clientes
+-- a los que pertenece, y el token de los números no lo lee nadie que no sea la service_role.
+do $permisos_tenants$
+declare
+  v_tabla text;
+begin
+  foreach v_tabla in array array['lr_agente_tenants', 'lr_agente_numeros', 'lr_agente_miembros'] loop
+    execute format('alter table public.%I enable row level security', v_tabla);
+    execute format('revoke all on public.%I from anon, authenticated', v_tabla);
+  end loop;
+
+  -- Lima Retail ve el catálogo entero desde el panel; el cliente, solo el suyo.
+  grant select on public.lr_agente_tenants to authenticated;
+  drop policy if exists "tenants lee" on public.lr_agente_tenants;
+  create policy "tenants lee" on public.lr_agente_tenants for select to authenticated
+    using (public.is_lr_suite_pending_user() or id = public.lr_agente_tenant_actual());
+
+  grant select on public.lr_agente_miembros to authenticated;
+  drop policy if exists "miembros lee" on public.lr_agente_miembros;
+  create policy "miembros lee" on public.lr_agente_miembros for select to authenticated
+    using (public.is_lr_suite_pending_user() or tenant_id = public.lr_agente_tenant_actual());
+end $permisos_tenants$;
+
+-- ── 4. tenant_id en las tablas de la Agenda ────────────────────────────────
+-- Nullable, se rellena, y después not null con el cliente cero por defecto. Ese default es lo que
+-- deja pasar sin romperse a cualquier escritura que todavía no sepa de clientes (el panel, una RPC
+-- que no se haya tocado). Se quita el día que no quede ninguna: mientras esté, una escritura sin
+-- cliente aterriza en Lima Retail en vez de fallar, y eso solo es aceptable mientras Lima Retail
+-- sea el único cliente de verdad.
+do $tenant_en_agenda$
+declare
+  v_tabla text;
+  v_tablas text[] := array[
+    'lr_suite_agenda_config',
+    'lr_suite_agenda_estandares',
+    'lr_suite_agenda_conocimiento',
+    'lr_suite_agenda_conversaciones',
+    'lr_suite_agenda_mensajes',
+    'lr_suite_agenda_citas',
+    'lr_suite_agenda_revisiones',
+    'lr_suite_agenda_solicitudes',
+    'lr_suite_agenda_log'
+  ];
+begin
+  foreach v_tabla in array v_tablas loop
+    if to_regclass('public.' || v_tabla) is null then
+      raise exception 'Falta public.% . Ejecuta antes src/modules/agenda/BBDD/agenda.sql', v_tabla;
+    end if;
+
+    execute format(
+      'alter table public.%I add column if not exists tenant_id uuid references public.lr_agente_tenants(id)',
+      v_tabla);
+    execute format(
+      'update public.%I set tenant_id = public.lr_agente_tenant_cero() where tenant_id is null',
+      v_tabla);
+    execute format(
+      'alter table public.%I alter column tenant_id set default public.lr_agente_tenant_cero()',
+      v_tabla);
+    execute format('alter table public.%I alter column tenant_id set not null', v_tabla);
+    execute format(
+      'create index if not exists %I on public.%I(tenant_id)',
+      v_tabla || '_tenant_idx', v_tabla);
+  end loop;
+end $tenant_en_agenda$;
+
+-- ── 5. Una configuración por cliente, no una sola ──────────────────────────
+-- `config` y `estandares` tenían `app_id` como clave con un CHECK que lo fijaba a un único valor:
+-- literalmente «una sola agenda». Se quita ese CHECK y se añade `tenant_id` único, que es por donde
+-- se lee desde ahora.
+--
+-- `app_id` se queda tal cual, clave primaria: cambiar la clave de una tabla viva para ganar
+-- elegancia no vale el riesgo. La fila de Lima Retail conserva su valor histórico
+-- («lr-suite-agenda») y la de cada cliente nuevo lleva su clave («clinica-sur»). Lo que de verdad
+-- identifica la fila es `tenant_id`.
+do $config_por_cliente$
+declare
+  v_tabla text;
+  v_check text;
+begin
+  foreach v_tabla in array array['lr_suite_agenda_config', 'lr_suite_agenda_estandares'] loop
+    -- El nombre del CHECK lo pone Postgres, así que se busca en vez de adivinarse.
+    for v_check in
+      select c.conname
+      from pg_constraint c
+      where c.conrelid = ('public.' || v_tabla)::regclass
+        and c.contype = 'c'
+        and pg_get_constraintdef(c.oid) ilike '%app_id%lr-suite-agenda%'
+    loop
+      execute format('alter table public.%I drop constraint %I', v_tabla, v_check);
+    end loop;
+
+    execute format(
+      'create unique index if not exists %I on public.%I(tenant_id)',
+      v_tabla || '_tenant_uk', v_tabla);
+  end loop;
+end $config_por_cliente$;
+
+-- ── 6. La conversación es del cliente, no del número que escribe ───────────
+-- Aquí estaba el error que no necesitaba ningún fallo de permisos para ocurrir: `wa_id` era la
+-- clave primaria, global. Pasa a ser `(tenant_id, wa_id)`, y el mensaje apunta a las dos columnas.
+do $clave_conversacion$
+declare
+  v_nombre text;
+begin
+  -- El mensaje suelta su referencia vieja mientras se cambia la clave de la conversación.
+  for v_nombre in
+    select c.conname
+    from pg_constraint c
+    where c.conrelid = 'public.lr_suite_agenda_mensajes'::regclass
+      and c.contype = 'f'
+      and confrelid = 'public.lr_suite_agenda_conversaciones'::regclass
+  loop
+    execute format('alter table public.lr_suite_agenda_mensajes drop constraint %I', v_nombre);
+  end loop;
+
+  if exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.lr_suite_agenda_conversaciones'::regclass
+      and contype = 'p'
+      and array_length(conkey, 1) = 1
+  ) then
+    for v_nombre in
+      select conname from pg_constraint
+      where conrelid = 'public.lr_suite_agenda_conversaciones'::regclass and contype = 'p'
+    loop
+      execute format('alter table public.lr_suite_agenda_conversaciones drop constraint %I', v_nombre);
+    end loop;
+    alter table public.lr_suite_agenda_conversaciones
+      add constraint lr_suite_agenda_conversaciones_pkey primary key (tenant_id, wa_id);
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.lr_suite_agenda_mensajes'::regclass
+      and conname = 'lr_suite_agenda_mensajes_conversacion_fkey'
+  ) then
+    alter table public.lr_suite_agenda_mensajes
+      add constraint lr_suite_agenda_mensajes_conversacion_fkey
+      foreign key (tenant_id, wa_id)
+      references public.lr_suite_agenda_conversaciones(tenant_id, wa_id)
+      on delete cascade;
+  end if;
+end $clave_conversacion$;
+
+-- `wa_message_id` sigue siendo único en toda la tabla y está bien así: el identificador de Meta es
+-- único de verdad, y es la defensa contra contestar dos veces el mismo webhook reintentado.
+
+create index if not exists lr_suite_agenda_mensajes_chat_tenant_idx
+  on public.lr_suite_agenda_mensajes(tenant_id, wa_id, creado_at desc);
+
+-- ── 7. Los huecos y la reserva, por cliente ────────────────────────────────
+-- Las dos ganan `p_tenant` como último parámetro, con default null que resuelve al cliente cero.
+-- Así las llamadas que ya existen —tres argumentos con nombre desde la Edge Function y el panel—
+-- siguen funcionando igual y sin tocarse.
+--
+-- Hay que soltar la firma vieja: si no, quedan dos versiones de la misma función y una llamada con
+-- tres argumentos se vuelve ambigua.
+drop function if exists public.lr_suite_agenda_huecos(date, integer, integer);
+
+create or replace function public.lr_suite_agenda_huecos(
+  p_desde date default null,
+  p_dias integer default 7,
+  p_duracion_min integer default null,
+  p_tenant uuid default null
+)
+returns table (inicio timestamptz, fin timestamptz)
+language plpgsql
+security definer
+set search_path = public
+stable
+as $huecos$
+declare
+  v_cfg public.lr_suite_agenda_config;
+  v_tenant uuid := coalesce(p_tenant, public.lr_agente_tenant_cero());
+  v_tz text;
+  v_desde date;
+  v_dias integer := least(greatest(coalesce(p_dias, 7), 1), 60);
+  v_dur interval;
+  v_paso interval;
+  v_minimo timestamptz;
+  v_dia date;
+  v_dow text;
+  v_bloque jsonb;
+  v_abre timestamptz;
+  v_cierra timestamptz;
+  v_slot timestamptz;
+  v_del_dia integer;
+begin
+  select * into v_cfg from public.lr_suite_agenda_config where tenant_id = v_tenant;
+  if not found then
+    return;
+  end if;
+
+  v_tz := coalesce(nullif(v_cfg.zona_horaria, ''), 'America/Lima');
+  v_desde := coalesce(p_desde, (now() at time zone v_tz)::date);
+  v_dur := make_interval(mins => coalesce(p_duracion_min, v_cfg.duracion_default_min));
+  v_paso := make_interval(mins => v_cfg.granularidad_min);
+  v_minimo := now() + make_interval(mins => v_cfg.anticipacion_min);
+
+  for v_dia in
+    select d::date from generate_series(v_desde, v_desde + (v_dias - 1), interval '1 day') as d
+  loop
+    continue when v_cfg.feriados ? to_char(v_dia, 'YYYY-MM-DD');
+
+    -- El tope del día es de este cliente: las citas de otro no le gastan cupo.
+    select count(*) into v_del_dia
+    from public.lr_suite_agenda_citas c
+    where c.estado = 'confirmada'
+      and c.tenant_id = v_tenant
+      and (c.inicio at time zone v_tz)::date = v_dia;
+
+    continue when v_del_dia >= v_cfg.tope_dia;
+
+    v_dow := to_char(v_dia, 'ID');
+
+    for v_bloque in
+      select jsonb_array_elements(coalesce(v_cfg.horario -> v_dow, '[]'::jsonb))
+    loop
+      -- Un bloque mal escrito en el panel se salta en lugar de tumbar la consulta.
+      continue when coalesce(v_bloque ->> 0, '') !~ '^[0-9]{1,2}:[0-9]{2}$'
+        or coalesce(v_bloque ->> 1, '') !~ '^[0-9]{1,2}:[0-9]{2}$';
+
+      v_abre := (v_dia::text || ' ' || (v_bloque ->> 0))::timestamp at time zone v_tz;
+      v_cierra := (v_dia::text || ' ' || (v_bloque ->> 1))::timestamp at time zone v_tz;
+
+      v_slot := v_abre;
+      while v_slot + v_dur <= v_cierra loop
+        if v_slot >= v_minimo
+          and not exists (
+            select 1
+            from public.lr_suite_agenda_citas c
+            where c.estado = 'confirmada'
+              and c.tenant_id = v_tenant
+              and tstzrange(c.inicio, c.fin, '[)') && tstzrange(v_slot, v_slot + v_dur, '[)')
+          )
+        then
+          inicio := v_slot;
+          fin := v_slot + v_dur;
+          return next;
+        end if;
+        v_slot := v_slot + v_paso;
+      end loop;
+    end loop;
+  end loop;
+end $huecos$;
+
+revoke all on function public.lr_suite_agenda_huecos(date, integer, integer, uuid) from public, anon;
+grant execute on function public.lr_suite_agenda_huecos(date, integer, integer, uuid)
+  to authenticated, service_role;
+
+drop function if exists public.lr_suite_agenda_reservar(
+  timestamptz, integer, text, text, text, text, text, text, text, jsonb, text, boolean
+);
+
+create or replace function public.lr_suite_agenda_reservar(
+  p_inicio timestamptz,
+  p_duracion_min integer,
+  p_tipo text,
+  p_nombre text,
+  p_marca text default null,
+  p_wa_id text default null,
+  p_telefono text default null,
+  p_correo text default null,
+  p_motivo text default null,
+  p_diagnostico jsonb default '{}'::jsonb,
+  p_origen text default 'asistente',
+  p_forzar boolean default false,
+  p_tenant uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $reservar$
+declare
+  v_fin timestamptz;
+  v_cita public.lr_suite_agenda_citas;
+  v_tenant uuid := coalesce(p_tenant, public.lr_agente_tenant_cero());
+begin
+  if p_inicio is null or coalesce(p_duracion_min, 0) <= 0 or coalesce(trim(p_nombre), '') = '' then
+    return jsonb_build_object('ok', false, 'motivo', 'datos_incompletos');
+  end if;
+
+  v_fin := p_inicio + make_interval(mins => p_duracion_min);
+
+  if not p_forzar then
+    if not exists (
+      select 1
+      from public.lr_suite_agenda_huecos(
+        (p_inicio at time zone 'UTC')::date - 1, 3, p_duracion_min, v_tenant) h
+      where h.inicio = p_inicio
+    ) then
+      return jsonb_build_object('ok', false, 'motivo', 'fuera_de_horario');
+    end if;
+  end if;
+
+  begin
+    insert into public.lr_suite_agenda_citas
+      (tenant_id, inicio, fin, tipo, nombre, marca, wa_id, telefono, correo, motivo, diagnostico, origen)
+    values
+      (v_tenant, p_inicio, v_fin, coalesce(nullif(p_tipo, ''), 'reunion'), trim(p_nombre), p_marca,
+       p_wa_id, p_telefono, p_correo, p_motivo, coalesce(p_diagnostico, '{}'::jsonb),
+       case when p_origen = 'equipo' then 'equipo' else 'asistente' end)
+    returning * into v_cita;
+  exception
+    when exclusion_violation then
+      return jsonb_build_object('ok', false, 'motivo', 'ocupado');
+  end;
+
+  if p_wa_id is not null then
+    update public.lr_suite_agenda_conversaciones
+    set etapa = 'agendado'
+    where wa_id = p_wa_id
+      and tenant_id = v_tenant;
+  end if;
+
+  return jsonb_build_object('ok', true, 'cita', to_jsonb(v_cita));
+end $reservar$;
+
+revoke all on function public.lr_suite_agenda_reservar(
+  timestamptz, integer, text, text, text, text, text, text, text, jsonb, text, boolean, uuid
+) from public, anon;
+grant execute on function public.lr_suite_agenda_reservar(
+  timestamptz, integer, text, text, text, text, text, text, text, jsonb, text, boolean, uuid
+) to authenticated, service_role;
+
+COMMIT;
+
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Paso 4
+-- ═══════════════════════════════════════════════════════════════════════════
+-- ── Paso 4: fuera el provisional ───────────────────────────────────────────
+-- A partir de aquí no debe existir en este proyecto. El cascade se lleva las políticas que lo
+-- usaban, que son justo las que sustituyen los pasos 5 a 7.
+drop function public.is_lr_suite_pending_user() cascade;
+
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Paso 5  (00-portero.sql)
+-- ═══════════════════════════════════════════════════════════════════════════
+-- El portero del producto: «¿de qué clientes eres miembro?».
+--
+-- ⚠️ ESTE ARCHIVO NO SE APLICA AL PROYECTO DE LA AGENCIA. ⚠️
+--
+-- Vive en `producto/BBDD/` y NO en `supabase/migrations/` justamente para que el workflow «Aplicar
+-- una migración» no lo encuentre. Aplicado a la base de `suite.limaretail.com` reemplazaría las
+-- políticas de la Suite por otras que preguntan por una pertenencia que ahí no existe, y la Suite se
+-- quedaría sin ver sus propios datos. Va al proyecto de `agente.limaretail.com` y a ninguno más.
+--
+-- ── Qué sustituye y por qué no basta con renombrar ─────────────────────────
+-- En la Suite el portero es `is_lr_suite_pending_user()`: compara el correo del usuario contra dos
+-- escritos a mano, Jorge Luis y Diego. Eso es correcto para una herramienta de dos personas y no
+-- significa nada en un producto donde los usuarios son clientes.
+--
+-- El atajo que hay que NO tomar, porque es el que sale solo: definir aquí una función con ese mismo
+-- nombre que devuelva «es miembro de alguna cuenta». Las 83 políticas y la guarda de instalación de
+-- `agenda.sql` pasarían sin tocar una línea… y cada cliente leería las conversaciones de todos los
+-- demás, porque ese predicado no mira el `tenant_id`. Es el riesgo 1 del plan convertido en atajo:
+-- el aislamiento tiene que estar EN la comparación, no al lado.
+--
+-- Por eso el portero nuevo no devuelve un sí o un no: devuelve **de qué clientes eres miembro**, y
+-- la política compara el `tenant_id` de cada fila contra esa lista.
+begin;
+
+-- Devuelve los clientes de los que el usuario de la sesión es miembro. Normalmente uno; los de rol
+-- 'agencia' —personal de Lima Retail— pueden ser varios.
+--
+-- Devuelve un conjunto y no un solo uuid a propósito. Hay una función hermana en la Suite,
+-- `lr_agente_tenant_actual()`, que hace `limit 1` sobre esta misma tabla: sirve para rellenar el
+-- `tenant_id` de una fila nueva, donde hay que elegir uno. Para decidir qué se puede LEER, `limit 1`
+-- es un error silencioso: a alguien con dos clientes le escondería uno de los dos sin avisar, y el
+-- síntoma sería «faltan conversaciones», que nadie relaciona con un portero.
+create or replace function public.lr_agente_mis_tenants()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $mis$
+  select m.tenant_id
+  from public.lr_agente_miembros m
+  where m.user_id = auth.uid()
+$mis$;
+
+-- `security definer` no es cosmético aquí, y quitarlo rompe la base entera de una forma que cuesta
+-- diagnosticar: `lr_agente_miembros` también tiene RLS, y sus políticas preguntan por la pertenencia.
+-- Sin `security definer`, leer la tabla llamaría a esta función, que leería la tabla, que llamaría a
+-- la función: recursión infinita en la primera consulta que haga cualquiera.
+--
+-- Funciona porque una función `security definer` corre como su dueño, y el dueño de la tabla se
+-- salta las políticas. **Lo que rompe eso es `alter table public.lr_agente_miembros force row level
+-- security`**: con FORCE, ni el dueño se las salta, y vuelve la recursión. Si alguien añade esa
+-- línea un día «por seguridad», esto se cae. No la añadas.
+revoke all on function public.lr_agente_mis_tenants() from public, anon;
+grant execute on function public.lr_agente_mis_tenants() to authenticated, service_role;
+
+comment on function public.lr_agente_mis_tenants() is
+  'Los clientes de los que el usuario de la sesión es miembro. Es el portero del producto: las políticas comparan el tenant_id de la fila contra esta lista.';
+
+-- Y la guarda de la que depende el resto: si alguien instala las tablas antes que el portero, las
+-- políticas se crearían contra una función que no existe. Postgres no se queja al crear la política
+-- —comprueba la expresión al usarla—, así que el fallo aparecería en la primera consulta de un
+-- cliente y no al instalar. Mejor reventar aquí.
+--
+-- La Suite tiene esta misma guarda para su portero en `agenda.sql:290`, y es la razón por la que
+-- portar las políticas son DOS cambios y no uno: si solo se cambia el predicado del bucle y se deja
+-- la guarda vieja, el instalador aborta pidiendo una función que en este proyecto no debe existir.
+do $comprobar$
+begin
+  if to_regprocedure('public.lr_agente_mis_tenants()') is null then
+    raise exception 'El portero no quedó instalado: revisa este mismo archivo antes de seguir.';
+  end if;
+
+  -- Y al revés: el portero de la Suite no pinta nada aquí. Si aparece, es que alguien ejecutó en
+  -- este proyecto un archivo de la agencia, y lo que viene detrás son políticas que dejan entrar a
+  -- dos correos de Lima Retail a los datos de los clientes.
+  if to_regprocedure('public.is_lr_suite_pending_user()') is not null then
+    raise exception 'Aquí existe is_lr_suite_pending_user(), que es el portero de la herramienta interna. Este proyecto es el del producto: revisa qué se ejecutó antes.';
+  end if;
+end $comprobar$;
+
+commit;
+
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Paso 6  (10-politicas.sql)
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Las políticas del producto: cada fila se compara contra los clientes de los que eres miembro.
+--
+-- ⚠️ ESTE ARCHIVO NO SE APLICA AL PROYECTO DE LA AGENCIA. ⚠️ Ver la cabecera de 00-portero.sql.
+--
+-- Es el port del bucle de `agenda.sql:295-322`, con la misma forma —el mismo bucle, las mismas
+-- cuatro políticas por tabla— y un predicado distinto. Se conserva la forma a propósito: así la
+-- diferencia entre la Suite y el producto cabe en una línea y se puede leer de un vistazo, en vez de
+-- ser dos ficheros que divergen poco a poco.
+--
+-- Se ejecuta DESPUÉS de crear las tablas y DESPUÉS de 00-portero.sql.
+begin;
+
+do $politicas$
+declare
+  -- Las nueve de la agenda. Las de `lr_acrm_*` entran aquí cuando se porten; están aparte porque
+  -- hoy sus políticas no salen de este bucle sino de sus propias migraciones.
+  v_tablas text[] := array[
+    'lr_suite_agenda_config',
+    'lr_suite_agenda_estandares',
+    'lr_suite_agenda_conocimiento',
+    'lr_suite_agenda_conversaciones',
+    'lr_suite_agenda_mensajes',
+    'lr_suite_agenda_citas',
+    'lr_suite_agenda_revisiones',
+    'lr_suite_agenda_solicitudes',
+    'lr_suite_agenda_log'
+  ];
+  v_tabla text;
+begin
+  -- La guarda que en la Suite exige `is_lr_suite_pending_user()`. Aquí exige el portero del
+  -- producto, y este cambio es la mitad que se olvida: cambiar solo el predicado de abajo deja esto
+  -- pidiendo una función que en este proyecto no debe existir, y el instalador aborta en la primera
+  -- línea sin haber creado nada.
+  if to_regprocedure('public.lr_agente_mis_tenants()') is null then
+    raise exception 'Falta public.lr_agente_mis_tenants(). Ejecuta antes producto/BBDD/00-portero.sql';
+  end if;
+
+  foreach v_tabla in array v_tablas loop
+    execute format('alter table public.%I enable row level security', v_tabla);
+    -- Supabase concede privilegios a anon y authenticated por defecto: anon se queda sin nada y
+    -- authenticated pasa además por las políticas de abajo.
+    execute format('revoke all on public.%I from anon', v_tabla);
+    execute format('grant select, insert, update, delete on public.%I to authenticated', v_tabla);
+
+    -- Las de la Suite se quitan por nombre: si este archivo corriera sobre una base que ya tuvo el
+    -- esquema de la agencia, dejarlas vivas sería dejar una segunda puerta. Dos políticas de SELECT
+    -- sobre la misma tabla se suman con OR, así que la permisiva gana: basta una política vieja
+    -- olvidada para que el aislamiento no exista, y no daría ningún error.
+    execute format('drop policy if exists "agenda lee" on public.%I', v_tabla);
+    execute format('drop policy if exists "agenda inserta" on public.%I', v_tabla);
+    execute format('drop policy if exists "agenda actualiza" on public.%I', v_tabla);
+    execute format('drop policy if exists "agenda borra" on public.%I', v_tabla);
+    execute format('drop policy if exists "producto lee" on public.%I', v_tabla);
+    execute format('drop policy if exists "producto inserta" on public.%I', v_tabla);
+    execute format('drop policy if exists "producto actualiza" on public.%I', v_tabla);
+    execute format('drop policy if exists "producto borra" on public.%I', v_tabla);
+
+    execute format(
+      'create policy "producto lee" on public.%I for select to authenticated
+         using (tenant_id in (select public.lr_agente_mis_tenants()))', v_tabla);
+    -- En el insert se comprueba lo mismo: sin esto, un cliente podría escribir filas CON el
+    -- tenant_id de otro —mensajes en la conversación ajena— aunque no pudiera leerlas. Escribir en
+    -- casa de otro es tan grave como leer en ella, y se olvida más.
+    execute format(
+      'create policy "producto inserta" on public.%I for insert to authenticated
+         with check (tenant_id in (select public.lr_agente_mis_tenants()))', v_tabla);
+    -- El update lleva las dos mitades. `using` decide qué filas puede tocar; `with check`, cómo
+    -- pueden quedar. Sin la segunda, un cliente podría coger una fila suya y cambiarle el tenant_id
+    -- al de otro: regalarle —o colarle— una conversación.
+    execute format(
+      'create policy "producto actualiza" on public.%I for update to authenticated
+         using (tenant_id in (select public.lr_agente_mis_tenants()))
+         with check (tenant_id in (select public.lr_agente_mis_tenants()))', v_tabla);
+    execute format(
+      'create policy "producto borra" on public.%I for delete to authenticated
+         using (tenant_id in (select public.lr_agente_mis_tenants()))', v_tabla);
+  end loop;
+end $politicas$;
+
+commit;
+
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Paso 7  (20-cuentas.sql)
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Las tablas de cuentas: quién eres y a qué cliente perteneces.
+--
+-- ⚠️ ESTE ARCHIVO NO SE APLICA AL PROYECTO DE LA AGENCIA. ⚠️ Ver la cabecera de 00-portero.sql.
+--
+-- Esto faltaba, y se descubrió construyendo la app: `10-politicas.sql` porta las nueve tablas de la
+-- agenda, pero `lr_agente_tenants` y `lr_agente_miembros` se quedaron con las políticas de
+-- `20261209093000_agente_multicliente.sql`, que preguntan por `is_lr_suite_pending_user()`. En este
+-- proyecto esa función no existe, así que la primera pregunta que hace la app al entrar —«¿de qué
+-- cuenta soy miembro?»— fallaba, y sin respuesta no sabe si enseñar la bandeja o la pantalla del
+-- primer número.
+--
+-- Se ejecuta DESPUÉS de 00-portero.sql.
+begin;
+
+do $cuentas$
+begin
+  if to_regprocedure('public.lr_agente_mis_tenants()') is null then
+    raise exception 'Falta public.lr_agente_mis_tenants(). Ejecuta antes producto/BBDD/00-portero.sql';
+  end if;
+
+  -- ── lr_agente_tenants ────────────────────────────────────────────────────
+  -- Solo lectura, y solo de los clientes de los que eres miembro. Crear o cambiar una cuenta no es
+  -- cosa del cliente: lo hace el alta, que corre en la Edge Function.
+  execute 'alter table public.lr_agente_tenants enable row level security';
+  execute 'revoke all on public.lr_agente_tenants from anon, authenticated';
+  execute 'grant select on public.lr_agente_tenants to authenticated';
+
+  -- La vieja se quita por nombre. Dejarla viva sería dejar una segunda puerta: dos políticas de
+  -- SELECT sobre la misma tabla se suman con OR, así que basta una permisiva olvidada para que no
+  -- haya aislamiento, y no daría ningún error.
+  execute 'drop policy if exists "tenants lee" on public.lr_agente_tenants';
+  execute 'drop policy if exists "producto tenants lee" on public.lr_agente_tenants';
+  execute 'create policy "producto tenants lee" on public.lr_agente_tenants for select to authenticated
+             using (id in (select public.lr_agente_mis_tenants()))';
+
+  -- ── lr_agente_miembros ───────────────────────────────────────────────────
+  -- Ves a los miembros de tu cuenta: es lo que permite mostrar quién atiende cada conversación.
+  --
+  -- Esta es la política que parece que se va a morder la cola —pregunta por la pertenencia leyendo
+  -- la tabla de pertenencias— y no lo hace, porque `lr_agente_mis_tenants()` es `security definer`
+  -- y corre como su dueño, que se salta las políticas. Lo que rompería eso es un
+  -- `force row level security` sobre esta tabla: con FORCE ni el dueño se las salta y vuelve la
+  -- recursión infinita, en la primera consulta que haga cualquiera. No lo pongas.
+  execute 'alter table public.lr_agente_miembros enable row level security';
+  execute 'revoke all on public.lr_agente_miembros from anon, authenticated';
+  execute 'grant select on public.lr_agente_miembros to authenticated';
+
+  execute 'drop policy if exists "miembros lee" on public.lr_agente_miembros';
+  execute 'drop policy if exists "producto miembros lee" on public.lr_agente_miembros';
+  execute 'create policy "producto miembros lee" on public.lr_agente_miembros for select to authenticated
+             using (tenant_id in (select public.lr_agente_mis_tenants()))';
+
+  -- Sin políticas de insert, update ni delete, y a propósito. Invitar al segundo usuario todavía no
+  -- existe como pantalla, y una política que concede un poder que ninguna pantalla usa es un poder
+  -- que nadie mira. Cuando se construya la invitación, entra aquí y con la prueba delante.
+
+  -- ── lr_agente_numeros ────────────────────────────────────────────────────
+  -- Aquí vive el `token` de WhatsApp de cada cliente, en texto. Esta tabla NO se abre a
+  -- `authenticated`: ni select. Quien la necesita es el webhook, que corre como `service_role`.
+  --
+  -- El día que la app tenga que enseñar «tu número conectado», no se concede select a esta tabla:
+  -- se hace una vista o una función que devuelva el número y deje el token fuera. Conceder select
+  -- «solo para leer el número» entrega también el token, porque RLS filtra filas y no columnas.
+  execute 'alter table public.lr_agente_numeros enable row level security';
+  execute 'revoke all on public.lr_agente_numeros from anon, authenticated';
+  execute 'drop policy if exists "numeros lee" on public.lr_agente_numeros';
+end $cuentas$;
+
+-- Y la comprobación de que lo de arriba quedó como dice. Se hace aquí y no en la prueba porque esto
+-- corre contra la base de verdad: si alguien concede un permiso sobre la tabla del token, este
+-- archivo se niega a terminar la próxima vez que se ejecute.
+do $comprobar$
+declare
+  v_permisos text;
+begin
+  select string_agg(distinct privilege_type, ', ')
+    into v_permisos
+    from information_schema.role_table_grants
+   where table_schema = 'public'
+     and table_name = 'lr_agente_numeros'
+     and grantee in ('anon', 'authenticated');
+
+  if v_permisos is not null then
+    raise exception
+      'lr_agente_numeros tiene permisos para anon/authenticated (%): ahí está el token de WhatsApp de cada cliente y no debe salir de service_role.',
+      v_permisos;
+  end if;
+end $comprobar$;
+
+commit;
+
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Paso 8  (99-comprobar.sql)
+-- ═══════════════════════════════════════════════════════════════════════════
+-- La comprobación de que la instalación quedó entera. Se ejecuta al final, y existe por una razón
+-- concreta: **el editor SQL de Supabase ejecuta solo lo que está seleccionado.** Si alguien pega un
+-- archivo, se deja media selección sin querer y le da a correr, el editor contesta «Success» y la
+-- instalación queda a medias. Esto es lo que convierte ese silencio en un error.
+--
+-- No cambia nada: solo mira y revienta si falta algo.
+do $comprobar$
+declare
+  v_faltan text[] := '{}';
+  v_tabla text;
+  v_politicas integer;
+  v_permisos text;
+begin
+  -- 1. El portero del producto.
+  if to_regprocedure('public.lr_agente_mis_tenants()') is null then
+    v_faltan := v_faltan || 'la función lr_agente_mis_tenants() (producto/BBDD/00-portero.sql)';
+  end if;
+
+  -- 2. Y el de la agencia, que aquí no debe estar. Si aparece, alguien ejecutó en este proyecto un
+  --    archivo de la herramienta interna, y lo que viene detrás son políticas que dejan entrar a
+  --    dos correos de Lima Retail a los datos de los clientes.
+  if to_regprocedure('public.is_lr_suite_pending_user()') is not null then
+    v_faltan := v_faltan || 'QUITAR is_lr_suite_pending_user(), que es el portero de la herramienta interna';
+  end if;
+
+  -- 3. Las tablas.
+  foreach v_tabla in array array[
+    'lr_agente_tenants', 'lr_agente_numeros', 'lr_agente_miembros',
+    'lr_suite_agenda_config', 'lr_suite_agenda_estandares', 'lr_suite_agenda_conocimiento',
+    'lr_suite_agenda_conversaciones', 'lr_suite_agenda_mensajes', 'lr_suite_agenda_citas',
+    'lr_suite_agenda_revisiones', 'lr_suite_agenda_solicitudes', 'lr_suite_agenda_log'
+  ] loop
+    if to_regclass('public.' || v_tabla) is null then
+      v_faltan := v_faltan || ('la tabla ' || v_tabla);
+    end if;
+  end loop;
+
+  -- 4. Las políticas del producto. Se cuentan por nombre: las del producto empiezan por «producto»
+  --    y las de la Suite no, así que una base a medio portar se ve aquí.
+  select count(*) into v_politicas
+    from pg_policies
+   where schemaname = 'public' and policyname like 'producto %';
+
+  -- Nueve tablas de la agenda por cuatro políticas, más las dos de cuentas: 38.
+  if v_politicas < 38 then
+    v_faltan := v_faltan ||
+      ('solo hay ' || v_politicas || ' políticas «producto …» de las 38 esperadas: la instalación quedó a medias');
+  end if;
+
+  -- 5. Y que nadie haya abierto la tabla donde vive el token de WhatsApp de cada cliente.
+  select string_agg(distinct privilege_type, ', ') into v_permisos
+    from information_schema.role_table_grants
+   where table_schema = 'public' and table_name = 'lr_agente_numeros'
+     and grantee in ('anon', 'authenticated');
+  if v_permisos is not null then
+    v_faltan := v_faltan || ('QUITAR los permisos de lr_agente_numeros (' || v_permisos || '): ahí está el token');
+  end if;
+
+  if array_length(v_faltan, 1) is not null then
+    raise exception E'La instalación NO está completa. Falta:\n  · %', array_to_string(v_faltan, E'\n  · ');
+  end if;
+
+  raise notice 'Instalación completa: portero del producto puesto, el de la agencia ausente, 12 tablas, % políticas y la tabla del token cerrada.', v_politicas;
+end $comprobar$;

@@ -1,0 +1,93 @@
+# Instalar el esquema en el proyecto del producto
+
+Para el proyecto de Supabase de `agente.limaretail.com`. **No para el de la agencia** — ver la
+cabecera de `00-portero.sql`.
+
+## La forma corta
+
+**Pega `INSTALAR-TODO.sql` entero en el editor SQL y córrelo sin nada seleccionado.** Lleva los ocho
+pasos de abajo en orden, incluido el Paso 8, que revienta si algo quedó a medias.
+
+Ocho pegadas son ocho oportunidades de dejarse media selección; una sola es una.
+
+Ese archivo está generado: si cambias alguno de los `.sql`, vuelve a correr `node
+armar-instalacion.mjs` desde esta carpeta. No hace falta acordarse —
+`tests/acrm/producto-instalacion.mjs` comprueba que coincida con sus fuentes y además lo instala en
+una base limpia—, pero si lo editas a mano, el próximo que lo regenere borrará tu cambio.
+
+El resto de este documento explica qué hace cada paso y por qué están en ese orden, que es lo que
+hay que leer antes de cambiar algo.
+
+## La trampa, antes del orden
+
+`agenda.sql` y la migración del multicliente son archivos de LR Suite, y **los dos exigen que exista
+`is_lr_suite_pending_user()`**: `agenda.sql` se niega a instalarse sin él (línea 290) y la migración
+lo usa en sus políticas. Pero en este proyecto esa función **no debe existir**, y `00-portero.sql`
+se niega a instalarse si la encuentra.
+
+O sea que no se puede instalar en el orden obvio. La salida es un portero **provisional** que vive
+solo durante la instalación y se borra antes de poner el de verdad.
+
+**Y ese provisional devuelve `false`, no `true`.** Es la decisión que importa de este archivo: si
+devolviera `true` y alguien parase la instalación a mitad —se cae la conexión, el editor ejecuta
+solo media selección—, todas las tablas quedarían abiertas a cualquiera con sesión. Devolviendo
+`false`, una instalación a medias queda **cerrada**: no funciona nada, que es el fallo correcto.
+Nadie se queda con una base abierta creyendo que terminó.
+
+## El orden
+
+Cada paso es un archivo entero. Ejecútalos **completos**, uno a uno.
+
+**1. El portero provisional.**
+
+```sql
+create function public.is_lr_suite_pending_user() returns boolean
+  language sql stable as $$ select false $$;
+```
+
+**2. `src/modules/agenda/BBDD/agenda.sql`** (del repositorio de LR Suite) — crea las nueve tablas de
+la agenda y sus funciones.
+
+**3. `supabase/migrations/20261209093000_agente_multicliente.sql`** — añade `tenant_id`, la clave
+compuesta `(tenant_id, wa_id)` y las tres tablas de cuentas.
+
+**4. Quitar el provisional.** A partir de aquí ya no debe existir en este proyecto:
+
+```sql
+drop function public.is_lr_suite_pending_user() cascade;
+```
+
+El `cascade` se lleva por delante las políticas que lo usaban, que son las que vamos a sustituir.
+
+**5. `00-portero.sql`** — `lr_agente_mis_tenants()`, el portero del producto.
+
+**6. `10-politicas.sql`** — las cuatro políticas sobre las nueve tablas de la agenda.
+
+**7. `20-cuentas.sql`** — `lr_agente_tenants` y `lr_agente_miembros`, y deja cerrada
+`lr_agente_numeros`, donde vive el token de WhatsApp de cada cliente.
+
+**8. `99-comprobar.sql`** — revienta si falta algo. **No te saltes este paso.**
+
+## Por qué el paso 8 no es opcional
+
+**El editor SQL de Supabase ejecuta solo lo que está seleccionado.** Si te dejas media selección sin
+querer, contesta «Success» y la instalación queda a medias sin un solo aviso. En LR Suite eso se
+resuelve aplicando las migraciones con el workflow «Aplicar una migración» en vez de pegar SQL a
+mano, y este proyecto todavía no tiene ese workflow.
+
+Mientras no lo tenga, `99-comprobar.sql` es lo que convierte ese silencio en un error: comprueba el
+portero, que el de la agencia no esté, las doce tablas, las 38 políticas y que la tabla del token
+siga cerrada.
+
+Ese 38 no es un número calculado a mano: `tests/acrm/producto-aislamiento.mjs` ejecuta esta misma
+comprobación sobre una base de verdad, así que si algún archivo deja de crear lo que crea hoy, la
+prueba se cae antes de que nadie publique una comprobación que no comprueba.
+
+## Después
+
+Las tablas quedan vacías: no hay clientes ni conversaciones. La app enseñará la pantalla de
+«Conecta tu primer número» a quien entre, que es lo correcto.
+
+Dar de alta el primer cliente es otra cosa y no se hace a mano aquí: hay un alta que verifica el
+número contra Meta antes de escribir nada. Vive en la Edge Function `whatsapp`, que todavía no está
+desplegada en este proyecto.
