@@ -6,7 +6,7 @@ cabecera de `00-portero.sql`.
 ## La forma corta
 
 **Pega `INSTALAR-TODO.sql` entero en el editor SQL y córrelo sin nada seleccionado.** Lleva los nueve
-pasos de abajo en orden, incluido el Paso 9, que revienta si algo quedó a medias.
+pasos de abajo en orden, incluido el Paso 10, que revienta si algo quedó a medias.
 
 Nueve pegadas son nueve oportunidades de dejarse media selección; una sola es una.
 
@@ -69,9 +69,14 @@ El `cascade` se lleva por delante las políticas que lo usaban, que son las que 
 **8. `30-planes.sql`** — las seis columnas del plan en `lr_agente_tenants`, y deja esa tabla en
 solo lectura para el cliente: sin eso podría ponerse `activo = true` desde el navegador.
 
-**9. `99-comprobar.sql`** — revienta si falta algo. **No te saltes este paso.**
+**9. `40-motor.sql`** — lo que necesita el motor del agente: los criterios del revisor, las corridas,
+el historial de consumo y el contador del periodo con la doble llave del gasto. Y desarma al cliente
+cero, que en la Suite es un respaldo y aquí sería la cuenta donde acaban los datos de quien se olvide
+de decir de quién son.
 
-## Por qué el paso 9 no es opcional
+**10. `99-comprobar.sql`** — revienta si falta algo. **No te saltes este paso.**
+
+## Por qué el paso 10 no es opcional
 
 **El editor SQL de Supabase ejecuta solo lo que está seleccionado.** Si te dejas media selección sin
 querer, contesta «Success» y la instalación queda a medias sin un solo aviso. En LR Suite eso se
@@ -79,10 +84,11 @@ resuelve aplicando las migraciones con el workflow «Aplicar una migración» en
 mano, y este proyecto todavía no tiene ese workflow.
 
 Mientras no lo tenga, `99-comprobar.sql` es lo que convierte ese silencio en un error: comprueba el
-portero, que el de la agencia no esté, las doce tablas, las 38 políticas, las columnas del plan y que la tabla del token
-siga cerrada.
+portero, que el de la agencia no esté, las diecisiete tablas, las 42 políticas, las columnas del plan,
+que la doble llave del gasto esté en pie, que ninguna tabla conserve el default del cliente cero y que
+la tabla del token siga cerrada.
 
-Ese 38 no es un número calculado a mano: `tests/acrm/producto-aislamiento.mjs` ejecuta esta misma
+Ese 42 no es un número calculado a mano: `tests/acrm/producto-aislamiento.mjs` ejecuta esta misma
 comprobación sobre una base de verdad, así que si algún archivo deja de crear lo que crea hoy, la
 prueba se cae antes de que nadie publique una comprobación que no comprueba.
 

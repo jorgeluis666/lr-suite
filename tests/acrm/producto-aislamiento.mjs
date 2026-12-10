@@ -61,6 +61,7 @@ await db.exec(portero);
 await db.exec(readFileSync(aqui('../../producto/BBDD/10-politicas.sql'), 'utf8'));
 await db.exec(readFileSync(aqui('../../producto/BBDD/20-cuentas.sql'), 'utf8'));
 await db.exec(readFileSync(aqui('../../producto/BBDD/30-planes.sql'), 'utf8'));
+await db.exec(readFileSync(aqui('../../producto/BBDD/40-motor.sql'), 'utf8'));
 
 // La comprobación de instalación, corrida aquí para que su cuenta de políticas no sea un número
 // que alguien calculó de cabeza: si no cuadra con lo que estos archivos crean de verdad, la prueba
@@ -230,6 +231,90 @@ await assert.rejects(
   /permission denied|permiso/i,
   'con la clave anónima y sin sesión no se llega ni a mirar');
 await db.exec(`reset role;`);
+
+// ── 8. La doble llave del gasto ────────────────────────────────────────────
+// Lo que se prueba aquí no es que la función devuelva lo que devuelve: es la regla de negocio que
+// decidimos, que tiene una asimetría a propósito. El tope de LEADS cierra la puerta a uno nuevo
+// pero no corta una conversación empezada —un negocio que paga no puede quedarse a medias de una
+// negociación porque entró el lead 151—, y el tope de TOKENS corta todo, porque sin tokens no hay
+// modelo al que preguntar. Esa diferencia es la que se rompería sola en una refactorización.
+const abrir = async (tenant, waId) =>
+  (await q(`select public.lr_agente_abrir_atencion('${tenant}', '${waId}') as v`))[0].v;
+
+assert.equal((await abrir(sur, '51999000001')).motivo, 'plan_inactivo',
+  'sin plan pagado no se gasta un token en nadie');
+
+// El plan, con topes de juguete para poder llegar a ellos. `vigente_hasta` a diez días vista deja el
+// periodo abierto en [hoy - 20 días, hoy + 10], que es donde estamos.
+await q(`update public.lr_agente_tenants
+            set plan = 'emprendedor', plan_activo = true, limite_leads = 2, limite_tokens = 1000,
+                vigente_hasta = now() + interval '10 days'
+          where id = '${sur}'`);
+
+const primero = await abrir(sur, '51999000001');
+assert.equal(primero.ok, true, 'con plan al día se atiende');
+assert.equal(primero.lead_nuevo, true, 'y el primer mensaje de un número cuenta como lead');
+
+assert.equal((await abrir(sur, '51999000001')).lead_nuevo, false,
+  'el segundo mensaje del mismo número NO vuelve a contar: un lead es una persona, no un mensaje');
+
+assert.equal((await abrir(sur, '51999000002')).lead_nuevo, true, 'otro número, otro lead');
+
+const tercero = await abrir(sur, '51999000003');
+assert.equal(tercero.ok, false, 'con el cupo lleno, un número nuevo no pasa');
+assert.equal(tercero.motivo, 'sin_leads');
+
+assert.equal((await abrir(sur, '51999000001')).ok, true,
+  'pero a quien ya contaba se le sigue atendiendo: la conversación empezada se termina');
+
+// Y el cupo del vecino no se toca: los contadores son por cuenta, no del proyecto.
+await q(`update public.lr_agente_tenants
+            set plan = 'negocio', plan_activo = true, limite_leads = 500, limite_tokens = 1000000,
+                vigente_hasta = now() + interval '10 days'
+          where id = '${norte}'`);
+assert.equal((await abrir(norte, '51999000003')).ok, true,
+  'el tope que llenó una cuenta no frena a la otra');
+
+// Los tokens, en cambio, cortan también lo empezado.
+await q(`select public.lr_agente_anotar_consumo('${sur}', 1000, 0.42)`);
+const sinTokens = await abrir(sur, '51999000001');
+assert.equal(sinTokens.ok, false);
+assert.equal(sinTokens.motivo, 'sin_tokens',
+  'sin tokens no hay matiz: se para también la conversación empezada');
+
+// Renovar mueve la ventana y con ella el contador. Es lo que escribe el webhook de Mercado Pago
+// cuando llega el cobro del mes: `vigente_hasta = now() + 30 días`.
+await q(`update public.lr_agente_tenants set vigente_hasta = now() + interval '30 days' where id = '${sur}'`);
+const renovado = await abrir(sur, '51999000003');
+assert.equal(renovado.ok, true, 'al renovar, el periodo nuevo empieza con el contador a cero');
+assert.equal(renovado.lead_nuevo, true, 'y quien no cabía el mes pasado entra este');
+
+// El periodo viejo se queda como historia, que es con lo que se discute una factura.
+const periodos = await q(`select count(*)::int as n from public.lr_agente_consumo where tenant_id = '${sur}'`);
+assert.equal(periodos[0].n, 2, 'el consumo del periodo anterior no se borra al renovar');
+
+// Vencido es distinto de inactivo, y se cuenta distinto: uno no pagó nunca, al otro se le pasó.
+await q(`update public.lr_agente_tenants set vigente_hasta = now() - interval '1 day' where id = '${sur}'`);
+assert.equal((await abrir(sur, '51999000001')).motivo, 'plan_vencido');
+
+// ── 8.b Lo que el contador no enseña ───────────────────────────────────────
+// En esas tablas está el costo en dólares de cada llamada, que es nuestro margen. El cliente ve su
+// consumo por una función que devuelve lo suyo y deja el costo fuera, no leyendo la tabla.
+for (const tabla of ['lr_agente_consumo', 'lr_suite_agente_uso', 'lr_agente_leads_periodo']) {
+  await assert.rejects(
+    () => comoAna(`select * from public.${tabla}`),
+    /permission denied|permiso/i,
+    `${tabla} no se lee desde una sesión de cliente`);
+}
+
+// ── 8.c Y que no quede rastro del cliente cero ─────────────────────────────
+// Es la diferencia entre la Suite y el producto que más caro saldría: allí una fila sin `tenant_id`
+// es de Lima Retail y acierta; aquí tiene que fallar, porque «no sé de quién es» no puede resolverse
+// guardándola en la cuenta de otro.
+await assert.rejects(
+  () => q(`insert into public.lr_suite_agenda_conversaciones(wa_id) values('51999888777')`),
+  /tenant_id/i,
+  'una conversación sin cliente revienta en vez de caer en la cuenta plantilla');
 
 console.log('PASS aislamiento del producto: Ana ve su conversación y ninguna de la otra cuenta —ni ' +
   'listando, ni filtrando por el tenant ajeno, ni buscando por texto, ni contando—, no puede ' +

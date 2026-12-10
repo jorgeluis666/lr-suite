@@ -28,7 +28,10 @@ begin
     'lr_agente_tenants', 'lr_agente_numeros', 'lr_agente_miembros',
     'lr_suite_agenda_config', 'lr_suite_agenda_estandares', 'lr_suite_agenda_conocimiento',
     'lr_suite_agenda_conversaciones', 'lr_suite_agenda_mensajes', 'lr_suite_agenda_citas',
-    'lr_suite_agenda_revisiones', 'lr_suite_agenda_solicitudes', 'lr_suite_agenda_log'
+    'lr_suite_agenda_revisiones', 'lr_suite_agenda_solicitudes', 'lr_suite_agenda_log',
+    -- Lo que añade 40-motor.sql: lo que el motor lee y lo que mide el gasto.
+    'lr_suite_agenda_criterio', 'lr_agente_corridas', 'lr_suite_agente_uso',
+    'lr_agente_consumo', 'lr_agente_leads_periodo'
   ] loop
     if to_regclass('public.' || v_tabla) is null then
       v_faltan := v_faltan || ('la tabla ' || v_tabla);
@@ -41,10 +44,11 @@ begin
     from pg_policies
    where schemaname = 'public' and policyname like 'producto %';
 
-  -- Nueve tablas de la agenda por cuatro políticas, más las dos de cuentas: 38.
-  if v_politicas < 38 then
+  -- Nueve tablas de la agenda por cuatro políticas, más las dos de cuentas: 38. Y las cuatro de
+  -- lr_suite_agenda_criterio, que entra con 40-motor.sql: 42.
+  if v_politicas < 42 then
     v_faltan := v_faltan ||
-      ('solo hay ' || v_politicas || ' políticas «producto …» de las 38 esperadas: la instalación quedó a medias');
+      ('solo hay ' || v_politicas || ' políticas «producto …» de las 42 esperadas: la instalación quedó a medias');
   end if;
 
   -- 5. Las columnas del plan. Sin ellas el panel entra igual —pide de lo más completo a lo más
@@ -85,6 +89,25 @@ begin
       'que anon/authenticated NO escriban en lr_agente_tenants: con ese permiso un cliente se pone plan_activo = true y el plan que quiera';
   end if;
 
+  -- Y la doble llave del gasto. Sin ella el motor atendería a todo el mundo sin mirar el plan: no
+  -- daría ningún error, simplemente regalaría el servicio.
+  if to_regprocedure('public.lr_agente_abrir_atencion(uuid, text)') is null then
+    v_faltan := v_faltan || 'la función lr_agente_abrir_atencion (producto/BBDD/40-motor.sql)';
+  end if;
+  if to_regprocedure('public.lr_agente_anotar_consumo(uuid, bigint, numeric)') is null then
+    v_faltan := v_faltan || 'la función lr_agente_anotar_consumo (producto/BBDD/40-motor.sql)';
+  end if;
+
+  -- Y que no quede ningún default apuntando a la cuenta plantilla: una fila a la que se le olvide
+  -- el tenant_id tiene que fallar, no acertar en la cuenta de otro.
+  if exists (
+    select 1 from information_schema.columns
+     where table_schema = 'public' and column_name = 'tenant_id' and column_default is not null
+  ) then
+    v_faltan := v_faltan ||
+      'QUITAR el default de tenant_id (producto/BBDD/40-motor.sql): con él, una fila sin cliente acaba en la cuenta plantilla en lugar de fallar';
+  end if;
+
   -- 6. Y que nadie haya abierto la tabla donde vive el token de WhatsApp de cada cliente.
   select string_agg(distinct privilege_type, ', ') into v_permisos
     from information_schema.role_table_grants
@@ -98,5 +121,5 @@ begin
     raise exception E'La instalación NO está completa. Falta:\n  · %', array_to_string(v_faltan, E'\n  · ');
   end if;
 
-  raise notice 'Instalación completa: portero del producto puesto, el de la agencia ausente, 12 tablas, % políticas y la tabla del token cerrada.', v_politicas;
+  raise notice 'Instalación completa: portero del producto puesto, el de la agencia ausente, 17 tablas, % políticas, la doble llave del gasto en pie y la tabla del token cerrada.', v_politicas;
 end $comprobar$;
