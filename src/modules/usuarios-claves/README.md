@@ -16,6 +16,9 @@ dos como superadmin.
 - `public.is_lr_suite_pending_user()` —la puerta de toda la Suite, la que usan las políticas RLS de
   todos los módulos— pregunta por esta tabla. Dar de alta a alguien es insertar su fila; quitarle el
   acceso es borrarla. Sigue exigiendo el correo confirmado en `auth.users`.
+- `public.lr_suite_tiene_modulo(id)` es la segunda llave: la misma fila, pero mirando `modulos`.
+  Devuelve true siempre para el superadmin. Las políticas y las funciones de cada módulo preguntan
+  por las dos.
 - `public.lr_suite_es_superadmin()` es el rol, que es otra pregunta: estar en la Suite no es
   administrarla. `public.is_lr_superadmin()` quedó como alias suyo.
 - Solo el superadmin escribe la tabla (política `lr_suite_perfiles_escritura`); cada quien lee su
@@ -29,6 +32,48 @@ lateral: `tasks` (Pendientes), `cobranzas`, `prospeccion` (CRM), `agenda`, `clie
 (Alertas de Gasto), `keywords` (Análisis de Palabras Clave), `ads` (Anuncios), `financial` (Pérdidas
 y Ganancias), `utm` (UTM Builder), `agentes` (Agentes IA) y `access` (este módulo). Un id que ya no
 exista no da acceso a nada, así que añadir un módulo a la Suite no pide migración.
+
+### Qué protege cada capa
+
+Son tres capas y hacen tres cosas distintas. Confundirlas es lo que dejó el agujero que se cerró el
+10-12-2026: `modulos` decidía lo que se dibuja y nadie preguntaba por ello en la base, así que una
+cuenta con `modulos = '{tasks}'` —o con `'{}'`— podía pedirle a PostgREST con la clave anónima los
+datos de Pérdidas y Ganancias o del CRM, y borrar leads.
+
+| Capa | Qué protege | Dónde vive |
+| --- | --- | --- |
+| La barra lateral | Lo que se ve y se puede abrir. **No protege nada**: es comodidad. | `render()` en `index.html` |
+| `is_lr_suite_pending_user()` | Que quien pregunta sea una cuenta de la casa, con sesión y correo confirmado. | `BBDD/perfiles.sql` |
+| `lr_suite_tiene_modulo(id)` | Que esa cuenta tenga ese módulo marcado. El superadmin pasa siempre. | `BBDD/perfiles.sql` |
+| `lr_suite_tiene_modulo(lista)` | Lo mismo con varios ids: basta tener uno. Para lo que es de dos módulos a la vez. | `BBDD/perfiles.sql` |
+
+Las políticas RLS y las funciones `security definer` de cada módulo preguntan por las dos llaves:
+la puerta y su módulo. Quien instaló esa segunda pregunta en la base que ya estaba en marcha es
+`supabase/migrations/20261210120000_permisos_por_modulo.sql`, que además lleva escrita la lista de
+lo que se quedó a propósito con la puerta a secas y por qué: los pendientes compartidos (su fila
+lleva también la presencia y el cronómetro de toda la Suite), esta misma tabla y
+`lr_suite_directorio()`, los avisos push (son de la cuenta) y el Control de automatización (no es un
+módulo de la barra y enseña los workflows de todos). `tests/usuarios-claves/permisos.test.cjs`
+recorre los `.sql` del repositorio y falla si aparece un sitio nuevo que pregunte solo por la
+puerta sin estar en esa lista.
+
+Tres casos no caben en la regla «una tabla, un módulo» y van escritos a mano:
+
+- **`lr_suite_private_data`** es una tabla de clave y valor que comparten seis módulos. De quién es
+  cada fila lo dice su clave, y ese mapa es `public.lr_suite_private_data_modulos()`, que vive aquí y
+  no en el archivo de esa tabla porque sus políticas se crean en dos archivos distintos. Una clave
+  que no esté en el mapa se queda con la puerta a secas, para que una fila que nadie haya visto siga
+  funcionando en vez de quedarse sin dueño.
+- **`lr_pros_usuario_habilitado()`** es la puerta propia del CRM —estar activo en
+  `lr_pros_colaboradores`— y la usan las políticas de veintitantas migraciones. Pide además el
+  módulo `prospeccion`: estar en el equipo del CRM no es tenerlo marcado.
+- **Lo que de verdad es de dos módulos** pide la lista, no un id. Son dos cosas, y las dos las
+  encontró la revisión del PR que trajo esto: las conversaciones de WhatsApp
+  (`lr_suite_agenda_conversaciones`, `_mensajes` y `_config`, más `lr_suite_agenda_asignar()`), que
+  las lee la Agenda y las lee la bandeja del CRM —que además apaga y enciende el bot—, y los
+  informes de Nexus (`gasto-*`) y de palabras clave (`keywords*`), que entran en el modelo de
+  Pérdidas y Ganancias. Acotar cualquiera de esas cosas a un solo módulo no daba un error: dejaba
+  la bandeja vacía o el informe sin la inversión del mes, que es peor.
 
 En el navegador, `cargarPerfilesSuite()` relee la tabla en cada arranque y en cada login: quitarle
 un módulo a alguien se nota en su siguiente entrada o recarga, no en la pestaña que tenga abierta.
@@ -57,11 +102,15 @@ permisos sin que nada avisara. Ahora los seis llevan una guarda que para la ejec
 `perfiles.sql` y dice qué ejecutar antes; una prueba recorre todos los `.sql` del repo y falla si
 alguno vuelve a definirla.
 
-Verificación: `node --test tests/usuarios-claves/permisos.test.cjs` (roles y barra lateral, leídos
-del propio `index.html`) y, con el Postgres embebido, `cd tests/acrm && npm ci && node --test
-../usuarios-claves/perfiles-sql.mjs`, que aplica el archivo dos veces y comprueba las políticas RLS
-preguntando como Diego y como Jorge Luis. Las dos las corre `publicar.yml`. La migración se aplica
-con el workflow **«Aplicar una migración»**, no pegando SQL en el editor de Supabase.
+Verificación: `node --test tests/usuarios-claves/permisos.test.cjs` (roles, barra lateral y el
+repaso de los `.sql`, leídos de los propios archivos) y, con el Postgres embebido,
+`cd tests/acrm && npm ci && node --test ../usuarios-claves/perfiles-sql.mjs` y
+`node --test ../usuarios-claves/permisos-modulo-sql.mjs`: el primero aplica el archivo dos veces y
+comprueba las políticas de esta tabla; el segundo aplica además la migración de los permisos por
+módulo y pregunta con la sesión de una cuenta a la que le falta un módulo. Las tres las corre
+`publicar.yml`. Las migraciones se aplican con el workflow **«Aplicar una migración»**, no pegando
+SQL en el editor de Supabase; el orden es `20261210090000_perfiles_permisos.sql` (es idempotente,
+así que volver a aplicarlo es lo normal) y después `20261210120000_permisos_por_modulo.sql`.
 
 ## Recuperación de contraseñas
 

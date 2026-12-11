@@ -10,7 +10,11 @@ before(async () => {
   db = new PGlite();
   await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
     create function public.is_lr_suite_pending_user() returns boolean language sql stable
-    as $$ select current_setting('test.autorizado', true) = 'si' $$;`);
+    as $$ select current_setting('test.autorizado', true) = 'si' $$;
+    -- La segunda llave (perfiles.sql): aquí el módulo está marcado. Lo que esta prueba mueve es
+    -- 'test.autorizado', que es la puerta.
+    create function public.lr_suite_tiene_modulo(text) returns boolean language sql stable
+    as $$ select true $$;`);
   await db.exec(sql);
   // La instalación puede repetirse sin perder datos ni fallar por políticas existentes.
   await db.exec(sql);

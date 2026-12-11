@@ -32,6 +32,18 @@
 -- Ejecutar completo en Supabase > SQL Editor. Es idempotente.
 -- ============================================================================
 
+-- La segunda llave de los permisos por módulo. Sin ella las funciones de abajo se crearían igual y
+-- fallarían al llamarlas, que es la peor forma de fallar: mejor parar aquí y decir qué ejecutar
+-- antes.
+do $llave_modulo$
+begin
+  if to_regprocedure('public.lr_suite_tiene_modulo(text)') is null then
+    raise exception
+      'Falta public.lr_suite_tiene_modulo(text). Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
+  end if;
+end $llave_modulo$;
+
+
 create extension if not exists http with schema extensions;
 create extension if not exists pg_cron with schema pg_catalog;
 
@@ -130,7 +142,7 @@ declare
   v_row public.lr_suite_private_data%rowtype;
   v_email text;
 begin
-  if not public.is_lr_suite_pending_user() then
+  if not (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('financial')) then
     raise exception 'Sin permiso para actualizar Meta Ads' using errcode = '42501';
   end if;
 

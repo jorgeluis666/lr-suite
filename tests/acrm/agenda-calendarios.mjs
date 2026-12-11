@@ -20,7 +20,7 @@ assert.equal(normalizarEvento({id:'bad'},diego),null);
 const allDay=normalizarEvento({...raw,start:{date:'2026-11-12'},end:{date:'2026-11-13'},hangoutLink:'javascript:alert(1)'},diego);
 assert.equal(allDay.dia_completo,true);assert.equal(allDay.meet_url,null);assert.equal(Date.parse(allDay.fin)-Date.parse(allDay.inicio),86400000);
 const db=new PGlite();
-await db.exec(`create role anon;create role authenticated;create role service_role;create function public.is_lr_suite_pending_user() returns boolean language sql as 'select false';`);
+await db.exec(`create role anon;create role authenticated;create role service_role;create function public.is_lr_suite_pending_user() returns boolean language sql as 'select false';create function public.lr_suite_tiene_modulo(text) returns boolean language sql as 'select true';create function public.lr_suite_tiene_modulo(text[]) returns boolean language sql as 'select true';`);
 await db.exec(readFileSync(new URL('src/modules/agenda/BBDD/agenda-google.sql',base),'utf8'));
 const save=events=>db.query(`select public.lr_suite_agenda_google_guardar($1,$2,$3,$4::jsonb)`,['diego','2026-11-12T00:00:00-05:00','2026-11-13T00:00:00-05:00',JSON.stringify(events)]);
 await save([a]);await save([a]);

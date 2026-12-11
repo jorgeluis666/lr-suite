@@ -19,7 +19,11 @@ await db.exec(`CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_ro
 CREATE SCHEMA auth;CREATE TABLE auth.users(id uuid PRIMARY KEY, email text, email_confirmed_at timestamptz);
 INSERT INTO auth.users VALUES('${uid(1)}','jorgeluis@limaretail.com',now());
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
-CREATE FUNCTION public.is_lr_suite_pending_user() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT true $$;`);
+CREATE FUNCTION public.is_lr_suite_pending_user() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT true $$;
+-- La segunda llave de los permisos (perfiles.sql): aquí el módulo está marcado, que es lo que
+-- prueba este archivo. Quien deniega, cuando deniega, es la puerta de arriba.
+CREATE FUNCTION public.lr_suite_tiene_modulo(text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT true $$;
+CREATE FUNCTION public.lr_suite_tiene_modulo(text[]) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT true $$;`);
 
 await db.exec(readFileSync('../../src/modules/agenda/BBDD/agenda.sql', 'utf8'));
 await db.exec(readFileSync('../../supabase/migrations/20261209093400_agenda_retencion.sql', 'utf8'));

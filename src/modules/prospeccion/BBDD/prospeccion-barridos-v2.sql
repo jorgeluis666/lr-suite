@@ -2,7 +2,7 @@
 -- Instalar después de prospeccion-investigacion-v1.sql.
 BEGIN;
 DO $guard$ BEGIN
- IF to_regprocedure('public.is_lr_suite_pending_user()') IS NULL OR to_regclass('public.lr_pros_candidatos') IS NULL THEN
+ IF to_regprocedure('public.is_lr_suite_pending_user()') IS NULL OR to_regprocedure('public.lr_suite_tiene_modulo(text)') IS NULL OR to_regclass('public.lr_pros_candidatos') IS NULL THEN
    RAISE EXCEPTION 'Instalar primero Prospección Investigación v1';
  END IF;
 END $guard$;
@@ -24,7 +24,7 @@ REVOKE ALL ON public.lr_pros_barridos FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.lr_pros_barridos TO authenticated;
 DROP POLICY IF EXISTS lr_pros_barridos_lee ON public.lr_pros_barridos;
 CREATE POLICY lr_pros_barridos_lee ON public.lr_pros_barridos
- FOR SELECT TO authenticated USING (public.is_lr_suite_pending_user());
+ FOR SELECT TO authenticated USING (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo('prospeccion')));
 
 CREATE OR REPLACE FUNCTION public.lr_pros_barrido_estado(p_segmento text,p_consulta text DEFAULT '')
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
@@ -32,7 +32,7 @@ SET search_path TO 'pg_catalog','public','auth','pg_temp'
 AS $body$
 DECLARE v public.lr_pros_barridos%rowtype; k text := lower(btrim(coalesce(p_consulta,'')));
 BEGIN
- IF auth.uid() IS NULL OR NOT public.is_lr_suite_pending_user() THEN RAISE EXCEPTION 'No autorizado' USING ERRCODE='42501'; END IF;
+ IF auth.uid() IS NULL OR NOT (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('prospeccion')) THEN RAISE EXCEPTION 'No autorizado' USING ERRCODE='42501'; END IF;
  IF p_segmento NOT IN ('retail_ecommerce','servicios_leads') OR length(k)>70 THEN RAISE EXCEPTION 'Filtro inválido'; END IF;
  SELECT * INTO v FROM public.lr_pros_barridos WHERE segmento=p_segmento AND consulta=k;
  RETURN jsonb_build_object('cursor',coalesce(v.cursor,0),'total_barridos',coalesce(v.total_barridos,0),
@@ -47,7 +47,7 @@ SET search_path TO 'pg_catalog','public','auth','pg_temp'
 AS $body$
 DECLARE v public.lr_pros_barridos%rowtype; k text := lower(btrim(coalesce(p_consulta,'')));
 BEGIN
- IF auth.uid() IS NULL OR NOT public.is_lr_suite_pending_user() THEN RAISE EXCEPTION 'No autorizado' USING ERRCODE='42501'; END IF;
+ IF auth.uid() IS NULL OR NOT (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('prospeccion')) THEN RAISE EXCEPTION 'No autorizado' USING ERRCODE='42501'; END IF;
  IF p_segmento NOT IN ('retail_ecommerce','servicios_leads') OR length(k)>70 OR p_cursor<0 OR p_siguiente<0 OR p_nuevos NOT BETWEEN 0 AND 100 THEN
   RAISE EXCEPTION 'Parámetros de barrido inválidos';
  END IF;

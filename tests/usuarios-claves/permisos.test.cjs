@@ -333,12 +333,142 @@ test('ningún otro SQL del repo vuelve a definir la identidad', () => {
     if (duenos.includes(completo)) continue;
     const relativo = path.relative(raiz, completo);
     const sql = fs.readFileSync(completo, 'utf8');
-    for (const funcion of ['is_lr_suite_pending_user', 'lr_suite_es_superadmin', 'is_lr_superadmin']) {
+    const soloAqui = [
+      'is_lr_suite_pending_user', 'lr_suite_es_superadmin', 'is_lr_superadmin',
+      // Las dos llaves de los permisos por módulo. La del mapa de claves de
+      // lr_suite_private_data vive aquí y no en el archivo de esa tabla porque sus políticas se
+      // crean en dos archivos distintos.
+      'lr_suite_tiene_modulo', 'lr_suite_private_data_modulos'
+    ];
+    for (const funcion of soloAqui) {
       assert.doesNotMatch(
         sql,
         new RegExp(`create\\s+(or replace\\s+)?function\\s+public\\.${funcion}\\b`),
         `${relativo} define public.${funcion}(): solo perfiles.sql puede`
       );
     }
+  }
+});
+
+// ── Que ningún módulo se quede con la puerta a secas sin decirlo ───────────────────────────────
+// public.is_lr_suite_pending_user() solo dice «esta cuenta está dada de alta». Si una política o
+// una función de un módulo pregunta únicamente por ella, ese módulo se puede pedir con la clave
+// anónima sin tenerlo marcado, que es el agujero que cerró
+// supabase/migrations/20261210120000_permisos_por_modulo.sql. Lo que esto cuida es que no vuelva a
+// abrirse en silencio: cada sitio donde se llama a la puerta tiene que pedir además el módulo, o
+// estar en la lista de abajo con su porqué.
+const sinModulo = path.join(raiz, 'supabase/migrations/20261210120000_permisos_por_modulo.sql');
+
+// Lo compartido, que no es de ningún módulo. Recortarlo dejaría a alguien sin poder trabajar.
+const COMPARTIDO = {
+  'tabla:lr_suite_pending_state':
+    'los pendientes compartidos: la fila lleva también la presencia y el cronómetro de toda la Suite',
+  'tabla:lr_suite_pending_history': 'el historial de los pendientes compartidos',
+  'tabla:lr_suite_pending_backups': 'los respaldos de los pendientes compartidos',
+  'tabla:messages':
+    'realtime.messages, el canal lr-suite-pending-live por donde van la presencia y los pendientes',
+  'tabla:lr_suite_push_suscripciones': 'los avisos push son de la cuenta, no de un módulo',
+  'tabla:lr_suite_automation_components':
+    'el Control de automatización no es un módulo de la barra: enseña los workflows de todos',
+  'tabla:lr_suite_automation_runs': 'ídem, las ejecuciones del Control de automatización',
+  'fn:lr_suite_automation_status': 'ídem, el estado que lee ese panel',
+  'fn:run_lr_suite_automation': 'ídem, el botón que dispara esos workflows',
+  'fn:lr_suite_directorio': 'los nombres y el orden del equipo hacen falta en todas las pantallas',
+  'fn:lr_agente_tenant_actual':
+    'no es una puerta: resuelve la identidad (null para la casa, su cliente para un cliente)'
+};
+
+// Y lo que la migración acota de otra forma que un conjunto al final, porque su política es un OR.
+const EN_LA_MIGRACION = ['tabla:lr_agente_tenants', 'tabla:lr_agente_miembros'];
+
+function sitiosSinModulo(carpeta) {
+  const PUERTA = 'public.is_lr_suite_pending_user()';
+  // Donde se la nombra sin llamarla: la guarda de instalación, el mensaje de esa guarda, los
+  // permisos de la propia función y su definición.
+  const NO_ES_UNA_LLAMADA = [
+    'to_regprocedure', 'Falta public.is_lr_suite_pending_user', 'Faltan las llaves',
+    'on function public.is_lr_suite_pending_user',
+    'create or replace function public.is_lr_suite_pending_user',
+    'comment on function public.is_lr_suite_pending_user',
+    // Y el recurso de leer una definición del catálogo para reescribirla: ahí el nombre de la
+    // puerta es el texto que se busca, no una llamada.
+    'pg_get_functiondef'
+  ];
+  const sitios = {};
+  const recorrer = (dir) => {
+    for (const entrada of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entrada.name === 'node_modules' || entrada.name.startsWith('.')) continue;
+      const completo = path.join(dir, entrada.name);
+      if (entrada.isDirectory()) { recorrer(completo); continue; }
+      if (!entrada.name.endsWith('.sql')) continue;
+      if (completo === sinModulo || completo === sqlMigracion) continue;
+      // Fuera los comentarios de línea: ahí la puerta se nombra, no se llama.
+      const limpio = fs.readFileSync(completo, 'utf8')
+        .split(/\r?\n/).map((l) => l.replace(/(^|\s)--.*$/, '')).join('\n');
+      // Por sentencia y no por línea: una política de UPDATE ocupa varias líneas y el módulo
+      // puede estar en otra.
+      let ancla = '(nada)';
+      for (const trozo of limpio.split(';')) {
+        const anclas = [...trozo.matchAll(
+          /create\s+(?:or\s+replace\s+)?function\s+(?:public|lr_suite_internal)\.(\w+)|\bon\s+(?:public|realtime)\.(\w+)|ARRAY\['(lr_\w+)'/gi
+        )];
+        if (anclas.length) {
+          const ultima = anclas[anclas.length - 1];
+          ancla = ultima[1] ? `fn:${ultima[1]}` : `tabla:${ultima[2] || ultima[3]}`;
+        }
+        if (NO_ES_UNA_LLAMADA.some((s) => trozo.includes(s))) continue;
+        if (!trozo.includes(PUERTA)) continue;
+        // Dentro de comillas el nombre de la puerta es texto que se busca o se sustituye, no una
+        // llamada. La excepción son las políticas que se crean con format(): ahí ese texto acaba
+        // siendo una política de verdad.
+        const sinTextos = trozo.replace(/'(?:[^']|'')*'/g, "''");
+        if (!sinTextos.includes(PUERTA) && !/create\s+policy/i.test(trozo)) continue;
+        if (trozo.includes('lr_suite_tiene_modulo')) continue;
+        const donde = `${path.relative(raiz, completo).replace(/\\/g, '/')} · ${ancla}`;
+        sitios[ancla] = sitios[ancla] || [];
+        if (!sitios[ancla].includes(donde)) sitios[ancla].push(donde);
+      }
+    }
+  };
+  recorrer(path.join(raiz, carpeta));
+  return sitios;
+}
+
+test('en los archivos de BBDD, lo que no pide el módulo está en la lista de lo compartido', () => {
+  // Estos son los que se vuelven a ejecutar a mano al reinstalar un módulo: si uno devolviera sus
+  // políticas a la puerta a secas, deshacía los permisos sin que nada avisara.
+  const sitios = sitiosSinModulo('src');
+  for (const [ancla, donde] of Object.entries(sitios)) {
+    assert.ok(
+      COMPARTIDO[ancla],
+      `${donde.join(', ')} pregunta solo por is_lr_suite_pending_user(): acótalo con ` +
+      `lr_suite_tiene_modulo('<módulo>') o apúntalo en COMPARTIDO con su porqué`
+    );
+  }
+});
+
+test('la lista de lo compartido no nombra nada que ya no exista', () => {
+  // Una entrada que ya no corresponde a ningún sitio se queda ahí diciendo que algo es compartido
+  // cuando a lo mejor es que lo acotaron y nadie la borró.
+  const sitios = { ...sitiosSinModulo('src'), ...sitiosSinModulo('supabase/migrations') };
+  for (const ancla of Object.keys(COMPARTIDO)) {
+    assert.ok(sitios[ancla], `COMPARTIDO nombra ${ancla}, que ya no pregunta solo por la puerta`);
+  }
+});
+
+test('todo lo que las migraciones dejaron con la puerta a secas está en el mapa por módulo', () => {
+  // Las migraciones se aplican una vez y en orden, así que la última palabra la tiene la de los
+  // permisos por módulo: lo que importa es que su mapa nombre todas. Si mañana una migración nueva
+  // añade una función con la puerta a secas, esta prueba la pide clasificada.
+  const mapa = fs.readFileSync(sinModulo, 'utf8');
+  const sitios = sitiosSinModulo('supabase/migrations');
+  for (const [ancla, donde] of Object.entries(sitios)) {
+    const nombre = ancla.slice(ancla.indexOf(':') + 1);
+    const clasificada = mapa.includes(`('${nombre}', array[`) || EN_LA_MIGRACION.includes(ancla);
+    assert.ok(
+      clasificada || COMPARTIDO[ancla],
+      `${donde.join(', ')} pregunta solo por is_lr_suite_pending_user(): ponlo en el mapa de ` +
+      `20261210120000_permisos_por_modulo.sql o en COMPARTIDO con su porqué`
+    );
   }
 });

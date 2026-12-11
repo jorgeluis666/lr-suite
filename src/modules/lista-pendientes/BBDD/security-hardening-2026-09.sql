@@ -38,7 +38,9 @@
 do $identidad$
 begin
   if to_regprocedure('public.is_lr_suite_pending_user()') is null
-    or to_regprocedure('public.lr_suite_es_superadmin()') is null then
+    or to_regprocedure('public.lr_suite_es_superadmin()') is null
+    or to_regprocedure('public.lr_suite_tiene_modulo(text)') is null
+    or to_regprocedure('public.lr_suite_private_data_modulos(text)') is null then
     raise exception 'Falta la identidad de LR Suite. Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
   end if;
 end $identidad$;
@@ -119,18 +121,50 @@ drop policy if exists "lr suite users can read private data" on public.lr_suite_
 drop policy if exists "lr suite users can insert private data" on public.lr_suite_private_data;
 drop policy if exists "lr suite users can update private data" on public.lr_suite_private_data;
 
+-- De quién es cada fila lo dice su clave: public.lr_suite_private_data_modulos() es ese mapa y
+-- vive en src/modules/usuarios-claves/BBDD/perfiles.sql, porque estas tres políticas se crean en
+-- dos archivos (aquí y en el otro de esta carpeta) y un mapa de permisos escrito dos veces acaba
+-- diciendo dos cosas. Hasta el 10-12-2026 bastaba la puerta: cualquiera dado de alta en la Suite
+-- podía leer y escribir con la clave anónima la hoja de Pérdidas y Ganancias, las cotizaciones o
+-- las plantillas del CRM sin tener esos módulos marcados. Una clave que no esté en el mapa
+-- devuelve null y se queda con la puerta a secas, para que una fila que no hayamos visto siga
+-- funcionando en vez de quedarse sin dueño.
 create policy "lr suite users can read private data"
   on public.lr_suite_private_data for select to authenticated
-  using (public.is_lr_suite_pending_user());
+  using (
+    public.is_lr_suite_pending_user()
+    and (
+      public.lr_suite_private_data_modulos(key) is null
+      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulos(key))
+    )
+  );
 
 create policy "lr suite users can insert private data"
   on public.lr_suite_private_data for insert to authenticated
-  with check (public.is_lr_suite_pending_user());
+  with check (
+    public.is_lr_suite_pending_user()
+    and (
+      public.lr_suite_private_data_modulos(key) is null
+      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulos(key))
+    )
+  );
 
 create policy "lr suite users can update private data"
   on public.lr_suite_private_data for update to authenticated
-  using (public.is_lr_suite_pending_user())
-  with check (public.is_lr_suite_pending_user());
+  using (
+    public.is_lr_suite_pending_user()
+    and (
+      public.lr_suite_private_data_modulos(key) is null
+      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulos(key))
+    )
+  )
+  with check (
+    public.is_lr_suite_pending_user()
+    and (
+      public.lr_suite_private_data_modulos(key) is null
+      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulos(key))
+    )
+  );
 
 -- ── 2. Canal Realtime privado ──────────────────────────────────────────────
 -- index.html se une a "lr-suite-pending-live" con config.private = true. Si el proyecto no tiene
@@ -595,7 +629,9 @@ begin
   alter table public.mc_leads enable row level security;
   revoke select, update, delete on public.mc_leads from anon;
   drop policy if exists "lr suite users can read leads" on public.mc_leads;
+  -- Son leads, así que son del CRM: desde el 10-12-2026 hace falta el módulo «prospeccion» y no
+  -- solo estar dado de alta en la Suite.
   create policy "lr suite users can read leads"
     on public.mc_leads for select to authenticated
-    using (public.is_lr_suite_pending_user());
+    using (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo('prospeccion')));
 end $$;

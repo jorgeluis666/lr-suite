@@ -95,6 +95,14 @@ jobs:
       - name: Probar el SQL de perfiles y permisos
         working-directory: tests/acrm
         run: node --test ../usuarios-claves/perfiles-sql.mjs
+      # La otra mitad de lo mismo, y la que de verdad separa un módulo de otro: aplica la migración
+      # de los permisos por módulo sobre políticas y funciones con la forma de las de verdad
+      # —sacadas de los propios archivos de BBDD— y pregunta con la sesión de una cuenta a la que
+      # le falta un módulo. Va aparte de la de arriba para que, si se pone roja, el registro diga
+      # cuál de las dos cosas se rompió.
+      - name: Probar los permisos por módulo en las políticas RLS
+        working-directory: tests/acrm
+        run: node --test ../usuarios-claves/permisos-modulo-sql.mjs
 
   publicar:
     name: Publicar en GitHub Pages

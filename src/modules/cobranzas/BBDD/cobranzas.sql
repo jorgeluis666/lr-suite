@@ -20,14 +20,14 @@ grant insert (nombre, email, empresa) on public.lr_suite_cobranzas to authentica
 grant update (nombre, email, empresa, estado) on public.lr_suite_cobranzas to authenticated;
 drop policy if exists cobranzas_lectura on public.lr_suite_cobranzas;
 create policy cobranzas_lectura on public.lr_suite_cobranzas for select to authenticated
-  using ((select public.is_lr_suite_pending_user()));
+  using ((select public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('cobranzas')));
 drop policy if exists cobranzas_alta on public.lr_suite_cobranzas;
 create policy cobranzas_alta on public.lr_suite_cobranzas for insert to authenticated
-  with check ((select public.is_lr_suite_pending_user()));
+  with check ((select public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('cobranzas')));
 drop policy if exists cobranzas_cambio on public.lr_suite_cobranzas;
 create policy cobranzas_cambio on public.lr_suite_cobranzas for update to authenticated
-  using ((select public.is_lr_suite_pending_user()))
-  with check ((select public.is_lr_suite_pending_user()));
+  using ((select public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('cobranzas')))
+  with check ((select public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('cobranzas')));
 -- No añade datos de contacto: son eventos técnicos de cada intento.
 alter table public.lr_suite_cobranzas add column if not exists seguimiento_pausado boolean not null default false;
 grant update (seguimiento_pausado) on public.lr_suite_cobranzas to authenticated;
@@ -53,7 +53,7 @@ grant select (id, contacto_id, creado_en, dia, remitente, estado, codigo_smtp, s
 grant select, insert, update on public.lr_suite_cobranzas_envios to service_role;
 drop policy if exists cobranzas_envios_lectura on public.lr_suite_cobranzas_envios;
 create policy cobranzas_envios_lectura on public.lr_suite_cobranzas_envios for select to authenticated
-  using ((select public.is_lr_suite_pending_user()));
+  using ((select public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('cobranzas')));
 -- El aviso que se envía: una sola fila editable desde el módulo. No guarda datos de contacto.
 create table if not exists public.lr_suite_cobranzas_mensaje (
   id smallint primary key default 1 check (id = 1),
@@ -91,9 +91,9 @@ grant select on public.lr_suite_cobranzas_mensaje to authenticated, service_role
 grant update (asunto, cuerpo) on public.lr_suite_cobranzas_mensaje to authenticated;
 drop policy if exists cobranzas_mensaje_lectura on public.lr_suite_cobranzas_mensaje;
 create policy cobranzas_mensaje_lectura on public.lr_suite_cobranzas_mensaje for select to authenticated
-  using ((select public.is_lr_suite_pending_user()));
+  using ((select public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('cobranzas')));
 drop policy if exists cobranzas_mensaje_cambio on public.lr_suite_cobranzas_mensaje;
 create policy cobranzas_mensaje_cambio on public.lr_suite_cobranzas_mensaje for update to authenticated
-  using ((select public.is_lr_suite_pending_user()))
-  with check ((select public.is_lr_suite_pending_user()));
+  using ((select public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('cobranzas')))
+  with check ((select public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('cobranzas')));
 commit;

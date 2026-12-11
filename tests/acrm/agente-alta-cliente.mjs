@@ -25,7 +25,11 @@ INSERT INTO auth.users VALUES
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
 CREATE FUNCTION public.is_lr_suite_pending_user() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$
   SELECT EXISTS(SELECT 1 FROM auth.users u WHERE u.id=auth.uid() AND u.email_confirmed_at IS NOT NULL
-    AND lower(u.email) IN ('jorgeluis@limaretail.com','diegomachuca@limaretail.com')) $$;`);
+    AND lower(u.email) IN ('jorgeluis@limaretail.com','diegomachuca@limaretail.com')) $$;
+-- La segunda llave de los permisos (perfiles.sql): aquí el módulo está marcado, que es lo que
+-- prueba este archivo. Quien deniega, cuando deniega, es la puerta de arriba.
+CREATE FUNCTION public.lr_suite_tiene_modulo(text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT true $$;
+CREATE FUNCTION public.lr_suite_tiene_modulo(text[]) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT true $$;`);
 
 await db.exec(readFileSync('../../src/modules/agenda/BBDD/agenda.sql', 'utf8'));
 await db.exec(readFileSync('../../supabase/migrations/20261209093000_agente_multicliente.sql', 'utf8'));

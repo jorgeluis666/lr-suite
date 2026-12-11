@@ -1,5 +1,17 @@
 -- LR Suite · Mi base de contactos LinkedIn por usuario
 -- Diseño aditivo: no modifica ni elimina datos del CRM ni Investigación existentes.
+-- La segunda llave de los permisos por módulo. Sin ella las funciones de abajo se crearían igual y
+-- fallarían al llamarlas, que es la peor forma de fallar: mejor parar aquí y decir qué ejecutar
+-- antes.
+do $llave_modulo$
+begin
+  if to_regprocedure('public.lr_suite_tiene_modulo(text)') is null then
+    raise exception
+      'Falta public.lr_suite_tiene_modulo(text). Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
+  end if;
+end $llave_modulo$;
+
+
 CREATE TABLE IF NOT EXISTS public.lr_pros_contactos_propios (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  usuario_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
@@ -34,7 +46,7 @@ REVOKE ALL ON public.lr_pros_contactos_propios FROM PUBLIC,anon,authenticated;
 GRANT SELECT ON public.lr_pros_contactos_propios TO authenticated;
 DROP POLICY IF EXISTS lr_pros_contactos_propios_solo_dueno ON public.lr_pros_contactos_propios;
 CREATE POLICY lr_pros_contactos_propios_solo_dueno ON public.lr_pros_contactos_propios FOR SELECT TO authenticated
- USING (usuario_id=(SELECT auth.uid()) AND (SELECT public.is_lr_suite_pending_user()));
+ USING (usuario_id=(SELECT auth.uid()) AND (SELECT public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('prospeccion')));
 
 CREATE TABLE IF NOT EXISTS public.lr_pros_cargas_propias (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -58,7 +70,7 @@ REVOKE ALL ON public.lr_pros_cargas_propias FROM PUBLIC,anon,authenticated;
 GRANT SELECT ON public.lr_pros_cargas_propias TO authenticated;
 DROP POLICY IF EXISTS lr_pros_cargas_propias_solo_dueno ON public.lr_pros_cargas_propias;
 CREATE POLICY lr_pros_cargas_propias_solo_dueno ON public.lr_pros_cargas_propias FOR SELECT TO authenticated
- USING(usuario_id=(SELECT auth.uid()) AND (SELECT public.is_lr_suite_pending_user()));
+ USING(usuario_id=(SELECT auth.uid()) AND (SELECT public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('prospeccion')));
 
 CREATE OR REPLACE FUNCTION public.lr_pros_importar_mis_contactos(p_datos jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
@@ -83,7 +95,7 @@ DECLARE
  v_nuevos integer:=0;v_actualizados integer:=0;v_iguales integer:=0;v_rechazados integer:=0;
  v_error jsonb:='[]'::jsonb;v_index integer:=0;v_change boolean;
 BEGIN
- IF v_uid IS NULL OR NOT public.is_lr_suite_pending_user() THEN
+ IF v_uid IS NULL OR NOT (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('prospeccion')) THEN
    RAISE EXCEPTION 'Cuenta no autorizada' USING ERRCODE='42501';
  END IF;
  IF jsonb_typeof(p_datos)<>'object' OR jsonb_typeof(p_datos->'contactos')<>'array' THEN

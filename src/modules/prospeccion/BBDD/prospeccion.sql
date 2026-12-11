@@ -74,9 +74,10 @@ do $politicas$
 begin
   -- Sin esa función no hay puerta que valga: mejor parar aquí que dejar la
   -- tabla abierta.
-  if to_regprocedure('public.is_lr_suite_pending_user()') is null then
+  if to_regprocedure('public.is_lr_suite_pending_user()') is null
+    or to_regprocedure('public.lr_suite_tiene_modulo(text)') is null then
     raise exception
-      'Falta public.is_lr_suite_pending_user(). Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
+      'Faltan las llaves de LR Suite. Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
   end if;
 
   alter table public.lr_suite_prospectos enable row level security;
@@ -92,17 +93,17 @@ begin
 
   create policy "prospectos lee" on public.lr_suite_prospectos
     for select to authenticated
-    using (public.is_lr_suite_pending_user());
+    using (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo('prospeccion')));
   create policy "prospectos inserta" on public.lr_suite_prospectos
     for insert to authenticated
-    with check (public.is_lr_suite_pending_user());
+    with check (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo('prospeccion')));
   create policy "prospectos actualiza" on public.lr_suite_prospectos
     for update to authenticated
-    using (public.is_lr_suite_pending_user())
-    with check (public.is_lr_suite_pending_user());
+    using (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo('prospeccion')))
+    with check (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo('prospeccion')));
   create policy "prospectos borra" on public.lr_suite_prospectos
     for delete to authenticated
-    using (public.is_lr_suite_pending_user());
+    using (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo('prospeccion')));
 end $politicas$;
 
 -- ── 3. Avisar a la API ─────────────────────────────────────────────────────
