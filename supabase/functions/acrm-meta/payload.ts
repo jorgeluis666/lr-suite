@@ -11,8 +11,17 @@ export async function validSignature(body:string,header:string|null,secret:strin
 // sistema. El archivo en sí lo guarda el asistente (_shared/media.ts) y se ve en la bandeja.
 const ADJUNTO:Record<string,string>={image:"Envió una imagen",sticker:"Envió un sticker",audio:"Envió una nota de voz",video:"Envió un video",document:"Envió un documento",location:"Envió su ubicación",contacts:"Envió un contacto"};
 
+// `referral` solo viaja en el PRIMER mensaje de quien llegó haciendo clic en un anuncio de
+// Click-to-WhatsApp; quien escribe al número por su cuenta no lo trae, y ahí es correcto que la
+// captura se quede sin anuncio. De ese objeto se guardaba solo source_id, y eso dejaba la
+// atribución sin forma de auditarse después: 4 de 12 leads con anuncio y ningún sitio donde mirar
+// por qué los otros 8 no. Ahora se manda entero y `lr_acrm_meta_recibidos` lo archiva.
+//
+// Entero, y no el evento completo: el payload repite el nombre, el teléfono y el texto del mensaje,
+// que ya están en lr_acrm_capturas y en lr_acrm_mensajes. Guardar el referral añade los datos del
+// anuncio y ningún dato personal nuevo.
 export function parseEvents(payload:any,phoneId:string){
- const events:Array<{id:string,phone_id:string,telefono:string,nombre:string,fecha:string,consulta:string,anuncio_id:string|null}>=[];
+ const events:Array<{id:string,phone_id:string,telefono:string,nombre:string,fecha:string,consulta:string,anuncio_id:string|null,referral:unknown|null}>=[];
  if(payload?.object!=="whatsapp_business_account")return events;
  for(const entry of payload.entry||[])for(const change of entry.changes||[]){
   const v=change.value;
@@ -22,7 +31,8 @@ export function parseEvents(payload:any,phoneId:string){
    const name=(v.contacts||[]).find((c:any)=>c.wa_id===m.from)?.profile?.name||"Lead WhatsApp";
    events.push({id:m.id,phone_id:phoneId,telefono:String(m.from),nombre:String(name).slice(0,300),
     fecha:new Date(Number(m.timestamp)*1000).toISOString(),consulta:String(m.text?.body||m.button?.text||m.interactive?.button_reply?.title||m.interactive?.list_reply?.title||m.image?.caption||m.video?.caption||m.document?.caption||ADJUNTO[String(m.type)]||"Envió un archivo").slice(0,2000),
-    anuncio_id:m.referral?.source_type==="ad"?String(m.referral.source_id||""):null});
+    anuncio_id:m.referral?.source_type==="ad"?String(m.referral.source_id||""):null,
+    referral:m.referral&&typeof m.referral==="object"?m.referral:null});
   }
  }
  if(events.length>100)throw Error("Demasiados eventos");
