@@ -287,9 +287,10 @@ declare
   ];
 begin
   -- Sin esa función no hay puerta que valga: mejor parar aquí que dejar las tablas abiertas.
-  if to_regprocedure('public.is_lr_suite_pending_user()') is null then
+  if to_regprocedure('public.is_lr_suite_pending_user()') is null
+    or to_regprocedure('public.lr_suite_tiene_modulo(text)') is null then
     raise exception
-      'Falta public.is_lr_suite_pending_user(). Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
+      'Faltan las llaves de LR Suite. Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
   end if;
 
   foreach v_tabla in array v_tablas loop
@@ -306,17 +307,17 @@ begin
 
     execute format(
       'create policy "agenda lee" on public.%I for select to authenticated
-         using (public.is_lr_suite_pending_user())', v_tabla);
+         using (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo(''agenda'')))', v_tabla);
     execute format(
       'create policy "agenda inserta" on public.%I for insert to authenticated
-         with check (public.is_lr_suite_pending_user())', v_tabla);
+         with check (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo(''agenda'')))', v_tabla);
     execute format(
       'create policy "agenda actualiza" on public.%I for update to authenticated
-         using (public.is_lr_suite_pending_user())
-         with check (public.is_lr_suite_pending_user())', v_tabla);
+         using (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo(''agenda'')))
+         with check (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo(''agenda'')))', v_tabla);
     execute format(
       'create policy "agenda borra" on public.%I for delete to authenticated
-         using (public.is_lr_suite_pending_user())', v_tabla);
+         using (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo(''agenda'')))', v_tabla);
   end loop;
 end $politicas$;
 
@@ -606,7 +607,7 @@ declare
   v_desde date;
   v_hasta date;
 begin
-  if not public.is_lr_suite_pending_user() then
+  if not (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('agenda')) then
     raise exception 'sin permiso';
   end if;
 
@@ -701,7 +702,7 @@ set search_path = public
 stable
 as $chat$
 begin
-  if not public.is_lr_suite_pending_user() then
+  if not (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('agenda')) then
     raise exception 'sin permiso';
   end if;
 

@@ -19,6 +19,18 @@
 
 -- ── El presupuesto de una cuenta en un mes ──────────────────────────────────
 -- Monto 0 (o nulo) borra la clave del mes, que es como el modulo quita un presupuesto.
+-- La segunda llave de los permisos por módulo. Sin ella las funciones de abajo se crearían igual y
+-- fallarían al llamarlas, que es la peor forma de fallar: mejor parar aquí y decir qué ejecutar
+-- antes.
+do $llave_modulo$
+begin
+  if to_regprocedure('public.lr_suite_tiene_modulo(text)') is null then
+    raise exception
+      'Falta public.lr_suite_tiene_modulo(text). Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
+  end if;
+end $llave_modulo$;
+
+
 create or replace function public.lr_suite_gasto_set_presupuesto(
   p_cuenta text,
   p_mes text,
@@ -36,7 +48,7 @@ declare
   v_presupuestos jsonb;
   v_monto numeric;
 begin
-  if not public.is_lr_suite_pending_user() then
+  if not (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('gasto')) then
     raise exception 'Sin permiso para guardar presupuestos' using errcode = '42501';
   end if;
   if coalesce(p_cuenta, '') !~ '^[0-9A-Za-z._-]{1,64}$' then
@@ -102,7 +114,7 @@ declare
   v_cuenta jsonb;
   v_marca text;
 begin
-  if not public.is_lr_suite_pending_user() then
+  if not (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('gasto')) then
     raise exception 'Sin permiso para guardar marcas' using errcode = '42501';
   end if;
   if coalesce(p_cuenta, '') !~ '^[0-9A-Za-z._-]{1,64}$' then

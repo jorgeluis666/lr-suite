@@ -1,5 +1,17 @@
 -- LR Suite · Captura asistida LinkedIn Perú (compartida entre usuarios autorizados).
 -- Solo añade un endpoint SQL autenticado; conserva todas las tablas y demás módulos.
+-- La segunda llave de los permisos por módulo. Sin ella las funciones de abajo se crearían igual y
+-- fallarían al llamarlas, que es la peor forma de fallar: mejor parar aquí y decir qué ejecutar
+-- antes.
+do $llave_modulo$
+begin
+  if to_regprocedure('public.lr_suite_tiene_modulo(text)') is null then
+    raise exception
+      'Falta public.lr_suite_tiene_modulo(text). Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
+  end if;
+end $llave_modulo$;
+
+
 CREATE OR REPLACE FUNCTION public.lr_pros_registrar_linkedin_peru(p_registro jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
@@ -11,7 +23,7 @@ DECLARE
  v_empresa_id uuid; v_persona_id uuid; v_vinculo_id uuid; v_candidato_id uuid; v_lote_id uuid;
  v_result jsonb; v_name text; v_consent boolean;
 BEGIN
- IF auth.uid() IS NULL OR NOT public.is_lr_suite_pending_user() THEN
+ IF auth.uid() IS NULL OR NOT (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('prospeccion')) THEN
   RAISE EXCEPTION 'Cuenta no autorizada' USING ERRCODE='42501';
  END IF;
  IF jsonb_typeof(p_registro)<>'object' THEN RAISE EXCEPTION 'Registro inválido'; END IF;

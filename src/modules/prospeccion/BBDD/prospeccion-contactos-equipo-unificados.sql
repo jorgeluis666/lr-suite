@@ -23,6 +23,14 @@ FROM auth.users u WHERE u.email_confirmed_at IS NOT NULL
 ON CONFLICT (usuario_id) DO UPDATE SET
  nombre=EXCLUDED.nombre,activo=true,administrador=true;
 
+-- La puerta propia del CRM: estar activo en lr_pros_colaboradores con el correo confirmado. La
+-- usan las políticas de lr_acrm_*, lr_demo_*, los contactos propios y veintitrés migraciones más,
+-- así que lo que se le añada aquí vale para todas ellas de golpe.
+--
+-- Desde el 10-12-2026 pide además el módulo: estar en el equipo del CRM no es tenerlo marcado, y
+-- `modulos` tiene que decidir lo que se puede pedir y no solo lo que se dibuja. Es el único sitio
+-- donde se define esta función; supabase/migrations/20261210120000_permisos_por_modulo.sql la deja
+-- igual en la base que ya está en marcha.
 CREATE OR REPLACE FUNCTION public.lr_pros_usuario_habilitado()
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path TO 'pg_catalog','public','auth'
@@ -32,7 +40,7 @@ AS $fn$
  JOIN auth.users u ON u.id=m.usuario_id
  WHERE m.usuario_id=(SELECT auth.uid()) AND m.activo
  AND u.email_confirmed_at IS NOT NULL
- );
+ ) AND public.lr_suite_tiene_modulo('prospeccion');
 $fn$;
 REVOKE ALL ON FUNCTION public.lr_pros_usuario_habilitado() FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.lr_pros_usuario_habilitado() TO authenticated;
@@ -52,16 +60,29 @@ CREATE POLICY lr_pros_cargas_propias_usuario ON public.lr_pros_cargas_propias
  FOR SELECT TO authenticated USING (
  usuario_id=(SELECT auth.uid()) AND (SELECT public.lr_pros_usuario_habilitado()));
 
+-- La importación incremental pasa de la puerta de la Suite a la del CRM. Se hace leyendo su
+-- definición y no reescribiéndola aquí, para no tener dos copias de un cuerpo de 200 líneas.
+--
+-- Las tres formas que puede tener ya: la del archivo que la crea
+-- (prospeccion-conexiones-propias-v1.sql, que desde el 10-12-2026 pide el módulo), la de antes de
+-- esa fecha, y la que deja este mismo archivo cuando ya se ejecutó. La tercera es la que faltaba:
+-- reinstalar el módulo sobre una base donde esto ya había corrido paraba con «cambió el guard»
+-- aunque no hubiera cambiado nada.
 DO $fix$
 DECLARE v_original text;v_new text;
+ v_con_modulo constant text:='NOT (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo(''prospeccion''))';
 BEGIN
  v_original:=pg_get_functiondef('public.lr_pros_importar_mis_contactos(jsonb)'::regprocedure);
  IF v_original IS NULL THEN RAISE EXCEPTION 'No existe importación incremental'; END IF;
- IF strpos(v_original,'NOT public.is_lr_suite_pending_user()')=0 THEN
+ IF strpos(v_original,'lr_pros_usuario_habilitado')>0 THEN
+   RAISE NOTICE 'la importación incremental ya pasa por la puerta del CRM';
+ ELSIF strpos(v_original,v_con_modulo)>0 THEN
+   EXECUTE replace(v_original,v_con_modulo,'NOT public.lr_pros_usuario_habilitado()');
+ ELSIF strpos(v_original,'NOT public.is_lr_suite_pending_user()')>0 THEN
+   EXECUTE replace(v_original,'NOT public.is_lr_suite_pending_user()','NOT public.lr_pros_usuario_habilitado()');
+ ELSE
    RAISE EXCEPTION 'Cambió el guard de importación, no se modifica automáticamente';
  END IF;
- v_new:=replace(v_original,'NOT public.is_lr_suite_pending_user()','NOT public.lr_pros_usuario_habilitado()');
- EXECUTE v_new;
 END $fix$;
 REVOKE ALL ON FUNCTION public.lr_pros_importar_mis_contactos(jsonb) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.lr_pros_importar_mis_contactos(jsonb) TO authenticated;

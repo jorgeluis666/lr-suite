@@ -1,6 +1,18 @@
 -- Read only: checks Suite membership, a published imagen ID, and the viewer's Drive ACL.
 -- Executor token stays server-side. No media is persisted in the database.
 begin;
+-- La segunda llave de los permisos por módulo. Sin ella las funciones de abajo se crearían igual y
+-- fallarían al llamarlas, que es la peor forma de fallar: mejor parar aquí y decir qué ejecutar
+-- antes.
+do $llave_modulo$
+begin
+  if to_regprocedure('public.lr_suite_tiene_modulo(text)') is null then
+    raise exception
+      'Falta public.lr_suite_tiene_modulo(text). Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
+  end if;
+end $llave_modulo$;
+
+
 create schema if not exists lr_suite_internal;
 revoke all on schema lr_suite_internal from public;
 grant usage on schema lr_suite_internal to authenticated;
@@ -9,7 +21,7 @@ returns jsonb language plpgsql security definer
 set search_path=pg_catalog,public,extensions set statement_timeout='55s' as $$
 declare cfg jsonb; folder text; viewer text; response extensions.http_response; location text; answer jsonb;
 begin
- if auth.uid() is null or not public.is_lr_suite_pending_user() then
+ if auth.uid() is null or not (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('ads')) then
   raise exception 'Sin permiso' using errcode='42501';
  end if;
  select lower(email) into viewer from auth.users where id=auth.uid() and email_confirmed_at is not null;

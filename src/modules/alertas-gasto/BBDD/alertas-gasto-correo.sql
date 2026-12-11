@@ -119,9 +119,10 @@ on conflict (id) do nothing;
 -- ── 4. Permisos ────────────────────────────────────────────────────────────
 do $politicas$
 begin
-  if to_regprocedure('public.is_lr_suite_pending_user()') is null then
+  if to_regprocedure('public.is_lr_suite_pending_user()') is null
+    or to_regprocedure('public.lr_suite_tiene_modulo(text)') is null then
     raise exception
-      'Falta public.is_lr_suite_pending_user(). Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
+      'Faltan las llaves de LR Suite. Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
   end if;
 
   alter table public.lr_suite_notificaciones enable row level security;
@@ -132,16 +133,34 @@ begin
   drop policy if exists "notificaciones inserta" on public.lr_suite_notificaciones;
   drop policy if exists "notificaciones actualiza" on public.lr_suite_notificaciones;
 
+  -- La fila 'alertas-gasto' es del módulo de Gasto y la pide además a
+  -- public.lr_suite_tiene_modulo('gasto'): sin esto, cualquiera dado de alta en la Suite podía leer
+  -- y reescribir con la clave anónima la lista de correos a los que van las alertas, tuviera o no
+  -- el módulo marcado. Se acota por fila y no la tabla entera porque esta tabla está pensada para
+  -- más de un aviso —la identifica el `id`— y el día que haya otro no tiene por qué quedarse
+  -- escondido detrás del módulo de Gasto.
   create policy "notificaciones lee" on public.lr_suite_notificaciones
     for select to authenticated
-    using (public.is_lr_suite_pending_user());
+    using (
+      public.is_lr_suite_pending_user()
+      and (id <> 'alertas-gasto' or (select public.lr_suite_tiene_modulo('gasto')))
+    );
   create policy "notificaciones inserta" on public.lr_suite_notificaciones
     for insert to authenticated
-    with check (public.is_lr_suite_pending_user());
+    with check (
+      public.is_lr_suite_pending_user()
+      and (id <> 'alertas-gasto' or (select public.lr_suite_tiene_modulo('gasto')))
+    );
   create policy "notificaciones actualiza" on public.lr_suite_notificaciones
     for update to authenticated
-    using (public.is_lr_suite_pending_user())
-    with check (public.is_lr_suite_pending_user());
+    using (
+      public.is_lr_suite_pending_user()
+      and (id <> 'alertas-gasto' or (select public.lr_suite_tiene_modulo('gasto')))
+    )
+    with check (
+      public.is_lr_suite_pending_user()
+      and (id <> 'alertas-gasto' or (select public.lr_suite_tiene_modulo('gasto')))
+    );
 
   -- La clave no se lee por la API: RLS sin políticas y sin privilegios.
   alter table public.lr_suite_notificaciones_claves enable row level security;

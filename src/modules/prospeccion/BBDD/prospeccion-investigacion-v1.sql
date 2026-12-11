@@ -2,7 +2,7 @@
 -- Reconstruida de la estructura verificada en Supabase STAGING el 2026-11-03
 -- SOLO PREPARADA. REQUIERE RESPALDO ANTES DE EJECUTAR EN PRODUCCIÓN.
 BEGIN;
-DO $pre$ BEGIN IF to_regclass('public.lr_suite_prospectos') IS NULL OR to_regprocedure('public.is_lr_suite_pending_user()') IS NULL THEN RAISE EXCEPTION 'No existe base de Prospección o autorización'; END IF; END $pre$;
+DO $pre$ BEGIN IF to_regclass('public.lr_suite_prospectos') IS NULL OR to_regprocedure('public.is_lr_suite_pending_user()') IS NULL OR to_regprocedure('public.lr_suite_tiene_modulo(text)') IS NULL THEN RAISE EXCEPTION 'No existe base de Prospección o autorización'; END IF; END $pre$;
 CREATE OR REPLACE FUNCTION public.lr_pros_dominio(p_url text)
  RETURNS text
  LANGUAGE plpgsql
@@ -173,7 +173,7 @@ EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY',t);
 EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC,anon,authenticated',t);
 EXECUTE format('GRANT SELECT ON public.%I TO authenticated',t);
 EXECUTE format('DROP POLICY IF EXISTS lectura_lr_prospeccion ON public.%I',t);
-EXECUTE format('CREATE POLICY lectura_lr_prospeccion ON public.%I FOR SELECT TO authenticated USING (public.is_lr_suite_pending_user())',t);
+EXECUTE format('CREATE POLICY lectura_lr_prospeccion ON public.%I FOR SELECT TO authenticated USING (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo(''prospeccion'')))',t);
 END LOOP; END $pol$;
 CREATE OR REPLACE FUNCTION public.lr_pros_importar(p_documento jsonb)
  RETURNS jsonb
@@ -193,7 +193,7 @@ declare
  v_score integer; v_verificacion text; v_justifica boolean; v_ref text; v_tiene_anuncio_reciente boolean;
  v_estado text; v_cargo text; v_fecha date;
 begin
- if not public.is_lr_suite_pending_user() or auth.uid() is null then
+ if not (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('prospeccion')) or auth.uid() is null then
    raise exception 'No autorizado' using errcode='42501';
  end if;
  if jsonb_typeof(p_documento) <> 'object' or p_documento->>'schema_version' <> '1.0'
@@ -372,7 +372,7 @@ CREATE OR REPLACE FUNCTION public.lr_pros_revisar(p_candidato uuid, p_estado tex
 AS $function$
 declare v public.lr_pros_candidatos%rowtype;
 begin
- if not public.is_lr_suite_pending_user() or auth.uid() is null then raise exception 'No autorizado' using errcode='42501'; end if;
+ if not (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('prospeccion')) or auth.uid() is null then raise exception 'No autorizado' using errcode='42501'; end if;
  if p_estado not in ('pendiente','requiere_revision','validado','rechazado') or length(coalesce(p_notas,''))>2000 then
     raise exception 'Estado o notas inválidos'; end if;
  select * into v from public.lr_pros_candidatos where id=p_candidato for update;
@@ -399,7 +399,7 @@ declare v public.lr_pros_candidatos%rowtype; p public.lr_pros_personas%rowtype;
  e public.lr_pros_empresas%rowtype; vinc public.lr_pros_vinculos%rowtype;
  v_destino uuid; v_existente uuid;
 begin
- if not public.is_lr_suite_pending_user() or auth.uid() is null then raise exception 'No autorizado' using errcode='42501'; end if;
+ if not (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('prospeccion')) or auth.uid() is null then raise exception 'No autorizado' using errcode='42501'; end if;
  select * into v from public.lr_pros_candidatos where id=p_candidato for update;
  if not found then raise exception 'Candidato no encontrado'; end if;
  if v.estado<>'validado' then raise exception 'Requiere validación humana explícita'; end if;
@@ -456,7 +456,7 @@ DECLARE v_c public.lr_pros_candidatos%rowtype;
  v_url text := nullif(btrim(p_fuente_url),'');
  v_note text := nullif(btrim(p_nota),'');
 BEGIN
- IF auth.uid() IS NULL OR NOT public.is_lr_suite_pending_user() THEN
+ IF auth.uid() IS NULL OR NOT (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('prospeccion')) THEN
   RAISE EXCEPTION 'No autorizado' USING ERRCODE='42501';
  END IF;
  IF v_url IS NULL OR length(v_url)>1200 OR v_url !~* '^https://[^[:space:]]+$' THEN

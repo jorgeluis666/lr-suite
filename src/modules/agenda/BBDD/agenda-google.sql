@@ -15,7 +15,7 @@ grant select on public.lr_suite_agenda_google to authenticated;
 grant all on public.lr_suite_agenda_google to service_role;
 drop policy if exists agenda_google_equipo on public.lr_suite_agenda_google;
 create policy agenda_google_equipo on public.lr_suite_agenda_google for select to authenticated
-using (public.is_lr_suite_pending_user());
+using (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo('agenda')));
 
 create or replace function public.lr_suite_agenda_google_guardar(p_calendario text,p_desde timestamptz,p_hasta timestamptz,p_eventos jsonb)
 returns void language plpgsql security invoker set search_path=public as $$
