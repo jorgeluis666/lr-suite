@@ -67,7 +67,8 @@ begin;
 do $llaves$
 begin
   if to_regprocedure('public.lr_suite_tiene_modulo(text)') is null
-    or to_regprocedure('public.lr_suite_private_data_modulo(text)') is null then
+    or to_regprocedure('public.lr_suite_tiene_modulo(text[])') is null
+    or to_regprocedure('public.lr_suite_private_data_modulos(text)') is null then
     raise exception
       'Falta public.lr_suite_tiene_modulo(text). Aplica antes supabase/migrations/20261210090000_perfiles_permisos.sql';
   end if;
@@ -86,41 +87,44 @@ end $llaves$;
 do $tablas$
 declare
   v record;
-  v_modulo text;
+  v_llave text;
 begin
   for v in
-    select m.tabla, m.modulo, p.policyname, p.permissive, p.cmd,
+    select m.tabla, m.modulos, p.policyname, p.permissive, p.cmd,
            array_to_string(p.roles, ', ') as roles, p.qual, p.with_check
     from (values
       -- Cobranzas
-      ('lr_suite_cobranzas', 'cobranzas'),
-      ('lr_suite_cobranzas_envios', 'cobranzas'),
-      ('lr_suite_cobranzas_mensaje', 'cobranzas'),
+      ('lr_suite_cobranzas', array['cobranzas']),
+      ('lr_suite_cobranzas_envios', array['cobranzas']),
+      ('lr_suite_cobranzas_mensaje', array['cobranzas']),
       -- Agenda (el agente de WhatsApp y sus citas)
-      ('lr_suite_agenda_config', 'agenda'),
-      ('lr_suite_agenda_estandares', 'agenda'),
-      ('lr_suite_agenda_conocimiento', 'agenda'),
-      ('lr_suite_agenda_conversaciones', 'agenda'),
-      ('lr_suite_agenda_mensajes', 'agenda'),
-      ('lr_suite_agenda_citas', 'agenda'),
-      ('lr_suite_agenda_revisiones', 'agenda'),
-      ('lr_suite_agenda_solicitudes', 'agenda'),
-      ('lr_suite_agenda_log', 'agenda'),
-      ('lr_suite_agenda_google', 'agenda'),
-      ('lr_suite_agenda_criterio', 'agenda'),
-      ('lr_suite_agenda_criterio_revisado', 'agenda'),
+      -- Estas tres las lee también la bandeja de WhatsApp del CRM, que además apaga y enciende el
+      -- bot desde lr_suite_agenda_config: acotarlas a «agenda» dejaba esa bandeja vacía, sin un
+      -- error que lo explicara, a quien tuviera el CRM y no la Agenda.
+      ('lr_suite_agenda_config', array['agenda', 'prospeccion']),
+      ('lr_suite_agenda_conversaciones', array['agenda', 'prospeccion']),
+      ('lr_suite_agenda_mensajes', array['agenda', 'prospeccion']),
+      ('lr_suite_agenda_estandares', array['agenda']),
+      ('lr_suite_agenda_conocimiento', array['agenda']),
+      ('lr_suite_agenda_citas', array['agenda']),
+      ('lr_suite_agenda_revisiones', array['agenda']),
+      ('lr_suite_agenda_solicitudes', array['agenda']),
+      ('lr_suite_agenda_log', array['agenda']),
+      ('lr_suite_agenda_google', array['agenda']),
+      ('lr_suite_agenda_criterio', array['agenda']),
+      ('lr_suite_agenda_criterio_revisado', array['agenda']),
       -- CRM: lo que todavía pregunta por la puerta de la Suite y no por la del CRM
-      ('lr_suite_prospectos', 'prospeccion'),
-      ('lr_pros_barridos', 'prospeccion'),
-      ('lr_pros_lotes', 'prospeccion'),
-      ('lr_pros_empresas', 'prospeccion'),
-      ('lr_pros_personas', 'prospeccion'),
-      ('lr_pros_vinculos', 'prospeccion'),
-      ('lr_pros_candidatos', 'prospeccion'),
-      ('lr_pros_evidencias', 'prospeccion'),
-      ('lr_pros_eventos', 'prospeccion'),
-      ('mc_leads', 'prospeccion')
-    ) as m(tabla, modulo)
+      ('lr_suite_prospectos', array['prospeccion']),
+      ('lr_pros_barridos', array['prospeccion']),
+      ('lr_pros_lotes', array['prospeccion']),
+      ('lr_pros_empresas', array['prospeccion']),
+      ('lr_pros_personas', array['prospeccion']),
+      ('lr_pros_vinculos', array['prospeccion']),
+      ('lr_pros_candidatos', array['prospeccion']),
+      ('lr_pros_evidencias', array['prospeccion']),
+      ('lr_pros_eventos', array['prospeccion']),
+      ('mc_leads', array['prospeccion'])
+    ) as m(tabla, modulos)
     join pg_policies p on p.schemaname = 'public' and p.tablename = m.tabla
     order by m.tabla, p.policyname, p.cmd
   loop
@@ -129,17 +133,20 @@ begin
       or coalesce(v.with_check, '') like '%lr_suite_tiene_modulo%' then
       continue;
     end if;
-    v_modulo := quote_literal(v.modulo);
+    -- Un módulo, la llave simple; varios, la que mira si se solapan.
+    v_llave := case when cardinality(v.modulos) = 1
+      then 'public.lr_suite_tiene_modulo(' || quote_literal(v.modulos[1]) || ')'
+      else 'public.lr_suite_tiene_modulo(' || quote_literal(v.modulos::text) || '::text[])' end;
     execute format('drop policy %I on public.%I', v.policyname, v.tabla);
     execute format(
       'create policy %I on public.%I as %s for %s to %s %s %s',
       v.policyname, v.tabla, v.permissive, v.cmd, v.roles,
       case when v.qual is null then ''
-           else 'using (' || v.qual || ' and (select public.lr_suite_tiene_modulo(' || v_modulo || ')))' end,
+           else 'using (' || v.qual || ' and (select ' || v_llave || '))' end,
       case when v.with_check is null then ''
-           else 'with check (' || v.with_check || ' and (select public.lr_suite_tiene_modulo(' || v_modulo || ')))' end
+           else 'with check (' || v.with_check || ' and (select ' || v_llave || '))' end
     );
-    raise notice 'política %.% pasa a pedir el módulo %', v.tabla, v.policyname, v.modulo;
+    raise notice 'política %.% pasa a pedir %', v.tabla, v.policyname, v.modulos;
   end loop;
 end $tablas$;
 
@@ -161,40 +168,41 @@ declare
   v_cuantas integer := 0;
 begin
   for v in
-    select m.modulo, p.oid::regprocedure::text as firma, p.oid as oid
+    select m.modulos, p.oid::regprocedure::text as firma, p.oid as oid
     from (values
-      ('sync_lr_suite_financial', 'financial'),
-      ('sync_lr_suite_meta_ads', 'financial'),
-      ('sync_lr_suite_ads', 'ads'),
-      ('ads_image', 'ads'),
-      ('ads_video', 'ads'),
-      ('ads_video_chunk', 'ads'),
-      ('list_lr_suite_keyword_files', 'keywords'),
-      ('sync_lr_suite_clientes_carpetas', 'clientes'),
-      ('lr_suite_gasto_set_presupuesto', 'gasto'),
-      ('lr_suite_gasto_set_marca', 'gasto'),
-      ('lr_suite_agenda_resumen', 'agenda'),
-      ('lr_suite_agenda_chat', 'agenda'),
-      ('lr_suite_agenda_asignar', 'agenda'),
-      ('lr_suite_agenda_criterio_revisar', 'agenda'),
-      ('lr_suite_agente_uso_resumen', 'agentes'),
-      ('lr_suite_agentes_panel', 'agentes'),
-      ('lr_suite_agente_ficha', 'agentes'),
-      ('lr_suite_agente_guardar', 'agentes'),
-      ('lr_suite_agente_recurso_op', 'agentes'),
-      ('lr_suite_agente_borrar', 'agentes'),
-      ('lr_suite_agente_encender', 'agentes'),
-      ('lr_agente_alta_cliente', 'agentes'),
-      ('lr_agente_rotar_token', 'agentes'),
-      ('lr_pros_barrido_estado', 'prospeccion'),
-      ('lr_pros_barrido_avanzar', 'prospeccion'),
-      ('lr_pros_importar', 'prospeccion'),
-      ('lr_pros_revisar', 'prospeccion'),
-      ('lr_pros_promover', 'prospeccion'),
-      ('lr_pros_confirmar_responsable', 'prospeccion'),
-      ('lr_pros_registrar_linkedin_peru', 'prospeccion'),
-      ('lr_acrm_lead_borrar', 'prospeccion')
-    ) as m(nombre, modulo)
+      ('sync_lr_suite_financial', array['financial']),
+      ('sync_lr_suite_meta_ads', array['financial']),
+      ('sync_lr_suite_ads', array['ads']),
+      ('ads_image', array['ads']),
+      ('ads_video', array['ads']),
+      ('ads_video_chunk', array['ads']),
+      ('list_lr_suite_keyword_files', array['keywords']),
+      ('sync_lr_suite_clientes_carpetas', array['clientes']),
+      ('lr_suite_gasto_set_presupuesto', array['gasto']),
+      ('lr_suite_gasto_set_marca', array['gasto']),
+      ('lr_suite_agenda_resumen', array['agenda']),
+      ('lr_suite_agenda_chat', array['agenda']),
+      -- Asignar una conversación se hace desde la Agenda y desde la bandeja del CRM.
+      ('lr_suite_agenda_asignar', array['agenda', 'prospeccion']),
+      ('lr_suite_agenda_criterio_revisar', array['agenda']),
+      ('lr_suite_agente_uso_resumen', array['agentes']),
+      ('lr_suite_agentes_panel', array['agentes']),
+      ('lr_suite_agente_ficha', array['agentes']),
+      ('lr_suite_agente_guardar', array['agentes']),
+      ('lr_suite_agente_recurso_op', array['agentes']),
+      ('lr_suite_agente_borrar', array['agentes']),
+      ('lr_suite_agente_encender', array['agentes']),
+      ('lr_agente_alta_cliente', array['agentes']),
+      ('lr_agente_rotar_token', array['agentes']),
+      ('lr_pros_barrido_estado', array['prospeccion']),
+      ('lr_pros_barrido_avanzar', array['prospeccion']),
+      ('lr_pros_importar', array['prospeccion']),
+      ('lr_pros_revisar', array['prospeccion']),
+      ('lr_pros_promover', array['prospeccion']),
+      ('lr_pros_confirmar_responsable', array['prospeccion']),
+      ('lr_pros_registrar_linkedin_peru', array['prospeccion']),
+      ('lr_acrm_lead_borrar', array['prospeccion'])
+    ) as m(nombre, modulos)
     join pg_proc p on p.proname = m.nombre
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'lr_suite_internal')
@@ -215,12 +223,14 @@ begin
     v_nuevo := replace(
       v_nuevo,
       'public.is_lr_suite_pending_user()',
-      '(public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo(' || quote_literal(v.modulo) || '))'
+      '(public.is_lr_suite_pending_user() and ' || case when cardinality(v.modulos) = 1
+        then 'public.lr_suite_tiene_modulo(' || quote_literal(v.modulos[1]) || ')'
+        else 'public.lr_suite_tiene_modulo(' || quote_literal(v.modulos::text) || '::text[])' end || ')'
     );
     v_nuevo := replace(v_nuevo, v_marca, v_guarda);
     execute v_nuevo;
     v_cuantas := v_cuantas + 1;
-    raise notice 'función % pasa a pedir el módulo %', v.firma, v.modulo;
+    raise notice 'función % pasa a pedir %', v.firma, v.modulos;
   end loop;
   raise notice '% funciones acotadas por módulo', v_cuantas;
 end $funciones$;
@@ -261,7 +271,7 @@ end $faltan$;
 -- Ganancias y sus indicadores, las cotizaciones y la inversión del mes, el corte de Anuncios, el
 -- estado de Palabras Clave, las alertas de gasto, las carpetas y las fichas de Clientes y las
 -- plantillas del CRM. No es de un módulo: la fila lo es, y lo dice su clave.
--- public.lr_suite_private_data_modulo() es ese mapa, y vive en perfiles.sql porque las políticas de
+-- public.lr_suite_private_data_modulos() es ese mapa, y vive en perfiles.sql porque las políticas de
 -- esta tabla se crean en dos archivos distintos y un mapa escrito dos veces acaba diciendo dos
 -- cosas.
 --
@@ -276,8 +286,8 @@ create policy "lr suite users can read private data"
   using (
     public.is_lr_suite_pending_user()
     and (
-      public.lr_suite_private_data_modulo(key) is null
-      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulo(key))
+      public.lr_suite_private_data_modulos(key) is null
+      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulos(key))
     )
   );
 
@@ -286,8 +296,8 @@ create policy "lr suite users can insert private data"
   with check (
     public.is_lr_suite_pending_user()
     and (
-      public.lr_suite_private_data_modulo(key) is null
-      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulo(key))
+      public.lr_suite_private_data_modulos(key) is null
+      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulos(key))
     )
   );
 
@@ -296,15 +306,15 @@ create policy "lr suite users can update private data"
   using (
     public.is_lr_suite_pending_user()
     and (
-      public.lr_suite_private_data_modulo(key) is null
-      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulo(key))
+      public.lr_suite_private_data_modulos(key) is null
+      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulos(key))
     )
   )
   with check (
     public.is_lr_suite_pending_user()
     and (
-      public.lr_suite_private_data_modulo(key) is null
-      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulo(key))
+      public.lr_suite_private_data_modulos(key) is null
+      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulos(key))
     )
   );
 

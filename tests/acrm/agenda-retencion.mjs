@@ -22,7 +22,8 @@ CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current
 CREATE FUNCTION public.is_lr_suite_pending_user() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT true $$;
 -- La segunda llave de los permisos (perfiles.sql): aquí el módulo está marcado, que es lo que
 -- prueba este archivo. Quien deniega, cuando deniega, es la puerta de arriba.
-CREATE FUNCTION public.lr_suite_tiene_modulo(text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT true $$;`);
+CREATE FUNCTION public.lr_suite_tiene_modulo(text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT true $$;
+CREATE FUNCTION public.lr_suite_tiene_modulo(text[]) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT true $$;`);
 
 await db.exec(readFileSync('../../src/modules/agenda/BBDD/agenda.sql', 'utf8'));
 await db.exec(readFileSync('../../supabase/migrations/20261209093400_agenda_retencion.sql', 'utf8'));

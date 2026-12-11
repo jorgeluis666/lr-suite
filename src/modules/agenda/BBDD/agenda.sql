@@ -285,15 +285,28 @@ declare
     'lr_suite_agenda_solicitudes',
     'lr_suite_agenda_log'
   ];
+  v_modulos text[];
 begin
   -- Sin esa función no hay puerta que valga: mejor parar aquí que dejar las tablas abiertas.
   if to_regprocedure('public.is_lr_suite_pending_user()') is null
-    or to_regprocedure('public.lr_suite_tiene_modulo(text)') is null then
+    or to_regprocedure('public.lr_suite_tiene_modulo(text)') is null
+    or to_regprocedure('public.lr_suite_tiene_modulo(text[])') is null then
     raise exception
       'Faltan las llaves de LR Suite. Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
   end if;
 
   foreach v_tabla in array v_tablas loop
+    -- Las conversaciones, los mensajes y la configuración del bot las lee también la bandeja de
+    -- WhatsApp del CRM (acrmWaCargar y acrmAvisosRevisar), que además apaga y enciende el bot desde
+    -- lr_suite_agenda_config. Acotarlas a «agenda» dejaba esa bandeja vacía, y sin un error que lo
+    -- explicara, a quien tuviera el CRM y no la Agenda. El resto de las tablas sí son solo de aquí.
+    v_modulos := case
+      when v_tabla in ('lr_suite_agenda_conversaciones', 'lr_suite_agenda_mensajes',
+                       'lr_suite_agenda_config')
+        then array['agenda', 'prospeccion']
+      else array['agenda']
+    end;
+
     execute format('alter table public.%I enable row level security', v_tabla);
     -- Supabase concede privilegios a anon y authenticated por defecto: anon se queda sin nada y
     -- authenticated pasa además por las políticas de abajo.
@@ -307,17 +320,22 @@ begin
 
     execute format(
       'create policy "agenda lee" on public.%I for select to authenticated
-         using (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo(''agenda'')))', v_tabla);
+         using (public.is_lr_suite_pending_user()
+                and (select public.lr_suite_tiene_modulo(%L::text[])))', v_tabla, v_modulos);
     execute format(
       'create policy "agenda inserta" on public.%I for insert to authenticated
-         with check (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo(''agenda'')))', v_tabla);
+         with check (public.is_lr_suite_pending_user()
+                     and (select public.lr_suite_tiene_modulo(%L::text[])))', v_tabla, v_modulos);
     execute format(
       'create policy "agenda actualiza" on public.%I for update to authenticated
-         using (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo(''agenda'')))
-         with check (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo(''agenda'')))', v_tabla);
+         using (public.is_lr_suite_pending_user()
+                and (select public.lr_suite_tiene_modulo(%L::text[])))
+         with check (public.is_lr_suite_pending_user()
+                     and (select public.lr_suite_tiene_modulo(%L::text[])))', v_tabla, v_modulos, v_modulos);
     execute format(
       'create policy "agenda borra" on public.%I for delete to authenticated
-         using (public.is_lr_suite_pending_user() and (select public.lr_suite_tiene_modulo(''agenda'')))', v_tabla);
+         using (public.is_lr_suite_pending_user()
+                and (select public.lr_suite_tiene_modulo(%L::text[])))', v_tabla, v_modulos);
   end loop;
 end $politicas$;
 

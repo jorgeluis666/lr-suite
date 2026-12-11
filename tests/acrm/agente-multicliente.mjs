@@ -31,7 +31,8 @@ CREATE FUNCTION public.is_lr_suite_pending_user() RETURNS boolean LANGUAGE sql S
     AND lower(u.email) IN ('jorgeluis@limaretail.com','diegomachuca@limaretail.com')) $$;
 -- La segunda llave de los permisos (perfiles.sql): aquí el módulo está marcado, que es lo que
 -- prueba este archivo. Quien deniega, cuando deniega, es la puerta de arriba.
-CREATE FUNCTION public.lr_suite_tiene_modulo(text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT true $$;`);
+CREATE FUNCTION public.lr_suite_tiene_modulo(text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT true $$;
+CREATE FUNCTION public.lr_suite_tiene_modulo(text[]) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT true $$;`);
 
 // El módulo tal cual se instala, y después la migración. Si cualquiera de los dos no corre, la
 // prueba falla aquí, que es exactamente lo que se quiere: son los archivos que alguien va a aplicar.

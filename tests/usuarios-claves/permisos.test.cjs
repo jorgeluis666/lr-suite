@@ -327,7 +327,7 @@ test('ningún otro SQL del repo vuelve a definir la identidad', () => {
       // Las dos llaves de los permisos por módulo. La del mapa de claves de
       // lr_suite_private_data vive aquí y no en el archivo de esa tabla porque sus políticas se
       // crean en dos archivos distintos.
-      'lr_suite_tiene_modulo', 'lr_suite_private_data_modulo'
+      'lr_suite_tiene_modulo', 'lr_suite_private_data_modulos'
     ];
     for (const funcion of soloAqui) {
       assert.doesNotMatch(
@@ -453,7 +453,7 @@ test('todo lo que las migraciones dejaron con la puerta a secas está en el mapa
   const sitios = sitiosSinModulo('supabase/migrations');
   for (const [ancla, donde] of Object.entries(sitios)) {
     const nombre = ancla.slice(ancla.indexOf(':') + 1);
-    const clasificada = mapa.includes(`('${nombre}', '`) || EN_LA_MIGRACION.includes(ancla);
+    const clasificada = mapa.includes(`('${nombre}', array[`) || EN_LA_MIGRACION.includes(ancla);
     assert.ok(
       clasificada || COMPARTIDO[ancla],
       `${donde.join(', ')} pregunta solo por is_lr_suite_pending_user(): ponlo en el mapa de ` +

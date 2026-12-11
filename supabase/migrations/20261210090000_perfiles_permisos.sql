@@ -197,16 +197,50 @@ comment on function public.lr_suite_tiene_modulo(text) is
 revoke execute on function public.lr_suite_tiene_modulo(text) from PUBLIC, anon;
 grant execute on function public.lr_suite_tiene_modulo(text) to authenticated, service_role;
 
+-- Y la misma pregunta con una lista, para lo que es de dos módulos a la vez. No es un adorno: hay
+-- datos que dos pantallas distintas necesitan de verdad, y acotarlos a uno solo los hacía
+-- desaparecer de la otra sin dar error, que es la peor forma de romper algo. Los dos casos de hoy:
+--
+--   · Las conversaciones de WhatsApp (lr_suite_agenda_conversaciones, _mensajes y _config) las lee
+--     la Agenda y las lee la bandeja del CRM, que además apaga y enciende el bot.
+--   · Los informes de Nexus (gasto-alertas, gasto-status) y los de palabras clave entran en el
+--     modelo de Pérdidas y Ganancias: sin ellos, el informe sale sin la inversión del mes.
+--
+-- `&&` es «se solapan»: basta tener uno de la lista.
+create or replace function public.lr_suite_tiene_modulo(p_modulos text[])
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $modulos$
+  select exists (
+    select 1
+    from auth.users u
+    join public.lr_suite_perfiles p on p.email = lower(u.email)
+    where u.id = auth.uid()
+      and u.email_confirmed_at is not null
+      and (p.rol = 'superadmin' or p.modulos && p_modulos)
+  );
+$modulos$;
+
+comment on function public.lr_suite_tiene_modulo(text[]) is
+  'Como la de arriba, pero basta tener uno de la lista: para lo que es de dos módulos a la vez.';
+
+revoke execute on function public.lr_suite_tiene_modulo(text[]) from PUBLIC, anon;
+grant execute on function public.lr_suite_tiene_modulo(text[]) to authenticated, service_role;
+
 -- lr_suite_private_data es una tabla de clave y valor que comparten seis módulos: la clave dice de
 -- quién es cada fila. Vive aquí, y no en el archivo de la tabla, porque ese archivo está en dos
 -- sitios (security-hardening-2026-09.sql y proyecto-nuevo-2026-09.sql) y un mapa de permisos
 -- escrito dos veces es un mapa que algún día dirá dos cosas distintas.
 --
--- Devuelve null para la clave que no es de ningún módulo, y entonces la política se queda con la
--- puerta a secas. Es a propósito: una clave que no esté en esta lista sigue funcionando como hasta
--- hoy en vez de quedarse sin dueño y sin acceso.
-create or replace function public.lr_suite_private_data_modulo(p_clave text)
-returns text
+-- Devuelve una lista porque hay filas que dos pantallas necesitan de verdad, y null para la clave
+-- que no es de ningún módulo: entonces la política se queda con la puerta a secas. Eso último es a
+-- propósito, para que una clave que no esté en esta lista siga funcionando como hasta hoy en vez de
+-- quedarse sin dueño y sin acceso.
+create or replace function public.lr_suite_private_data_modulos(p_clave text)
+returns text[]
 language sql
 immutable
 set search_path = ''
@@ -214,24 +248,31 @@ as $clave$
   select case
     -- Pérdidas y Ganancias: la hoja, sus fuentes, la plantilla de indicadores comerciales que se
     -- sube en Excel y lo que sincroniza Meta Ads hacia el estado de resultados.
-    when p_clave in ('financial', 'financial-sources', 'commercial-indicators', 'meta-ads') then 'financial'
-    when p_clave = 'ads' then 'ads'
-    when p_clave = 'keywords' or p_clave like 'keywords:%' or p_clave like 'keywords-%' then 'keywords'
-    when p_clave like 'gasto-%' then 'gasto'
-    when p_clave like 'clientes-%' or p_clave like 'cliente-ingreso:%' then 'clientes'
+    when p_clave in ('financial', 'financial-sources', 'commercial-indicators', 'meta-ads')
+      then array['financial']
+    when p_clave = 'ads' then array['ads']
+    -- Los informes de palabras clave son de su módulo y además entran en el modelo de Pérdidas y
+    -- Ganancias (la inversión y las conversiones de Google del mes), así que los ven los dos.
+    when p_clave = 'keywords' or p_clave like 'keywords:%' or p_clave like 'keywords-%'
+      then array['keywords', 'financial']
+    -- Lo mismo con los informes de Nexus: son del panel de Gasto y son la inversión del mes en
+    -- Pérdidas y Ganancias. Acotarlos a «gasto» dejaba el informe financiero sin esas cifras y sin
+    -- un error que lo explicara.
+    when p_clave like 'gasto-%' then array['gasto', 'financial']
+    when p_clave like 'clientes-%' or p_clave like 'cliente-ingreso:%' then array['clientes']
     -- El CRM: sus plantillas, sus rubros, y las cotizaciones con la inversión del mes. Esa
     -- inversión parece de Pérdidas y Ganancias por el nombre, pero quien la lee y la escribe es la
     -- pantalla de cotizaciones del CRM (acrm-cotizaciones.js y los KPIs de leads).
-    when p_clave like 'acrm-%' or p_clave in ('quote-investments', 'quotes') then 'prospeccion'
+    when p_clave like 'acrm-%' or p_clave in ('quote-investments', 'quotes') then array['prospeccion']
     else null
   end;
 $clave$;
 
-comment on function public.lr_suite_private_data_modulo(text) is
-  'De qué módulo es cada clave de lr_suite_private_data; null si no es de ninguno y basta la puerta.';
+comment on function public.lr_suite_private_data_modulos(text) is
+  'De qué módulos es cada clave de lr_suite_private_data; null si no es de ninguno y basta la puerta.';
 
-revoke execute on function public.lr_suite_private_data_modulo(text) from PUBLIC, anon;
-grant execute on function public.lr_suite_private_data_modulo(text) to authenticated, service_role;
+revoke execute on function public.lr_suite_private_data_modulos(text) from PUBLIC, anon;
+grant execute on function public.lr_suite_private_data_modulos(text) to authenticated, service_role;
 
 -- is_lr_superadmin() nació en src/modules/control-roas/BBDD/superadmin.sql y era un alias de la
 -- puerta de la Suite, así que devolvía true para las dos cuentas. Queda apuntando al rol de verdad:

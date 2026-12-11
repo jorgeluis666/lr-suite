@@ -22,7 +22,7 @@ do $identidad$
 begin
   if to_regprocedure('public.is_lr_suite_pending_user()') is null
     or to_regprocedure('public.lr_suite_tiene_modulo(text)') is null
-    or to_regprocedure('public.lr_suite_private_data_modulo(text)') is null then
+    or to_regprocedure('public.lr_suite_private_data_modulos(text)') is null then
     raise exception 'Faltan las llaves de LR Suite. Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
   end if;
 end $identidad$;
@@ -131,7 +131,7 @@ create policy "allowed users can insert pending backups"
   on public.lr_suite_pending_backups for insert to authenticated
   with check (app_id = 'lr-suite-pending' and public.is_lr_suite_pending_user());
 
--- De quién es cada fila lo dice su clave: public.lr_suite_private_data_modulo() es ese mapa y
+-- De quién es cada fila lo dice su clave: public.lr_suite_private_data_modulos() es ese mapa y
 -- vive en src/modules/usuarios-claves/BBDD/perfiles.sql, porque estas tres políticas se crean en
 -- dos archivos (aquí y en el otro de esta carpeta) y un mapa de permisos escrito dos veces acaba
 -- diciendo dos cosas. Hasta el 10-12-2026 bastaba la puerta: cualquiera dado de alta en la Suite
@@ -144,8 +144,8 @@ create policy "lr suite users can read private data"
   using (
     public.is_lr_suite_pending_user()
     and (
-      public.lr_suite_private_data_modulo(key) is null
-      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulo(key))
+      public.lr_suite_private_data_modulos(key) is null
+      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulos(key))
     )
   );
 
@@ -154,8 +154,8 @@ create policy "lr suite users can insert private data"
   with check (
     public.is_lr_suite_pending_user()
     and (
-      public.lr_suite_private_data_modulo(key) is null
-      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulo(key))
+      public.lr_suite_private_data_modulos(key) is null
+      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulos(key))
     )
   );
 
@@ -164,15 +164,15 @@ create policy "lr suite users can update private data"
   using (
     public.is_lr_suite_pending_user()
     and (
-      public.lr_suite_private_data_modulo(key) is null
-      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulo(key))
+      public.lr_suite_private_data_modulos(key) is null
+      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulos(key))
     )
   )
   with check (
     public.is_lr_suite_pending_user()
     and (
-      public.lr_suite_private_data_modulo(key) is null
-      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulo(key))
+      public.lr_suite_private_data_modulos(key) is null
+      or public.lr_suite_tiene_modulo(public.lr_suite_private_data_modulos(key))
     )
   );
 

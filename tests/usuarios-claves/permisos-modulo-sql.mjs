@@ -106,7 +106,7 @@ await db.exec(`
 
   insert into public.lr_suite_cobranzas (nombre) values ('una deuda');
   insert into public.lr_suite_prospectos (empresa) values ('un prospecto');
-  insert into public.lr_suite_private_data (key) values ('financial'), ('keywords-status'), ('acrm-plantillas'), ('algo-sin-dueno');
+  insert into public.lr_suite_private_data (key) values ('financial'), ('keywords-status'), ('gasto-alertas'), ('acrm-plantillas'), ('algo-sin-dueno');
   insert into public.lr_suite_notificaciones (id) values ('alertas-gasto'), ('otro-aviso');
   insert into public.lr_acrm_contactos (telefono) values ('+51999999999');
 
@@ -118,6 +118,15 @@ await db.exec(`
   grant select on public.mc_leads to authenticated;
   insert into public.mc_leads (nombre) values ('un lead');
   create policy "lr suite users can read leads" on public.mc_leads for select to authenticated
+    using (public.is_lr_suite_pending_user());
+
+  -- Las conversaciones de WhatsApp, también con la política de antes. Son de la Agenda y son de la
+  -- bandeja del CRM: aquí se comprueba que la migración las deja en las dos manos y no en una.
+  create table public.lr_suite_agenda_conversaciones (wa_id text primary key, nombre text);
+  alter table public.lr_suite_agenda_conversaciones enable row level security;
+  grant select, update on public.lr_suite_agenda_conversaciones to authenticated;
+  insert into public.lr_suite_agenda_conversaciones (wa_id, nombre) values ('51999', 'Alguien');
+  create policy "agenda lee" on public.lr_suite_agenda_conversaciones for select to authenticated
     using (public.is_lr_suite_pending_user());
 `);
 
@@ -280,6 +289,13 @@ comprobar('la función del módulo ajeno la rechaza', Boolean(visto.error), JSON
 visto = await comoUsuario('select * from public.lr_agente_tenants');
 comprobar('sin «agentes» no ve el catálogo de clientes', !visto.error && visto.rows.length === 0, JSON.stringify(visto));
 
+visto = await comoUsuario('select * from public.lr_suite_agenda_conversaciones');
+comprobar(
+  'ni las conversaciones de WhatsApp, que no son de Cobranzas',
+  !visto.error && visto.rows.length === 0,
+  JSON.stringify(visto)
+);
+
 // ── La misma cuenta, con el módulo del CRM puesto y quitado ────────────────────────────────────
 const uid = await entrar('diegomachuca@limaretail.com');
 await db.query('insert into public.lr_pros_colaboradores (usuario_id, nombre) values ($1, $2) on conflict do nothing', [uid, 'Diego']);
@@ -298,6 +314,43 @@ visto = await comoUsuario('select * from public.lr_acrm_contactos');
 comprobar(
   'con el módulo puesto, el CRM vuelve a contestar',
   !visto.error && visto.rows.length === 1,
+  JSON.stringify(visto)
+);
+
+// Y con el CRM puesto ve las conversaciones aunque no tenga la Agenda: la bandeja de WhatsApp del
+// CRM las lee directamente, así que acotarlas a «agenda» la dejaba vacía y sin un error que lo
+// explicara. Es lo que encontró la revisión de este PR.
+visto = await comoUsuario('select * from public.lr_suite_agenda_conversaciones');
+comprobar(
+  'con el CRM, la bandeja de WhatsApp sigue llena sin tener la Agenda',
+  !visto.error && visto.rows.length === 1,
+  JSON.stringify(visto)
+);
+
+// ── Pérdidas y Ganancias y lo que lee de otros módulos ─────────────────────────────────────────
+// El informe financiero se alimenta de los informes de Nexus (del panel de Gasto) y de los de
+// palabras clave. Si fueran exclusivos de esos módulos, el informe saldría sin la inversión del mes
+// a quien tuviera «financial» y no los otros dos, y tampoco con un error que lo explicara.
+await db.query(
+  "insert into public.lr_suite_perfiles (email, nombre, rol, modulos, orden) values ('conta@limaretail.com','Conta','usuario',array['financial'],4) on conflict (email) do update set modulos = array['financial']"
+);
+await entrar('conta@limaretail.com');
+visto = await comoUsuario('select key from public.lr_suite_private_data order by key');
+comprobar(
+  'con «financial» entran también los informes de Nexus y de palabras clave',
+  !visto.error
+    && visto.rows.map((fila) => fila.key).join(',') === 'algo-sin-dueno,financial,gasto-alertas,keywords-status',
+  JSON.stringify(visto)
+);
+
+// Al revés también: quien tiene Gasto ve lo suyo y no la hoja de P&G.
+await db.query(
+  "update public.lr_suite_perfiles set modulos = array['gasto'] where email = 'conta@limaretail.com'"
+);
+visto = await comoUsuario('select key from public.lr_suite_private_data order by key');
+comprobar(
+  'y al contrario: con «gasto» están sus informes pero no la hoja de Pérdidas y Ganancias',
+  !visto.error && visto.rows.map((fila) => fila.key).join(',') === 'algo-sin-dueno,gasto-alertas',
   JSON.stringify(visto)
 );
 
@@ -321,7 +374,7 @@ await db.query("update public.lr_suite_perfiles set modulos = '{}' where email =
 visto = await comoUsuario('select key from public.lr_suite_private_data order by key');
 comprobar(
   'y ni con la lista vacía se queda fuera: manda el rol',
-  !visto.error && visto.rows.length === 4,
+  !visto.error && visto.rows.length === 5,
   JSON.stringify(visto)
 );
 visto = await comoUsuario('select public.sync_lr_suite_financial()');
@@ -332,7 +385,8 @@ await db.query(
   "insert into public.lr_suite_perfiles (email, nombre, rol, modulos, orden) values ('nueva@limaretail.com','Nueva','usuario','{}',3) on conflict (email) do update set modulos = '{}'"
 );
 await entrar('nueva@limaretail.com');
-for (const tabla of ['lr_suite_cobranzas', 'lr_suite_prospectos', 'lr_acrm_contactos', 'lr_agente_tenants', 'mc_leads']) {
+for (const tabla of ['lr_suite_cobranzas', 'lr_suite_prospectos', 'lr_acrm_contactos', 'lr_agente_tenants',
+  'mc_leads', 'lr_suite_agenda_conversaciones']) {
   visto = await comoUsuario(`select * from public.${tabla}`);
   comprobar(`con modulos = '{}' no ve ${tabla}`, !visto.error && visto.rows.length === 0, JSON.stringify(visto));
 }
