@@ -23,7 +23,18 @@ export function db(): SupabaseClient {
 }
 
 export type Nivel = "info" | "error";
-export type Origen = "webhook" | "claude" | "validacion" | "calendar" | "panel";
+// Los siete tienen que estar también en el CHECK de lr_suite_agenda_log.origen: si aquí aparece
+// uno que la base no acepta, el insert falla, el catch de anotar() se lo come y ese apunte no se
+// escribe nunca —fue lo que pasó con `datos` y `voz`, que estaban en el código y no en la base—.
+// tests/acrm/agenda-log-origenes.mjs compara esta lista con el SQL y con las llamadas reales.
+export type Origen =
+  | "webhook"
+  | "claude"
+  | "validacion"
+  | "calendar"
+  | "panel"
+  | "datos"
+  | "voz";
 
 // La bitácora alimenta la tira de estado del módulo. Si falla no se interrumpe la conversación:
 // un bot que deja de contestar porque no pudo escribir su log es peor que un log incompleto.

@@ -235,12 +235,26 @@ create index if not exists lr_suite_agenda_solicitudes_abiertas_idx
 create table if not exists public.lr_suite_agenda_log (
   id bigserial primary key,
   nivel text not null default 'info' check (nivel in ('info', 'error')),
-  origen text not null check (origen in ('webhook', 'claude', 'validacion', 'calendar', 'panel')),
+  origen text not null constraint lr_suite_agenda_log_origen_check
+    check (origen in ('webhook', 'claude', 'validacion', 'calendar', 'panel', 'datos', 'voz')),
   evento text not null,
   wa_id text,
   detalle jsonb not null default '{}'::jsonb,
   creado_at timestamptz not null default now()
 );
+
+-- Migración para una instalación anterior del módulo: la bitácora nació con cinco orígenes y el
+-- motor escribe siete. `voz` (transcribir una nota de voz) y `datos` (leer los ejemplos de
+-- criterio) llegaron después y nadie amplió la restricción, así que la base rechazaba esos cinco
+-- apuntes; como anotar() se traga el error a propósito —un bot que deja de contestar porque no
+-- pudo escribir su log es peor que un log incompleto—, no se escribieron nunca y nadie se enteró.
+-- Faltaban justo los de cuando algo falla, que es cuando se va a mirar la bitácora.
+alter table public.lr_suite_agenda_log
+  drop constraint if exists lr_suite_agenda_log_origen_check;
+
+alter table public.lr_suite_agenda_log
+  add constraint lr_suite_agenda_log_origen_check
+  check (origen in ('webhook', 'claude', 'validacion', 'calendar', 'panel', 'datos', 'voz'));
 
 create index if not exists lr_suite_agenda_log_creado_idx
   on public.lr_suite_agenda_log(creado_at desc);
