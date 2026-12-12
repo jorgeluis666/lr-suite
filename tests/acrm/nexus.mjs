@@ -38,6 +38,10 @@ await db.exec(readFileSync('../../supabase/migrations/20261127090000_acrm_nexus.
 assert.equal((await db.query(`SELECT clave FROM public.lr_suite_notificaciones_claves WHERE id='acrm-ingesta'`)).rows[0].clave,
   clave, 'repetir la migración no cambia la clave de ingesta');
 assert.equal(clave.length, 64, 'la clave son dos uuid sin guiones');
+// La del canal PowerKpi va después de la que re-aplicamos arriba, y también se puede repetir.
+for (let i = 0; i < 2; i++) await db.exec(readFileSync('../../supabase/migrations/20261211120000_acrm_powerkpi.sql', 'utf8'));
+assert.equal((await db.query(`SELECT clave FROM public.lr_suite_notificaciones_claves WHERE id='acrm-ingesta'`)).rows[0].clave,
+  clave, 'ni la migración del canal PowerKpi cambia la clave');
 
 // Nexus llama con la clave publicable, igual que en la ingesta del gasto: el rol es anon.
 await db.exec('RESET ROLE; SET ROLE anon;');
@@ -128,13 +132,27 @@ assert.deepEqual([conocida.clave, conocida.canal, conocida.nuevo], ['ads:carla.p
 assert.equal((await captura('ads:carla.pe')).consulta, 'Pidió la auditoría de Google Ads.');
 assert.equal(await contar(`SELECT count(*)::int AS n FROM public.lr_acrm_capturas WHERE clave LIKE 'nx:%'`), 2);
 
-// ── El marcador cuenta los seis canales ────────────────────────────────────
+// ── Power KPI: el séptimo canal ────────────────────────────────────────────
+await db.exec('RESET ROLE; SET ROLE anon;');
+const kpi = await llamar({origen: 'powerkpi', nombre: 'Dora Quispe', correo: 'Dora@Example.test',
+  empresa: 'Dora SAC', consulta: 'Creó el tablero /dora-sac en Power KPI.'});
+assert.deepEqual([kpi.ok, kpi.clave, kpi.canal, kpi.nuevo], [true, 'nx:dora@example.test', 'nexus_powerkpi', true]);
+assert.equal((await captura('nx:dora@example.test')).etapa, 'nuevo', 'entra en «Sin tocar»');
+// Quien ya estaba en el ACRM por el demo de Lima Retail y luego crea un tablero en Power KPI es el
+// mismo lead: su canal no cambia y la visita nueva se añade a su ficha.
+const ya = await llamar({origen: 'powerkpi', nombre: 'Ana Torres', correo: 'ana@example.test',
+  consulta: 'Creó el tablero /ana en Power KPI.'});
+assert.deepEqual([ya.clave, ya.canal, ya.nuevo], ['nx:ana@example.test', 'nexus_demo', false]);
+assert.match((await captura('nx:ana@example.test')).consulta, /Creó el tablero \/ana en Power KPI\./);
+await assert.rejects(llamar({origen: 'power', correo: 'x@example.test'}), /demo, auditoria o powerkpi/);
+
+// ── El marcador cuenta los siete canales ────────────────────────────────────
 await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claim.sub','${uid(1)}',false); SET ROLE authenticated;`);
 const marcador = (await db.query(`SELECT public.lr_acrm_marcador(date_trunc('month',now())::date) AS r`)).rows[0].r;
 assert.deepEqual(marcador.canales.map((c) => c.canal).sort(),
-  ['ads_library', 'directo', 'linkedin', 'meta_whatsapp', 'nexus_auditoria', 'nexus_demo'],
-  'los dos canales nuevos tienen su fila en el marcador del mes');
+  ['ads_library', 'directo', 'linkedin', 'meta_whatsapp', 'nexus_auditoria', 'nexus_demo', 'nexus_powerkpi'],
+  'los tres canales de Nexus tienen su fila en el marcador del mes');
 assert.equal(marcador.canales.find((c) => c.canal === 'nexus_demo').sin_tocar, 1);
 
-console.log('PASS: clave de ingesta, validación, alta del demo y de la auditoría, una persona un lead, lo corregido a mano, el lead que ya estaba y el marcador de seis canales.');
+console.log('PASS: clave de ingesta, validación, alta del demo y de la auditoría, una persona un lead, lo corregido a mano, el lead que ya estaba y el canal PowerKpi y el marcador de siete canales.');
 await db.close();
