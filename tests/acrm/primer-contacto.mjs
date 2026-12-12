@@ -200,6 +200,26 @@ assert.equal((await cola()).find((d) => d.nombre === 'Dos').estado, 'aprobado', 
 const pend = await (async () => { await comoServicio(); const x = (await db.query('SELECT public.lr_acrm_primer_contacto_pendientes() AS r')).rows[0].r; await db.exec('RESET ROLE;'); return x; })();
 assert.deepEqual(pend, {activo: true, esperando: 1, enviados_hoy: 2, tope_diario: 2}, 'las cifras, sin teléfonos');
 
+// ── La etiqueta de origen: demo o tablero, dentro del canal PowerKpi ──────
+const sub = async (c) => (await q(`SELECT canal,subcanal FROM public.lr_acrm_capturas WHERE clave=$1`, [c]))[0];
+assert.deepEqual(await sub('nx:ana@example.test'), {canal: 'nexus_powerkpi', subcanal: ''}, 'sin etiqueta no se inventa una');
+let t = await registrar({origen: 'powerkpi', nombre: 'Tina Demo', correo: 'tina@example.test', etiqueta: 'demo'});
+assert.equal((await sub(t.clave)).subcanal, 'demo', 'quien vio el demo queda como «demo»');
+t = await registrar({origen: 'powerkpi', nombre: 'Tina Demo', correo: 'tina@example.test', etiqueta: 'tablero', empresa: 'Tina SAC'});
+assert.equal((await sub(t.clave)).subcanal, 'tablero', 'al crear su tablero pasa a «tablero»');
+t = await registrar({origen: 'powerkpi', nombre: 'Tina Demo', correo: 'tina@example.test', etiqueta: 'demo'});
+assert.equal((await sub(t.clave)).subcanal, 'tablero', 'y no vuelve a «demo» aunque reaparezca por el formulario');
+t = await registrar({origen: 'powerkpi', nombre: 'Raro', correo: 'raro@example.test', etiqueta: 'inventada'});
+assert.equal((await sub(t.clave)).subcanal, '', 'una etiqueta que no es de las dos se ignora');
+t = await registrar({origen: 'powerkpi', nombre: 'Marta Díaz', correo: 'marta@example.test', etiqueta: 'tablero'});
+assert.deepEqual(await sub(t.clave), {canal: 'linkedin', subcanal: ''}, 'quien es de otro canal no se etiqueta como PowerKpi');
+t = await registrar({origen: 'demo', nombre: 'Del Demo 2', correo: 'demo2@example.test', etiqueta: 'demo'});
+assert.equal((await sub(t.clave)).subcanal, '', 'fuera del canal PowerKpi la etiqueta no se guarda');
+await comoAnon();
+await assert.rejects(db.query(`UPDATE public.lr_acrm_capturas SET subcanal='demo'`), /permission denied/i);
+await db.exec('RESET ROLE;');
+await assert.rejects(q(`UPDATE public.lr_acrm_capturas SET subcanal='otra'`), /subcanal_check/, 'la base solo admite las dos');
+
 // ── Quién puede qué ───────────────────────────────────────────────────────
 await comoAnon();
 await assert.rejects(db.query('SELECT public.lr_acrm_primer_contacto_siguiente()'), /permission denied/i,

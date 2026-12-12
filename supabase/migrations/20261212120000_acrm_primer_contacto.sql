@@ -25,6 +25,12 @@
 -- una segunda ficha «directo» de la misma persona. Quien ya estaba en el ACRM —por correo o por
 -- teléfono— conserva su ficha y su canal, como siempre.
 --
+-- Y una etiqueta de origen dentro del canal PowerKpi: `subcanal`, 'demo' para quien solo vio el
+-- tablero de demostración y 'tablero' para quien ya creó el suyo. Nexus la manda con cada lead
+-- (`etiqueta`) y el CRM la muestra junto al origen («PowerKpi · Demo»). No es una de las etiquetas
+-- de estado de 20261201160000, que son una por lead y las mueven reglas de envío: esto es de dónde
+-- viene la persona, y 'tablero' nunca vuelve a 'demo' (quien creó un tablero ya vio el demo).
+--
 -- Lo que NO hace: no envía nada por sí misma. El envío lo hace la Edge Function acrm-primer-contacto,
 -- que dispara pg_cron (20261212121000). Esta migración solo prepara la cola.
 --
@@ -48,6 +54,13 @@ BEGIN
   RAISE EXCEPTION 'Falta el bot de WhatsApp del ACRM. Esta migración va después de 20261110090000.';
  END IF;
 END $requisitos$;
+
+-- ── 0. El subcanal ─────────────────────────────────────────────────────────
+ALTER TABLE public.lr_acrm_capturas
+ ADD COLUMN IF NOT EXISTS subcanal text NOT NULL DEFAULT '';
+ALTER TABLE public.lr_acrm_capturas DROP CONSTRAINT IF EXISTS lr_acrm_capturas_subcanal_check;
+ALTER TABLE public.lr_acrm_capturas ADD CONSTRAINT lr_acrm_capturas_subcanal_check
+ CHECK (subcanal IN ('','demo','tablero'));
 
 -- ── 1. La evidencia del consentimiento ─────────────────────────────────────
 ALTER TABLE public.lr_acrm_tanda_destinos
@@ -109,7 +122,7 @@ CREATE OR REPLACE FUNCTION private.lr_acrm_nexus_captura(p_datos jsonb) RETURNS 
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
 DECLARE v_canal text; v_correo text; v_nombre text; v_empresa text; v_consulta text;
  v_web text; v_clave text; v_existe boolean; v_tel text; v_pid text; v_consiente boolean;
- v_pila text; v_tanda uuid; v_cola boolean := false; v_n int;
+ v_pila text; v_tanda uuid; v_cola boolean := false; v_n int; v_sub text;
 BEGIN
  v_canal:=CASE lower(btrim(coalesce(p_datos->>'origen','')))
   WHEN 'demo' THEN 'nexus_demo' WHEN 'auditoria' THEN 'nexus_auditoria'
@@ -129,6 +142,8 @@ BEGIN
  v_web:=left(v_web,300);
  v_tel:=private.lr_acrm_tel(p_datos->>'telefono');
  v_consiente:=lower(btrim(coalesce(p_datos->>'consentimiento_whatsapp',''))) IN ('true','t','1','si','sí');
+ v_sub:=lower(btrim(coalesce(p_datos->>'etiqueta','')));
+ IF v_sub NOT IN ('demo','tablero') THEN v_sub:=''; END IF;
 
  -- Si ese correo ya está en el ACRM, el lead es ese: no se crea otro. La más antigua manda, para
  -- que dos llamadas seguidas no elijan filas distintas.
@@ -160,6 +175,13 @@ BEGIN
   web=CASE WHEN lr_acrm_capturas.web='' THEN excluded.web ELSE lr_acrm_capturas.web END,
   correo=CASE WHEN lr_acrm_capturas.correo='' THEN excluded.correo ELSE lr_acrm_capturas.correo END,
   telefono=CASE WHEN coalesce(lr_acrm_capturas.telefono,'')='' THEN excluded.telefono ELSE lr_acrm_capturas.telefono END;
+
+ -- La etiqueta de origen, solo en el canal PowerKpi (un lead de LinkedIn que además crea un tablero
+ -- sigue siendo de LinkedIn y no se etiqueta). 'tablero' gana y no se deshace; 'demo' solo rellena.
+ IF v_sub<>'' THEN
+  UPDATE public.lr_acrm_capturas SET subcanal=CASE WHEN v_sub='tablero' OR subcanal='' THEN v_sub ELSE subcanal END
+   WHERE clave=v_clave AND canal='nexus_powerkpi';
+ END IF;
 
  -- La cola del primer mensaje. Solo el origen Power KPI, solo con teléfono, solo con la casilla
  -- marcada y solo con un nombre al que saludar: Meta no acepta una variable vacía, y un correo no es

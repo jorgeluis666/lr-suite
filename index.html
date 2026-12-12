@@ -32205,9 +32205,11 @@
         return `<select class="quote-status-select" data-lead-contactado-por="${escapeHtml(lead.captura)}" aria-label="Contactado por: ${escapeHtml(lead.nombre)}" ${miembros.length ? "" : "disabled"}><option value="">${sinPersona}</option>${lead.contactadoPor && !miembros.some(m => m.usuario_id === lead.contactadoPor) ? `<option value="${escapeHtml(lead.contactadoPor)}" selected>Usuario no disponible</option>` : ""}${miembros.map(m => `<option value="${escapeHtml(m.usuario_id)}" ${m.usuario_id === lead.contactadoPor ? "selected" : ""}>${escapeHtml(m.nombre)}</option>`).join("")}</select>`;
       }
 
-      function acrmOrigenHtml(canal) {
+      function acrmOrigenHtml(canal, subcanal) {
         const texto = { linkedin: "LinkedIn", meta_whatsapp: "Meta Ads / WhatsApp", directo: "Directo", ads_library: "Ads Library", nexus_demo: "Tablero demo", nexus_auditoria: "Auditoría Google Ads", nexus_powerkpi: "PowerKpi" }[canal] || canal || "—";
-        return `<span class="acrm-origen ${escapeHtml(canal || "")}">${canal === "linkedin" ? '<b aria-hidden="true">in</b>' : ""}${escapeHtml(texto)}</span>`;
+        // Dentro de PowerKpi, de dónde viene: quien vio el demo o quien ya creó un tablero.
+        const sub = canal === "nexus_powerkpi" ? { demo: " · Demo", tablero: " · Tablero" }[subcanal] || "" : "";
+        return `<span class="acrm-origen ${escapeHtml(canal || "")}">${canal === "linkedin" ? '<b aria-hidden="true">in</b>' : ""}${escapeHtml(texto + sub)}</span>`;
       }
 
       function acrmFechaHora(valor) {
@@ -32253,7 +32255,7 @@
         const claseEtapa = { ganado: "approved", cotizado: "review", respondio: "review", perdido: "lost" }[lead.etapa] || "";
         return `
           <tr data-lead="${escapeHtml(lead.captura)}" class="${acrmLeads.abierto === lead.captura ? "acrm-lead-activo" : ""}">
-            <td>${acrmOrigenHtml(lead.canal)}${acrmImportadoHtml(lead)}</td>
+            <td>${acrmOrigenHtml(lead.canal, lead.subcanal)}${acrmImportadoHtml(lead)}</td>
             <td class="quote-service">
               <div class="quote-client" title="${escapeHtml(quote?.cliente || lead.nombre || "Sin nombre")}">${escapeHtml(quote?.cliente || lead.nombre || "Sin nombre")}${acrmCompartidoHtml(lead)}</div>
               ${contacto ? `<div class="small">${escapeHtml(contacto)}</div>` : ""}
@@ -32508,7 +32510,7 @@
                       lead, igual que pasa con el teléfono. Sin cotización se enseña el del lead, que
                       es lo que trae la hoja de prospección (migración 20261126120000). */ ""}
                 ${fila("Email", quote?.emailContacto ? escapeHtml(quote.emailContacto) : acrmDatoHtml(lead, "correo"))}
-                ${fila("Canal de origen", `${acrmOrigenHtml(lead.canal)}${acrmImportadoHtml(lead)}`)}
+                ${fila("Canal de origen", `${acrmOrigenHtml(lead.canal, lead.subcanal)}${acrmImportadoHtml(lead)}`)}
                 ${fila("Servicio de interés", escapeHtml(servicio))}
                 ${fila("Etapa", escapeHtml(texto[lead.etapa] || lead.etapa))}
                 ${fila("Próxima acción", lead.proxima ? `${escapeHtml(lead.proxima.accion)}<br><span class="small muted">${escapeHtml(acrmFechaHora(lead.proxima.vence_en))}</span>` : "")}
