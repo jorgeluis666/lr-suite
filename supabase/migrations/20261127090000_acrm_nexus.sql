@@ -195,11 +195,13 @@ COMMIT;
 NOTIFY pgrst, 'reload schema';
 
 -- ── 6. La clave para Nexus ─────────────────────────────────────────────────
--- Va al bloque `lr_suite` de `config/local.php` de Nexus, como `acrm_key`. No la dejes en el
--- historial de un SQL Editor compartido más tiempo del necesario.
-SELECT clave AS clave_para_nexus
-FROM public.lr_suite_notificaciones_claves
-WHERE id = 'acrm-ingesta';
+-- Va al bloque `lr_suite` de `config/local.php` de Nexus, como `acrm_key`.
+-- Esta migración NO la devuelve: el workflow «Aplicar una migración» vuelca la respuesta al log de
+-- Actions y el repositorio es público. Léela tú en el editor SQL de Supabase, a mano:
+--
+--   SELECT clave FROM public.lr_suite_notificaciones_claves WHERE id = 'acrm-ingesta';
+--
+-- No la dejes en el historial de un SQL Editor compartido más tiempo del necesario.
 
 -- Una prueba de extremo a extremo con la clave de arriba, y cómo dejarlo como estaba:
 --
