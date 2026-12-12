@@ -21690,6 +21690,15 @@
           return;
         }
 
+        const mdButton = target.closest("[data-download-task-md]");
+        if (mdButton) {
+          event.preventDefault();
+          event.stopPropagation();
+          event.stopImmediatePropagation();
+          downloadPendingTaskMarkdown(mdButton.dataset.downloadTaskMd);
+          return;
+        }
+
         const copyButton = target.closest("[data-copy-task]");
         if (copyButton) {
           event.preventDefault();
@@ -24796,6 +24805,74 @@
       // Copiar un tablero: el duplicado nace justo debajo del original, en su mismo
       // grupo y color, con las tareas internas otra vez pendientes. El cronometro no
       // se copia porque el tiempo vive aparte, por id, asi que arranca en cero.
+      // Descarga un pendiente completo en Markdown: título, datos del tablero, cada tarea
+      // interna (con su responsable, fechas, enlaces y seguimientos) y su lista de hitos.
+      // Siempre exporta TODAS las tareas, aunque el filtro de «Responsable» esté puesto.
+      function pendingTaskToMarkdown(task) {
+        const text = (value) => String(value ?? "").replace(/\s*\n\s*/g, " ").trim();
+        const lines = [`# ${text(task[0]) || "Pendiente"}`, ""];
+        const meta = [
+          ["Responsable", task[1]],
+          ["Estado", task[3]],
+          ["Prioridad", task[4]],
+          ["Inicio", taskDateInputValue(task[5])],
+          ["Fin", taskDateInputValue(task[2])]
+        ].filter(([, value]) => text(value));
+        meta.forEach(([label, value]) => lines.push(`- **${label}:** ${text(value)}`));
+        const subtasks = pendingSubtasks(task);
+        const done = subtasks.filter((subtask) => normalizeText(subtask.status) === "completado").length;
+        lines.push("", `## Tareas (${done}/${subtasks.length})`, "");
+        const writeSubtask = (subtask, indent) => {
+          const isDone = normalizeText(subtask.status) === "completado";
+          const range = subtaskDateRangeLabel(subtask);
+          const details = [subtask.owner, range, isDone ? "" : subtask.status !== "Pendiente" ? subtask.status : ""]
+            .map(text)
+            .filter(Boolean);
+          const pad = "  ".repeat(indent);
+          lines.push(`${pad}- [${isDone ? "x" : " "}] ${text(subtask.title)}${details.length ? ` — ${details.join(" · ")}` : ""}`);
+          subtaskLinks(subtask).forEach((link) => lines.push(`${pad}  - [${text(link.label) || link.url}](${link.url})`));
+          const checklist = subtaskChecklist(subtask);
+          if (checklist.length) {
+            lines.push(`${pad}  - Lista (${subtaskChecklistDoneCount(subtask)}/${checklist.length}):`);
+            checklist.forEach((item) => {
+              lines.push(`${pad}    - [${item.done ? "x" : " "}] ${text(item.title)}`);
+              subtaskChecklistItemLinks(item).forEach((link) =>
+                lines.push(`${pad}      - [${text(link.label) || link.url}](${link.url})`)
+              );
+            });
+          }
+        };
+        if (!subtasks.length) lines.push("_Sin tareas internas._");
+        pendingSubtaskBlocks(subtasks).forEach((block) => {
+          writeSubtask(block.subtask, 0);
+          block.followUps.forEach((followUp) => writeSubtask(followUp, 1));
+        });
+        return lines.join("\n") + "\n";
+      }
+
+      function downloadPendingTaskMarkdown(id) {
+        const { task } = findPendingTaskById(id);
+        if (!task) return false;
+        const slug =
+          String(task[0] || "pendiente")
+            .normalize("NFD")
+            .replace(/[̀-ͯ]/g, "")
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "")
+            .slice(0, 60) || "pendiente";
+        const blob = new Blob([pendingTaskToMarkdown(task)], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `${slug}.md`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        return true;
+      }
+
       function duplicatePendingTask(id) {
         const { task, taskIndex } = findPendingTaskById(id);
         if (!task || taskIndex < 0) return false;
@@ -26294,6 +26371,7 @@
                               <div class="task-main">
                                 <div class="task-title-row">
                                   <h2 class="editable-field" ${lockedByOther ? "" : `data-editable-task data-index="${taskIndex}" data-field="0" title="Doble clic o Enter para editar"`}>${escapeHtml(task[0])}</h2>
+                                  <button class="task-copy" type="button" data-download-task-md="${safeId}" title="Descargar este pendiente con todas sus tareas y listas en Markdown (.md)" aria-label="Descargar pendiente en Markdown">${icons.download}</button>
                                   ${lockedByOther ? "" : `<button class="task-copy" type="button" data-copy-task="${safeId}" title="Copiar este tablero con sus tareas" aria-label="Copiar este tablero">${icons.copy}</button>`}
                                   ${lockedByOther ? "" : `<button class="task-copy task-agente" type="button" data-agente-tarea="${safeId}" title="Que el agente IA resuelva este pendiente, tarea por tarea" aria-label="Resolver este pendiente con el agente IA">${icons.chat}</button>`}
                                   ${lockedByOther || viewFixed ? "" : pendingTaskListButtonHtml(task, id)}
