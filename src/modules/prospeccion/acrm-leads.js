@@ -559,6 +559,33 @@ function prospectosDeTexto(texto){
  return {campos:TITULOS.filter(c=>[...columnas.values()].includes(c)),filas,avisos};
 }
 
+// Buscador del formulario «Nueva cotización»: nombre, empresa, teléfono o URL de LinkedIn. Va
+// contra la captura (que es la fila del lead) y no contra el embudo, así que no depende de la
+// etapa. Si la base no tiene aún las columnas empresa o teléfono (42703), se busca con las que haya.
+async function buscarParaCotizar(client,texto,{limite=8}={}){
+ const t=String(texto||'').trim();
+ if(t.length<2)return [];
+ const perfil=perfilLinkedin(t);
+ const digitos=t.replace(/\D/g,'');
+ // Todo lo que va dentro de .or() se escapa: una coma o un paréntesis lo rompería.
+ const lit=v=>String(v).replace(/[\\%_]/g,m=>'\\'+m).replace(/[,()"]/g,' ');
+ const filtros=n=>{
+  if(perfil)return [`clave.eq.li:${lit(perfil)}`];
+  const f=[`nombre.ilike.%${lit(t)}%`];
+  if(n>=1)f.push(`empresa.ilike.%${lit(t)}%`);
+  if(n>=2&&digitos.length>=5)f.push(`telefono.ilike.%${digitos}%`,`clave.ilike.%${digitos}%`);
+  return f;
+ };
+ let r;
+ for(const n of [2,1,0]){
+  const cols='clave,canal,nombre,capturado_en'+(n>=1?',empresa':'')+(n>=2?',telefono':'');
+  r=await client.from('lr_acrm_capturas').select(cols).or(filtros(n).join(',')).order('capturado_en',{ascending:false}).limit(Math.max(1,Math.min(20,limite)));
+  if(!r.error||!/42703|column/i.test(String(r.error.code||'')+' '+String(r.error.message||'')))break;
+ }
+ if(r.error)throw fallo(r.error);
+ return (r.data||[]).map(c=>({captura:c.clave,canal:c.canal||'',nombre:c.nombre||'',empresa:c.empresa||'',telefono:c.telefono||telefonoDe(c.clave),linkedin:linkedinDe(c.clave)}));
+}
+
 // El alta de uno. La función de la base decide la clave: 'li:<perfil>' si se conoce su LinkedIn
 // (así la ficha enseña el enlace y un Connections.csv posterior no lo duplica) y 'ads:<dominio>' si
 // todavía no hay persona. Lo que ya existe conserva su canal y solo rellena sus huecos.
@@ -622,5 +649,5 @@ async function equipo(client){
  return r.data||[];
 }
 
-window.LRACRMLeads={pagina,resumen,conteos,uno,detalle,hilo,cambiarEtapa,guardarDatos,prospectosDeTexto,crearProspecto,importarProspectos,hojaEstado,hojaSincronizar,guardarContactadoPor,devolverSinTocar,sePuedeDevolver,registrarContacto,programar,completarAccion,reprogramar,contactar,colaLinkedin,registrarEnvioLinkedin,equipo,crearHito,editarHito,cumplirHito,CANALES_HITO,botEstado,botControl,botTablero,BOT_FASE,esLeadWhatsapp,perfilLinkedin,waDe,claveWhatsapp,chatWhatsapp,etapasPosibles,telefonoDe,linkedinDe,ETAPAS,ETAPA_TEXTO,CANALES,POR_PAGINA};
+window.LRACRMLeads={buscarParaCotizar,pagina,resumen,conteos,uno,detalle,hilo,cambiarEtapa,guardarDatos,prospectosDeTexto,crearProspecto,importarProspectos,hojaEstado,hojaSincronizar,guardarContactadoPor,devolverSinTocar,sePuedeDevolver,registrarContacto,programar,completarAccion,reprogramar,contactar,colaLinkedin,registrarEnvioLinkedin,equipo,crearHito,editarHito,cumplirHito,CANALES_HITO,botEstado,botControl,botTablero,BOT_FASE,esLeadWhatsapp,perfilLinkedin,waDe,claveWhatsapp,chatWhatsapp,etapasPosibles,telefonoDe,linkedinDe,ETAPAS,ETAPA_TEXTO,CANALES,POR_PAGINA};
 })();

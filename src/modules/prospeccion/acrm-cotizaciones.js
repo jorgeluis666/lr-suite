@@ -40,6 +40,8 @@ function desdeFila(f){
   cantidadContactos:f.cantidad_contactos==null?hechos:Number(f.cantidad_contactos)||0,
   contactos:(Array.isArray(f.contactos)?f.contactos:[]).map((c,i)=>[c?.tipo||'otro',c?.fecha||'',Number(c?.orden)||i+1,c?.nota||'']),
   archivoUrl:f.archivo_url||null,archivoTipo:f.archivo_tipo||null,
+  // Fecha puesta a mano para el toque que toca (20261212150000); vacía = la que da la cadencia.
+  proximoSeguimiento:f.proximo_seguimiento?String(f.proximo_seguimiento).slice(0,10):'',
   desglose:Array.isArray(f.desglose)?f.desglose:[],
   version:f.version,actualizadoEn:f.actualizado_en||''
  };
@@ -104,6 +106,57 @@ async function guardarUna(client,q){
 const guardar=(client,q)=>enCola(()=>guardarUna(client,q));
 const toque=(client,id,hechos)=>enCola(()=>rpc(client,'cotizacion_toque',{id,hechos:Math.max(0,Math.min(8,Math.round(Number(hechos)||0)))}));
 
+// ── El archivo de la cotización ────────────────────────────────────────────
+// Vive en el bucket privado «cotizaciones» (migración 20261212140000). En archivo_url se guarda la
+// RUTA dentro del bucket, nunca una URL firmada, que caduca. Lo que ya estaba guardado como enlace
+// (http…) se sigue abriendo tal cual.
+const BUCKET='cotizaciones';
+const TOPE_BYTES=10*1024*1024;
+const TIPOS_ARCHIVO={'application/pdf':'pdf','image/png':'png','image/jpeg':'jpg','image/webp':'webp'};
+const esRuta=v=>Boolean(v)&&!/^https?:\/\//i.test(String(v));
+const limpiarNombre=n=>String(n||'cotizacion').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9._-]+/g,'_').replace(/^_+|_+$/g,'').slice(-80)||'cotizacion';
+function validarArchivo(f){
+ if(!f)return 'Falta el archivo.';
+ if(!TIPOS_ARCHIVO[f.type])return 'El archivo debe ser un PDF o una imagen (PNG, JPG o WebP).';
+ if(f.size>TOPE_BYTES)return 'El archivo pesa más de 10 MB.';
+ if(!f.size)return 'El archivo está vacío.';
+ return '';
+}
+// Sube el archivo y devuelve los campos que se guardan con la cotización.
+async function subirArchivo(client,id,file){
+ const motivo=validarArchivo(file);
+ if(motivo)throw new Error(motivo);
+ const ruta=`${String(id).replace(/[^A-Za-z0-9_-]/g,'_')}/${Date.now().toString(36)}-${limpiarNombre(file.name)}`;
+ const r=await client.storage.from(BUCKET).upload(ruta,file,{contentType:file.type,upsert:false});
+ if(r.error)throw fallo(/bucket not found/i.test(r.error.message||'')?{message:'Subir archivos necesita la migración 20261212140000_cotizaciones_archivos.sql aplicada en Supabase'}:r.error);
+ return {archivoUrl:ruta,archivoTipo:'file'};
+}
+// El nombre que ve la persona: sin la carpeta ni el prefijo que lleva la ruta del bucket.
+function nombreArchivo(q){
+ const v=String(q?.archivoUrl||'');
+ if(!v)return '';
+ if(esRuta(v))return v.split('/').pop().replace(/^[a-z0-9]+-/,'')||'cotizacion';
+ try{return decodeURIComponent(new URL(v).pathname.split('/').pop())||new URL(v).hostname;}catch{return 'enlace';}
+}
+// Al reemplazar un archivo el anterior sobra. Si el borrado falla no pasa nada: queda huérfano, no roto.
+async function quitarArchivo(client,ruta){
+ if(!esRuta(ruta))return false;
+ try{const r=await client.storage.from(BUCKET).remove([ruta]);return !r.error;}catch{return false;}
+}
+// La fecha del toque que toca; null vuelve a la que da la cadencia.
+async function cambiarProximo(client,id,fecha){
+ const r=await client.rpc('lr_acrm_cotizacion_proximo',{p_id:String(id),p_fecha:fecha||null});
+ if(r.error)throw fallo(faltaFuncion(r.error)||/lr_acrm_cotizacion_proximo/i.test(String(r.error.message||''))?{message:'Cambiar el próximo seguimiento necesita la migración 20261212150000_acrm_cotizacion_proximo_seguimiento.sql aplicada en Supabase'}:r.error);
+}
+// Enlace para abrir el archivo: firmado y de corta vida si está en el bucket.
+async function urlArchivo(client,q,{descargar=false}={}){
+ if(!q?.archivoUrl)return '';
+ if(!esRuta(q.archivoUrl))return /^https?:\/\//i.test(q.archivoUrl)?q.archivoUrl:'';
+ const r=await client.storage.from(BUCKET).createSignedUrl(q.archivoUrl,300,descargar?{download:nombreArchivo(q)}:undefined);
+ if(r.error)throw fallo(r.error);
+ return r.data?.signedUrl||'';
+}
+
 // Ids con el mismo alfabeto que admite el importador.
 const nuevoId=()=>'cot-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6);
 
@@ -154,5 +207,5 @@ function vigilar(client,alCambiar){
 }
 function dejar(){clearTimeout(espera);if(canal&&canalCliente)canalCliente.removeChannel(canal);canal=null;canalCliente=null;}
 
-window.LRACRMCotizaciones={desdeFila,aDatos,estadoBase,hechosDe,cargar,guardar,toque,nuevoId,fusionar,importar,vigilar,dejar,ESTADO_TEXTO};
+window.LRACRMCotizaciones={quitarArchivo,nombreArchivo,cambiarProximo,subirArchivo,urlArchivo,validarArchivo,esRuta,TOPE_BYTES,desdeFila,aDatos,estadoBase,hechosDe,cargar,guardar,toque,nuevoId,fusionar,importar,vigilar,dejar,ESTADO_TEXTO};
 })();
