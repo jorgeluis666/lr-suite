@@ -11,7 +11,7 @@
 "use strict";
 const ETAPAS=['nuevo','contactado','respondio','cotizado','ganado','perdido'];
 const ETAPA_TEXTO={nuevo:'Sin tocar',contactado:'Contactado',respondio:'Respondió',cotizado:'Cotizado',ganado:'Ganado',perdido:'Perdido'};
-const CANALES={linkedin:'LinkedIn',meta_whatsapp:'Meta Ads / WhatsApp',directo:'Directo',ads_library:'Ads Library',nexus_demo:'Tablero demo',nexus_auditoria:'Auditoría Google Ads',nexus_powerkpi:'PowerKpi'};
+const CANALES={linkedin:'LinkedIn',meta_whatsapp:'Meta Ads / WhatsApp',directo:'Directo',ads_library:'Ads Library',nexus_demo:'Demo de la agencia',nexus_auditoria:'Auditoría Google Ads',nexus_powerkpi:'PowerKpi'};
 const POR_PAGINA=50;
 const fallo=e=>Object.assign(new Error(String(e?.message||e)),{causa:e});
 
@@ -110,9 +110,17 @@ async function marcarAtencionBot(client,leads){
  pendientes.forEach(l=>{l.atendidoPorBot=claves.has(l.captura);});
 }
 
+// Un origen puede traer su etiqueta: «nexus_powerkpi:demo» es el canal PowerKpi, solo los del demo.
+const SUBCANALES=['demo','tablero'];
+function partirCanal(valor){
+ const [base,sub]=String(valor||'').split(':');
+ return {canal:CANALES[base]?base:'',sub:base==='nexus_powerkpi'&&SUBCANALES.includes(sub)?sub:''};
+}
+
 // filtro: 'todos' | una etapa | 'cotizados' (cotizado, ganado o perdido). canal: '' o uno de CANALES.
 // porPagina: cuántas filas trae una página; es lo que elige la persona en la tabla (20, 50 o 100).
-async function pagina(client,{filtro='todos',canal='',busqueda='',pagina:n=0,porPagina=POR_PAGINA}={}){
+async function pagina(client,{filtro='todos',canal:origen='',busqueda='',pagina:n=0,porPagina=POR_PAGINA}={}){
+ const {canal,sub}=partirCanal(origen);
  // Los comodines de ilike se escapan: un «%» escrito en el buscador no puede traer toda la tabla.
  const texto=String(busqueda||'').trim().replace(/[\\%_]/g,m=>'\\'+m);
  // Una URL de perfil busca ese lead exacto: así lo encuentra quien tiene LinkedIn abierto al lado.
@@ -123,7 +131,8 @@ async function pagina(client,{filtro='todos',canal='',busqueda='',pagina:n=0,por
   let q=client.from('lr_acrm_embudo').select(seleccion(n),{count:'exact'});
   if(filtro==='cotizados')q=q.in('etapa',['cotizado','ganado','perdido']);
   else if(ETAPAS.includes(filtro))q=q.eq('etapa',filtro);
-  if(CANALES[canal])q=q.eq('lr_acrm_capturas.canal',canal);
+  if(canal)q=q.eq('lr_acrm_capturas.canal',canal);
+  if(sub)q=q.eq('lr_acrm_capturas.subcanal',sub);
   if(perfil)q=q.eq('captura','li:'+perfil);
   else if(texto)q=q.ilike('lr_acrm_capturas.nombre',`%${texto}%`);
   return q.order('actualizado_en',{ascending:false}).order('captura').range(desde,desde+tam-1);
@@ -179,17 +188,19 @@ async function resumen(client){
 // filtro, así que cuestan lo mismo con cuatro mil leads que con cuarenta y no bajan ninguna fila
 // que nadie va a mirar. 'todos' va primero porque es el botón que está puesto al entrar.
 const FILTROS_CONTEO=['todos','nuevo','contactado','respondio','cotizados','ganado'];
-async function conteos(client,{canal='',busqueda=''}={}){
+async function conteos(client,{canal:origen='',busqueda=''}={}){
+ const {canal,sub}=partirCanal(origen);
  const texto=String(busqueda||'').trim().replace(/[\\%_]/g,m=>'\\'+m);
  const perfil=perfilLinkedin(busqueda);
  // El join con las capturas solo se pide cuando hay que filtrar por su canal o por su nombre:
  // contar con el join obliga a la base a recorrer las dos tablas.
- const conJoin=Boolean(CANALES[canal]||(!perfil&&texto));
+ const conJoin=Boolean(canal||(!perfil&&texto));
  const contar=async filtro=>{
   let q=client.from('lr_acrm_embudo').select(conJoin?'captura,lr_acrm_capturas!inner(canal,nombre)':'*',{count:'exact',head:true});
   if(filtro==='cotizados')q=q.in('etapa',['cotizado','ganado','perdido']);
   else if(ETAPAS.includes(filtro))q=q.eq('etapa',filtro);
-  if(CANALES[canal])q=q.eq('lr_acrm_capturas.canal',canal);
+  if(canal)q=q.eq('lr_acrm_capturas.canal',canal);
+  if(sub)q=q.eq('lr_acrm_capturas.subcanal',sub);
   if(perfil)q=q.eq('captura','li:'+perfil);
   else if(texto)q=q.ilike('lr_acrm_capturas.nombre',`%${texto}%`);
   const r=await q;
