@@ -45,7 +45,7 @@ function perfilLinkedin(texto){
 function lead(fila){
  const c=fila.lr_acrm_capturas||{};
  return {captura:fila.captura,canal:c.canal||'',nombre:c.nombre||'',capturadoEn:c.capturado_en||'',consulta:c.consulta||'',
-  rubro:c.rubro||'',empresa:c.empresa||'',web:c.web||'',contactadoPor:c.contactado_por||'',
+  rubro:c.rubro||'',empresa:c.empresa||'',web:c.web||'',subcanal:c.subcanal||'',contactadoPor:c.contactado_por||'',
   etapa:fila.etapa||'nuevo',version:fila.version,cotizacion:fila.cotizacion||'',monto:fila.monto==null?null:Number(fila.monto),
   // El teléfono guardado manda sobre el de la clave: el de la clave es el número desde el que
   // escribió, y el de la columna es el que alguien comprobó y escribió a mano.
@@ -60,7 +60,7 @@ function lead(fila){
 // todas aplicadas —lo normal— es una sola lectura.
 const COLUMNAS_EMBUDO='captura,etapa,version,cotizacion,monto,actualizado_en';
 const COLUMNAS_CAPTURA='clave,canal,nombre,capturado_en,consulta';
-const EXTRAS=[',rubro,empresa,web',',contactado_por',',telefono',',correo'];
+const EXTRAS=[',rubro,empresa,web',',contactado_por',',telefono',',correo',',subcanal'];
 const seleccion=(n=EXTRAS.length)=>`${COLUMNAS_EMBUDO},lr_acrm_capturas!inner(${COLUMNAS_CAPTURA}${EXTRAS.slice(0,Math.max(0,n)).join('')})`;
 const sinColumnaDato=e=>String(e?.code||'')==='42703'||/does not exist/i.test(String(e?.message||''));
 // Pide con todas las columnas y va soltando grupos mientras la base diga que no los tiene.
