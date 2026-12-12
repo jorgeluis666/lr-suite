@@ -2488,7 +2488,18 @@
       .acrm-wa-carpeta.active { background: #eef2ff; color: #3730a3; font-weight: 600; }
       .acrm-wa-carpeta b { font-variant-numeric: tabular-nums; font-weight: 600; }
       .acrm-wa-grupo { padding: 12px 10px 4px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; }
-      .acrm-wa-lista-caja { display: grid; grid-template-rows: auto minmax(0, 1fr); border-right: 1px solid var(--line); min-width: 0; }
+      .acrm-wa-lista-caja { display: grid; grid-template-rows: auto auto minmax(0, 1fr); border-right: 1px solid var(--line); min-width: 0; }
+      .acrm-wa-masiva { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+      .acrm-wa-masiva:empty { display: none; }
+      .acrm-wa-masiva label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+      .acrm-wa-masiva.activa { background: #eef2ff; color: #3730a3; }
+      .acrm-wa-masiva select { font: inherit; font-size: 12px; max-width: 150px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--white); }
+      .acrm-wa-masiva .peligro { border-color: #fecaca; color: #b91c1c; }
+      .acrm-wa-fila { display: flex; align-items: stretch; border-bottom: 1px solid var(--surface-subtle); }
+      .acrm-wa-fila .acrm-wa-item { flex: 1 1 auto; min-width: 0; border-bottom: 0; padding-left: 4px; }
+      .acrm-wa-fila.marcada { background: #eef2ff; }
+      .acrm-wa-sel { flex: 0 0 auto; display: flex; align-items: flex-start; padding: 13px 4px 0 12px; cursor: pointer; }
+      .acrm-wa-sel input { width: 15px; height: 15px; margin: 0; cursor: pointer; }
       .acrm-wa-filtros { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; border-bottom: 1px solid var(--line); }
       .acrm-wa-filtros button { border: 1px solid var(--line); border-radius: 999px; background: var(--white); padding: 4px 10px; font: inherit; font-size: 12px; color: var(--muted); cursor: pointer; }
       .acrm-wa-filtros button.active { border-color: #c7d2fe; background: #eef2ff; color: #3730a3; font-weight: 600; }
@@ -33965,6 +33976,7 @@
         sinResponder: false,
         antiguas: false,   // orden
         busqueda: "",
+        seleccion: new Set(), // wa_id marcados con la casilla, para asignar o borrar en masa
         // Las plantillas aprobadas, para cuando la ventana de 24 horas se cerró. Se piden a Meta
         // una vez por sesión, no por conversación: son las mismas para todas.
         plantillas: null,
@@ -34652,6 +34664,10 @@
         }
         return visibles
           .map((chat) => `
+            <div class="acrm-wa-fila ${acrmWa.seleccion.has(chat.wa_id) ? "marcada" : ""}">
+            <label class="acrm-wa-sel" title="Seleccionar para asignar o borrar en masa">
+              <input type="checkbox" data-acrm-wa-sel="${escapeHtml(chat.wa_id)}" ${acrmWa.seleccion.has(chat.wa_id) ? "checked" : ""} ${acrmWa.ocupado ? "disabled" : ""} aria-label="Seleccionar ${escapeHtml(acrmWaNombre(chat))}" />
+            </label>
             <button class="acrm-wa-item ${chat.wa_id === acrmWa.wa ? "active" : ""} ${acrmWaNueva(chat) && chat.wa_id !== acrmWa.wa ? "nueva" : ""}" type="button" data-acrm-wa-chat="${escapeHtml(chat.wa_id)}">
               <span class="acrm-wa-item-fila">
                 <strong>${escapeHtml(acrmWaNombre(chat))}</strong>
@@ -34661,8 +34677,38 @@
                 ${acrmWaSinResponder(chat) ? `<span class="acrm-wa-punto" title="Esperando respuesta"></span>` : ""}
                 ${escapeHtml([chat.asignado_a ? acrmWaQuien(chat.asignado_a) : "Sin asignar", chat.estado === "humano" ? "La atiende una persona" : ""].filter(Boolean).join(" · "))}
               </span>
-            </button>`)
+            </button>
+            </div>`)
           .join("");
+      }
+
+      // Lo marcado que además se ve: si cambia la carpeta, el filtro o la búsqueda, lo que queda
+      // fuera de la lista no cuenta, para no borrar ni asignar algo que ya no se está mirando.
+      function acrmWaSeleccionados() {
+        if (!acrmWa.seleccion.size) return [];
+        return acrmWaVisibles().map((c) => c.wa_id).filter((id) => acrmWa.seleccion.has(id));
+      }
+
+      function acrmWaMasivaHtml() {
+        const visibles = acrmWaVisibles();
+        if (!visibles.length) return "";
+        const marcados = acrmWaSeleccionados();
+        const todas = marcados.length === visibles.length;
+        const ocupado = acrmWa.ocupado ? "disabled" : "";
+        return `
+          <label title="Marcar o desmarcar todas las que se ven">
+            <input type="checkbox" data-acrm-wa-sel-todas ${todas ? "checked" : ""} ${ocupado} />
+            ${marcados.length ? `${fmtNumber(marcados.length)} seleccionada${marcados.length === 1 ? "" : "s"}` : "Seleccionar todas"}
+          </label>
+          ${marcados.length ? `
+            <select data-acrm-wa-masiva-asignar ${ocupado} aria-label="Asignar las seleccionadas">
+              <option value="">Asignar a…</option>
+              <option value="__nadie__">Sin asignar</option>
+              ${acrmLeads.equipo.map((m) => `<option value="${escapeHtml(m.usuario_id)}">${escapeHtml(m.usuario_id === acrmLeads.yo ? "Tú" : m.nombre)}</option>`).join("")}
+            </select>
+            <button class="btn compacto peligro" type="button" data-acrm-wa-masiva-borrar ${ocupado}>Borrar</button>
+            <button class="btn compacto" type="button" data-acrm-wa-masiva-limpiar ${ocupado}>Cancelar</button>` : ""}
+        `;
       }
 
       function acrmWaChatHtml() {
@@ -34738,12 +34784,100 @@
                   <button class="${acrmWa.sinResponder ? "active" : ""}" type="button" data-acrm-wa-sinresponder>Sin responder</button>
                   <button type="button" data-acrm-wa-orden>${acrmWa.antiguas ? "Más antiguas" : "Más recientes"}</button>
                 </div>
+                <div class="acrm-wa-masiva ${acrmWaSeleccionados().length ? "activa" : ""}">${acrmWaMasivaHtml()}</div>
                 <div class="acrm-wa-lista">${acrmWaListaHtml()}</div>
               </div>
               <div class="acrm-wa-chat">${acrmWaChatHtml()}</div>
             </div>
           </div>
         `;
+      }
+
+      // Repinta solo la lista y la barra de acciones en masa, sin tocar el chat ni el buscador.
+      function acrmWaListaRepintar(caja) {
+        const lista = caja.querySelector(".acrm-wa-lista");
+        const barra = caja.querySelector(".acrm-wa-masiva");
+        if (lista) lista.innerHTML = acrmWaListaHtml();
+        if (barra) {
+          barra.innerHTML = acrmWaMasivaHtml();
+          barra.classList.toggle("activa", acrmWaSeleccionados().length > 0);
+        }
+        acrmWaListaEnlazar(caja);
+      }
+
+      async function acrmWaMasiva(rpc, args, exito) {
+        const client = ensureSharedPendingClient();
+        if (!client || acrmWa.ocupado) return false;
+        acrmWa.ocupado = "masiva";
+        acrmWa.error = "";
+        acrmWaPintar();
+        try {
+          const { data, error } = await client.rpc(rpc, args);
+          if (error) throw error;
+          acrmWa.ocupado = "";
+          exito(data);
+          return true;
+        } catch (error) {
+          acrmWa.error = `No se pudo completar: ${error?.message || error}`;
+          acrmWa.ocupado = "";
+          acrmWaPintar();
+          return false;
+        }
+      }
+
+      function acrmWaListaEnlazar(caja) {
+        caja.querySelectorAll("[data-acrm-wa-chat]").forEach((boton) => {
+          boton.onclick = () => { void acrmWaAbrirChat(boton.dataset.acrmWaChat); };
+        });
+        caja.querySelectorAll("[data-acrm-wa-sel]").forEach((casilla) => {
+          casilla.onchange = () => {
+            if (casilla.checked) acrmWa.seleccion.add(casilla.dataset.acrmWaSel);
+            else acrmWa.seleccion.delete(casilla.dataset.acrmWaSel);
+            acrmWaListaRepintar(caja);
+          };
+        });
+        const todas = caja.querySelector("[data-acrm-wa-sel-todas]");
+        if (todas) {
+          todas.onchange = () => {
+            const ids = acrmWaVisibles().map((c) => c.wa_id);
+            ids.forEach((id) => (todas.checked ? acrmWa.seleccion.add(id) : acrmWa.seleccion.delete(id)));
+            acrmWaListaRepintar(caja);
+          };
+        }
+        caja.querySelector("[data-acrm-wa-masiva-limpiar]")?.addEventListener("click", () => {
+          acrmWa.seleccion.clear();
+          acrmWaListaRepintar(caja);
+        });
+        caja.querySelector("[data-acrm-wa-masiva-asignar]")?.addEventListener("change", async (evento) => {
+          const valor = evento.currentTarget.value;
+          if (!valor) return;
+          const ids = acrmWaSeleccionados();
+          if (!ids.length) return;
+          const usuario = valor === "__nadie__" ? null : valor;
+          await acrmWaMasiva("lr_suite_agenda_asignar_masivo", { p_wa_ids: ids, p_usuario: usuario }, () => {
+            acrmWa.chats.forEach((c) => { if (ids.includes(c.wa_id)) c.asignado_a = usuario; });
+            acrmWa.seleccion.clear();
+            acrmWaPintar();
+          });
+        });
+        caja.querySelector("[data-acrm-wa-masiva-borrar]")?.addEventListener("click", async () => {
+          const ids = acrmWaSeleccionados();
+          if (!ids.length) return;
+          const respuesta = await preguntar({
+            titulo: `¿Borrar ${ids.length} conversaci${ids.length === 1 ? "ón" : "ones"}?`,
+            detalle: [
+              "Se van sus leads del CRM, sus mensajes y lo que el asistente recuerda de cada persona. No se puede deshacer.",
+              "Las citas ya agendadas no se tocan: siguen en Google Calendar."
+            ].join("\n")
+          });
+          if (!respuesta) return;
+          await acrmWaMasiva("lr_suite_agenda_borrar_masivo", { p_wa_ids: ids }, () => {
+            acrmWa.chats = acrmWa.chats.filter((c) => !ids.includes(c.wa_id));
+            ids.forEach((id) => acrmWa.seleccion.delete(id));
+            if (ids.includes(acrmWa.wa)) { acrmWa.wa = ""; acrmWa.mensajes = null; }
+            acrmWaPintar();
+          });
+        });
       }
 
       // La bandeja reemplaza el centro del CRM en vez de aparecer debajo: con la tabla de leads
@@ -34761,9 +34895,7 @@
         caja.innerHTML = acrmWaPanelHtml();
 
         const repinta = (cambio) => { cambio(); acrmWaPintar(); };
-        caja.querySelectorAll("[data-acrm-wa-chat]").forEach((boton) => {
-          boton.addEventListener("click", () => { void acrmWaAbrirChat(boton.dataset.acrmWaChat); });
-        });
+        acrmWaListaEnlazar(caja);
         caja.querySelectorAll("[data-acrm-wa-carpeta]").forEach((boton) => {
           boton.addEventListener("click", () => repinta(() => { acrmWa.carpeta = boton.dataset.acrmWaCarpeta; }));
         });
@@ -34785,13 +34917,7 @@
         buscar?.addEventListener("input", () => {
           acrmWa.busqueda = buscar.value;
           // Solo se repinta la lista: repintar entero quitaría el foco del buscador a cada tecla.
-          const lista = caja.querySelector(".acrm-wa-lista");
-          if (lista) {
-            lista.innerHTML = acrmWaListaHtml();
-            lista.querySelectorAll("[data-acrm-wa-chat]").forEach((boton) => {
-              boton.addEventListener("click", () => { void acrmWaAbrirChat(boton.dataset.acrmWaChat); });
-            });
-          }
+          acrmWaListaRepintar(caja);
         });
 
         caja.querySelector("[data-acrm-wa-bot]")?.addEventListener("change", async (evento) => {
