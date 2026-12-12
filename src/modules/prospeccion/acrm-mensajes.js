@@ -51,7 +51,7 @@ const MES_LARGO = new Intl.DateTimeFormat('es-PE', { timeZone: ZONA, month: 'lon
 const DIA_LARGO = new Intl.DateTimeFormat('es-PE', { timeZone: ZONA, weekday: 'long', day: 'numeric', month: 'long' });
 
 const SEMANA = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
-const CANALES = { linkedin: 'LinkedIn', meta_whatsapp: 'WhatsApp', ads_library: 'Ads Library', directo: 'Directo', nexus_demo: 'Tablero demo', nexus_auditoria: 'Auditoría Google Ads', nexus_powerkpi: 'PowerKpi' };
+const CANALES = { linkedin: 'LinkedIn', meta_whatsapp: 'WhatsApp', ads_library: 'Ads Library', directo: 'Directo', nexus_demo: 'Demo de la agencia', nexus_auditoria: 'Auditoría Google Ads', nexus_powerkpi: 'PowerKpi' };
 const ORIGENES = { manual: 'Equipo', agente: 'Bot', webhook: 'Automático' };
 const CANAL_PLANTILLA = { linkedin: 'LinkedIn', whatsapp: 'WhatsApp', llamada: 'Llamada', correo: 'Correo', reunion: 'Reunión' };
 

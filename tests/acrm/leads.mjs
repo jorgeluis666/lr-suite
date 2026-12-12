@@ -68,6 +68,21 @@ assert.equal(r20.porPagina, 20, 'y la respuesta dice con qué tamaño se leyó')
 pedidos.length = 0;
 await api.pagina(cliente, {pagina: 0, porPagina: 5000});
 assert.deepEqual(plano(op(pedidos[0], 'range')[0]), ['range', 0, 199], 'un tamaño absurdo se recorta: nadie se trae la tabla entera');
+// El origen con etiqueta («nexus_powerkpi:demo») filtra por canal y por subcanal; la etiqueta de otro
+// canal o una inventada se ignora, y «nexus_powerkpi» a secas sigue trayendo los dos.
+for (const [origen, canal, sub] of [['nexus_powerkpi:demo', 'nexus_powerkpi', 'demo'], ['nexus_powerkpi:tablero', 'nexus_powerkpi', 'tablero'],
+  ['nexus_powerkpi', 'nexus_powerkpi', null], ['nexus_powerkpi:otra', 'nexus_powerkpi', null], ['linkedin:demo', 'linkedin', null]]) {
+  pedidos.length = 0;
+  await api.pagina(cliente, {canal: origen});
+  const eqs = plano(op(pedidos[0], 'eq')).map((o) => o.slice(1));
+  assert.deepEqual(eqs.filter((e) => e[0] === 'lr_acrm_capturas.canal'), [['lr_acrm_capturas.canal', canal]], `${origen}: el canal`);
+  assert.deepEqual(eqs.filter((e) => e[0] === 'lr_acrm_capturas.subcanal'), sub ? [['lr_acrm_capturas.subcanal', sub]] : [], `${origen}: la etiqueta`);
+  pedidos.length = 0;
+  await api.conteos(cliente, {canal: origen});
+  assert.ok(pedidos.every((p) => op(p, 'eq').some((o) => o[1] === 'lr_acrm_capturas.canal' && o[2] === canal)), `${origen}: los conteos usan el mismo canal`);
+  assert.equal(pedidos.some((p) => op(p, 'eq').some((o) => o[1] === 'lr_acrm_capturas.subcanal')), Boolean(sub), `${origen}: los conteos usan la etiqueta solo si la hay`);
+}
+assert.equal(api.CANALES.nexus_demo, 'Demo de la agencia', 'el demo de Nexus ya no se llama «Tablero demo»: no es el de Power KPI');
 assert.equal(op(pEmbudo, 'order')[0][1], 'actualizado_en', 'arriba lo que se movió último');
 assert.deepEqual(plano(op(pAcciones, 'in')[0]), ['in', 'captura', ['wa:111:51987654321', 'li:https://www.linkedin.com/in/x']], 'solo las acciones de lo que está en pantalla');
 assert.equal(r.leads[0].proxima.accion, 'Responder', 'la próxima acción es la primera por fecha');
