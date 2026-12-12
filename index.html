@@ -2500,6 +2500,9 @@
       .acrm-wa-item-fila strong { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
       .acrm-wa-cuando { flex: 0 0 auto; font-size: 11px; color: #94a3b8; }
       .acrm-wa-item-pie { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #7b8da6; }
+      .acrm-wa-item.nueva { background: #f4f7ff; }
+      .acrm-wa-item.nueva .acrm-wa-cuando { color: #2563eb; font-weight: 700; }
+      .acrm-wa-nuevo { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 999px; background: #2563eb; color: #fff; font-size: 10px; font-weight: 700; }
       .acrm-wa-punto { width: 7px; height: 7px; border-radius: 50%; background: #2563eb; flex: 0 0 auto; }
       .acrm-wa-chat { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; }
       .acrm-wa-cabeza { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
@@ -34064,6 +34067,41 @@
       // es el «no leído» de ManyChat, que es por persona y nosotros no guardamos; esto es mejor
       // señal y no hay que inventarla.
       const acrmWaSinResponder = (chat) => Boolean(chat.atencion);
+
+      // Lo nuevo: una conversación cuyo último movimiento es posterior a la última vez que ESTE
+      // navegador la abrió. Se guarda aquí y no en la base porque el «visto» es por persona y la
+      // tabla no lo tiene; cuesta cero lecturas. La primera vez no hay nada visto, así que se toma
+      // como línea de partida el día anterior: lo de hoy se ve como nuevo y el historial viejo no.
+      const ACRM_WA_VISTOS = "lr-suite-acrm-wa-vistos";
+      function acrmWaVistosLeer() {
+        try {
+          return JSON.parse(window.localStorage.getItem(ACRM_WA_VISTOS) || "null") || null;
+        } catch {
+          return null;
+        }
+      }
+      function acrmWaVistosGuardar(vistos) {
+        try {
+          window.localStorage.setItem(ACRM_WA_VISTOS, JSON.stringify(vistos));
+        } catch {
+          // Sin almacenamiento todo se ve como nuevo, que es lo prudente.
+        }
+      }
+      function acrmWaMarcarVisto(wa, cuando) {
+        if (!wa || !cuando) return;
+        const vistos = acrmWaVistosLeer() || { base: new Date(Date.now() - 864e5).toISOString(), chats: {} };
+        vistos.chats = vistos.chats || {};
+        if ((vistos.chats[wa] || "") >= cuando) return;
+        vistos.chats[wa] = cuando;
+        acrmWaVistosGuardar(vistos);
+      }
+      function acrmWaNueva(chat) {
+        if (!chat.ultimo_mensaje_at) return false;
+        const vistos = acrmWaVistosLeer();
+        const base = vistos?.base || new Date(Date.now() - 864e5).toISOString();
+        const visto = vistos?.chats?.[chat.wa_id] || base;
+        return Date.parse(chat.ultimo_mensaje_at) > Date.parse(visto);
+      }
       const acrmWaCerrada = (chat) => chat.etapa === "cerrado";
       const acrmWaNombre = (chat) => chat.nombre || `+${chat.wa_id}`;
       const acrmWaQuien = (id) =>
@@ -34095,19 +34133,26 @@
           if (chats.error) throw chats.error;
           acrmWa.chats = chats.data || [];
           acrmWa.config = config.data || {};
+          if (!acrmWaVistosLeer()) acrmWaVistosGuardar({ base: new Date(Date.now() - 864e5).toISOString(), chats: {} });
+          // La que se está mirando no cuenta como nueva aunque entre un mensaje mientras tanto.
+          const abierta = acrmWa.abierto && document.visibilityState === "visible"
+            ? acrmWa.chats.find((c) => c.wa_id === acrmWa.wa)
+            : null;
+          if (abierta) acrmWaMarcarVisto(abierta.wa_id, abierta.ultimo_mensaje_at);
         } catch (error) {
           acrmWa.error = `No se pudieron leer las conversaciones: ${error?.message || error}`;
         }
         acrmWa.cargando = false;
         acrmWaPintar();
         const visibles = acrmWaVisibles();
-        if (!acrmWa.wa && visibles.length) await acrmWaAbrirChat(visibles[0].wa_id);
+        if (!acrmWa.wa && visibles.length) await acrmWaAbrirChat(visibles[0].wa_id, true);
       }
 
-      async function acrmWaAbrirChat(wa) {
+      async function acrmWaAbrirChat(wa, sinMarcar) {
         const client = ensureSharedPendingClient();
         if (!client) return;
         acrmWa.wa = wa;
+        if (!sinMarcar) acrmWaMarcarVisto(wa, acrmWa.chats.find((c) => c.wa_id === wa)?.ultimo_mensaje_at);
         acrmWa.mensajes = null;
         acrmWa.adjunto = null;
         acrmWa.emoji = false;
@@ -34526,10 +34571,10 @@
         }
         return visibles
           .map((chat) => `
-            <button class="acrm-wa-item ${chat.wa_id === acrmWa.wa ? "active" : ""}" type="button" data-acrm-wa-chat="${escapeHtml(chat.wa_id)}">
+            <button class="acrm-wa-item ${chat.wa_id === acrmWa.wa ? "active" : ""} ${acrmWaNueva(chat) && chat.wa_id !== acrmWa.wa ? "nueva" : ""}" type="button" data-acrm-wa-chat="${escapeHtml(chat.wa_id)}">
               <span class="acrm-wa-item-fila">
                 <strong>${escapeHtml(acrmWaNombre(chat))}</strong>
-                <span class="acrm-wa-cuando">${escapeHtml(chat.ultimo_mensaje_at ? agendaDesdeAhora(chat.ultimo_mensaje_at) : "")}</span>
+                <span class="acrm-wa-cuando">${acrmWaNueva(chat) && chat.wa_id !== acrmWa.wa ? `<span class="acrm-wa-nuevo">Nuevo</span>` : ""}${escapeHtml(chat.ultimo_mensaje_at ? agendaDesdeAhora(chat.ultimo_mensaje_at) : "")}</span>
               </span>
               <span class="acrm-wa-item-pie">
                 ${acrmWaSinResponder(chat) ? `<span class="acrm-wa-punto" title="Esperando respuesta"></span>` : ""}
@@ -34927,7 +34972,38 @@
         // esto: el título, el estado del chatbot y el análisis de rubros no se van a ninguna parte.
         acrmWaArriba();
         if (!acrmWa.abierto) return;
-        if (!acrmWa.chats.length) void acrmWaCargar();
+        // Siempre se recarga al abrir: la lista se quedaba con lo que había al primer vistazo y un
+        // mensaje que llegaba después no subía hasta pulsar Actualizar.
+        void acrmWaCargar();
+        acrmWaVigilar();
+      }
+
+      // Con la bandeja abierta y la pestaña a la vista, una vez cada 30 s se pregunta por UNA sola
+      // cifra —el último movimiento de todas— y solo si cambió se vuelve a leer la lista. Así una
+      // conversación que acaba de escribir sube sola al primer lugar sin gastar egress de más.
+      let acrmWaVigia = null;
+      function acrmWaVigilar() {
+        if (acrmWaVigia) return;
+        acrmWaVigia = window.setInterval(async () => {
+          if (!acrmWa.abierto || document.hidden || acrmWa.cargando) return;
+          const client = ensureSharedPendingClient();
+          if (!client) return;
+          try {
+            const { data } = await client
+              .from("lr_suite_agenda_conversaciones")
+              .select("ultimo_mensaje_at")
+              .order("ultimo_mensaje_at", { ascending: false })
+              .limit(1);
+            const ultimo = data?.[0]?.ultimo_mensaje_at || "";
+            const conocido = acrmWa.chats.reduce((m, c) => (c.ultimo_mensaje_at > m ? c.ultimo_mensaje_at : m), "");
+            if (ultimo && ultimo > conocido) {
+              await acrmWaCargar();
+              if (acrmWa.wa) await acrmWaAbrirChat(acrmWa.wa);
+            }
+          } catch {
+            // El siguiente turno lo vuelve a intentar.
+          }
+        }, 30000);
       }
 
       function acrmWaArriba() {
