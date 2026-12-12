@@ -2695,6 +2695,37 @@
       #acrmSeguimiento .acrm-leads-filtros { justify-content: flex-start; }
       #acrmSeguimiento .clients-search { flex: 1 1 270px; width: 320px; max-width: 100%; min-width: 0; height: 34px; font-size: 13px; }
       #acrmSeguimiento .acrm-leads-filtros > .btn { margin-left: auto; }
+      .acrm-seguimiento-cabeza-acciones { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      #acrmSeguimiento .acrm-seguimiento-cabeza-acciones .btn.primary { background: var(--green); border-color: var(--green); color: #fff; font-weight: 600; }
+      .acrm-cot-archivo { display: flex; gap: 4px; align-items: center; margin-top: 4px; }
+      .acrm-cot-archivo .btn { height: 24px; min-height: 24px; padding: 0 8px; font-size: 11px; font-weight: 600; }
+      .acrm-cot-archivo .btn.tiene { color: var(--green); border-color: var(--green); background: var(--green-soft); }
+      .acrm-cot-archivo .acrm-cot-reemplazar { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 11px; padding: 2px 4px; text-decoration: underline; }
+      .acrm-cot-archivo .acrm-cot-reemplazar:hover { color: var(--ink); }
+      .acrm-ficha-seguimiento { display: grid; gap: 10px; }
+      .acrm-ficha-seguimiento .quote-contact-dots { flex-wrap: wrap; }
+      .acrm-ficha-seguimiento .acrm-ficha-archivo { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+      .acrm-ficha-seguimiento .acrm-ficha-archivo .btn, .acrm-ficha-seguimiento .acrm-ficha-toque .btn { height: 30px; min-height: 30px; padding: 0 10px; font-size: 12px; }
+      .acrm-ficha-toque { display: grid; gap: 8px; }
+      .acrm-ficha-toque input { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 13px; min-width: 0; }
+      .acrm-ficha-toque-botones { display: flex; gap: 6px; flex-wrap: wrap; }
+      .acrm-cot-nueva { margin: 0 var(--acrm-padding-inline) 12px; }
+      .acrm-cot-nueva[hidden] { display: none; }
+      .acrm-cot-form { gap: 14px; }
+      .acrm-cot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+      .acrm-cot-lead { display: grid; gap: 8px; }
+      .acrm-cot-res { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--white); max-height: 220px; overflow: auto; }
+      .acrm-cot-res li { margin: 0; }
+      .acrm-cot-res button { display: flex; width: 100%; gap: 8px; align-items: baseline; justify-content: space-between; text-align: left; border: 0; background: none; padding: 8px 10px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); }
+      .acrm-cot-res button:hover, .acrm-cot-res button:focus-visible { background: var(--soft); outline: 0; }
+      .acrm-cot-res .small, .acrm-cot-vacio { color: var(--muted); font-size: 12px; }
+      .acrm-cot-vacio { padding: 8px 10px; margin: 0; }
+      .acrm-cot-chip { display: flex; gap: 10px; align-items: center; justify-content: space-between; border: 1px solid var(--green); background: var(--green-soft); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+      .acrm-cot-drop { display: grid; gap: 2px; place-items: center; text-align: center; border: 1.5px dashed var(--line); border-radius: 10px; padding: 12px; font-size: 12px; color: var(--muted); cursor: pointer; background: var(--white); }
+      .acrm-cot-drop.arrastrando, .acrm-cot-drop:focus-within { border-color: var(--green); background: var(--green-soft); }
+      .acrm-cot-drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+      .acrm-cot-drop strong { color: var(--ink); font-size: 13px; }
+      #acrmSeguimiento tr.acrm-cot-reciente td { background: var(--green-soft); }
       #acrmSeguimientoEstado { margin: 0 var(--acrm-padding-inline) 10px; padding: 8px 10px; font-size: 11px; }
       @media (max-width: 1250px) {
         .acrm-topbar { flex-wrap: wrap; }
@@ -15047,7 +15078,11 @@
         const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(quote?.fechaEnvio || "");
         if (!match) return [];
         const [, year, month, day] = match.map(Number);
-        return QUOTE_CONTACT_OFFSETS.map((offset) => localDayKey(new Date(year, month - 1, day + offset)));
+        const fechas = QUOTE_CONTACT_OFFSETS.map((offset) => localDayKey(new Date(year, month - 1, day + offset)));
+        // La fecha que una persona puso a mano para el toque que toca manda sobre la cadencia.
+        const hechos = Math.min(QUOTE_CONTACT_OFFSETS.length, Math.max(0, Math.round(Number(quote?.contactosRealizados) || 0)));
+        if (/^\d{4}-\d{2}-\d{2}$/.test(quote?.proximoSeguimiento || "") && hechos < fechas.length) fechas[hechos] = quote.proximoSeguimiento;
+        return fechas;
       }
 
       function quoteContactsDone(quote) {
@@ -32453,6 +32488,311 @@
         if (enfocar) document.getElementById(abierto ? "acrmMensajesVolver" : "acrmMensajesAbrir")?.focus();
       }
 
+      // ── Nueva cotización, inline ────────────────────────────────────────────
+      // Un formulario compacto sobre la tabla del seguimiento: elegir (o crear) el lead, los datos de
+      // la cotización y, si hay, su PDF o imagen. Nada de páginas ni paneles aparte.
+      const acrmCotNueva = { abierto: false, lead: null, creando: false, resultados: null, buscando: false, secuencia: 0, archivo: null, guardando: false, reciente: "" };
+      const ACRM_COT_ORIGENES_LEAD = ["Directo", "LinkedIn", "Meta Ads / WhatsApp", "Ads Library"];
+
+      function acrmCotNuevaMensaje(texto = "", error = false) {
+        const m = document.getElementById("acrmCotNuevaMsg");
+        if (!m) return;
+        m.textContent = texto;
+        m.classList.toggle("err", Boolean(error));
+      }
+
+      function acrmCotNuevaHtml() {
+        const campo = (nombre, rotulo, valor = "", extra = "") =>
+          `<label class="quote-new-field"><span>${rotulo}</span><input name="${nombre}" value="${escapeHtml(valor)}" ${extra}></label>`;
+        return `<form class="acrm-lead-form acrm-cot-form" id="acrmCotNuevaForm" novalidate>
+          <div class="acrm-cot-lead">
+            <p class="label">Lead</p>
+            <div id="acrmCotLeadBuscar">
+              <label class="quote-new-field"><span>Buscar por nombre, empresa, teléfono o URL de LinkedIn</span>
+                <input type="search" id="acrmCotLeadQ" autocomplete="off" placeholder="Ej.: Ana, Tierra Films, 987 654 321" aria-controls="acrmCotLeadRes"></label>
+              <div id="acrmCotLeadRes" role="listbox" aria-label="Leads encontrados"></div>
+            </div>
+            <div class="acrm-cot-chip" id="acrmCotLeadElegido" hidden></div>
+            <div id="acrmCotLeadNuevo" hidden>
+              <div class="acrm-cot-grid">
+                ${campo("nuevoNombre", "Nombre de contacto", "", 'maxlength="300" autocomplete="off"')}
+                ${campo("nuevoEmpresa", "Empresa", "", 'maxlength="200" autocomplete="off"')}
+                ${campo("nuevoTelefono", "Teléfono / WhatsApp", "", 'maxlength="40" inputmode="tel" autocomplete="off"')}
+                <label class="quote-new-field"><span>Origen</span><select name="nuevoOrigen">${ACRM_COT_ORIGENES_LEAD.map((o) => `<option>${o}</option>`).join("")}</select></label>
+              </div>
+              <p class="small muted">Se crea en la Tabla Maestra de Leads con la empresa o el teléfono como referencia, y la cotización queda unida a él.</p>
+            </div>
+            <div><button class="btn" type="button" id="acrmCotLeadModo">+ Crear lead nuevo</button></div>
+          </div>
+          <div class="acrm-cot-grid">
+            <label class="quote-new-field"><span>Servicio</span><select name="servicioEstandar">${[...QUOTE_SERVICES, QUOTE_SERVICE_OTHER].map((n) => `<option>${escapeHtml(n)}</option>`).join("")}</select></label>
+            ${campo("montoCotizado", "Importe (S/)", "", 'type="number" min="0" step="0.01" inputmode="decimal"')}
+            ${campo("fechaEnvio", "Fecha de envío", localDayKey(), 'type="date"')}
+            ${campo("fechaSeguimiento", "Primer seguimiento", "", 'type="date" title="Opcional: se agenda como hito del lead"')}
+          </div>
+          <label class="acrm-cot-drop" id="acrmCotDrop">
+            <input type="file" id="acrmCotArchivo" accept="application/pdf,image/png,image/jpeg,image/webp">
+            <strong id="acrmCotArchivoNombre">Arrastra el PDF o la imagen de la cotización</strong>
+            <span id="acrmCotArchivoAyuda">o haz clic para elegirla · PDF, PNG, JPG o WebP · hasta 10 MB</span>
+          </label>
+          <p class="acrm-msg" id="acrmCotNuevaMsg" role="status"></p>
+          <div class="quote-new-actions">
+            <button class="btn primary" type="submit" id="acrmCotGuardar">Guardar cotización</button>
+            <button class="btn" type="button" id="acrmCotCancelar">Cancelar</button>
+          </div>
+        </form>`;
+      }
+
+      function acrmCotNuevaCambiar(abierto, enfocar = true) {
+        acrmCotNueva.abierto = abierto;
+        const caja = document.getElementById("acrmCotNueva");
+        if (!caja) return;
+        caja.hidden = !abierto;
+        document.getElementById("acrmCotNuevaAbrir")?.setAttribute("aria-expanded", String(abierto));
+        if (abierto) {
+          Object.assign(acrmCotNueva, { lead: null, creando: false, resultados: null, buscando: false, archivo: null, guardando: false });
+          caja.innerHTML = acrmCotNuevaHtml();
+          acrmCotNuevaEnlazar();
+          if (enfocar) caja.querySelector("#acrmCotLeadQ")?.focus();
+        } else {
+          caja.innerHTML = "";
+          if (enfocar) document.getElementById("acrmCotNuevaAbrir")?.focus();
+        }
+      }
+
+      function acrmCotLeadPintar() {
+        const caja = document.getElementById("acrmCotNueva");
+        if (!caja) return;
+        const { lead, creando, resultados, buscando } = acrmCotNueva;
+        caja.querySelector("#acrmCotLeadBuscar").hidden = Boolean(lead) || creando;
+        caja.querySelector("#acrmCotLeadNuevo").hidden = !creando || Boolean(lead);
+        const chip = caja.querySelector("#acrmCotLeadElegido");
+        chip.hidden = !lead;
+        chip.innerHTML = lead
+          ? `<span><strong>${escapeHtml(lead.nombre || lead.empresa || lead.captura)}</strong>${[lead.empresa && lead.nombre ? lead.empresa : "", lead.telefono].filter(Boolean).map((x) => ` · ${escapeHtml(x)}`).join("")}</span><button class="btn" type="button" data-cot-lead-cambiar>Cambiar</button>`
+          : "";
+        caja.querySelector("#acrmCotLeadModo").textContent = creando ? "Buscar un lead existente" : "+ Crear lead nuevo";
+        caja.querySelector("#acrmCotLeadModo").hidden = Boolean(lead);
+        const lista = caja.querySelector("#acrmCotLeadRes");
+        if (buscando) lista.innerHTML = `<p class="acrm-cot-vacio">Buscando…</p>`;
+        else if (resultados === null) lista.innerHTML = "";
+        else if (!resultados.length) lista.innerHTML = `<p class="acrm-cot-vacio">Ningún lead coincide. Usa «+ Crear lead nuevo».</p>`;
+        else lista.innerHTML = `<ul class="acrm-cot-res">${resultados.map((l, i) => `<li><button type="button" role="option" data-cot-lead="${i}"><span>${escapeHtml(l.nombre || l.empresa || l.captura)}${l.empresa && l.nombre ? ` <span class="small">· ${escapeHtml(l.empresa)}</span>` : ""}</span><span class="small">${escapeHtml(l.telefono || (l.linkedin ? "LinkedIn" : l.canal))}</span></button></li>`).join("")}</ul>`;
+      }
+
+      function acrmCotArchivoElegir(archivo) {
+        const motivo = archivo ? window.LRACRMCotizaciones.validarArchivo(archivo) : "";
+        if (motivo) {
+          acrmCotNuevaMensaje(motivo, true);
+          return;
+        }
+        acrmCotNueva.archivo = archivo || null;
+        acrmCotNuevaMensaje("");
+        document.getElementById("acrmCotArchivoNombre").textContent = archivo ? archivo.name : "Arrastra el PDF o la imagen de la cotización";
+        document.getElementById("acrmCotArchivoAyuda").textContent = archivo ? `${(archivo.size / 1024 / 1024).toFixed(2)} MB · haz clic para cambiarlo` : "o haz clic para elegirla · PDF, PNG, JPG o WebP · hasta 10 MB";
+      }
+
+      function acrmCotNuevaEnlazar() {
+        const caja = document.getElementById("acrmCotNueva");
+        const form = caja.querySelector("#acrmCotNuevaForm");
+        let espera = null;
+        caja.querySelector("#acrmCotLeadQ").addEventListener("input", (event) => {
+          clearTimeout(espera);
+          const texto = event.target.value.trim();
+          const secuencia = ++acrmCotNueva.secuencia;
+          if (texto.length < 2) {
+            acrmCotNueva.resultados = null;
+            acrmCotNueva.buscando = false;
+            acrmCotLeadPintar();
+            return;
+          }
+          acrmCotNueva.buscando = true;
+          acrmCotLeadPintar();
+          espera = setTimeout(async () => {
+            let encontrados = [];
+            try {
+              const client = ensureSharedPendingClient();
+              encontrados = client ? await window.LRACRMLeads.buscarParaCotizar(client, texto) : [];
+            } catch (error) {
+              acrmCotNuevaMensaje(`No se pudo buscar: ${error.message || error}`, true);
+            }
+            // Una respuesta que llega tarde no pisa la de lo que se escribió después.
+            if (secuencia !== acrmCotNueva.secuencia) return;
+            acrmCotNueva.buscando = false;
+            acrmCotNueva.resultados = encontrados;
+            acrmCotLeadPintar();
+          }, 250);
+        });
+        caja.addEventListener("click", (event) => {
+          const elegido = event.target.closest("[data-cot-lead]");
+          if (elegido) {
+            acrmCotNueva.lead = acrmCotNueva.resultados?.[Number(elegido.dataset.cotLead)] || null;
+            acrmCotNuevaMensaje("");
+            acrmCotLeadPintar();
+          } else if (event.target.closest("[data-cot-lead-cambiar]")) {
+            acrmCotNueva.lead = null;
+            acrmCotLeadPintar();
+            caja.querySelector("#acrmCotLeadQ").focus();
+          }
+        });
+        caja.querySelector("#acrmCotLeadModo").addEventListener("click", () => {
+          acrmCotNueva.creando = !acrmCotNueva.creando;
+          acrmCotNuevaMensaje("");
+          acrmCotLeadPintar();
+          caja.querySelector(acrmCotNueva.creando ? '[name="nuevoNombre"]' : "#acrmCotLeadQ").focus();
+        });
+        const drop = caja.querySelector("#acrmCotDrop");
+        const archivo = caja.querySelector("#acrmCotArchivo");
+        archivo.addEventListener("change", () => acrmCotArchivoElegir(archivo.files[0] || null));
+        ["dragenter", "dragover"].forEach((nombre) => drop.addEventListener(nombre, (event) => { event.preventDefault(); drop.classList.add("arrastrando"); }));
+        ["dragleave", "drop"].forEach((nombre) => drop.addEventListener(nombre, (event) => { event.preventDefault(); drop.classList.remove("arrastrando"); }));
+        drop.addEventListener("drop", (event) => acrmCotArchivoElegir(event.dataTransfer?.files?.[0] || null));
+        caja.querySelector("#acrmCotCancelar").addEventListener("click", () => acrmCotNuevaCambiar(false));
+        form.addEventListener("keydown", (event) => {
+          if (event.key === "Escape") acrmCotNuevaCambiar(false);
+        });
+        form.addEventListener("submit", (event) => {
+          event.preventDefault();
+          void acrmCotNuevaGuardar(form);
+        });
+        acrmCotLeadPintar();
+      }
+
+      async function acrmCotNuevaGuardar(form) {
+        if (acrmCotNueva.guardando) return;
+        const f = form.elements;
+        const client = ensureSharedPendingClient();
+        if (!client || !getSuiteAccessSession()) return acrmCotNuevaMensaje("Sin sesión con Supabase: la cotización no se guardó.", true);
+        const monto = Number(f.montoCotizado.value);
+        const nuevoNombre = f.nuevoNombre.value.trim();
+        const nuevoEmpresa = f.nuevoEmpresa.value.trim();
+        const nuevoTelefono = f.nuevoTelefono.value.trim();
+        if (!acrmCotNueva.lead && !acrmCotNueva.creando) return acrmCotNuevaMensaje("Elige un lead de la lista o crea uno nuevo.", true);
+        if (!acrmCotNueva.lead && !nuevoNombre) return acrmCotNuevaMensaje("El lead nuevo necesita el nombre del contacto.", true);
+        if (!acrmCotNueva.lead && !nuevoEmpresa && !nuevoTelefono) return acrmCotNuevaMensaje("El lead nuevo necesita al menos la empresa o el teléfono.", true);
+        if (!(monto > 0)) return acrmCotNuevaMensaje("Escribe el importe de la cotización en soles.", true);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(f.fechaEnvio.value)) return acrmCotNuevaMensaje("Falta la fecha de envío.", true);
+        const seguimiento = f.fechaSeguimiento.value;
+        if (seguimiento && seguimiento < f.fechaEnvio.value) return acrmCotNuevaMensaje("El primer seguimiento no puede ser anterior al envío.", true);
+        const boton = form.querySelector("#acrmCotGuardar");
+        acrmCotNueva.guardando = true;
+        boton.disabled = true;
+        const id = window.LRACRMCotizaciones.nuevoId();
+        try {
+          let lead = acrmCotNueva.lead;
+          if (!lead) {
+            acrmCotNuevaMensaje("Creando el lead…");
+            const alta = await window.LRACRMLeads.crearProspecto(client, { nombre: nuevoNombre, empresa: nuevoEmpresa, telefono: nuevoTelefono, origen: f.nuevoOrigen.value });
+            if (!alta.clave) throw new Error("La base no devolvió el lead creado.");
+            lead = { captura: alta.clave, nombre: nuevoNombre, empresa: nuevoEmpresa, telefono: nuevoTelefono };
+          }
+          let archivo = { archivoUrl: null, archivoTipo: null };
+          let avisoArchivo = "";
+          if (acrmCotNueva.archivo) {
+            acrmCotNuevaMensaje("Subiendo el archivo…");
+            try {
+              archivo = await window.LRACRMCotizaciones.subirArchivo(client, id, acrmCotNueva.archivo);
+            } catch (error) {
+              // La cotización vale más que el adjunto: se guarda igual y se dice que el archivo falló.
+              avisoArchivo = ` El archivo no se subió (${error.message || error}); súbelo después desde la ficha.`;
+            }
+          }
+          const nueva = {
+            ...newQuoteDefaults(), ...archivo, id, captura: lead.captura,
+            cliente: lead.empresa || lead.nombre || "", contacto: lead.empresa ? lead.nombre || "" : "", telefono: lead.telefono || "",
+            servicioEstandar: f.servicioEstandar.value, servicio: f.servicioEstandar.value,
+            montoCotizado: Math.round(monto * 100) / 100, fechaEnvio: f.fechaEnvio.value, estado: "Enviado", gastos: 0
+          };
+          acrmCotNuevaMensaje("Guardando la cotización…");
+          const ok = await guardarCotizacion(nueva, `Cotización de ${nueva.cliente || "el lead"} guardada.${avisoArchivo}`);
+          if (!ok) throw new Error("No se pudo guardar la cotización. Revisa el aviso e inténtalo de nuevo.");
+          let avisoHito = "";
+          if (seguimiento) {
+            try {
+              await window.LRACRMLeads.crearHito(client, lead, { accion: `Seguimiento de la cotización de ${nueva.servicio}`, venceEn: new Date(`${seguimiento}T09:00:00-05:00`).toISOString() });
+            } catch (error) {
+              avisoHito = ` El primer seguimiento no se agendó: ${error.message || error}`;
+            }
+          }
+          // Arriba de la lista de inmediato, sin esperar a la relectura; la lista la trae de la base.
+          if (!quotes.some((q) => q.id === id)) quotes.unshift(nueva);
+          acrmCotNueva.reciente = id;
+          acrmSeguimiento.filtro = "abiertas";
+          acrmSeguimiento.busqueda = "";
+          const buscar = document.getElementById("acrmSeguimientoBuscar");
+          if (buscar) buscar.value = "";
+          const filtro = document.getElementById("acrmSeguimientoFiltro");
+          if (filtro) filtro.value = "abiertas";
+          acrmCotNuevaCambiar(false, false);
+          acrmLeadsPintar();
+          avisoCotizaciones(`Cotización guardada y vinculada a ${lead.nombre || lead.empresa || "el lead"}.${avisoArchivo}${avisoHito}`, Boolean(avisoArchivo || avisoHito));
+          void acrmLeadsCargar({ conResumen: true });
+        } catch (error) {
+          acrmCotNuevaMensaje(error.message || String(error), true);
+          acrmCotNueva.guardando = false;
+          boton.disabled = false;
+        }
+      }
+
+      // ── Archivo de la cotización: en cada fila de la tabla y en la ficha ──
+      const acrmCotArchivoEsPdf = (q) => /\.pdf(\?|$)/i.test(String(q?.archivoUrl || ""));
+      let acrmCotArchivoPara = "";
+
+      function acrmCotArchivoFilaHtml(q) {
+        const id = escapeHtml(q.id);
+        return q.archivoUrl
+          ? `<div class="acrm-cot-archivo"><button class="btn tiene" type="button" data-cot-ver="${id}" title="Abrir el archivo de la cotización">📎 ${acrmCotArchivoEsPdf(q) ? "Ver PDF" : "Ver archivo"}</button><button class="acrm-cot-reemplazar" type="button" data-cot-adjuntar="${id}" title="Reemplazar el archivo">Reemplazar</button></div>`
+          : `<div class="acrm-cot-archivo"><button class="btn" type="button" data-cot-adjuntar="${id}" title="Subir el PDF o la imagen de esta cotización">+ Adjuntar</button></div>`;
+      }
+
+      // La vista previa es abrir el archivo en otra pestaña: el visor del navegador enseña el PDF y la
+      // imagen. La pestaña se abre antes de pedir el enlace firmado para que no la frene el bloqueador.
+      async function acrmCotArchivoAbrir(quote, descargar = false) {
+        const client = ensureSharedPendingClient();
+        if (!client || !window.LRACRMCotizaciones) return avisoCotizaciones("Sin sesión con Supabase.", true);
+        const ventana = descargar ? null : window.open("about:blank", "_blank");
+        try {
+          const url = await window.LRACRMCotizaciones.urlArchivo(client, quote, { descargar });
+          if (!url) throw new Error("la cotización no tiene un archivo que se pueda abrir");
+          if (ventana) ventana.location.href = url;
+          else {
+            const enlace = document.createElement("a");
+            enlace.href = url;
+            enlace.rel = "noopener";
+            enlace.download = window.LRACRMCotizaciones.nombreArchivo(quote) || "cotizacion";
+            document.body.appendChild(enlace);
+            enlace.click();
+            enlace.remove();
+          }
+        } catch (error) {
+          ventana?.close();
+          avisoCotizaciones(`No se pudo abrir el archivo: ${error.message || error}`, true);
+        }
+      }
+
+      async function acrmCotArchivoSubirPara(quote, archivo) {
+        const client = ensureSharedPendingClient();
+        if (!client || !getSuiteAccessSession() || !window.LRACRMCotizaciones) return avisoCotizaciones("Sin sesión con Supabase: el archivo no se subió.", true), false;
+        const motivo = window.LRACRMCotizaciones.validarArchivo(archivo);
+        if (motivo) return avisoCotizaciones(motivo, true), false;
+        avisoCotizaciones("Subiendo el archivo…");
+        let nuevo;
+        try {
+          nuevo = await window.LRACRMCotizaciones.subirArchivo(client, quote.id, archivo);
+        } catch (error) {
+          return avisoCotizaciones(`No se subió el archivo: ${error.message || error}`, true), false;
+        }
+        const ok = await guardarCotizacion({ ...quote, ...nuevo }, `Archivo de ${quote.cliente || "la cotización"} guardado.`);
+        // Si no quedó guardado, el archivo recién subido sobra; si sí, sobra el que reemplazó.
+        await window.LRACRMCotizaciones.quitarArchivo(client, ok ? quote.archivoUrl : nuevo.archivoUrl);
+        return ok;
+      }
+
+      function acrmCotArchivoPedir(id) {
+        acrmCotArchivoPara = id;
+        document.getElementById("acrmCotArchivoFila")?.click();
+      }
+
       async function acrmSeguimientoCargar() {
         if (acrmSeguimiento.cargando) return;
         acrmSeguimiento.cargando = true;
@@ -32477,7 +32817,8 @@
           if (acrmSeguimiento.filtro === "cerradas" && !quoteCerrada(q)) return false;
           if (acrmSeguimiento.filtro === "pendientes" && (!siguiente(q) || siguiente(q) > hoy)) return false;
           return !texto || normalizeText([q.cliente, q.contacto, q.emailContacto, q.servicio, quoteServiceName(q)].join(" ")).includes(texto);
-        }).sort((a, b) => (siguiente(a) || "9999").localeCompare(siguiente(b) || "9999") ||
+        }).sort((a, b) => (b.id === acrmCotNueva.reciente) - (a.id === acrmCotNueva.reciente) ||
+          (siguiente(a) || "9999").localeCompare(siguiente(b) || "9999") ||
           (b.fechaEnvio || "").localeCompare(a.fechaEnvio || "") || String(a.id).localeCompare(String(b.id)));
       }
 
@@ -32490,9 +32831,9 @@
           `${fmtNumber(lista.length)} cotizaciones · Abre la ficha para editar la cotización o programar un hito.`;
         estado.classList.toggle("err", Boolean(acrmSeguimiento.error));
         document.getElementById("acrmSeguimientoActualizar").disabled = acrmSeguimiento.cargando;
-        filas.innerHTML = lista.length ? lista.map((q) => `<tr>
+        filas.innerHTML = lista.length ? lista.map((q) => `<tr${q.id === acrmCotNueva.reciente ? ' class="acrm-cot-reciente"' : ""}>
           <td class="quote-service"><div class="quote-client">${escapeHtml(q.cliente || "Sin nombre")}</div><div class="small">${escapeHtml([q.contacto, q.telefono].filter(Boolean).join(" · "))}</div></td>
-          <td>${escapeHtml(quoteServiceName(q) === QUOTE_SERVICE_OTHER ? q.servicio || QUOTE_SERVICE_OTHER : quoteServiceName(q))}</td>
+          <td>${escapeHtml(quoteServiceName(q) === QUOTE_SERVICE_OTHER ? q.servicio || QUOTE_SERVICE_OTHER : quoteServiceName(q))}${acrmCotArchivoFilaHtml(q)}</td>
           <td class="acrm-seguimiento-fecha">${q.fechaEnvio ? fmtDate(q.fechaEnvio) : "Sin fecha de envío"}</td>
           <td class="right"><strong>${fmtMoneyCents(q.montoCotizado)}</strong></td>
           <td><span class="quote-status-select ${quoteEstado(q) === "Aprobado" ? "approved" : quoteEstado(q) === "Perdido" ? "lost" : "review"}">${escapeHtml(quoteEstado(q))}</span></td>
@@ -32501,6 +32842,15 @@
         </tr>`).join("") : `<tr><td colspan="7"><div class="empty">${acrmSeguimiento.cargando ? "Cargando cotizaciones…" : acrmSeguimiento.error ? "Usa Actualizar para volver a intentar." : "No hay cotizaciones para este filtro."}</div></td></tr>`;
         filas.querySelectorAll("[data-seguimiento-ficha]").forEach((boton) => {
           boton.onclick = () => acrmLeadAbrirDesdeFuera(boton.dataset.seguimientoFicha);
+        });
+        filas.querySelectorAll("[data-cot-ver]").forEach((boton) => {
+          boton.onclick = () => {
+            const q = quotes.find((item) => item.id === boton.dataset.cotVer);
+            if (q) void acrmCotArchivoAbrir(q);
+          };
+        });
+        filas.querySelectorAll("[data-cot-adjuntar]").forEach((boton) => {
+          boton.onclick = () => acrmCotArchivoPedir(boton.dataset.cotAdjuntar);
         });
         // Las cotizaciones cerradas conservan su historial sin ofrecer nuevos contactos.
         filas.querySelectorAll("[data-quote-contact-dot]").forEach((boton) => {
@@ -32943,7 +33293,52 @@
             ${campo("emailContacto", "Correo", quote.emailContacto, 'type="email" maxlength="200"')}
           </div>
           ${desglose}
-          ${quote.archivoUrl ? `<a class="small" href="${escapeHtml(quote.archivoUrl)}" target="_blank" rel="noopener noreferrer">Ver el archivo de la cotización</a>` : ""}
+          ${acrmLeadSeguimientoHtml(quote)}
+        </div>`;
+      }
+
+      // ── Archivo, toques y próximo seguimiento de la cotización ─────────────
+      // Todo lo que pide el seguimiento, en el mismo bloque de la ficha: el PDF (subir, ver, bajar,
+      // reemplazar), los ocho toques con su nota y la fecha del próximo. El estado ya tiene su selector
+      // arriba («Aprobado» es el «Ganado» del embudo; «En revisión», la negociación).
+      function acrmLeadSeguimientoHtml(quote) {
+        const horario = quoteContactSchedule(quote);
+        const hechos = quoteContactsDone(quote);
+        const cerrada = quoteCerrada(quote);
+        const hoy = localDayKey();
+        const contactos = [...(quote.contactos || [])].sort((a, b) => a[2] - b[2]);
+        const notaDe = (n) => contactos.find((c) => Number(c[2]) === n)?.[3] || "";
+        const puntos = QUOTE_CONTACT_OFFSETS.map((_, i) => {
+          const estado = i < hechos ? "done" : i === hechos && !cerrada && horario[i] ? (horario[i] < hoy ? "late" : "next") : "";
+          const rotulo = `Contacto ${i + 1}${horario[i] ? `: ${fmtDate(horario[i])}` : ""}${i < hechos ? " · hecho" : ""}${notaDe(i + 1) ? ` · ${notaDe(i + 1)}` : ""}`;
+          return `<button class="quote-contact-dot ${estado}" type="button" data-ficha-toque="${i}" title="${escapeHtml(rotulo)}" aria-label="${escapeHtml(rotulo)}" ${cerrada ? "disabled" : ""}></button>`;
+        }).join("");
+        const conNota = contactos.filter((c) => c[3]);
+        const siguiente = horario[hechos] || "";
+        const puedeAvanzar = !cerrada && horario.length > 0 && hechos < QUOTE_CONTACT_OFFSETS.length;
+        const nombre = window.LRACRMCotizaciones?.nombreArchivo(quote) || "";
+        const archivo = quote.archivoUrl
+          ? `<span class="small">📎 ${escapeHtml(nombre)}</span>
+             <button class="btn" type="button" data-ficha-archivo-ver>Ver</button>
+             <button class="btn" type="button" data-ficha-archivo-bajar>Descargar</button>
+             <button class="btn" type="button" data-ficha-archivo-subir>Reemplazar</button>`
+          : `<span class="small muted">Esta cotización no tiene archivo.</span><button class="btn" type="button" data-ficha-archivo-subir>+ Adjuntar</button>`;
+        return `<div class="acrm-ficha-seguimiento">
+          <div><p class="label">Archivo</p>
+            <div class="acrm-ficha-archivo">${archivo}<input type="file" data-ficha-archivo accept="application/pdf,image/png,image/jpeg,image/webp" hidden></div></div>
+          <div><p class="label">Seguimiento · ${hechos}/${QUOTE_CONTACT_OFFSETS.length} contactos</p>
+            <div class="quote-contact-dots">${puntos}</div>
+            ${conNota.length ? conNota.map((c) => `<p class="small">Contacto ${c[2]}${c[1] ? ` · ${escapeHtml(fmtDate(c[1]))}` : ""}: ${escapeHtml(c[3])}</p>`).join("") : `<p class="small muted">Toca un círculo para marcar el contacto como hecho.</p>`}</div>
+          <label class="quote-new-field"><span>Próximo seguimiento${quote.proximoSeguimiento ? " · fijado a mano" : ""}</span>
+            <input type="date" data-ficha-proximo value="${escapeHtml(puedeAvanzar ? siguiente : "")}" min="${escapeHtml(String(quote.fechaEnvio || "").slice(0, 10))}" ${puedeAvanzar ? "" : "disabled"}></label>
+          ${quote.proximoSeguimiento ? `<div><button class="btn" type="button" data-ficha-proximo-restablecer>Volver a la fecha de la cadencia</button></div>` : ""}
+          <form class="acrm-ficha-toque" id="acrmFichaToqueForm">
+            <input name="nota" maxlength="300" placeholder="Nota del seguimiento, ej.: Enviado por WhatsApp, revisa el jueves" aria-label="Nota del seguimiento" autocomplete="off">
+            <div class="acrm-ficha-toque-botones">
+              <button class="btn primary" type="submit" ${puedeAvanzar ? "" : "disabled"}>${puedeAvanzar ? `Marcar contacto ${hechos + 1} hecho` : "Seguimiento cerrado"}</button>
+              <button class="btn" type="button" data-ficha-nota-sola ${hechos > 0 ? "" : "disabled"}>${hechos > 0 ? `Guardar nota en el contacto ${hechos}` : "Guardar nota"}</button>
+            </div>
+          </form>
         </div>`;
       }
 
@@ -33836,6 +34231,67 @@
             guardarCambio({ [clave]: valor });
           })
         );
+        // ── Archivo, toques y próximo seguimiento (ficha) ──
+        const refrescarFicha = () => acrmLeadsCargar({ conResumen: true });
+        const archivoFicha = cajon.querySelector("[data-ficha-archivo]");
+        cajon.querySelector("[data-ficha-archivo-subir]")?.addEventListener("click", () => archivoFicha?.click());
+        cajon.querySelector("[data-ficha-archivo-ver]")?.addEventListener("click", () => quote && void acrmCotArchivoAbrir(quote));
+        cajon.querySelector("[data-ficha-archivo-bajar]")?.addEventListener("click", () => quote && void acrmCotArchivoAbrir(quote, true));
+        archivoFicha?.addEventListener("change", () => {
+          const archivo = archivoFicha.files[0];
+          archivoFicha.value = "";
+          if (archivo && quote) void acrmCotArchivoSubirPara(quote, archivo).then(refrescarFicha);
+        });
+        cajon.querySelectorAll("[data-ficha-toque]").forEach((boton) =>
+          boton.addEventListener("click", () => {
+            if (!quote) return;
+            const indice = Number(boton.dataset.fichaToque);
+            const hechos = quoteContactsDone(quote) === indice + 1 ? indice : indice + 1;
+            quote.contactosRealizados = hechos;
+            acrmLeadsPintar();
+            void marcarToquesCotizacion(quote, hechos).then(refrescarFicha);
+          })
+        );
+        // La nota de un contacto vive en el registro de toques de la cotización: se crea o se corrige
+        // la del orden indicado sin tocar las demás.
+        const conNota = (orden, nota) => {
+          const previos = (quote.contactos || []).filter((c) => Number(c[2]) !== orden);
+          const actual = (quote.contactos || []).find((c) => Number(c[2]) === orden);
+          return [...previos, [actual?.[0] || "otro", actual?.[1] || localDayKey(), orden, nota]].sort((a, b) => a[2] - b[2]);
+        };
+        cajon.querySelector("#acrmFichaToqueForm")?.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          if (!quote) return;
+          const nota = event.target.elements.nota.value.trim().slice(0, 300);
+          const siguiente = quoteContactsDone(quote) + 1;
+          if (siguiente > QUOTE_CONTACT_OFFSETS.length) return;
+          event.submitter && (event.submitter.disabled = true);
+          // Primero la nota (guardar conserva los toques que tiene la base) y luego el toque, que va por su operación.
+          const ok = await guardarCotizacion({ ...quote, contactos: conNota(siguiente, nota), cantidadContactos: siguiente }, "Nota guardada.");
+          if (ok) await marcarToquesCotizacion({ ...quote }, siguiente);
+          void refrescarFicha();
+        });
+        cajon.querySelector("[data-ficha-nota-sola]")?.addEventListener("click", async () => {
+          if (!quote) return;
+          const nota = cajon.querySelector("#acrmFichaToqueForm [name=nota]").value.trim().slice(0, 300);
+          const orden = quoteContactsDone(quote);
+          if (!orden) return;
+          if (await guardarCotizacion({ ...quote, contactos: conNota(orden, nota) }, `Nota guardada en el contacto ${orden}.`)) void refrescarFicha();
+        });
+        const cambiarProximo = async (fecha) => {
+          const client = ensureSharedPendingClient();
+          if (!quote || !client) return;
+          try {
+            await window.LRACRMCotizaciones.cambiarProximo(client, quote.id, fecha);
+            avisoCotizaciones(fecha ? `Próximo seguimiento: ${fmtDate(fecha)}.` : "El próximo seguimiento vuelve a la fecha de la cadencia.");
+          } catch (error) {
+            avisoCotizaciones(`No se cambió el próximo seguimiento: ${error.message || error}`, true);
+          }
+          await refrescarCotizaciones();
+          void refrescarFicha();
+        };
+        cajon.querySelector("[data-ficha-proximo]")?.addEventListener("change", (event) => void cambiarProximo(event.target.value));
+        cajon.querySelector("[data-ficha-proximo-restablecer]")?.addEventListener("click", () => void cambiarProximo(null));
         const cambiarDesglose = (cambio) => {
           if (!quote) return;
           const items = quoteBreakdown(quote);
@@ -35285,8 +35741,13 @@
               <div id="acrmSeguimiento" hidden>
                 <div class="toolbar">
                   <div><strong>Seguimiento de Cotizaciones</strong><p class="small">Cotizaciones enviadas · primero los seguimientos más próximos</p></div>
-                  <button class="btn" type="button" id="acrmSeguimientoVolver">Volver a leads</button>
+                  <div class="acrm-seguimiento-cabeza-acciones">
+                    <button class="btn primary" type="button" id="acrmCotNuevaAbrir" aria-controls="acrmCotNueva" aria-expanded="false">+ Nueva cotización</button>
+                    <button class="btn" type="button" id="acrmSeguimientoVolver">Volver a leads</button>
+                  </div>
                 </div>
+                <input type="file" id="acrmCotArchivoFila" accept="application/pdf,image/png,image/jpeg,image/webp" hidden>
+                <div class="acrm-cot-nueva" id="acrmCotNueva" hidden></div>
                 <div class="acrm-leads-filtros">
                   <input class="clients-search" type="search" id="acrmSeguimientoBuscar" placeholder="Buscar cliente, contacto o servicio" aria-label="Buscar cotizaciones" value="${escapeHtml(acrmSeguimiento.busqueda)}">
                   <label class="control">Mostrar <select id="acrmSeguimientoFiltro">
@@ -35353,6 +35814,14 @@
           void acrmSeguimientoCargar();
         };
         document.getElementById("acrmSeguimientoVolver").onclick = () => acrmSeguimientoCambiarVista(false);
+        document.getElementById("acrmCotArchivoFila").onchange = (event) => {
+          const archivo = event.target.files[0];
+          const q = quotes.find((item) => item.id === acrmCotArchivoPara);
+          event.target.value = "";
+          if (archivo && q) void acrmCotArchivoSubirPara(q, archivo);
+        };
+        acrmCotNueva.abierto = false; // el panel se acaba de dibujar: el formulario empieza cerrado
+        document.getElementById("acrmCotNuevaAbrir").onclick = () => acrmCotNuevaCambiar(!acrmCotNueva.abierto);
         document.getElementById("acrmSeguimientoActualizar").onclick = acrmSeguimientoCargar;
         document.getElementById("acrmSeguimientoBuscar").oninput = (event) => {
           acrmSeguimiento.busqueda = event.target.value;

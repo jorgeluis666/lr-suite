@@ -24,7 +24,7 @@ let opened = '', saved, refreshed = 0, refreshOK = true, marked;
 const normalizeText = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const escapeHtml = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const c = vm.createContext({
-  document: d, window: dom.window, quotes, acrmSeguimiento: seguimiento, acrmLeads: leads,
+  document: d, window: dom.window, quotes, acrmSeguimiento: seguimiento, acrmCotNueva: { reciente: '' }, acrmCotArchivoFilaHtml: (q) => (q.archivoUrl ? '<button data-cot-ver="' + q.id + '">Ver</button>' : '<button data-cot-adjuntar="' + q.id + '">Adjuntar</button>'), acrmCotArchivoAbrir: () => {}, acrmCotArchivoPedir: () => {}, acrmLeads: leads,
   normalizeText, escapeHtml, quoteCerrada: q => ['Aprobado', 'Perdido'].includes(q.estado),
   QUOTE_CONTACT_OFFSETS: [1,3,5,12,19,26,41,56], QUOTE_SERVICE_OTHER: 'Otro servicio',
   quoteServiceName: q => q.servicio, fmtDate: v => v, fmtNumber: n => String(n), fmtMoneyCents: n => `S/ ${n.toFixed(2)}`,
