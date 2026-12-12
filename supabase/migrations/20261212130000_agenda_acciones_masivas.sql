@@ -10,6 +10,9 @@
 -- solicitudes. Las citas y la bitácora no se tocan, por la misma razón de siempre: la reunión
 -- existe en Google Calendar y la bitácora es el registro de lo que pasó.
 
+-- Las dos piden además el módulo, como el resto desde los permisos por módulo: asignar lo hace quien
+-- tenga Agenda o Prospección; borrar, solo Prospección (igual que lr_acrm_lead_borrar).
+
 BEGIN;
 
 CREATE OR REPLACE FUNCTION public.lr_suite_agenda_asignar_masivo(p_wa_ids text[], p_usuario uuid)
@@ -21,7 +24,7 @@ AS $fn$
 DECLARE
   v_tocadas integer;
 BEGIN
-  IF NOT public.is_lr_suite_pending_user() THEN
+  IF NOT (public.is_lr_suite_pending_user() AND public.lr_suite_tiene_modulo('{agenda,prospeccion}'::text[])) THEN
     RAISE EXCEPTION 'Cuenta no autorizada' USING ERRCODE = '42501';
   END IF;
   IF coalesce(array_length(p_wa_ids, 1), 0) = 0 THEN
@@ -51,7 +54,7 @@ DECLARE
   v_leads integer := 0;
   v_conversaciones integer := 0;
 BEGIN
-  IF NOT public.is_lr_suite_pending_user() THEN
+  IF NOT (public.is_lr_suite_pending_user() AND public.lr_suite_tiene_modulo('prospeccion')) THEN
     RAISE EXCEPTION 'Cuenta no autorizada' USING ERRCODE = '42501';
   END IF;
   IF coalesce(array_length(p_wa_ids, 1), 0) = 0 THEN
