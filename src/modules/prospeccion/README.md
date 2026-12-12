@@ -17,7 +17,7 @@ tabla maestra de leads con la ficha de cada uno (acciones, cotización, hilo y s
 
 Los leads llegan por seis canales: LinkedIn, Meta Ads / WhatsApp, Ads Library, los dos que trae Nexus
 —**Tablero demo** y **Auditoría Google Ads**, por `lr_acrm_captura_externa()` con su clave de ingesta
-(`20261127090000_acrm_nexus.sql`)— y los directos de una cotización sin lead detrás.
+(`20261127090000_acrm_nexus.sql`)—, los de la app de **PowerKpi** (séptimo canal, `nexus_powerkpi`: quien ve el demo de Power KPI y quien crea allí un tablero; `20261211120000_acrm_powerkpi.sql`, mismo punto de entrada con el origen `powerkpi`) y los directos de una cotización sin lead detrás.
 
 Cómo funciona cada parte, qué tablas usa y qué falta: `ACRM-CONTACTABILIDAD.md`. Las pruebas están
 en `tests/acrm/`.
