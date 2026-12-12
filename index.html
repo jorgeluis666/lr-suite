@@ -2714,6 +2714,8 @@
       .acrm-cot-form { gap: 14px; }
       .acrm-cot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
       .acrm-cot-lead { display: grid; gap: 8px; }
+      /* Vacíos no se dibujan: sin resultados ni mensaje no debe quedar ninguna barra. */
+      #acrmCotLeadRes:empty, #acrmCotNuevaMsg:empty { display: none; }
       .acrm-cot-res { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--white); max-height: 220px; overflow: auto; }
       .acrm-cot-res li { margin: 0; }
       .acrm-cot-res button { display: flex; width: 100%; gap: 8px; align-items: baseline; justify-content: space-between; text-align: left; border: 0; background: none; padding: 8px 10px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); }
