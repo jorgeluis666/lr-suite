@@ -2488,13 +2488,16 @@
       .acrm-wa-carpeta.active { background: #eef2ff; color: #3730a3; font-weight: 600; }
       .acrm-wa-carpeta b { font-variant-numeric: tabular-nums; font-weight: 600; }
       .acrm-wa-grupo { padding: 12px 10px 4px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; }
-      .acrm-wa-lista-caja { display: grid; grid-template-rows: auto auto minmax(0, 1fr); border-right: 1px solid var(--line); min-width: 0; }
+      .acrm-wa-lista-caja { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; border-right: 1px solid var(--line); min-width: 0; }
       .acrm-wa-masiva { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
       .acrm-wa-masiva:empty { display: none; }
       .acrm-wa-masiva label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
       .acrm-wa-masiva.activa { background: #eef2ff; color: #3730a3; }
       .acrm-wa-masiva select { font: inherit; font-size: 12px; max-width: 150px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--white); }
-      .acrm-wa-masiva .peligro { border-color: #fecaca; color: #b91c1c; }
+      .acrm-wa-acciones { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); background: #eef2ff; }
+      .acrm-wa-acciones:empty { display: none; }
+      .acrm-wa-acciones select { font: inherit; font-size: 12px; max-width: 150px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--white); }
+      .acrm-wa-acciones .peligro { border-color: #fecaca; color: #b91c1c; }
       .acrm-wa-fila { display: flex; align-items: stretch; border-bottom: 1px solid var(--surface-subtle); }
       .acrm-wa-fila .acrm-wa-item { flex: 1 1 auto; min-width: 0; border-bottom: 0; padding-left: 4px; }
       .acrm-wa-fila.marcada { background: #eef2ff; }
@@ -34700,14 +34703,20 @@
             <input type="checkbox" data-acrm-wa-sel-todas ${todas ? "checked" : ""} ${ocupado} />
             ${marcados.length ? `${fmtNumber(marcados.length)} seleccionada${marcados.length === 1 ? "" : "s"}` : "Seleccionar todas"}
           </label>
-          ${marcados.length ? `
+        `;
+      }
+
+      function acrmWaAccionesHtml() {
+        if (!acrmWaSeleccionados().length) return "";
+        const ocupado = acrmWa.ocupado ? "disabled" : "";
+        return `
             <select data-acrm-wa-masiva-asignar ${ocupado} aria-label="Asignar las seleccionadas">
               <option value="">Asignar a…</option>
               <option value="__nadie__">Sin asignar</option>
               ${acrmLeads.equipo.map((m) => `<option value="${escapeHtml(m.usuario_id)}">${escapeHtml(m.usuario_id === acrmLeads.yo ? "Tú" : m.nombre)}</option>`).join("")}
             </select>
             <button class="btn compacto peligro" type="button" data-acrm-wa-masiva-borrar ${ocupado}>Borrar</button>
-            <button class="btn compacto" type="button" data-acrm-wa-masiva-limpiar ${ocupado}>Cancelar</button>` : ""}
+            <button class="btn compacto" type="button" data-acrm-wa-masiva-limpiar ${ocupado}>Cancelar</button>
         `;
       }
 
@@ -34786,6 +34795,7 @@
                 </div>
                 <div class="acrm-wa-masiva ${acrmWaSeleccionados().length ? "activa" : ""}">${acrmWaMasivaHtml()}</div>
                 <div class="acrm-wa-lista">${acrmWaListaHtml()}</div>
+                <div class="acrm-wa-acciones">${acrmWaAccionesHtml()}</div>
               </div>
               <div class="acrm-wa-chat">${acrmWaChatHtml()}</div>
             </div>
@@ -34798,6 +34808,8 @@
         const lista = caja.querySelector(".acrm-wa-lista");
         const barra = caja.querySelector(".acrm-wa-masiva");
         if (lista) lista.innerHTML = acrmWaListaHtml();
+        const pie = caja.querySelector(".acrm-wa-acciones");
+        if (pie) pie.innerHTML = acrmWaAccionesHtml();
         if (barra) {
           barra.innerHTML = acrmWaMasivaHtml();
           barra.classList.toggle("activa", acrmWaSeleccionados().length > 0);
