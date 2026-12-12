@@ -1,0 +1,74 @@
+name: Primer contacto de Power KPI
+
+# Le pide a la Edge Function acrm-primer-contacto que mande la plantilla de bienvenida a quien se
+# registró en el demo de Power KPI y marcó la casilla de WhatsApp. Quién está en la cola, y si hoy
+# toca, lo decide la base (lr_acrm_primer_contacto_siguiente), no este workflow.
+#
+# Lo dispara pg_cron cada diez minutos en horario de Lima, y solo cuando hay alguien esperando y el
+# interruptor está encendido. También se puede lanzar a mano; con «simulacion» enseña cuántos
+# esperan sin escribir a nadie.
+#
+# El permiso se pide al momento, igual que en el seguimiento del asistente: con el
+# SUPABASE_DB_TOKEN que ya se usa para las migraciones, este workflow le pide a la base un pase de
+# un solo uso que caduca en diez minutos, y la función lo gasta al entrar. No hay secreto nuevo.
+#
+# El registro de Actions es público: la función solo devuelve cifras, nunca teléfonos ni nombres.
+
+on:
+  workflow_dispatch:
+    inputs:
+      simulacion:
+        description: 'Solo contar cuántos esperan, sin enviar'
+        type: boolean
+        default: false
+      tope:
+        description: 'Cuántos como mucho en esta vuelta'
+        type: string
+        default: '8'
+
+permissions:
+  contents: read
+concurrency:
+  group: acrm-primer-contacto
+  cancel-in-progress: false
+
+jobs:
+  escribir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Escribir a quien toque
+        env:
+          TOKEN: ${{ secrets.SUPABASE_DB_TOKEN }}
+          REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SIMULACION: ${{ inputs.simulacion && 'true' || 'false' }}
+          TOPE: ${{ inputs.tope || '8' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TOKEN:-}" ]; then
+            echo "Falta el secreto SUPABASE_DB_TOKEN (el mismo que aplica las migraciones)."
+            exit 1
+          fi
+
+          publicable=$(sed -n 's/.*anonKey: *"\([^"]*\)".*/\1/p' lr-suite-config.js | head -n1)
+          test -n "$publicable" || { echo "No se pudo leer la clave publicable de lr-suite-config.js"; exit 1; }
+
+          pase=$(curl -sS -X POST "https://api.supabase.com/v1/projects/$REF/database/query" \
+            -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+            --data-binary '{"query": "select public.lr_suite_agenda_pase_nuevo() as pase"}' \
+            | jq -r '.[0].pase // empty')
+          if [ -z "$pase" ]; then
+            echo "La base no dio un pase. ¿Está aplicada la migración 20261203210000_agenda_pases?"
+            exit 1
+          fi
+          echo "::add-mask::$pase"
+
+          salida=$(curl -sS -X POST "https://$REF.supabase.co/functions/v1/acrm-primer-contacto" \
+            -H "Authorization: Bearer $publicable" \
+            -H "x-lr-pase: $pase" \
+            -H 'content-type: application/json' \
+            --data-binary "$(jq -nc --argjson s "$SIMULACION" --argjson t "$TOPE" '{simulacion: $s, tope: $t}')")
+          # Solo cifras y el motivo de parar. Si alguna vez la función devolviera algo más, no sale.
+          echo "$salida" | jq '{ok, simulacion, activo, esperando, enviados_hoy, tope_diario, enviados, fallos, motivo, error}'
+          test "$(echo "$salida" | jq -r '.ok // false')" = "true"

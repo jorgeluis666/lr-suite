@@ -28,6 +28,7 @@ on:
           - acrm-agente
           - acrm-ficha
           - acrm-meta
+          - acrm-primer-contacto
           - acrm-priorizar
           - agenda-panel
           - agenda-seguimiento
