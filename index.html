@@ -5501,6 +5501,14 @@
         z-index: 1;
       }
 
+      /* El menú «Mandar a» cuelga por debajo de la fila: con overflow: hidden la fila lo recortaba
+         y quedaba escondido detrás de la siguiente. Mientras está abierto, su fila deja de recortar
+         y pasa por encima de las demás. */
+      .task:has(.pending-list-menu) {
+        overflow: visible;
+        z-index: 5;
+      }
+
       .task-main {
         z-index: auto;
       }
