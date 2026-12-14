@@ -1426,17 +1426,30 @@ export const BIENVENIDA_AUTOMATICA =
   "¡Hola! Te damos la bienvenida a Lima Retail, agencia de marketing digital. " +
   "Cuéntanos, ¿qué objetivo quieres lograr con nuestra ayuda y necesitas apoyo en publicidad (Ads) o en desarrollo web?";
 
-export function esSaludoAutomatico(previos: Mensaje[]): boolean {
-  if (previos.some((m) => m.rol !== "cliente")) return false;
+// Quien entra por el enlace de la demo escribe «Hola, quiero probar el Agente IA de Lima Retail».
+// Tampoco trae pregunta: lo que hace falta es presentarse y preguntar en qué se le ayuda.
+const RE_PROBAR_AGENTE = /^[¡!\s]*(?:hola|buen[oa]s(?: (?:d[ií]as|tardes|noches))?)?[!.,\s]*(?:quiero|quisiera|me gustar[ií]a|deseo)\s+(?:probar|conocer|ver)\s+(?:el\s+)?(?:agente|asistente|bot)(?:\s+(?:ia|de ia|virtual))?(?:\s+de\s+lima\s*retail)?[\s.!¡?]*$/i;
+
+export const BIENVENIDA_PROBAR_AGENTE =
+  "¡Hola, bienvenido a Lima Retail! Claro, soy el agente de Lima Retail. ¿Cómo te puedo ayudar?";
+
+// La bienvenida fija que corresponde al primer mensaje, o null si hay que dejar que conteste el modelo.
+export function bienvenidaFija(previos: Mensaje[]): string | null {
+  if (previos.some((m) => m.rol !== "cliente")) return null;
   const ultimo = previos[previos.length - 1];
-  return !!ultimo && ultimo.rol === "cliente" && RE_SALUDO_AUTOMATICO.test(ultimo.texto.trim());
+  if (!ultimo || ultimo.rol !== "cliente") return null;
+  const t = ultimo.texto.trim();
+  if (RE_SALUDO_AUTOMATICO.test(t)) return BIENVENIDA_AUTOMATICA;
+  if (RE_PROBAR_AGENTE.test(t)) return BIENVENIDA_PROBAR_AGENTE;
+  return null;
 }
 
 export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resultado> {
-  if (esSaludoAutomatico(previos)) {
+  const fija = bienvenidaFija(previos);
+  if (fija) {
     return {
-      texto: BIENVENIDA_AUTOMATICA,
-      borrador: BIENVENIDA_AUTOMATICA,
+      texto: fija,
+      borrador: fija,
       veredicto: "aprobado",
       observaciones: [],
       intentos: 1,
