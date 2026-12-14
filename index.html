@@ -21856,6 +21856,15 @@
 
         pinVisibleTasksToTheirGroups();
 
+        // El tablero se dibuja por orden manual, pero el arreglo no tiene por qué estar en ese orden
+        // (tareas nuevas, fusiones con otras sesiones). reordenarSoloLaMovida toma como vecinas las
+        // del arreglo, así que sin esto el pendiente soltado recibía un orden entre dos tareas que
+        // no eran las de al lado en pantalla y el arrastre «no hacía nada». Primero se fijan los ids
+        // (se derivan de la posición) y luego se ordena el arreglo como se ve.
+        tasks.forEach((task, index) => { if (Array.isArray(task)) taskId(task, index); });
+        ensureTaskManualOrder();
+        tasks.sort(compareTasksByManualOrder);
+
         // El grupo del destino se lee del DOM antes de mover, porque el re-render
         // posterior reconstruye las filas.
         const targetGroupKey =
