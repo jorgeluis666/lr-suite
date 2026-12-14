@@ -22039,7 +22039,11 @@
           sourceItem
         };
 
-        const cleanup = () => {
+        let lastPoint = { clientX: startEvent.clientX, clientY: startEvent.clientY };
+        let scrollFrame = 0;
+        let cleanup = () => {
+          window.cancelAnimationFrame(scrollFrame);
+          scrollFrame = 0;
           try {
             if (dragState.pointerId !== undefined && handle.hasPointerCapture?.(dragState.pointerId)) {
               handle.releasePointerCapture(dragState.pointerId);
@@ -22113,9 +22117,37 @@
           cleanup();
         };
 
+        // Con el tablero largo el final no cabe en pantalla: pegado al borde superior o inferior la
+        // página se desplaza sola mientras se arrastra, que es lo que faltaba para llegar al último.
+        const autoScroll = () => {
+          scrollFrame = 0;
+          if (!dragState.active) return;
+          const edge = 90;
+          const y = lastPoint.clientY;
+          let delta = 0;
+          if (y < edge) delta = -Math.ceil(((edge - y) / edge) * 22);
+          else if (y > window.innerHeight - edge) delta = Math.ceil(((y - (window.innerHeight - edge)) / edge) * 22);
+          if (delta) {
+            window.scrollBy(0, delta);
+            updateGuide(lastPoint);
+            scrollFrame = window.requestAnimationFrame(autoScroll);
+          }
+        };
+        const trackPointer = (event) => {
+          if (event.pointerId !== dragState.pointerId) return;
+          lastPoint = { clientX: event.clientX, clientY: event.clientY };
+          if (dragState.active && !scrollFrame) scrollFrame = window.requestAnimationFrame(autoScroll);
+        };
+        const detach = cleanup;
+        cleanup = () => {
+          document.removeEventListener("pointermove", trackPointer);
+          detach();
+        };
+
         startEvent.preventDefault();
         handle.setPointerCapture?.(startEvent.pointerId);
         document.addEventListener("pointermove", move, { passive: false });
+        document.addEventListener("pointermove", trackPointer);
         document.addEventListener("pointerup", stop, { passive: false });
         document.addEventListener("pointercancel", cancel);
       }
@@ -26545,6 +26577,12 @@
 
         document.querySelectorAll("[data-task-drag-handle]").forEach((item) => {
           item.addEventListener("pointerdown", (event) => {
+            beginTaskPointerDrag(item, event);
+          });
+          // El punto mide 14 px y era el único sitio desde donde se podía arrastrar: toda la
+          // columna de orden (menos las flechas) agarra el pendiente.
+          item.closest(".task-order-controls")?.addEventListener("pointerdown", (event) => {
+            if (event.target instanceof Element && event.target.closest("button")) return;
             beginTaskPointerDrag(item, event);
           });
         });
