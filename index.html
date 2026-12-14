@@ -12490,6 +12490,9 @@
                     </div>` : ""}
                   ${state.active === "tasks" ? pendingTopActionsHtml() : ""}
                   <div class="notif-zone" id="suiteNotifications">${suiteNotificationsHtml()}</div>
+                  <button class="acrm-topbar-toggle suite-topbar-signout" id="suiteTopbarSignOut" type="button" aria-label="Cerrar sesión" title="Cerrar sesión">
+                    <svg class="svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><path d="m16 17 5-5-5-5"></path><path d="M21 12H9"></path></svg><span>Cerrar sesión</span>
+                  </button>
                 </div>
               </div>
               <div class="content-body">${content}</div>
@@ -12499,6 +12502,11 @@
 
         wireSidebarToggle();
         wireSuiteNotifications();
+        document.getElementById("suiteTopbarSignOut")?.addEventListener("click", () => {
+          // El usuario lo pidió: sin aviso de «sesión vencida» en el login.
+          state.suiteAccessError = "";
+          signOutSuite();
+        });
 
         // Soltar un módulo encima de otro termina en un «click» del navegador: sin esta marca,
         // reordenar también cambiaría de módulo.
@@ -16588,6 +16596,17 @@
         return { user };
       }
 
+      function hasStoredSupabaseToken() {
+        try {
+          for (let index = 0; index < localStorage.length; index += 1) {
+            if (/^sb-.*-auth-token$/.test(localStorage.key(index) || "")) return true;
+          }
+        } catch {
+          // Sin localStorage se mira la cookie.
+        }
+        return /(?:^|;\s*)lrs_sb_[^=]*_0=/.test(document.cookie);
+      }
+
       async function restoreSuiteAccessSession() {
         clearLegacySuiteSession();
         const motivo = motivoSinLibreria();
@@ -16598,7 +16617,13 @@
         }
         const client = ensureSharedPendingClient();
         if (!client) return;
-        const { data } = await client.auth.getSession();
+        let { data } = await client.auth.getSession();
+        if (!data?.session && hasStoredSupabaseToken()) {
+          // Hay token guardado pero no se pudo leer/renovar a la primera (red lenta al refrescar con
+          // F5): se reintenta antes de mandar al login.
+          await new Promise((resolve) => window.setTimeout(resolve, 1200));
+          ({ data } = await client.auth.getSession());
+        }
         // Los permisos de esta sesión se releen en cada arranque: si el superadmin le quitó un
         // módulo a alguien, su siguiente recarga ya no lo tiene.
         const email = data?.session?.user?.email || "";
@@ -18820,6 +18845,16 @@
               suiteLastRefreshError = error ? `${error.code || error.status || ""} ${error.message || ""}`.trim() : "sin sesion nueva";
               const current = await readSession();
               if (current && current.access_token !== session.access_token) return adopt();
+              // Un corte de red o un error 5xx al renovar no significa que la sesión esté perdida:
+              // cerrarla aquí obligaba a poner la clave otra vez sin motivo. Solo se cierra cuando
+              // Supabase dice que el token de renovación ya no vale.
+              const status = Number(error?.status || 0);
+              const code = String(error?.code || "");
+              const definitive = [400, 401, 403].includes(status) || /refresh_token|session_not_found|session_expired|invalid_grant/i.test(code);
+              if (error && !definitive) {
+                console.warn("No se pudo renovar la sesion por ahora; se conserva:", error);
+                return false;
+              }
             }
           } catch (error) {
             console.warn("No se pudo renovar la sesion de Supabase:", error);
