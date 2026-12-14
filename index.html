@@ -35371,7 +35371,19 @@
           caja.innerHTML = "";
           return;
         }
+        // Como en WhatsApp: una conversación se abre en su último mensaje y lo anterior se ve
+        // subiendo. Al repintar la misma conversación se respeta dónde estaba quien lee —salvo que
+        // estuviera al final, que entonces sigue ahí y baja con los mensajes nuevos—.
+        const hilo = caja.querySelector(".agenda-mensajes");
+        const previo = hilo && caja.dataset.waHilo === acrmWa.wa
+          ? { top: hilo.scrollTop, alFinal: hilo.scrollHeight - hilo.scrollTop - hilo.clientHeight < 40 }
+          : null;
         caja.innerHTML = acrmWaPanelHtml();
+        caja.dataset.waHilo = acrmWa.wa;
+        const hiloNuevo = caja.querySelector(".agenda-mensajes");
+        if (hiloNuevo && acrmWa.mensajes !== null) {
+          hiloNuevo.scrollTop = !previo || previo.alFinal ? hiloNuevo.scrollHeight : previo.top;
+        }
 
         const repinta = (cambio) => { cambio(); acrmWaPintar(); };
         acrmWaListaEnlazar(caja);
