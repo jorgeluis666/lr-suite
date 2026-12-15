@@ -245,6 +245,46 @@ reusa en una herramienta de cliente.
 
 ---
 
+## Lo hecho hasta ahora
+
+**El núcleo, completo.** `src/core/formato.js` (14 nombres), `src/core/iconos.js` (31 iconos) y
+`src/core/fechas.js` (13 nombres). El `index.html` los carga y los desestructura arriba, así que
+ninguna de las ~890 llamadas a `escapeHtml` ni ninguna otra cambió de forma.
+
+**Anuncios, el primer módulo entero.** 406 líneas movidas sin tocar una sola, más 29 reglas de CSS.
+Se saltó el orden de la lista de arriba a propósito: Anuncios era el siguiente paso útil para Power
+KPI y, medido, resultó más barato que los dos que iban antes.
+
+Lo que enseñó, y que la lista de arriba no anticipaba:
+
+- **El estado mutable no era el problema.** Quince variables (`adsPayload`, `adsSyncing`,
+  `adsPollTimer`…) parecían el obstáculo serio, y no lo fueron: el módulo se las lleva dentro, y
+  resultó que **solo un sitio del resto del index las miraba** —Clientes leía `adsPayload` para
+  decir cuándo se sincronizó cada marca—. Ese punto ahora es `LRAnuncios.payload()`.
+- **Lo que de verdad cuesta medir son las dependencias.** El primer barrido dio cuatro nombres, y
+  eran siete: buscaba llamadas `nombre(` y constantes en mayúsculas, así que se dejó fuera `state`
+  y `render`, que se usan sin paréntesis. El segundo barrido, que quitaba las cadenas, vació los
+  `${…}` de las plantillas y escondió otros. **Ningún atajo con expresiones regulares sirve aquí**:
+  hay que cruzar las dos listas y verificar cada candidato contra el código real. De los que
+  aparecieron, `modules` resultó falso —era parte de una ruta escrita en un texto—.
+- **El módulo no se queda con cuatro nombres del núcleo**, los toma de `src/core/` directamente,
+  porque el núcleo viaja con él. Lo que recibe en `configurar()` son solo las siete cosas que son
+  de esta aplicación y de ninguna otra. Esa lista es la respuesta exacta a «¿qué hace falta para
+  montarlo en Power KPI?», y está en el README del módulo.
+- **El CSS tenía un préstamo escondido.** El botón de sincronizar carpetas de Clientes usa la clase
+  `.ads-filter`, que es de Anuncios. Se fue con el módulo y queda anotado; es justo el tipo de hilo
+  que solo aparece cuando se corta.
+- **Las clases no se llaman como el módulo.** La cuenta inicial dio seis clases `.ads-*`, pero el
+  módulo usa además doce familias `.ad-*` en singular: 29 reglas en total, no nueve. Contar por
+  prefijo subestima, y conviene mirar el bloque del `<style>` entero.
+
+El contrato entre el módulo y la página lo vigila `tests/modulo-anuncios.cjs`: compara las
+exportaciones con lo que el `index.html` desestructura, las dependencias con lo que le pasa, y
+comprueba que el código no quedó duplicado en los dos sitios. Es la prueba que habría cazado sola
+cada uno de los errores de las extracciones anteriores.
+
+---
+
 ## Lo que esta auditoría no comprobó
 
 - **No se midió en ejecución.** Todo el acoplamiento se midió leyendo el código: nombres definidos y
