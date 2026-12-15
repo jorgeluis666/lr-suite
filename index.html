@@ -2518,8 +2518,12 @@
       .acrm-wa-item.nueva .acrm-wa-cuando { color: #2563eb; font-weight: 700; }
       .acrm-wa-nuevo { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 999px; background: #2563eb; color: #fff; font-size: 10px; font-weight: 700; }
       .acrm-wa-punto { width: 7px; height: 7px; border-radius: 50%; background: #2563eb; flex: 0 0 auto; }
-      .acrm-wa-chat { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; }
+      .acrm-wa-chat { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; min-width: 0; }
       .acrm-wa-cabeza { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+      .acrm-wa-nota { padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: 13px; }
+      .acrm-wa-nota summary { cursor: pointer; color: var(--muted); }
+      .acrm-wa-nota textarea { width: 100%; margin-top: 8px; resize: vertical; font: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; box-sizing: border-box; }
+      .acrm-wa-nota-pie { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
       .acrm-wa-cabeza-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
       /* «Responde» y «Plantilla» se igualan al botón «Actualizar» de la barra: misma altura, el
          mismo borde fino y letra de 13 px. Eran cajas de formulario con 11 px de relleno y letra
@@ -34796,7 +34800,7 @@
           const [chats, config] = await Promise.all([
             client
               .from("lr_suite_agenda_conversaciones")
-              .select("wa_id, nombre, estado, etapa, atencion, asignado_a, mensajes_count, ultimo_mensaje_at")
+              .select("wa_id, nombre, estado, etapa, resumen, atencion, asignado_a, mensajes_count, ultimo_mensaje_at")
               .order("ultimo_mensaje_at", { ascending: false })
               .limit(200),
             client
@@ -35299,6 +35303,23 @@
         `;
       }
 
+      // Nota del equipo para el asistente, por conversación: lo que pasó fuera de este chat (por
+      // ejemplo, que ya se contactó al lead desde otro número). El asistente la lee en cada respuesta.
+      function acrmWaNotaHtml(chat) {
+        const borrador = acrmWa.notaBorrador?.wa === acrmWa.wa ? acrmWa.notaBorrador.texto : null;
+        const guardada = chat?.resumen || "";
+        const texto = borrador ?? guardada;
+        return `
+          <details class="acrm-wa-nota" ${texto || acrmWa.notaAbierta === acrmWa.wa ? "open" : ""}>
+            <summary>Nota para el asistente${guardada ? " · guardada" : ""}</summary>
+            <textarea data-acrm-wa-nota rows="2" maxlength="600" placeholder="Ej.: Ya la contactó el equipo por otro número; no vuelvas a ofrecer reunión." ${acrmWa.ocupado ? "disabled" : ""}>${escapeHtml(texto)}</textarea>
+            <div class="acrm-wa-nota-pie">
+              <span class="small muted">El asistente la lee en cada respuesta de este chat.</span>
+              <button class="btn compacto" type="button" data-acrm-wa-nota-guardar ${acrmWa.ocupado || texto.trim() === guardada.trim() ? "disabled" : ""}>Guardar nota</button>
+            </div>
+          </details>`;
+      }
+
       function acrmWaChatHtml() {
         if (!acrmWa.wa) {
           return `<div class="acrm-wa-vacio"><p>Selecciona una conversación para empezar a enviar mensajes.</p></div>`;
@@ -35323,6 +35344,7 @@
               </button>
             </div>
           </div>
+          ${acrmWaNotaHtml(chat)}
           <div class="agenda-mensajes">
             ${acrmWa.mensajes === null
               ? `<p class="empty">Cargando…</p>`
@@ -35556,6 +35578,34 @@
             if (chat) chat.asignado_a = usuario;
           } catch (error) {
             acrmWa.error = `No se pudo asignar: ${error?.message || error}`;
+          }
+          acrmWa.ocupado = "";
+          acrmWaPintar();
+        });
+
+        const notaCampo = caja.querySelector("[data-acrm-wa-nota]");
+        caja.querySelector(".acrm-wa-nota")?.addEventListener("toggle", (e) => {
+          if (e.currentTarget.open) acrmWa.notaAbierta = acrmWa.wa;
+        });
+        notaCampo?.addEventListener("input", () => {
+          acrmWa.notaBorrador = { wa: acrmWa.wa, texto: notaCampo.value };
+          const guardar = caja.querySelector("[data-acrm-wa-nota-guardar]");
+          const chat = acrmWa.chats.find((c) => c.wa_id === acrmWa.wa);
+          if (guardar) guardar.disabled = notaCampo.value.trim() === (chat?.resumen || "").trim();
+        });
+        caja.querySelector("[data-acrm-wa-nota-guardar]")?.addEventListener("click", async () => {
+          if (acrmWa.ocupado || !notaCampo) return;
+          const wa = acrmWa.wa;
+          const texto = notaCampo.value.trim();
+          acrmWa.ocupado = "nota";
+          acrmWaPintar();
+          try {
+            const salida = await agendaLlamar("nota", { wa_id: wa, texto });
+            const chat = acrmWa.chats.find((c) => c.wa_id === wa);
+            if (chat) chat.resumen = salida?.texto ?? texto;
+            acrmWa.notaBorrador = null;
+          } catch (error) {
+            acrmWa.error = `No se pudo guardar la nota: ${error?.message || error}`;
           }
           acrmWa.ocupado = "";
           acrmWaPintar();

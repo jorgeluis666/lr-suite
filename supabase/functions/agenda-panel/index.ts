@@ -551,6 +551,17 @@ Deno.serve(async (peticion) => {
       return respuesta({ ok: true, estado });
     }
 
+    // La nota del equipo sobre una conversación: el asistente la lee en cada respuesta de ese chat
+    // (va como «resumen» de la conversación). Sirve para decirle lo que pasó fuera de WhatsApp.
+    if (accion === "nota") {
+      const waId = String(cuerpo.wa_id || "");
+      if (!waId) return respuesta({ error: "falta wa_id" }, 400);
+      const texto = String(cuerpo.texto ?? "").trim().slice(0, 600);
+      await marcarConversacion(await clienteCero(), waId, { resumen: texto });
+      await anotar("info", "panel", texto ? "nota del equipo guardada" : "nota del equipo borrada", { por: correo }, waId);
+      return respuesta({ ok: true, texto });
+    }
+
     if (accion === "resolver_solicitud") {
       const id = Number(cuerpo.id ?? 0);
       if (!id) return respuesta({ error: "falta id" }, 400);

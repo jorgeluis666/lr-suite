@@ -460,7 +460,7 @@ atendiendo con normalidad o deriva al equipo.
 
 ${bloqueLead(ctx)}${bloqueReserva(ctx)}
 # Estado de esta conversación
-Etapa: ${conversacion.etapa}. ${conversacion.resumen ? `Resumen: ${conversacion.resumen}` : ""}`;
+Etapa: ${conversacion.etapa}. ${conversacion.resumen ? `\nNota del equipo sobre esta conversación (es lo más reciente que se sabe y manda sobre lo que se dijo antes en el chat; tenla presente y no la contradigas): ${conversacion.resumen}` : ""}`;
 }
 
 // ── Herramientas ───────────────────────────────────────────────────────────
