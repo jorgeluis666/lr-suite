@@ -1444,7 +1444,38 @@ export function bienvenidaFija(previos: Mensaje[]): string | null {
   return null;
 }
 
+// Después de agendar, el cliente agradece («gracias», «muchas gracias», «ok»…). No hay nada que
+// confirmar ni que revisar, pero el modelo y el filtro lo trataban como una consulta nueva y
+// acababan en «Prefiero confirmarlo con el equipo», que no tiene sentido ahí. Se cierra con una
+// frase fija, con la hora de la reunión si se encuentra en el mensaje que la confirmó.
+const PALABRA_AGRADECIMIENTO = String.raw`(?:(?:muchas|mil|muchísimas|muchisimas)\s+)?(?:gracias|ok|okay|okey|listo|perfecto|genial|excelente|vale|dale|de acuerdo|entendido|super|súper|a ti|por todo|igualmente|nos vemos|quedamos así|quedamos asi)`;
+const RE_AGRADECIMIENTO = new RegExp(String.raw`^[¡!\s]*${PALABRA_AGRADECIMIENTO}(?:[,\s]+${PALABRA_AGRADECIMIENTO}){0,2}[!.,\s]*(?:[👍🙏😊🙌]\s*)*$`, "iu");
+const RE_RESERVA_DICHA = /qued[óo] agendad|reserv[ée]|agend[ée] (?:la|tu)|ya (?:est[aá]|quedó) agendad/i;
+
+export function cierreTrasReserva(ctx: Contexto, previos: Mensaje[]): string | null {
+  const ultimo = previos[previos.length - 1];
+  if (!ultimo || ultimo.rol !== "cliente" || !RE_AGRADECIMIENTO.test(ultimo.texto.trim())) return null;
+  const confirmacion = [...previos].reverse().find((m) => m.rol === "asistente" && RE_RESERVA_DICHA.test(m.texto));
+  if (ctx.conversacion.etapa !== "agendado" && !confirmacion) return null;
+  const hora = confirmacion?.texto.match(/a las (\d{1,2}(?::\d{2})?\s*[ap]\.?\s?m\.?)/i)?.[1];
+  return hora
+    ? `¡Gracias a ti! Nos vemos en la reunión de las ${hora}.`
+    : "¡Gracias a ti! Nos vemos en la reunión.";
+}
+
 export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resultado> {
+  const cierre = cierreTrasReserva(ctx, previos);
+  if (cierre) {
+    return {
+      texto: cierre,
+      borrador: cierre,
+      veredicto: "aprobado",
+      observaciones: [],
+      intentos: 1,
+      citaCreada: ctx.citaCreada,
+      transferido: false,
+    };
+  }
   const fija = bienvenidaFija(previos);
   if (fija) {
     return {
