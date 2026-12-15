@@ -3,13 +3,18 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const html = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8')
+  // El núcleo salió del index.html a src/core/; ver MODULARIDAD.md.
+  + fs.readdirSync(path.join(__dirname, '../../src/core'))
+    .map((f) => fs.readFileSync(path.join(__dirname, '../../src/core', f), 'utf8')).join('\n');
 const names = ['buildFinancialModel', 'parseSheetCsv', 'sheetTable', 'sheetDate', 'sheetNumber', 'sheetMonthNumber', 'financialSourceStatus', 'financialMonthlyModel', 'financialSelectedPeriod', 'financialPeriod', 'groupSalesByService',
   'financialIndicatorBuckets', 'financialIndicatorRows', 'commercialTemplateSegments', 'commercialRows',
   'dayKeyFrom', 'dayCount', 'parseDayKey', 'localDayKey', 'localMonthKey', 'sumarDias', 'monthLabelFor',
   'financialMonthView', 'financialMonthContext', 'financialMonthToolbar', 'financialDailySeries', 'financialSeriesChart', 'financialCount', 'metric'];
 const functions = names.map(name => {
-  const match = html.match(new RegExp(`      function ${name}\\([^]*?^      }`, 'm'));
+  // La sangría se captura y se exige igual en el cierre, en vez de darla por seis espacios: dentro
+  // del index son seis, y dentro de un archivo de src/core/ son dos, por el IIFE que lo envuelve.
+  const match = html.match(new RegExp(`^( *)function ${name}\\([^]*?^\\1}`, 'm'));
   assert.ok(match, name);
   return match[0];
 }).join('\n');
