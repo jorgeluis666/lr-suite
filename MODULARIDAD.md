@@ -1,0 +1,206 @@
+# Sacar un módulo de LR Suite y ponerlo en otro proyecto
+
+LR Suite es el laboratorio: aquí se construye un módulo, se usa a diario y se corrige con datos
+reales. Lo que funciona pasa después a un producto suelto —el Agente Lima Retail, Power KPI—. Este
+documento audita qué tan caro es hoy ese paso y qué lo abarata.
+
+El resultado corto: **el problema no son los módulos, es dónde está su código.**
+
+---
+
+## Lo que ya está bien, y no hay que romper
+
+Tres cosas funcionan y conviene nombrarlas antes de proponer cambios, porque cualquier propuesta que
+las desarme empeora el proyecto.
+
+**Los módulos que ya salieron no dependen del `index.html`.** Se midió: de los 18 archivos que el
+`index.html` carga desde `src/modules/`, el único nombre que toman prestado del archivo grande es
+`fmtNumber`, en `metricool-analysis`, que además es un módulo retirado. Los demás no usan ni una
+función de fuera. No es casualidad: `estado-perdidas-ganancias/financial-sources.js` se redeclara sus
+propios `number` y `cents` en vez de tomar los del tablero. Copiar ese archivo a otro proyecto
+funciona tal cual.
+
+**El patrón de empaquetado ya existe y es bueno.** El mismo archivo termina así:
+
+```js
+const api = {overlay, investment, daily, conversions};
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+else root.LRFinancialSources = api;
+})(typeof window === 'undefined' ? globalThis : window);
+```
+
+Una función anónima que se ejecuta sola, los ayudantes privados dentro, un objeto `api` explícito al
+final y una exportación que sirve igual en el navegador y en Node. Por eso
+`analisis-palabras-clave/keyword-report.js` lo comparten el `index.html` y un script de Node sin
+tocar nada. Ese es el contrato; no hace falta inventar otro.
+
+**La capa de datos ya está documentada por módulo.** Los 16 módulos tienen su carpeta `BBDD/` con
+esquema, SQL y notas. En una mudanza a otro proyecto, esa mitad del trabajo —qué tablas hacen falta,
+qué RLS, qué pg_cron— ya está escrita y no hay que reconstruirla leyendo código.
+
+---
+
+## Lo que hoy bloquea el copiar y pegar
+
+### 1. La mayor parte del código de un módulo no está en su carpeta
+
+| Dónde | Líneas |
+| --- | --- |
+| `index.html` | **42.380** (2,0 MB) |
+| └ CSS en línea | 11.152 |
+| └ JavaScript en un solo `<script>` (líneas 11.249–42.378) | **31.129** |
+| Todas las carpetas de `src/modules/` juntas | ~5.900 |
+
+Ese bloque de JavaScript define **1.610 nombres de nivel superior**. Siete de los dieciséis módulos
+no tienen ni un archivo `.js` propio: su código entero vive ahí dentro.
+
+Esto no es un descuido. `AGENTS.md` lo dice como norma —«los módulos nuevos se construyen aquí»— y
+para un laboratorio es la decisión correcta: sin compilación, sin imports, se abre el archivo y se
+escribe. **El costo de esa velocidad se paga entero el día que quieres sacar el módulo**, y es el día
+que ya llegó.
+
+### 2. El código ya está agrupado por módulo, pero solo en los nombres
+
+De esos 1.610 nombres, **942 (58%) se dejan atribuir a un módulo por su propio nombre**:
+
+| Módulo | Nombres | Módulo | Nombres |
+| --- | ---: | --- | ---: |
+| ACRM / prospección | 205 | Control de automatización | 68 |
+| Agentes IA | 189 | Palabras clave | 53 |
+| Pendientes | 162 | Clientes / conexiones | 36 |
+| Alertas de gasto | 95 | P&G financiero | 35 |
+| Agenda / WhatsApp | 71 | Anuncios | 28 |
+
+La buena noticia es que mover eso es mecánico, no un rediseño: las fronteras ya existen, solo que
+dibujadas con prefijos en vez de con archivos. La mala es el 41% restante.
+
+### 3. Hay funciones de un módulo disfrazadas de núcleo
+
+Este es el obstáculo que de verdad rompe una mudanza, porque no se ve hasta que el módulo ya está
+pegado en el otro proyecto y no arranca.
+
+Entre los 668 nombres sin prefijo de módulo, los más llamados son dos familias muy distintas:
+
+**Núcleo de verdad** — lo necesita cualquier módulo, en cualquier producto:
+
+| Función | Llamadas |
+| --- | ---: |
+| `escapeHtml` | 890 |
+| `fmtNumber` | 103 |
+| `normalizeText` | 92 |
+| `localDayKey` | 60 |
+| `readStoredJson` / `writeStoredJson` | 49 |
+| `badge` | 27 |
+| `localMonthKey` | 18 |
+
+Más `fmtMoney`, `fmtPercent`, `fmtDate`, `escapeHtml`, `icons` y los ayudantes de mes
+(`monthLabelFor`, `shiftMonthKey`, `suiteMonthLabels`).
+
+**Pendientes con nombre de núcleo** — parecen compartidas y no lo son:
+
+| Función | Llamadas | De quién es en realidad |
+| --- | ---: | --- |
+| `ensureSharedPendingClient` | 87 | Pendientes |
+| `saveTaskState` | 48 | Pendientes |
+| `findPendingTaskById` | 47 | Pendientes |
+| `canCurrentUserControlTask` | 43 | Pendientes |
+| `setEditingPresence` | 24 | Pendientes (tiempo real) |
+| `activeTimerEntry` | 20 | Pendientes (cronómetro) |
+| `isDailySubtask` | 18 | Pendientes |
+
+Un tercer grupo está en medio: `getSuiteAccessSession` (60), `currentSuiteUserName` (56),
+`suitePersonKey` (32) e `isSameSuitePerson` (28). Son sesión y permisos, y **todo producto los
+necesita pero ninguno los quiere iguales**: LR Suite tiene dos cuentas fijas del equipo, mientras que
+Power KPI tiene clientes con marcas. Esas cuatro no se copian: se convierten en lo que el módulo pide
+de fuera.
+
+### 4. Los estilos no salieron con los módulos
+
+Solo cinco módulos tienen CSS propio (`prospeccion` lleva cinco archivos; `alertas-gasto`,
+`clientes`, `cobranzas` y `lista-pendientes`, uno cada uno). El resto de las clases sigue en los
+11.152 renglones del `<style>` del `index.html`:
+
+| Prefijo de clase | Clases en el index |
+| --- | ---: |
+| `.acrm*` | 125 |
+| `.task*` | 102 |
+| `.agente*` | 88 |
+| `.agenda*` | 64 |
+| `.gasto*` | 30 |
+| `.automation*` | 29 |
+| `.pend*` | 28 |
+| `.keyword*` | 23 |
+
+Copiar el JavaScript y dejar el CSS da un módulo que funciona y se ve roto, que es la peor forma de
+fallar: no avisa con un error.
+
+### 5. Cinco módulos no tienen su `README.md`
+
+`AGENTS.md` dice que cada módulo lleva el suyo y que «ahí está la verdad de cómo funciona». Les falta
+a `cobranzas`, `control-roas`, `estado-perdidas-ganancias`, `lista-pendientes` y
+`seguimiento-cotizaciones`. Los dos últimos están retirados o absorbidos, pero `cobranzas`,
+`lista-pendientes` y `estado-perdidas-ganancias` están vivos, y uno de ellos es el más grande que
+queda por sacar.
+
+---
+
+## El contrato de un módulo portátil
+
+Lo que sigue no es un diseño nuevo: es escribir lo que `financial-sources.js` ya hace, para que lo
+siguiente que salga del `index.html` salga igual.
+
+Un módulo es portátil cuando cumple seis cosas:
+
+1. **Una carpeta, todo dentro.** JavaScript, CSS y `BBDD/` bajo `src/modules/<modulo>/`.
+2. **Una función que se ejecuta sola**, con los ayudantes privados dentro y un objeto `api`
+   explícito al final. Sin `function` sueltas en el ámbito global.
+3. **Exportación doble**, `module.exports` y `root.LR<Nombre>`, para que sirva en el navegador y en
+   Node sin tocarlo.
+4. **Cero nombres de fuera.** Si necesita `escapeHtml` o `fmtNumber`, los redeclara dentro. Son
+   cuatro líneas y evitan la dependencia.
+5. **Lo que no puede redeclarar, lo recibe.** Sesión, identidad y permisos entran como argumentos o
+   como un objeto de configuración —nunca leídos de un global—, porque son lo único que cambia de un
+   producto a otro.
+6. **Su CSS con prefijo propio**, en su carpeta, con todas las clases bajo `.<modulo>-`.
+
+Con eso, mudar un módulo es copiar una carpeta, correr el SQL de su `BBDD/` y pasarle la sesión del
+producto nuevo.
+
+---
+
+## Por dónde empezar
+
+El orden va de menor a mayor costo medido, no por importancia. Cada paso deja el laboratorio
+funcionando igual; ninguno es un rediseño.
+
+**Primero, el núcleo, una sola vez.** Sacar a `src/core/` las funciones de la primera tabla
+—formato, fechas, `escapeHtml`, `normalizeText`, almacenamiento local, `icons`, meses—. Son ~20
+funciones sin estado y sin dependencias; el `index.html` las carga como carga hoy los módulos. A
+partir de ahí, un módulo nuevo ya tiene de dónde copiarlas.
+
+**Segundo, los dos módulos que ya casi están fuera.** `analisis-palabras-clave` y
+`estado-perdidas-ganancias` tienen su archivo, no toman nada prestado y su CSS es mínimo. Son la
+prueba de que el contrato se cumple sin fricción, y sirven de plantilla para los demás.
+
+**Tercero, Pendientes.** Es el que más valor tiene para el Agente Lima Retail —tareas, subtareas,
+cronómetro, cierre por persona— y el que peor está: 162 nombres con prefijo, siete funciones con
+nombre de núcleo que son suyas, 130 clases de CSS en el index y sin `README.md`. Es el trabajo real
+de esta auditoría, y conviene hacerlo cuando los dos pasos anteriores ya dieron el molde.
+
+**Cuarto, lo que pide Power KPI.** `alertas-gasto` y `anuncios` son los que más se parecen a lo que
+un producto de KPIs necesita; `alertas-gasto` ya tiene archivo y CSS propios, así que está a medio
+camino.
+
+**El ACRM, al final.** Son 205 nombres en el index más 3.585 líneas ya fuera y 125 clases de CSS: es
+el más grande y el que menos falta hace en otro producto, porque la prospección de la agencia no se
+reusa en una herramienta de cliente.
+
+---
+
+## Lo que esta auditoría no comprobó
+
+- **No se midió en ejecución.** Todo el acoplamiento se midió leyendo el código: nombres definidos y
+  nombres llamados. Una llamada armada como texto (`window['fmt'+'Number']`) no aparecería.
+- **No se revisaron las Edge Functions.** Un módulo con agente —Pendientes, ACRM, Agenda— también
+  depende de su función en `supabase/functions/`, y eso viaja aparte del navegador.
+- **No se tocó una sola línea de código.** Este documento describe; no mueve nada.

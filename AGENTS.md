@@ -13,6 +13,10 @@ estático: se abre en el navegador y para la vista previa basta un servidor est�
 - `src/modules/<modulo>/` — lo que el `index.html` carga aparte, más su carpeta `BBDD/` con el
   esquema, el SQL y las notas de ese módulo. Cada módulo lleva su `README.md`, y ahí está la verdad
   de cómo funciona.
+- [`MODULARIDAD.md`](MODULARIDAD.md) — qué cuesta sacar un módulo de aquí y llevarlo a otro producto
+  (Power KPI, el Agente Lima Retail), con el contrato que cumple un módulo portátil. Construir en el
+  `index.html` sigue siendo lo correcto para empezar; ese documento dice qué hacer cuando el módulo
+  ya está probado y toca mudarlo.
 - `lr-suite-config.js` — URL y clave anónima del proyecto de Supabase. Si cambia el proyecto hay que
   cambiar también la Content-Security-Policy del `<head>` de `index.html`, o el login y el tiempo
   real dejan de funcionar para todos.
