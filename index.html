@@ -51,6 +51,11 @@
     <script src="./src/core/iconos.js?v=1"></script>
     <script src="./src/core/formato.js?v=1"></script>
     <script src="./src/core/fechas.js?v=1"></script>
+    <!-- La identidad de quien mira y el cliente de Supabase que comparten ocho modulos. Van con el
+         nucleo y no dentro de Pendientes, que es donde vivian y de donde tomaban el nombre.
+         identidad.js lee normalizeText de formato.js, asi que va detras de el. -->
+    <script src="./src/core/identidad.js?v=1"></script>
+    <script src="./src/core/supabase.js?v=1"></script>
     <!-- Anuncios: primer modulo que sale entero del index.html, con su estado y su CSS. Va despues
          del nucleo porque lee de el sus formateadores y sus iconos; lo que necesita de la
          aplicacion lo recibe en configurar(), abajo en el script. -->
@@ -11019,7 +11024,15 @@
     <script>
       const {icons} = window.LRIconos;
       const {number, money, moneyCents, percent, dates, fmtNumber, fmtMoney, fmtMoneyCents,
-        fmtPercent, fmtMetricPercent, fmtDate, fmtDateTime, escapeHtml, signedMoney} = window.LRFormato;
+        fmtPercent, fmtMetricPercent, fmtDate, fmtDateTime, escapeHtml, signedMoney,
+        normalizeText} = window.LRFormato;
+      // La identidad y el cliente compartido salieron a src/core/. Se desestructuran con sus mismos
+      // nombres para que las ~230 llamadas repartidas por el index sigan escritas igual; los
+      // configurar() van mas abajo, donde ya existen suiteUsers y la sesion. Ver MODULARIDAD.md.
+      const {currentSuiteUserName, currentSuiteUserKey, currentSuiteUserIsSuperadmin,
+        suitePendingOwnerName, suiteUserByAnyName, suitePersonKey, isSameSuitePerson,
+        hasSuiteAccess} = window.LRIdentidad;
+      const {sharedPendingConfig, canUseSharedPendingDb, ensureSharedPendingClient} = window.LRSupabase;
       const {SHEET_MONTH_NAMES, SHEET_MONTH_SHORT, SUITE_MONTH_FLOOR, monthLabelFor, monthShortFor,
         shiftMonthKey, suiteMonthLabels, localDayKey, localMonthKey, parseDayKey, dayKeyFrom,
         dayCount, sumarDias} = window.LRFechas;
@@ -16378,68 +16391,25 @@
         suiteAccessSession = userKey;
       }
 
+      // El cliente compartido, la identidad de quien mira y normalizeText se fueron a src/core/.
+      // Aqui queda solo lo que esta aplicacion les presta: la lista de usuarios y la sesion, que
+      // siguen siendo suyas porque las reescribe el arranque, y la variable del cliente, que leen
+      // veinte sitios del codigo de sincronizacion. Ver MODULARIDAD.md.
       function getSuiteAccessSession() {
         return suiteAccessSession;
       }
 
-      function currentSuiteUserName() {
-        const sessionKey = getSuiteAccessSession();
-        const currentUser = suiteUsers.find((user) => user.key === sessionKey);
-        // Con la sesión de alguien que no está en la lista, su correo es lo único que se sabe de
-        // esa persona: antes salía «Jorge Luis» por llevar «jorge» dentro, que es firmar con otro
-        // nombre el trabajo de quien sea.
-        return suitePendingOwnerName(currentUser || { key: sessionKey }, sessionKey || "Usuario");
-      }
-
-      function currentSuiteUserKey() {
-        return String(getSuiteAccessSession() || "").trim().toLowerCase();
-      }
-
-      // El correo de la sesión, comparado entero. Antes el respaldo comparaba suitePersonKey(), que
-      // reduce cualquier cosa con «jorge» dentro a «jorge» (control.js, para firmar los cierres):
-      // con eso, dar de alta a un jorgemendoza@limaretail.com le habría dado el rol de superadmin.
-      function currentSuiteUserIsSuperadmin() {
-        const sessionKey = currentSuiteUserKey();
-        if (!sessionKey) return false;
-        return SUITE_SUPERADMIN_KEYS.includes(sessionKey);
-      }
-
-      // Con qué nombre sale una persona en el tablero: el que tenga en «Usuarios y Claves», que es
-      // donde se edita. Antes esta función lo reescribía a mano —lo que llevara «jorge» salía como
-      // «Jorge Luis»—, así que el módulo decía una cosa y el filtro otra, y renombrar a alguien allí
-      // no se notaba en ninguna parte. Un usuario del que solo se sabe el correo se busca en la
-      // lista para darle su nombre.
-      function suitePendingOwnerName(user, fallback = "Usuario") {
-        const key = String(user?.key || "").trim().toLowerCase();
-        const known = key ? suiteUsers.find((item) => item.key === key) : null;
-        const name = String(user?.name || known?.name || "").trim();
-        return name || key || String(fallback || "").trim() || "Usuario";
-      }
-
-      // La misma persona escrita de las tres maneras que circulan: su correo, el nombre que tiene
-      // hoy en «Usuarios y Claves» y el que quedó firmado en lo ya guardado. Las dos primeras se
-      // resuelven por la lista de usuarios y se reducen a la clave de su correo, que no cambia al
-      // renombrar; la tercera cae en la regla de siempre de control.js, compartida con el correo
-      // diario. Las dos dan la misma clave («jorge», «diego»), así que los cronómetros y los
-      // contadores que ya están guardados con ella siguen cuadrando.
-      function suiteUserByAnyName(value) {
-        const wanted = normalizeText(value).trim();
-        if (!wanted) return null;
-        const igual = (campo) => normalizeText(campo).trim() === wanted;
-        return suiteUsers.find((user) => igual(user.key)) || suiteUsers.find((user) => igual(user.name)) || null;
-      }
-
-      // La identidad vive en src/modules/lista-pendientes/control.js, compartida con el correo.
-      function suitePersonKey(value) {
-        const user = suiteUserByAnyName(value);
-        return window.LRControl.persona(user ? user.key : value);
-      }
-
-      function isSameSuitePerson(left, right) {
-        const leftKey = suitePersonKey(left);
-        const rightKey = suitePersonKey(right);
-        return Boolean(leftKey && rightKey && leftKey === rightKey);
-      }
+      window.LRIdentidad.configurar({
+        leerUsuarios: () => suiteUsers,
+        getSuiteAccessSession,
+        SUITE_SUPERADMIN_KEYS,
+      });
+      window.LRSupabase.configurar({
+        leerCliente: () => sharedPendingClient,
+        guardarCliente: (cliente) => { sharedPendingClient = cliente; },
+        suiteAuthStorage,
+        compactLocalPendingBackups,
+      });
 
       function normalizeTaskTimer(timer) {
         const source = timer && typeof timer === "object" ? timer : {};
@@ -17113,12 +17083,6 @@
         return false;
       }
 
-      function normalizeText(value) {
-        return String(value || "")
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .toLowerCase();
-      }
 
       function taskDateInputValue(value) {
         const normalized = String(value || "").trim();
@@ -17139,10 +17103,6 @@
         return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
       }
 
-      function hasSuiteAccess() {
-        const sessionKey = getSuiteAccessSession();
-        return Boolean(sessionKey && suiteUsers.some((user) => user.key === sessionKey));
-      }
 
       function currentSuiteUser() {
         const sessionKey = currentSuiteUserKey();
@@ -17596,18 +17556,6 @@
         });
       }
 
-      function sharedPendingConfig() {
-        const config = window.LR_SUITE_SUPABASE || {};
-        return {
-          anonKey: config.anonKey || config.anon_key || "",
-          url: config.url || ""
-        };
-      }
-
-      function canUseSharedPendingDb() {
-        const config = sharedPendingConfig();
-        return Boolean(window.supabase?.createClient && config.url && config.anonKey);
-      }
 
       function isStorageCapacityError(error) {
         const text = `${error?.code || ""} ${error?.message || ""} ${error?.details || ""}`;
@@ -17631,23 +17579,6 @@
         });
       }
 
-      function ensureSharedPendingClient() {
-        if (sharedPendingClient || !canUseSharedPendingDb()) return sharedPendingClient;
-        const config = sharedPendingConfig();
-        // Antes de crear el cliente (y de guardar cualquier sesion) se achican los respaldos locales.
-        compactLocalPendingBackups();
-        sharedPendingClient = window.supabase.createClient(config.url, config.anonKey, {
-          auth: {
-            storage: suiteAuthStorage
-          },
-          realtime: {
-            params: {
-              eventsPerSecond: 8
-            }
-          }
-        });
-        return sharedPendingClient;
-      }
 
       // Qué falta exactamente para poder hablar con Supabase. Devuelve "" cuando no falta nada.
       function motivoSinLibreria() {

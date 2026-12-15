@@ -278,9 +278,45 @@ Lo que enseñó, y que la lista de arriba no anticipaba:
   módulo usa además doce familias `.ad-*` en singular: 29 reglas en total, no nueve. Contar por
   prefijo subestima, y conviene mirar el bloque del `<style>` entero.
 
+**La capa compartida, antes de Pendientes.** Al medir Pendientes para sacarlo salió que no son 162
+nombres sino unos 465, repartidos en 58 trozos del archivo, y que arrastra **88 dependencias** del
+anfitrión frente a las 7 de Anuncios. Pero la mitad de esas 88 son suyas con nombre genérico
+—`showLiveActivity`, `setEditingPresence`, `ensureSharedRealtimeAlive`, `selectEditableText` solo
+las usa él—, así que se irán con el módulo. El bloqueo real iba al revés:
+
+- **`ensureSharedPendingClient` la llaman ocho módulos**, 83 veces: ACRM, Agentes IA, Cotizaciones,
+  Agenda, P&G, Clientes, Anuncios y Pendientes. Es el cliente de Supabase de toda la aplicación,
+  viviendo entre el código de Pendientes y llevando su nombre.
+- `currentSuiteUserName` la usan cuatro familias; `readStoredJson`, `suitePersonKey` e
+  `isSameSuitePerson`, dos o tres cada una.
+- Y `normalizeText`, núcleo puro de seis líneas llamada 85 veces, se había quedado en el
+  `index.html` cuando salió el resto del formato.
+
+Es el bloqueo nº 3 de esta lista pero del revés: infraestructura de todos disfrazada de un módulo.
+Mientras siguiera así, Pendientes no podía salir sin llevarse la fontanería de los otros siete. Por
+eso `src/core/identidad.js` y `src/core/supabase.js` salieron primero, y `normalizeText` subió a
+`formato.js`, que es donde debía estar.
+
+Lo que enseñó esta tanda:
+
+- **El estado se queda donde lo reescriben.** `suiteUsers` lo reescriben siete sitios del arranque y
+  del alta de usuarios, y `sharedPendingClient` lo leen veinte del código de sincronización.
+  Llevárselos habría obligado a tocar casi cien sitios para nada; los módulos los consultan y la
+  aplicación sigue siendo su dueña. No todo lo que usa una función tiene que mudarse con ella.
+- **Tres veces intenté editar una línea del cuerpo movido, y las tres lo pagué.** Cambiar
+  `window.LRControl.persona` por una función inyectada rompió `tarea-avance.mjs`, que ya ponía un
+  `window` falso con `LRControl` dentro. Cambiar `return suiteAccessSession` por un accesor rompió
+  `permisos.test.cjs`. La salida buena no fue arreglar las pruebas: fue **no mover
+  `getSuiteAccessSession`** —tres líneas que solo devuelven esa variable— e inyectarla con su mismo
+  nombre. Dentro del IIFE, `const window = root;` hace que el cuerpo siga diciendo `window.X` y
+  funcione igual en el navegador y en Node. Las dos piezas quedaron como movimiento puro.
+- **`permisos.test.cjs` volvió a exigir seis espacios de sangría**, como `monthly.cjs` en su día.
+  Mismo arreglo: capturar la sangría y exigirla igual en el cierre.
+
 El contrato entre el módulo y la página lo vigila `tests/modulo-anuncios.cjs`: compara las
 exportaciones con lo que el `index.html` desestructura, las dependencias con lo que le pasa, y
-comprueba que el código no quedó duplicado en los dos sitios. Es la prueba que habría cazado sola
+comprueba que el código no quedó duplicado en los dos sitios, y `tests/core-identidad.cjs` hace lo
+mismo con la capa compartida. Es la prueba que habría cazado sola
 cada uno de los errores de las extracciones anteriores.
 
 ---

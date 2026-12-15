@@ -52,7 +52,16 @@
       "'": "&#039;"
     })[char]);
   const signedMoney = (value) => `${value > 0 ? "+" : ""}${fmtMoney(value)}`;
-  const api = {number, money, moneyCents, percent, dates, fmtNumber, fmtMoney, fmtMoneyCents, fmtPercent, fmtMetricPercent, fmtDate, fmtDateTime, escapeHtml, signedMoney};
+  // Se quedo en el index.html cuando salio el resto del formato, y es nucleo puro: seis lineas, sin
+  // estado, llamada 85 veces desde casi todos los modulos. Quita tildes y baja a minusculas, que es
+  // como se comparan aqui los nombres de personas y de marcas.
+  function normalizeText(value) {
+    return String(value || "")
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase();
+  }
+  const api = {number, money, moneyCents, percent, dates, fmtNumber, fmtMoney, fmtMoneyCents, fmtPercent, fmtMetricPercent, fmtDate, fmtDateTime, escapeHtml, signedMoney, normalizeText};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LRFormato = api;
 })(typeof window === 'undefined' ? globalThis : window);
