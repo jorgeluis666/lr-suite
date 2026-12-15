@@ -16,7 +16,9 @@ for (const currency of ['PEN','USD']) {
 }
 const groups={},mixed=[];ctx.acumular([['Día','Nombre del anuncio','Monto gastado (PEN)'],['2026-11-01','Test',1]],'',groups,mixed,null);
 assert.throws(()=>ctx.acumular([['Día','Nombre del anuncio','Monto gastado (USD)'],['2026-11-02','Test',1]],'',groups,mixed,null),/mezcla monedas/);checks++;
-const html=fs.readFileSync('index.html','utf8');
+// Anuncios salio del index.html a src/modules/anuncios/anuncios.js; los cortes de abajo buscan
+// sus funciones por su nombre con la sangria original, que el modulo conserva. Ver MODULARIDAD.md.
+const html=fs.readFileSync('index.html','utf8')+fs.readFileSync('src/modules/anuncios/anuncios.js','utf8');
 vm.runInContext(html.slice(html.indexOf('      function adsMoney('),html.indexOf('      function adsCardHtml(')),ctx);
 assert.match(ctx.adsMoney(64.13,'USD'),/USD.*64.13/);assert.match(ctx.adsMoney(109.81,'PEN'),/S\/.*109.81/);checks+=2;
 for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)) if(match[1].trim()) new vm.Script(match[1]);

@@ -109,6 +109,42 @@ con reintentos porque Drive las genera a pedido) y el video solo cuando se pulsa
 pide el navegador con la sesión de Google de quien está mirando el tablero, así que las piezas solo
 se ven si esa cuenta tiene acceso a la carpeta de la marca.
 
+## Cómo llevárselo a otro proyecto
+
+Desde diciembre de 2026 el módulo ya no vive en el `index.html`: su código y su estado están en
+`anuncios.js`, y sus estilos en `anuncios.css`. La página solo lo carga y le presta lo suyo.
+
+**Necesita un navegador.** Usa `document`, `IntersectionObserver` y blobs de Drive, así que no corre
+en Node; las pruebas que lo ejercitan lo hacen dentro de un contexto simulado.
+
+Para montarlo en otro proyecto hacen falta tres cosas, y nada más:
+
+1. `src/core/formato.js` y `src/core/iconos.js`, de donde saca `escapeHtml`, `fmtDateTime`, `number`
+   y los iconos. Se cargan antes que el módulo.
+2. Las dos etiquetas, el CSS antes que el script:
+   ```html
+   <link rel="stylesheet" href="./src/modules/anuncios/anuncios.css" />
+   <script src="./src/modules/anuncios/anuncios.js"></script>
+   ```
+3. Una llamada a `configurar()` con las siete cosas que el módulo le pide a su anfitrión:
+
+   | Qué | Para qué |
+   | --- | --- |
+   | `state` | lee `state.active` para saber si la pestaña visible es la suya |
+   | `render` | repinta cuando termina una lectura o una sincronización |
+   | `shell`, `header` | el marco y la cabecera de la pestaña |
+   | `ensureSharedPendingClient` | el cliente de Supabase compartido (el nombre viene de Pendientes) |
+   | `getSuiteAccessSession` | la sesión; sin ella no lee nada |
+   | `PRIVATE_DATA_TABLE` | el nombre de la tabla de datos privados |
+
+Después, `window.LRAnuncios` expone las quince funciones del módulo y `payload()`, que devuelve la
+fila sincronizada. Clientes la usa para decir de cada marca cuándo se leyó por última vez; es el
+único punto por el que otro módulo mira dentro de Anuncios.
+
+Un detalle que no se ve: el botón de sincronizar carpetas de **Clientes** reutiliza la clase
+`.ads-filter` de este CSS. Si te llevas Anuncios y dejas Clientes, o al revés, ese botón se queda
+sin estilo. `tests/modulo-anuncios.cjs` vigila el contrato de exportaciones y de dependencias.
+
 ## Qué falta
 
 - La sincronización corre una vez al día. No se entera de un cambio en Drive en el momento: si

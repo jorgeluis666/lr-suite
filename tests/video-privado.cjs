@@ -14,7 +14,9 @@ assert.equal(ctx.nexusReadVideo(req).data,'AQID');
 for(const setup of [()=>role='none',()=>{role='view';restricted=true},()=>{role='owner';trashed=true},()=>{trashed=false;within=false},()=>{within=true;size=50*1024*1024}]){
  setup();const n=reads;assert.equal(ctx.nexusReadVideo(req).ok,false);assert.equal(reads,n);
 }
-const html=fs.readFileSync('index.html','utf8');
+// Anuncios salio del index.html a src/modules/anuncios/anuncios.js; los cortes de abajo buscan
+// sus funciones por su nombre con la sangria original, que el modulo conserva. Ver MODULARIDAD.md.
+const html=fs.readFileSync('index.html','utf8')+fs.readFileSync('src/modules/anuncios/anuncios.js','utf8');
 // Se lee de la directiva, no con un texto literal: media-src ganó el host de Supabase y la
 // comprobación de antes —que exigía el `;` justo después de blob:— se cayó sin que nada
 // estuviera roto. Lo que el vídeo necesita son estas dos piezas, en cualquier orden y con la

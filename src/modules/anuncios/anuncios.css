@@ -1,0 +1,230 @@
+/* Anuncios. Salio del <style> del index.html sin cambiar una regla, solo la sangria.
+   Clientes reutiliza .ads-filter para su boton de sincronizar carpetas: en otro proyecto
+   ese boton se queda sin estilo si este archivo no viaja. Ver MODULARIDAD.md. */
+
+/* ── Anuncios ─────────────────────────────────────────── */
+.ads-bar {
+display: flex;
+flex-wrap: wrap;
+align-items: center;
+gap: 10px;
+padding: 12px 16px;
+}
+
+.ads-bar select {
+border: 1px solid var(--line);
+border-radius: 6px;
+background: var(--white);
+color: var(--ink);
+font: inherit;
+font-size: 12px;
+padding: 5px 8px;
+}
+
+.ads-filter {
+border: 1px solid var(--line);
+border-radius: 999px;
+background: var(--white);
+color: var(--muted);
+font-size: 11px;
+font-weight: 700;
+padding: 4px 11px;
+cursor: pointer;
+}
+
+.ads-filter.active {
+border-color: var(--green-line);
+background: var(--green-soft);
+color: var(--green-700);
+}
+
+.ads-totals {
+display: flex;
+flex-wrap: wrap;
+gap: 18px;
+margin-left: auto;
+}
+
+.ads-total span {
+display: block;
+font-size: 10px;
+font-weight: 700;
+letter-spacing: 0.04em;
+text-transform: uppercase;
+color: var(--subtle);
+}
+
+.ads-total strong {
+font-size: 15px;
+}
+
+.ads-grid {
+display: grid;
+grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+gap: 12px;
+padding: 14px 16px;
+}
+
+.ad-card {
+display: flex;
+flex-direction: column;
+border: 1px solid var(--line-soft);
+border-radius: 8px;
+background: var(--white);
+overflow: hidden;
+}
+
+.ad-creative {
+position: relative;
+aspect-ratio: 4 / 5;
+background: var(--surface-subtle);
+}
+
+.ad-creative img,
+.ad-creative video {
+display: block;
+width: 100%;
+height: 100%;
+border: 0;
+object-fit: cover;
+}
+
+.ad-creative.empty {
+display: flex;
+align-items: center;
+justify-content: center;
+padding: 14px;
+text-align: center;
+font-size: 11px;
+color: var(--subtle);
+}
+
+.ad-play {
+position: absolute;
+inset: 0;
+display: flex;
+align-items: center;
+justify-content: center;
+border: 0;
+background: transparent;
+cursor: pointer;
+}
+
+.ad-play::after {
+content: "";
+width: 0;
+height: 0;
+margin-left: 4px;
+border-left: 17px solid var(--white);
+border-top: 11px solid transparent;
+border-bottom: 11px solid transparent;
+filter: drop-shadow(0 1px 3px rgba(15, 23, 42, 0.55));
+}
+
+.ad-tag {
+position: absolute;
+top: 7px;
+left: 7px;
+border-radius: 999px;
+background: rgba(15, 23, 42, 0.74);
+color: var(--white);
+font-size: 10px;
+font-weight: 700;
+padding: 2px 8px;
+}
+
+.ad-slide-nav {
+position: absolute;
+top: 50%;
+transform: translateY(-50%);
+width: 26px;
+height: 26px;
+border: 0;
+border-radius: 999px;
+background: rgba(15, 23, 42, 0.62);
+color: var(--white);
+font-size: 14px;
+line-height: 1;
+cursor: pointer;
+}
+
+.ad-slide-nav.prev {
+left: 6px;
+}
+
+.ad-slide-nav.next {
+right: 6px;
+}
+
+.ad-dots {
+position: absolute;
+left: 0;
+right: 0;
+bottom: 7px;
+display: flex;
+justify-content: center;
+gap: 4px;
+}
+
+.ad-dots i {
+width: 5px;
+height: 5px;
+border-radius: 999px;
+background: rgba(255, 255, 255, 0.55);
+}
+
+.ad-dots i.on {
+background: var(--white);
+}
+
+.ad-body {
+display: flex;
+flex-direction: column;
+gap: 7px;
+padding: 9px 10px 11px;
+}
+
+.ad-name {
+margin: 0;
+font-size: 12px;
+font-weight: 700;
+line-height: 1.3;
+}
+
+.ad-campaign {
+margin: 0;
+font-size: 10px;
+color: var(--subtle);
+line-height: 1.35;
+}
+
+.ad-metrics {
+display: grid;
+grid-template-columns: repeat(2, minmax(0, 1fr));
+gap: 5px 9px;
+}
+
+.ad-metrics div span {
+display: block;
+font-size: 9px;
+font-weight: 700;
+letter-spacing: 0.04em;
+text-transform: uppercase;
+color: var(--subtle);
+}
+
+.ad-metrics div strong {
+font-size: 12px;
+}
+
+.ad-note {
+margin: 0;
+font-size: 10px;
+color: var(--amber);
+}
+
+.ad-foot {
+display: flex;
+gap: 6px;
+flex-wrap: wrap;
+}
