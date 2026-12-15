@@ -144,6 +144,54 @@ queda por sacar.
 
 ---
 
+### 6. Los tests leen el `index.html` y sacan las funciones por su nombre
+
+Esto no estaba en la primera versión de esta auditoría: apareció al sacar el segundo bloque del
+núcleo, cuando CI se puso en rojo con 22 pruebas caídas.
+
+**59 archivos de `tests/` leen el `index.html` como texto**, y 30 de ellos definen su propio
+`extraer(nombre)`, que busca `function <nombre>(` y recorta contando llaves. Mover una función fuera
+del archivo no rompe el tablero —el navegador la carga igual— pero deja a esos tests sin nada que
+extraer, y fallan con «no se encontró la función X».
+
+Es el bloqueo menos visible de todos y el que más va a doler, porque **no aparece en el navegador ni
+en la revisión del diff**: solo en CI, después de subir. Conviene contarlo con los dedos antes de
+mover nada: `grep -rl "'<nombre>'" tests/` dice a cuántos archivos hay que avisar.
+
+El arreglo que ya está puesto en los diez archivos que fallaron es leer también la carpeta del
+núcleo, por carpeta y no por archivo, para que la siguiente pieza que salga no obligue a tocarlos
+otra vez:
+
+```js
+const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+  + readdirSync(new URL('../../src/core/', import.meta.url))
+    .map((f) => readFileSync(new URL(`../../src/core/${f}`, import.meta.url), 'utf8')).join('\n');
+```
+
+Dos detalles que costaron encontrar, los dos del mismo tipo —una prueba que daba por supuesta la
+forma del `index.html`—:
+
+- `tests/financial/monthly.cjs` exigía **seis espacios exactos** de sangría en su expresión regular.
+  Dentro del `index.html` son seis; dentro de un archivo de `src/core/` son dos, por el IIFE que lo
+  envuelve. Ahora la sangría se captura y se exige igual en el cierre, en vez de darla por supuesta.
+- `tests/calendar/month-selectors.cjs` no usa `extraer()`: analiza los `<script>` en línea con
+  TypeScript y exige encontrar nueve funciones por su nombre en el árbol. También se le da ahora la
+  carpeta del núcleo como fuente.
+
+Y la lección de método, que es la que más tiempo cuesta: **`publicar.yml` tiene seis pasos que
+corren pruebas**, no uno, y tres de ellos necesitan su propio `npm ci` en `tests/calendar`,
+`tests/cobranzas` y `tests/acrm`. Correr solo el primero en local deja pasar fallos que CI sí ve.
+Los seis, de corrido:
+
+```sh
+node --test tests/*.cjs tests/*.mjs tests/financial/*.cjs tests/pendientes/*.mjs tests/usuarios-claves/*.cjs
+node --test tests/calendar/month-selectors.cjs
+cd tests/cobranzas && node --test *.test.mjs
+cd tests/acrm && node --test *.mjs
+cd tests/acrm && node --test ../usuarios-claves/perfiles-sql.mjs
+cd tests/acrm && node --test ../usuarios-claves/permisos-modulo-sql.mjs
+```
+
 ## El contrato de un módulo portátil
 
 Lo que sigue no es un diseño nuevo: es escribir lo que `financial-sources.js` ya hace, para que lo

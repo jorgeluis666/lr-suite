@@ -3,8 +3,13 @@ process.env.TZ='America/Lima';
 let assertions=0;const ok=(value,message)=>{assert.ok(value,message);assertions++;};
 const html=fs.readFileSync(process.argv[2] || 'index.html','utf8');
 const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).filter(Boolean);
+// El núcleo del calendario salió del index.html a src/core/, así que se lee de ahí. Van en la
+// fuente que analiza TypeScript, no en los <script> que se validan arriba: están envueltos en un
+// IIFE y el visitador entra igual, porque recorre todos los hijos. Ver MODULARIDAD.md.
+const nucleo=fs.readdirSync(require('node:path').join(__dirname,'../../src/core'))
+ .map(f=>fs.readFileSync(require('node:path').join(__dirname,'../../src/core',f),'utf8'));
 for(const script of scripts)new vm.Script(script);
-const source=ts.createSourceFile('inline.js',scripts.join('\n'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
+const source=ts.createSourceFile('inline.js',[...scripts,...nucleo].join('\n'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
 // Las funciones del selector de meses que siguen viviendo en el index.html. Ya no están aquí
 // quoteMonthLabels ni quoteMonthTrack: el selector de Cotizaciones se fue a
 // src/modules/seguimiento-cotizaciones/months.ts y a src/app/cotizaciones/page.tsx, y lo que

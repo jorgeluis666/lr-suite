@@ -6,11 +6,15 @@
 // usuarios y Cotizaciones tampoco se dibujaba.
 //
 // Saca las funciones reales del index.html y las corre con una hoja de prueba.
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 
-const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+  // El núcleo salió del index.html a src/core/; extraer() y constante() lo buscan ahí también,
+  // así que la siguiente pieza que salga no obliga a volver a tocar este archivo. Ver MODULARIDAD.md.
+  + readdirSync(new URL('../../src/core/', import.meta.url))
+    .map((f) => readFileSync(new URL(`../../src/core/${f}`, import.meta.url), 'utf8')).join('\n');
 
 function extraer(nombre) {
   const inicio = html.indexOf(`function ${nombre}(`);
