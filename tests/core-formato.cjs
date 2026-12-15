@@ -4,10 +4,14 @@ const fmt = require('../src/core/formato.js');
 const iconos = require('../src/core/iconos.js');
 
 test('el núcleo exporta lo que el index.html desarma, ni más ni menos', () => {
- // Esta lista es la del `const {...} = window.LRFormato` del index.html. Si alguien quita un nombre
- // de aquí sin quitarlo de allá, el tablero entero cae al cargar: el bloque muere en su primera línea.
- const esperados = ['number', 'money', 'moneyCents', 'percent', 'dates', 'fmtNumber', 'fmtMoney',
-  'fmtMoneyCents', 'fmtPercent', 'fmtMetricPercent', 'fmtDate', 'fmtDateTime', 'escapeHtml', 'signedMoney'];
+ // La lista se lee del `const {...} = window.LRFormato` del propio index.html, no se copia aquí a
+ // mano: una copia a mano envejece sin avisar y deja de comprobar lo único que importa. Si alguien
+ // quita un nombre de un lado y no del otro, el tablero entero cae al cargar, porque el bloque
+ // muere en su primera línea. Es el mismo trato que tests/modulo-anuncios.cjs.
+ const html = require('node:fs').readFileSync('index.html', 'utf8');
+ const fin = html.indexOf('} = window.LRFormato;');
+ const esperados = html.slice(html.lastIndexOf('const {', fin) + 7, fin)
+   .split(',').map((x) => x.trim()).filter(Boolean);
  assert.deepEqual(Object.keys(fmt).sort(), esperados.slice().sort());
  assert.deepEqual(Object.keys(iconos), ['icons']);
 });

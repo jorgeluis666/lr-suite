@@ -11,7 +11,12 @@ const vm = require('node:vm');
 const path = require('node:path');
 
 const raiz = path.resolve(__dirname, '../..');
-const html = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8');
+// La identidad de quien mira salió del index.html a src/core/; se lee la carpeta entera, por
+// carpeta y no por archivo, para que la próxima pieza que salga no obligue a volver aquí.
+// Ver MODULARIDAD.md.
+const html = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8')
+  + fs.readdirSync(path.join(raiz, 'src/core'))
+    .map((f) => fs.readFileSync(path.join(raiz, 'src/core', f), 'utf8')).join('\n');
 const control = fs.readFileSync(path.join(raiz, 'src/modules/lista-pendientes/control.js'), 'utf8');
 const sqlModulo = path.join(raiz, 'src/modules/usuarios-claves/BBDD/perfiles.sql');
 const sqlMigracion = path.join(raiz, 'supabase/migrations/20261210090000_perfiles_permisos.sql');
@@ -43,7 +48,10 @@ const fuente = [
   constante('SUITE_ADMIN_ONLY_MODULES'),
   constante('MODULOS_DEL_ALTA'),
   ...nombres.map((nombre) => {
-    const match = html.match(new RegExp(`^      (?:async )?function ${nombre}\\([^]*?^      }`, 'm'));
+    // La sangría se captura y se exige igual en el cierre, en vez de darla por seis espacios:
+    // dentro del index son seis, y dentro de un archivo de src/core/ son dos, por el IIFE que lo
+    // envuelve. Es el mismo arreglo que lleva tests/financial/monthly.cjs. Ver MODULARIDAD.md.
+    const match = html.match(new RegExp(`^( *)(?:async )?function ${nombre}\\([^]*?^\\1}`, 'm'));
     assert.ok(match, nombre);
     return match[0];
   })
