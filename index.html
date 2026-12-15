@@ -16624,11 +16624,41 @@
           await new Promise((resolve) => window.setTimeout(resolve, 1200));
           ({ data } = await client.auth.getSession());
         }
+        // Última red: supabase-js dice "sin sesión" pero nuestro almacenamiento sí la tiene (copia en
+        // localStorage o cookie). Se la devolvemos con setSession, que renueva el token si hace falta.
+        let recuperadaDeCopia = "";
+        if (!data?.session && hasStoredSupabaseToken()) {
+          try {
+            const copia = JSON.parse(suiteAuthStorage.getItem(client.auth.storageKey) || "null");
+            if (copia?.access_token && copia?.refresh_token) {
+              const { data: recuperada, error: errorCopia } = await client.auth.setSession({
+                access_token: copia.access_token,
+                refresh_token: copia.refresh_token
+              });
+              if (recuperada?.session) {
+                data = recuperada;
+                recuperadaDeCopia = "recuperada";
+              } else {
+                recuperadaDeCopia = `copia rechazada: ${errorCopia?.status || ""} ${errorCopia?.code || errorCopia?.message || ""}`.trim();
+              }
+            } else {
+              recuperadaDeCopia = "copia sin tokens";
+            }
+          } catch (errorCopia) {
+            recuperadaDeCopia = `copia ilegible: ${errorCopia?.message || errorCopia}`;
+          }
+        }
         // Los permisos de esta sesión se releen en cada arranque: si el superadmin le quitó un
         // módulo a alguien, su siguiente recarga ya no lo tiene.
         const email = data?.session?.user?.email || "";
         const perfiles = email ? await cargarPerfilesSuite(email) : "";
         const user = suiteUserForEmail(email);
+        // Si volvemos al login teniendo token guardado, que el aviso diga por qué en vez de callar.
+        if (!user && !state.suiteAccessError && (email || hasStoredSupabaseToken())) {
+          state.suiteAccessError =
+            `No se pudo restaurar tu sesión tras recargar. [${email ? `sesion si · perfiles ${perfiles || "?"}` : "sesion no"}` +
+            `${recuperadaDeCopia ? ` · ${recuperadaDeCopia}` : ""} · ${suiteSessionDiagnostics(Boolean(email))}]`;
+        }
         if (email && !user && perfiles === "baja") {
           // Lo dice la BBDD, no un silencio: se cierra la sesión y se explica, en vez de devolver a
           // la portada sin una palabra y con la sesión todavía abierta.
