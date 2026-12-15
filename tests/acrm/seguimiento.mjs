@@ -20,11 +20,13 @@ const leads = { filtro: 'nuevo', canal: 'linkedin', busqueda: 'Ana', pagina: 3, 
 const q = (id, fecha, estado = 'Enviado', hechos = 0) => ({ id, captura: `co:${id}`, fechaEnvio: fecha, estado, contactosRealizados: hechos, contactos: [], cliente: id, servicio: 'Google Ads', montoCotizado: 900 });
 const quotes = [q('futura', '2026-11-23'), q('vencida', '2026-11-01'), q('hoy', '2026-11-20'), q('aprobada', '2026-11-01', 'Aprobado'), q('perdida', '2026-11-02', 'Perdido'), q('sin fecha', ''), q('completa', '2026-09-01', 'Enviado', 8)];
 quotes[1].cliente = '<img src=x onerror=alert(1)> Ángela';
-let opened = '', saved, refreshed = 0, refreshOK = true, marked;
+Object.assign(quotes[4], { motivoPerdida: 'precio', detallePerdida: '<b>se fue con otra</b>', perdidaEn: '2026-11-10T15:00:00Z' });
+let aviso, opened = '', saved, refreshed = 0, refreshOK = true, marked;
 const normalizeText = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const escapeHtml = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const c = vm.createContext({
-  document: d, window: dom.window, quotes, acrmSeguimiento: seguimiento, acrmCotNueva: { reciente: '' }, acrmCotArchivoFilaHtml: (q) => (q.archivoUrl ? '<button data-cot-ver="' + q.id + '">Ver</button>' : '<button data-cot-adjuntar="' + q.id + '">Adjuntar</button>'), acrmCotArchivoAbrir: () => {}, acrmCotArchivoPedir: () => {}, acrmLeads: leads,
+  ensureSharedPendingClient: () => null, avisoCotizaciones: (t, e) => { aviso = [t, e]; },
+  document: d, window: dom.window, quotes, cargaDiferida: { quotes: true }, acrmSeguimiento: seguimiento, acrmCotNueva: { reciente: '' }, acrmCotArchivoFilaHtml: (q) => (q.archivoUrl ? '<button data-cot-ver="' + q.id + '">Ver</button>' : '<button data-cot-adjuntar="' + q.id + '">Adjuntar</button>'), acrmCotArchivoAbrir: () => {}, acrmCotArchivoPedir: () => {}, acrmLeads: leads,
   normalizeText, escapeHtml, quoteCerrada: q => ['Aprobado', 'Perdido'].includes(q.estado),
   QUOTE_CONTACT_OFFSETS: [1,3,5,12,19,26,41,56], QUOTE_SERVICE_OTHER: 'Otro servicio',
   quoteServiceName: q => q.servicio, fmtDate: v => v, fmtNumber: n => String(n), fmtMoneyCents: n => `S/ ${n.toFixed(2)}`,
@@ -54,10 +56,11 @@ const c = vm.createContext({
     vm.runInContext('acrmSeguimientoPintar(); acrmLeadsEnlazar()', c);
   }
 });
+vm.runInContext(readFileSync(new URL('../../src/modules/prospeccion/acrm-cotizaciones.js', import.meta.url), 'utf8'), c);
 // La Historia de Mensajes se dibuja en su propio módulo; acá solo se prueba el cambio de vista.
 let mensajesAbiertas = 0;
 dom.window.LRACRMMensajes = { mount: () => {}, unmount: () => {}, abrir: () => { mensajesAbiertas += 1; } };
-for (const name of ['quoteMonthKey', 'quoteEstado', 'quoteContactCount', 'quoteContactsDone', 'quoteContactSchedule', 'quoteContactabilityCell', 'acrmSeguimientoLista', 'acrmSeguimientoPintar', 'acrmSeguimientoCargar', 'acrmSeguimientoCambiarVista', 'acrmMensajesCambiarVista', 'acrmLeadsKpisHtml', 'acrmLeadsEnlazar', 'acrmLeadsModule']) vm.runInContext(source(name), c);
+for (const name of ['quoteMonthKey', 'quoteEstado', 'quoteContactCount', 'quoteContactsDone', 'quoteContactSchedule', 'quoteContactabilityCell', 'acrmSeguimientoLista', 'acrmCotMotivoHtml', 'acrmPerdidasResumen', 'acrmPerdidasKpiPintar', 'acrmCotPerdidaPedir', 'acrmSeguimientoPintar', 'acrmSeguimientoCargar', 'acrmSeguimientoCambiarVista', 'acrmMensajesCambiarVista', 'acrmLeadsKpisHtml', 'acrmLeadsEnlazar', 'acrmLeadsModule']) vm.runInContext(source(name), c);
 vm.runInContext('acrmLeadsModule()', c);
 const tick = () => new Promise(r => setImmediate(r));
 const ids = () => Array.from(vm.runInContext('acrmSeguimientoLista()', c), x => x.id);
@@ -95,6 +98,41 @@ assert.deepEqual(ids(), ['vencida', 'hoy'], 'incluye hoy, excluye futuras, cerra
 filtro.value = 'cerradas'; filtro.dispatchEvent(new dom.window.Event('change'));
 assert.deepEqual(ids(), ['perdida','aprobada']);
 assert.ok([...d.querySelectorAll('#acrmSeguimientoFilas [data-quote-contact-dot]')].every(x => x.disabled));
+// Marcar como perdida: el botón solo existe en las abiertas, y «Perdidas» enseña el motivo.
+assert.ok(!d.querySelector('[data-cot-perdida="perdida"]') && !d.querySelector('[data-cot-perdida="aprobada"]'), 'las cerradas no ofrecen marcar como perdida');
+filtro.value = 'perdidas'; filtro.dispatchEvent(new dom.window.Event('change'));
+assert.deepEqual(ids(), ['perdida'], 'el filtro Perdidas solo trae las perdidas');
+assert.match(d.querySelector('#acrmSeguimientoFilas .acrm-cot-motivo').textContent, /Precio muy alto|precio/i);
+assert.ok(d.querySelector('#acrmSeguimientoFilas .acrm-cot-motivo').innerHTML.includes('&lt;b&gt;'), 'el detalle se escapa');
+assert.match(d.getElementById('acrmSeguimientoPerdidas').textContent, /perdidas\s*1/i, 'el KPI cuenta las perdidas');
+filtro.value = 'abiertas'; filtro.dispatchEvent(new dom.window.Event('change'));
+assert.ok(d.querySelector('[data-cot-perdida="vencida"]'), 'las abiertas ofrecen marcar como perdida');
+// El modal: el motivo es obligatorio, «Otro» pide detalle y al confirmar llega a la base.
+dom.window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+dom.window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+c.ensureSharedPendingClient = () => ({ cliente: true }); c.getSuiteAccessSession = () => ({ ok: true });
+const llamadas = [];
+dom.window.LRACRMCotizaciones.marcarPerdida = async (_c, id, motivo, detalle) => { llamadas.push([id, motivo, detalle]); };
+d.querySelector('[data-cot-perdida="vencida"]').click();
+const dlg = d.querySelector('dialog.pregunta-perdida');
+assert.ok(dlg && dlg.hasAttribute('open'), 'el botón abre el modal');
+assert.ok(!dlg.innerHTML.includes('<img'), 'el nombre del cliente no inyecta HTML');
+const enviar = () => dlg.querySelector('form').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+enviar();
+assert.match(dlg.querySelector('.pregunta-error').textContent, /motivo/i, 'sin motivo no confirma');
+assert.equal(llamadas.length, 0);
+dlg.querySelector('select').value = 'otro'; enviar();
+assert.match(dlg.querySelector('.pregunta-error').textContent, /detalle/i, '«Otro» exige detalle');
+dlg.querySelector('textarea').value = 'Cerró el negocio'; enviar();
+await tick(); await tick();
+assert.deepEqual(llamadas, [['vencida', 'otro', 'Cerró el negocio']]);
+assert.ok(!d.querySelector('dialog.pregunta-perdida'), 'el modal se cierra al confirmar');
+assert.match(aviso[0], /perdida/);
+d.querySelector('[data-cot-perdida="hoy"]').click();
+d.querySelector('dialog.pregunta-perdida .btn:not(.peligro)').click();
+assert.ok(!d.querySelector('dialog.pregunta-perdida'), 'Cancelar cierra sin guardar');
+assert.equal(llamadas.length, 1);
+c.ensureSharedPendingClient = () => null; c.getSuiteAccessSession = () => null;
 filtro.value = 'todas'; filtro.dispatchEvent(new dom.window.Event('change'));
 const buscar = d.getElementById('acrmSeguimientoBuscar');
 buscar.value = 'angela'; buscar.dispatchEvent(new dom.window.Event('input'));
