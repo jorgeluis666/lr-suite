@@ -168,10 +168,29 @@ const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
     .map((f) => readFileSync(new URL(`../../src/core/${f}`, import.meta.url), 'utf8')).join('\n');
 ```
 
-Un detalle que costó encontrar: `tests/financial/monthly.cjs` exigía **seis espacios exactos** de
-sangría en su expresión regular. Dentro del `index.html` son seis; dentro de un archivo de
-`src/core/` son dos, por el IIFE que lo envuelve. Ahora la sangría se captura y se exige igual en el
-cierre, en vez de darla por supuesta.
+Dos detalles que costaron encontrar, los dos del mismo tipo —una prueba que daba por supuesta la
+forma del `index.html`—:
+
+- `tests/financial/monthly.cjs` exigía **seis espacios exactos** de sangría en su expresión regular.
+  Dentro del `index.html` son seis; dentro de un archivo de `src/core/` son dos, por el IIFE que lo
+  envuelve. Ahora la sangría se captura y se exige igual en el cierre, en vez de darla por supuesta.
+- `tests/calendar/month-selectors.cjs` no usa `extraer()`: analiza los `<script>` en línea con
+  TypeScript y exige encontrar nueve funciones por su nombre en el árbol. También se le da ahora la
+  carpeta del núcleo como fuente.
+
+Y la lección de método, que es la que más tiempo cuesta: **`publicar.yml` tiene seis pasos que
+corren pruebas**, no uno, y tres de ellos necesitan su propio `npm ci` en `tests/calendar`,
+`tests/cobranzas` y `tests/acrm`. Correr solo el primero en local deja pasar fallos que CI sí ve.
+Los seis, de corrido:
+
+```sh
+node --test tests/*.cjs tests/*.mjs tests/financial/*.cjs tests/pendientes/*.mjs tests/usuarios-claves/*.cjs
+node --test tests/calendar/month-selectors.cjs
+cd tests/cobranzas && node --test *.test.mjs
+cd tests/acrm && node --test *.mjs
+cd tests/acrm && node --test ../usuarios-claves/perfiles-sql.mjs
+cd tests/acrm && node --test ../usuarios-claves/permisos-modulo-sql.mjs
+```
 
 ## El contrato de un módulo portátil
 
