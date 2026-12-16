@@ -108,8 +108,8 @@ const FUNCIONES = [
   'createPendingSubtask', 'renamePendingSubtask', 'toggleSubtaskBoardSync',
   'normalizePendingList', 'pendingListIdFromTitle', 'pendingLists', 'pendingListById',
   'createPendingList', 'deletePendingList', 'sendPendingTaskToList',
-  'agentePagina', 'agenteValidarEntrada', 'agenteEjecutarExtendido', 'agenteEjecutar',
-  'agenteDatosPendiente', 'agenteGruposDisponibles', 'agenteEtiquetaExtendida', 'agenteEtiquetaAccion'
+  'agentePagina', 'agenteValidarEntrada', 'tasksAgenteEjecutarExtendido', 'tasksAgenteEjecutar',
+  'tasksAgenteDatosPendiente', 'tasksAgenteGrupos', 'tasksAgenteEtiquetaExtendida', 'tasksAgenteEtiqueta'
 ];
 
 function tablero(tareas, {usuario = 'Jorge Luis', bloqueado = false} = {}) {
@@ -205,7 +205,7 @@ function pendiente(id = 'p1', internas = []) {
 }
 const interna = (id = 's1', extras = {}) => ({id, title: 'Revisar ' + id, owner: 'Jorge Luis', status: 'Pendiente', ...extras});
 const datos = (c, i = 0) => c.pendingSubtasks(c.tasks[i]);
-const llamar = (c, nombre, entrada = {}) => c.agenteEjecutar(nombre, entrada);
+const llamar = (c, nombre, entrada = {}) => c.tasksAgenteEjecutar(nombre, entrada);
 const ids = {tarea_id: 'p1', tarea_interna_id: 's1'};
 
 test('un catálogo, nombres únicos y solo consultas automáticas', () => {
@@ -215,7 +215,7 @@ test('un catálogo, nombres únicos y solo consultas automáticas', () => {
   assert.equal(names.length, 48);
   assert.ok(catalogo.consultas.every((name) => name === 'ver_agenda' || name.startsWith('consultar_')));
   for (const name of names.filter((name) => !['ver_agenda', 'agendar_reunion'].includes(name))) {
-    assert.match(extraer('agenteEjecutar') + extraer('agenteEjecutarExtendido'), new RegExp('"' + name + '"'), name + ' debe tener ejecutor');
+    assert.match(extraer('tasksAgenteEjecutar') + extraer('tasksAgenteEjecutarExtendido'), new RegExp('"' + name + '"'), name + ' debe tener ejecutor');
   }
   const edge = readFileSync(new URL('../../supabase/functions/pendientes-agente/index.ts', import.meta.url), 'utf8');
   assert.match(edge, /import "\.\.\/\.\.\/\.\.\/src\/modules\/lista-pendientes\/agente-catalogo\.js"/);
@@ -367,7 +367,7 @@ test('fechas de pendiente se pueden quitar y rechazan rangos imposibles al crear
 
 test('confirmación identifica la tarea y la consecuencia de eliminar compartidas', () => {
   const c = compartidas();
-  const texto = c.agenteEtiquetaAccion({name: 'eliminar_tarea_interna', input: ids});
+  const texto = c.tasksAgenteEtiqueta({name: 'eliminar_tarea_interna', input: ids});
   assert.match(texto, /Revisar s1/);
   assert.match(texto, /Proyecto p1/);
   assert.match(texto, /copia compartida/);
