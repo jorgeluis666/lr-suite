@@ -42,6 +42,8 @@ function desdeFila(f){
   archivoUrl:f.archivo_url||null,archivoTipo:f.archivo_tipo||null,
   // Fecha puesta a mano para el toque que toca (20261212150000); vacía = la que da la cadencia.
   proximoSeguimiento:f.proximo_seguimiento?String(f.proximo_seguimiento).slice(0,10):'',
+  // Por qué y cuándo se perdió (20261215100000); vacíos si no está perdida.
+  motivoPerdida:f.motivo_perdida||'',detallePerdida:f.detalle_perdida||'',perdidaEn:f.perdida_en||'',
   desglose:Array.isArray(f.desglose)?f.desglose:[],
   version:f.version,actualizadoEn:f.actualizado_en||''
  };
@@ -148,6 +150,29 @@ async function cambiarProximo(client,id,fecha){
  const r=await client.rpc('lr_acrm_cotizacion_proximo',{p_id:String(id),p_fecha:fecha||null});
  if(r.error)throw fallo(faltaFuncion(r.error)||/lr_acrm_cotizacion_proximo/i.test(String(r.error.message||''))?{message:'Cambiar el próximo seguimiento necesita la migración 20261212150000_acrm_cotizacion_proximo_seguimiento.sql aplicada en Supabase'}:r.error);
 }
+// Los motivos de pérdida, en el orden en que se ofrecen. Las claves son las que acepta la base.
+const MOTIVOS_PERDIDA=[
+ ['precio','Precio muy alto'],['competencia','Eligió a otro proveedor'],['sin_respuesta','Dejó de responder'],
+ ['sin_presupuesto','Sin presupuesto'],['pospuesto','Pospuso la decisión'],['sin_necesidad','Ya no lo necesita'],
+ ['alcance','El alcance no calzaba'],['otro','Otro (explicar en el detalle)']
+];
+const textoMotivo=c=>(MOTIVOS_PERDIDA.find(([k])=>k===c)||[,''])[1];
+// Valida lo mismo que la base, para avisar antes de salir: el motivo es obligatorio y «Otro» pide detalle.
+function validarPerdida(motivo,detalle){
+ if(!MOTIVOS_PERDIDA.some(([k])=>k===motivo))return 'Elige el motivo de la pérdida.';
+ const d=String(detalle||'').trim();
+ if(motivo==='otro'&&!d)return 'Cuéntanos el motivo en el detalle.';
+ if(d.length>500)return 'El detalle no puede pasar de 500 caracteres.';
+ return '';
+}
+// Cierra la cotización como perdida con su motivo, en una sola operación de la base.
+const marcarPerdida=(client,id,motivo,detalle)=>enCola(async()=>{
+ const m=validarPerdida(motivo,detalle);
+ if(m)throw new Error(m);
+ const r=await client.rpc('lr_acrm_cotizacion_perdida',{p_id:String(id),p_motivo:motivo,p_detalle:String(detalle||'').trim()||null});
+ if(r.error)throw fallo(/PGRST202|could not find the function|lr_acrm_cotizacion_perdida/i.test(String(r.error.code||'')+' '+String(r.error.message||''))&&!/Esa cotizaci|aprobada|motivo|detalle/i.test(String(r.error.message||''))?{message:'Marcar como perdida necesita la migración 20261215100000_acrm_cotizacion_perdida.sql aplicada en Supabase'}:r.error);
+});
+
 // Enlace para abrir el archivo: firmado y de corta vida si está en el bucket.
 async function urlArchivo(client,q,{descargar=false}={}){
  if(!q?.archivoUrl)return '';
@@ -207,5 +232,5 @@ function vigilar(client,alCambiar){
 }
 function dejar(){clearTimeout(espera);if(canal&&canalCliente)canalCliente.removeChannel(canal);canal=null;canalCliente=null;}
 
-window.LRACRMCotizaciones={quitarArchivo,nombreArchivo,cambiarProximo,subirArchivo,urlArchivo,validarArchivo,esRuta,TOPE_BYTES,desdeFila,aDatos,estadoBase,hechosDe,cargar,guardar,toque,nuevoId,fusionar,importar,vigilar,dejar,ESTADO_TEXTO};
+window.LRACRMCotizaciones={MOTIVOS_PERDIDA,textoMotivo,validarPerdida,marcarPerdida,quitarArchivo,nombreArchivo,cambiarProximo,subirArchivo,urlArchivo,validarArchivo,esRuta,TOPE_BYTES,desdeFila,aDatos,estadoBase,hechosDe,cargar,guardar,toque,nuevoId,fusionar,importar,vigilar,dejar,ESTADO_TEXTO};
 })();

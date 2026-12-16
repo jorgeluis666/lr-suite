@@ -2714,6 +2714,21 @@
       #acrmSeguimiento .acrm-leads-filtros > .btn { margin-left: auto; }
       .acrm-seguimiento-cabeza-acciones { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
       #acrmSeguimiento .acrm-seguimiento-cabeza-acciones .btn.primary { background: var(--green); border-color: var(--green); color: #fff; font-weight: 600; }
+      .acrm-seguimiento-acciones { display: grid; gap: 4px; justify-items: start; }
+      .acrm-cot-perdida-btn { border: 0; background: none; padding: 2px 4px; font: inherit; font-size: 11px; color: var(--subtle); text-decoration: underline; cursor: pointer; }
+      .acrm-cot-perdida-btn:hover, .acrm-cot-perdida-btn:focus-visible { color: #b91c1c; }
+      .acrm-cot-motivo { margin-top: 4px; font-size: 11px; line-height: 1.35; color: var(--muted); max-width: 150px; }
+      .acrm-cot-motivo b { color: var(--ink); font-weight: 600; }
+      .acrm-perdidas-kpi { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 0 var(--acrm-padding-inline) 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 12px; color: var(--muted); }
+      .acrm-perdidas-kpi strong { color: var(--ink); font-size: 14px; }
+      .acrm-perdidas-kpi button { border: 0; background: none; padding: 0; font: inherit; color: var(--blue, #2563eb); text-decoration: underline; cursor: pointer; margin-left: auto; }
+      .pregunta.pregunta-perdida { max-width: 460px; width: calc(100vw - 32px); }
+      .pregunta .pregunta-campo { display: grid; gap: 4px; border: 0; padding: 0; cursor: default; font-size: 12px; font-weight: 600; color: var(--ink); }
+      .pregunta .pregunta-campo:hover { background: none; }
+      .pregunta .pregunta-campo select, .pregunta .pregunta-campo textarea { width: 100%; font: inherit; font-weight: 400; font-size: 13px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); box-sizing: border-box; }
+      .pregunta .pregunta-campo textarea { min-height: 76px; resize: vertical; }
+      .pregunta .pregunta-error { color: #b91c1c; font-size: 12px; min-height: 0; }
+      .pregunta .pregunta-error:empty { display: none; }
       .acrm-cot-archivo { display: flex; gap: 4px; align-items: center; margin-top: 4px; }
       .acrm-cot-archivo .btn { height: 24px; min-height: 24px; padding: 0 8px; font-size: 11px; font-weight: 600; }
       .acrm-cot-archivo .btn.tiene { color: var(--green); border-color: var(--green); background: var(--green-soft); }
@@ -32128,11 +32143,163 @@
         return quotes.filter((q) => {
           if (acrmSeguimiento.filtro === "abiertas" && quoteCerrada(q)) return false;
           if (acrmSeguimiento.filtro === "cerradas" && !quoteCerrada(q)) return false;
+          if (acrmSeguimiento.filtro === "perdidas" && quoteEstado(q) !== "Perdido") return false;
           if (acrmSeguimiento.filtro === "pendientes" && (!siguiente(q) || siguiente(q) > hoy)) return false;
           return !texto || normalizeText([q.cliente, q.contacto, q.emailContacto, q.servicio, quoteServiceName(q)].join(" ")).includes(texto);
         }).sort((a, b) => (b.id === acrmCotNueva.reciente) - (a.id === acrmCotNueva.reciente) ||
+          (acrmSeguimiento.filtro === "perdidas" ? String(b.perdidaEn || "").localeCompare(String(a.perdidaEn || "")) : 0) ||
           (siguiente(a) || "9999").localeCompare(siguiente(b) || "9999") ||
           (b.fechaEnvio || "").localeCompare(a.fechaEnvio || "") || String(a.id).localeCompare(String(b.id)));
+      }
+
+      // ── Marcar como perdida ─────────────────────────────────────────────────
+      // El motivo se pide en un <dialog> del mismo molde que preguntar(): lo que escribe la persona
+      // entra con textContent/value, nunca con innerHTML. Un motivo es obligatorio; «Otro» pide detalle.
+      function acrmCotMotivoHtml(q) {
+        if (quoteEstado(q) !== "Perdido") return "";
+        const api = window.LRACRMCotizaciones;
+        const motivo = api?.textoMotivo(q.motivoPerdida) || "";
+        const detalle = q.detallePerdida || "";
+        const cuando = q.perdidaEn ? fmtDate(String(q.perdidaEn).slice(0, 10)) : "";
+        if (!motivo && !detalle && !cuando) return `<div class="acrm-cot-motivo">Sin motivo registrado</div>`;
+        return `<div class="acrm-cot-motivo">${motivo ? `<b>${escapeHtml(motivo)}</b>` : ""}${detalle ? `<br>${escapeHtml(detalle)}` : ""}${cuando ? `<br>${escapeHtml(cuando)}` : ""}</div>`;
+      }
+
+      function acrmPerdidasResumen() {
+        const perdidas = quotes.filter((q) => quoteEstado(q) === "Perdido");
+        const porMotivo = new Map();
+        perdidas.forEach((q) => {
+          const clave = q.motivoPerdida || "";
+          porMotivo.set(clave, (porMotivo.get(clave) || 0) + 1);
+        });
+        const [top] = [...porMotivo.entries()].filter(([clave]) => clave).sort((a, b) => b[1] - a[1]);
+        return {
+          cuantas: perdidas.length,
+          monto: perdidas.reduce((suma, q) => suma + (Number(q.montoCotizado) || 0), 0),
+          top: top ? { texto: window.LRACRMCotizaciones?.textoMotivo(top[0]) || top[0], n: top[1] } : null
+        };
+      }
+
+      function acrmPerdidasKpiPintar() {
+        const opcion = document.querySelector('#acrmSeguimientoFiltro option[value="perdidas"]');
+        const caja = document.getElementById("acrmSeguimientoPerdidas");
+        if (!caja) return;
+        if (!cargaDiferida.quotes) {
+          caja.hidden = true;
+          return;
+        }
+        const r = acrmPerdidasResumen();
+        if (opcion) opcion.textContent = `Perdidas (${fmtNumber(r.cuantas)})`;
+        caja.hidden = false;
+        caja.innerHTML = `<span>Cotizaciones perdidas <strong>${fmtNumber(r.cuantas)}</strong></span>
+          <span>Importe perdido <strong>${fmtMoneyCents(r.monto)}</strong></span>
+          ${r.top ? `<span>Motivo más frecuente <strong>${escapeHtml(r.top.texto)}</strong> (${fmtNumber(r.top.n)})</span>` : ""}
+          ${acrmSeguimiento.filtro === "perdidas" ? "" : `<button type="button" data-ver-perdidas>Ver perdidas</button>`}`;
+        caja.querySelector("[data-ver-perdidas]")?.addEventListener("click", () => {
+          acrmSeguimiento.filtro = "perdidas";
+          const filtro = document.getElementById("acrmSeguimientoFiltro");
+          if (filtro) filtro.value = "perdidas";
+          acrmLeadsPintar();
+        });
+      }
+
+      function acrmCotPerdidaPedir(q) {
+        const api = window.LRACRMCotizaciones;
+        if (!api || document.querySelector("dialog.pregunta-perdida")) return Promise.resolve(false);
+        return new Promise((resolve) => {
+          const dialogo = document.createElement("dialog");
+          dialogo.className = "pregunta pregunta-perdida";
+          const form = document.createElement("form");
+          form.method = "dialog";
+          form.noValidate = true;
+
+          const titulo = document.createElement("h2");
+          titulo.textContent = "Marcar como perdida";
+          const detalleTexto = document.createElement("p");
+          detalleTexto.textContent = `${q.cliente || "Esta cotización"} · ${fmtMoneyCents(q.montoCotizado)}\nSe detiene el seguimiento y la cotización queda en «Perdidas» con su motivo.`;
+
+          const etiquetaMotivo = document.createElement("label");
+          etiquetaMotivo.className = "pregunta-campo";
+          etiquetaMotivo.append("Motivo de la pérdida");
+          const motivo = document.createElement("select");
+          motivo.required = true;
+          const opcion = (valor, texto) => {
+            const o = document.createElement("option");
+            o.value = valor;
+            o.textContent = texto;
+            return o;
+          };
+          motivo.append(opcion("", "Elige un motivo…"), ...api.MOTIVOS_PERDIDA.map(([clave, texto]) => opcion(clave, texto)));
+          etiquetaMotivo.append(motivo);
+
+          const etiquetaDetalle = document.createElement("label");
+          etiquetaDetalle.className = "pregunta-campo";
+          etiquetaDetalle.append("Detalle (obligatorio si eliges «Otro»)");
+          const detalle = document.createElement("textarea");
+          detalle.maxLength = 500;
+          detalle.placeholder = "Qué dijo el cliente, con quién se fue, qué precio tenía…";
+          etiquetaDetalle.append(detalle);
+
+          const error = document.createElement("p");
+          error.className = "pregunta-error";
+          error.setAttribute("role", "alert");
+
+          const botones = document.createElement("menu");
+          const no = document.createElement("button");
+          no.type = "button";
+          no.className = "btn";
+          no.textContent = "Cancelar";
+          const si = document.createElement("button");
+          si.type = "submit";
+          si.className = "btn peligro";
+          si.textContent = "Confirmar pérdida";
+          botones.append(no, si);
+          form.append(titulo, detalleTexto, etiquetaMotivo, etiquetaDetalle, error, botones);
+          dialogo.append(form);
+
+          let hecho = false;
+          const cerrar = (valor) => {
+            if (hecho) return;
+            hecho = true;
+            dialogo.close();
+            dialogo.remove();
+            resolve(valor);
+          };
+          no.onclick = () => cerrar(false);
+          dialogo.addEventListener("cancel", (event) => {
+            event.preventDefault();
+            cerrar(false);
+          });
+          form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const problema = api.validarPerdida(motivo.value, detalle.value);
+            if (problema) {
+              error.textContent = problema;
+              (motivo.value ? detalle : motivo).focus();
+              return;
+            }
+            const client = ensureSharedPendingClient();
+            if (!client || !getSuiteAccessSession()) {
+              error.textContent = "Sin sesión con Supabase: no se guardó.";
+              return;
+            }
+            si.disabled = no.disabled = true;
+            si.textContent = "Guardando…";
+            try {
+              await api.marcarPerdida(client, q.id, motivo.value, detalle.value);
+              cerrar(true);
+              avisoCotizaciones(`${q.cliente || "La cotización"} quedó como perdida: ${api.textoMotivo(motivo.value)}. La encuentras en «Perdidas».`);
+              void refrescarCotizaciones();
+            } catch (fallo) {
+              error.textContent = `No se guardó: ${fallo.message || fallo}`;
+              si.disabled = no.disabled = false;
+              si.textContent = "Confirmar pérdida";
+            }
+          });
+          document.body.append(dialogo);
+          dialogo.showModal();
+          motivo.focus();
+        });
       }
 
       function acrmSeguimientoPintar() {
@@ -32149,13 +32316,20 @@
           <td>${escapeHtml(quoteServiceName(q) === QUOTE_SERVICE_OTHER ? q.servicio || QUOTE_SERVICE_OTHER : quoteServiceName(q))}${acrmCotArchivoFilaHtml(q)}</td>
           <td class="acrm-seguimiento-fecha">${q.fechaEnvio ? fmtDate(q.fechaEnvio) : "Sin fecha de envío"}</td>
           <td class="right"><strong>${fmtMoneyCents(q.montoCotizado)}</strong></td>
-          <td><span class="quote-status-select ${quoteEstado(q) === "Aprobado" ? "approved" : quoteEstado(q) === "Perdido" ? "lost" : "review"}">${escapeHtml(quoteEstado(q))}</span></td>
+          <td><span class="quote-status-select ${quoteEstado(q) === "Aprobado" ? "approved" : quoteEstado(q) === "Perdido" ? "lost" : "review"}">${escapeHtml(quoteEstado(q))}</span>${acrmCotMotivoHtml(q)}</td>
           <td>${quoteContactabilityCell(q)}</td>
-          <td><button class="btn" type="button" data-seguimiento-ficha="${escapeHtml(q.captura || "")}" ${q.captura ? "" : "disabled"}>Ver seguimiento</button></td>
+          <td><div class="acrm-seguimiento-acciones"><button class="btn" type="button" data-seguimiento-ficha="${escapeHtml(q.captura || "")}" ${q.captura ? "" : "disabled"}>Ver seguimiento</button>${quoteCerrada(q) ? "" : `<button class="acrm-cot-perdida-btn" type="button" data-cot-perdida="${escapeHtml(q.id)}" title="Cerrar esta cotización como perdida y anotar el motivo">Marcar como perdida</button>`}</div></td>
         </tr>`).join("") : `<tr><td colspan="7"><div class="empty">${acrmSeguimiento.cargando ? "Cargando cotizaciones…" : acrmSeguimiento.error ? "Usa Actualizar para volver a intentar." : "No hay cotizaciones para este filtro."}</div></td></tr>`;
         filas.querySelectorAll("[data-seguimiento-ficha]").forEach((boton) => {
           boton.onclick = () => acrmLeadAbrirDesdeFuera(boton.dataset.seguimientoFicha);
         });
+        filas.querySelectorAll("[data-cot-perdida]").forEach((boton) => {
+          boton.onclick = () => {
+            const q = quotes.find((item) => item.id === boton.dataset.cotPerdida);
+            if (q) void acrmCotPerdidaPedir(q);
+          };
+        });
+        acrmPerdidasKpiPintar();
         filas.querySelectorAll("[data-cot-ver]").forEach((boton) => {
           boton.onclick = () => {
             const q = quotes.find((item) => item.id === boton.dataset.cotVer);
@@ -35122,10 +35296,11 @@
                 <div class="acrm-leads-filtros">
                   <input class="clients-search" type="search" id="acrmSeguimientoBuscar" placeholder="Buscar cliente, contacto o servicio" aria-label="Buscar cotizaciones" value="${escapeHtml(acrmSeguimiento.busqueda)}">
                   <label class="control">Mostrar <select id="acrmSeguimientoFiltro">
-                    ${[["abiertas", "En seguimiento"], ["pendientes", "Vencidas y para hoy"], ["todas", "Todas"], ["cerradas", "Cerradas"]].map(([id, texto]) => `<option value="${id}" ${acrmSeguimiento.filtro === id ? "selected" : ""}>${texto}</option>`).join("")}
+                    ${[["abiertas", "En seguimiento"], ["pendientes", "Vencidas y para hoy"], ["todas", "Todas"], ["cerradas", "Cerradas"], ["perdidas", "Perdidas"]].map(([id, texto]) => `<option value="${id}" ${acrmSeguimiento.filtro === id ? "selected" : ""}>${texto}</option>`).join("")}
                   </select></label>
                   <button class="btn" type="button" id="acrmSeguimientoActualizar">Actualizar</button>
                 </div>
+                <div class="acrm-perdidas-kpi" id="acrmSeguimientoPerdidas" hidden></div>
                 <p class="acrm-msg" id="acrmSeguimientoEstado" role="status"></p>
                 <div class="table-wrap"><table class="acrm-crm-tabla acrm-seguimiento-tabla">
                   <colgroup><col style="width:22%"><col style="width:17%"><col style="width:10%"><col style="width:10%"><col style="width:9%"><col style="width:21%"><col style="width:11%"></colgroup>
