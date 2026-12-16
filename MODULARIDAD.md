@@ -385,6 +385,71 @@ y pasó a pedirlo por `LRAnuncios.payload()`: un PR pequeño, con una prueba que
 cuatro cambios de pocas líneas cada uno. Cuando estén hechos, la frontera de Pendientes se puede
 calcular y el movimiento vuelve a ser mecánico.
 
+### Cómo fueron los puentes, uno a uno
+
+**El de la campana** salió como estaba previsto. La campana llamaba por su nombre a cuatro funciones
+de Pendientes, y como Clientes y Gasto repintan los avisos al cargar su pacing, por ahí entraban en
+todo el módulo. Ahora las pide por un registro en el que Pendientes se anuncia. Lo compartido con
+Clientes bajó de 716 a 103 y con Gasto a 93.
+
+**El del ACRM** arrastró más de lo esperado. `initSharedPendingDb` arrancaba en su `finally` el
+resumen diario del agente y los avisos del ACRM: dos cosas que no son de Pendientes, puestas ahí
+porque es el sitio donde ya hay sesión y el historial está en memoria. Con una lista de arranques en
+la que cada módulo se apunta al lado de su código, el ACRM bajó de 115 a 35 y Agenda de 100 a 20.
+
+**El de Agentes IA no era un puente**, y conviene dejarlo escrito para no volver a intentarlo. El
+agente toca 182 nombres que solo son de Pendientes, desde 60 de sus funciones, en 329 aristas:
+`tasksAgenteEjecutarExtendido` sola toca 76. Cortar la del clic habría movido el número del grafo
+sin cambiar nada real.
+
+---
+
+## El agente y Pendientes: dos módulos, no uno
+
+La pregunta que quedaba era si el agente y Pendientes son una pieza. La respuesta es que no, y el
+propio código ya enseña la forma buena en dos sitios.
+
+`AGENTE_PERFILES` es un registro, y cada módulo entra en él con tres funciones:
+
+```js
+tasks: { contexto: () => tasksAgenteInforme(), ejecutar: tasksAgenteEjecutar, etiqueta: tasksAgenteEtiqueta }
+gasto: { contexto: () => gastoAgenteInforme(), ejecutar: gastoAgenteEjecutar, etiqueta: gastoAgenteEtiqueta }
+acrm:  { contexto: () => acrmAgenteInforme(),  ejecutar: acrmAgenteEjecutar,  etiqueta: acrmAgenteEtiqueta }
+```
+
+O sea que el chat **ya habla con los módulos por un contrato**, no por sus nombres. Partiendo sus
+declaraciones por lo que tocan fuera de sí mismas:
+
+| | Declaraciones | Líneas |
+|---|---|---|
+| Núcleo del chat (genérico) | 69 | 872 |
+| Adaptador a Pendientes | 19 | **946** |
+| Adaptador de Gasto (`gastoAgente*`) | 5 | 155 |
+| Adaptador del ACRM (`acrmAgente*`) | 9 | 424 |
+
+El adaptador de Pendientes pesa más que el núcleo entero, y ahí estaba el malentendido: no es que
+el agente dependa de Pendientes, es que **su adaptador estaba mal puesto y mal llamado**. Los de
+Gasto y del ACRM se llaman `gastoAgente*` y `acrmAgente*` y viven con su módulo; el de Pendientes
+se llamaba `agenteTablero`, `agenteEjecutar`, `agenteEtiquetaAccion` y vivía dentro del agente, así
+que parecía parte de él.
+
+Ocho de esas funciones **ya se renombraron a `tasksAgente*`**: las tres del contrato y cinco
+ayudantes privados que nadie del núcleo llama. Al mover Pendientes se van con él, igual que las de
+Gasto se irían con Gasto.
+
+Las once restantes **se dejaron como estaban, a propósito**: el cronómetro (`agenteCronometro`,
+`agenteTiempoHtml`) y el resumen diario (`agenteTrabajoDePersona`, `agenteCierreFilas` y compañía)
+los llama el núcleo del chat, así que ponerles `tasksAgente*` diría una mentira sobre quién los
+usa. Son de Pendientes en sustancia y viven en el núcleo: ese es un problema distinto, y el día que
+Pendientes salga habrá que decidir si el núcleo los pide por el contrato o se quedan donde están.
+
+Un aviso sobre la medida: para ver fronteras hay que cortar `render`, `shell`, `header` y `state`, y
+al cortarlos un módulo pierde los caminos hacia su propio código cuando vuelve por `render()`. Eso
+mete ruido en las dos direcciones. Aquí apareció clasificando como «de Pendientes» la variable
+`agente`, que es del chat, y con ella media docena de funciones suyas (`agenteEnviar`,
+`agenteDibujar`, `agenteAbrir`). Los números de arriba excluyen a mano el estado propio del chat;
+sin esa corrección el adaptador salía de 28 declaraciones en vez de 19.
+
 ---
 
 ## Lo que esta auditoría no comprobó
