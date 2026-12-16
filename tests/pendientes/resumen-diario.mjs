@@ -313,7 +313,7 @@ const instalar = extraer('agenteResumenDiarioInstalar');
 assert.match(instalar, /setInterval\(agenteResumenDiarioRevisar, 60000\)/);
 assert.match(instalar, /visibilitychange/);
 // Y las mismas cifras viajan en el contexto del agente, para que pueda hablar de ellas.
-assert.match(extraer('agenteTablero'), /\.\.\.agenteResumenLineasContexto\(\)/);
+assert.match(extraer('tasksAgenteInforme'), /\.\.\.agenteResumenLineasContexto\(\)/);
 contexto.Date = relojEn(`${HOY}T19:00:00-05:00`);
 contexto.quien = 'Jorge Luis';
 const contextoLineas = [...agenteResumenLineasContexto()].join('\n');
