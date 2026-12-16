@@ -16374,6 +16374,18 @@
         });
       }
 
+      // Quién cierra la sesión de toda la Suite cuando el token de Supabase ya no vale.
+      //
+      // Lo decidía recoverSharedSession, que es código de sincronización de Pendientes y llamaba a
+      // signOutSuite por su nombre. Ahí solo se sabe que el token caducó; echar a la persona de la
+      // aplicación entera es cosa del marco, no de un módulo. Con el registro, la sincronización
+      // avisa y la Suite decide, y cuando Pendientes salga del index.html no se lleva consigo la
+      // capacidad de cerrarle la sesión a nadie.
+      let cerrarSesionDeLaSuite = async () => {};
+      function registrarCierreDeSesion(cerrar) {
+        cerrarSesionDeLaSuite = cerrar;
+      }
+
       async function signOutSuite() {
         adsResetViewState();
         clientesIngresos = [];
@@ -16401,6 +16413,8 @@
         if (client) await client.auth.signOut({ scope: "local" });
         render();
       }
+
+      registrarCierreDeSesion(() => signOutSuite());
 
       function saveSuiteAccessSession(userKey) {
         suiteAccessSession = userKey;
@@ -18384,7 +18398,7 @@
             ? `${clockWarning} [${diagnostics}]`
             : `Tu sesión venció. Vuelve a entrar para seguir sincronizando.${detail} [${diagnostics}]`;
           console.warn("Sesion de Supabase perdida:", cause, diagnostics);
-          await signOutSuite();
+          await cerrarSesionDeLaSuite();
           return false;
         })();
         try {
