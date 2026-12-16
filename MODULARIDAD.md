@@ -459,3 +459,53 @@ sin esa corrección el adaptador salía de 28 declaraciones en vez de 19.
 - **No se revisaron las Edge Functions.** Un módulo con agente —Pendientes, ACRM, Agenda— también
   depende de su función en `supabase/functions/`, y eso viaja aparte del navegador.
 - **No se tocó una sola línea de código.** Este documento describe; no mueve nada.
+
+---
+
+## La primera tanda de Pendientes, ya fuera
+
+Con los cuatro puentes cortados, se midió Pendientes de verdad. Dos correcciones a lo escrito más
+arriba, porque la herramienta mentía:
+
+**El tamaño estaba mal.** Las líneas que daba el grafo salían de cortar la cadena equivocada: sus
+desplazamientos son del script extraído y se estaban aplicando al `index.html` entero. Decía 18
+líneas donde `handleTaskModuleClick` tiene 363. Medido bien, Pendientes son **547 declaraciones y
+7.993 líneas**, no las ~2.200 que figuraban antes.
+
+**La frontera seguía goteando, por cuarta vez.** De las 618 que el grafo da como exclusivas, 71 no
+son de Pendientes: 67 del chat del agente, 12 del ACRM y 6 de Gasto. Entran porque la puerta real
+del chat es `render()`, que hay que cortar para ver fronteras; una vez cortada, el único camino que
+queda hasta el chat pasa por Pendientes. Hay que quitarlas a mano, como ya hubo que hacer al medir
+el adaptador.
+
+Lo bueno: **solo necesita 25 nombres de fuera**, no los 65 y 153 que se midieron con la partición
+anterior.
+
+### Qué se movió
+
+`src/modules/lista-pendientes/subtareas.js`: **95 declaraciones, 722 líneas** de código —841 con sus
+comentarios—. Las subtareas: normalizarlas, mezclarlas cuando dos pestañas tocan la misma, sus
+enlaces, sus marcas diarias y su casilla. No se editó una sola línea de ningún cuerpo; las 95 son
+idénticas a como estaban.
+
+Se eligió midiendo, no a ojo: partiendo de las puras de subtareas y siguiendo todo lo que
+necesitan, el grupo se cierra solo. El `index.html` recupera **74 nombres** por desestructuración
+—las otras 21 no las usa nadie de fuera— y ninguna llamada cambió de forma.
+
+### Lo que no se pudo llevar, y por qué
+
+| | Por qué se quedó |
+|---|---|
+| `findPendingTaskById` | Lee `tasks`, que **reescriben trece sitios de fuera**. Si `tasks` se mudara, esas trece asignaciones dejarían de verse desde dentro. Son 7 líneas; se quedó y entra inyectada. |
+| `taskTimer` | `taskTombstones` escribe una **propiedad** suya, no la variable, así que va por referencia con su mismo nombre. |
+
+Ese es el muro de verdad para lo que queda: unas ocho variables de módulo que Pendientes y el marco
+de la Suite escriben los dos. `signOutSuite` pone `sharedPendingAvailable = false` y los
+`sharedLive*` a null; la sincronización los escribe también. Mientras sigan siendo `let` sueltos,
+lo que los toque no puede mudarse sin editar su cuerpo —y editar lo que se mueve ha sido, cada vez,
+la señal de estar moviendo la pieza equivocada.
+
+### Dónde queda
+
+De las 547, salieron 95. Las 452 restantes siguen en el `index.html`, y 65 de ellas tocan ese
+estado compartido.

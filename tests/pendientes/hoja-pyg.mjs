@@ -14,7 +14,12 @@ const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
   // El núcleo salió del index.html a src/core/; extraer() y constante() lo buscan ahí también,
   // así que la siguiente pieza que salga no obliga a volver a tocar este archivo. Ver MODULARIDAD.md.
   + readdirSync(new URL('../../src/core/', import.meta.url))
-    .map((f) => readFileSync(new URL(`../../src/core/${f}`, import.meta.url), 'utf8')).join('\n');
+    .map((f) => readFileSync(new URL(`../../src/core/${f}`, import.meta.url), 'utf8')).join('\n')
+    // Y las piezas de Pendientes que ya salieron a su propia carpeta, por lo mismo.
+    + readdirSync(new URL('../../src/modules/lista-pendientes/', import.meta.url))
+      .filter((f) => f.endsWith('.js'))
+      .map((f) => readFileSync(new URL(`../../src/modules/lista-pendientes/${f}`, import.meta.url), 'utf8'))
+      .join('\n');
 
 function extraer(nombre) {
   const inicio = html.indexOf(`function ${nombre}(`);
