@@ -321,6 +321,72 @@ cada uno de los errores de las extracciones anteriores.
 
 ---
 
+## Pendientes: por qué no se partió en tres, y por qué tampoco salió entero
+
+Con la capa compartida fuera, el plan era partir Pendientes en tres PR: la fontanería de
+sincronización, el modelo de tareas y el render. Medirlo lo desmintió.
+
+- La **fontanería** son 47 funciones y 743 líneas, pero necesitan **65 nombres de fuera**: `tasks` 36
+  veces, `completedTasks` 21, `taskTimer` 12. No es una capa debajo del modelo, es el mismo tejido.
+- El **render** son 28 funciones y 1.483 líneas que necesitan 153 nombres, y **121 son del propio
+  Pendientes**.
+
+Así que se intentó entero, y ahí apareció el problema de fondo. Hasta aquí la medida se hacía con
+expresiones regulares sobre el texto, y a esta escala eso no vale: buscar por prefijo cuenta de más
+(`acrmAvisosTimer` lleva «timer» y es del ACRM) y de menos (`addPendingSubtask` no empieza por
+«task»). De 497 candidatos por nombre, 176 eran dudosos. Por eso ahora hay un
+[instrumento de verdad](herramientas/grafo-modulos.cjs): analiza el JavaScript con TypeScript y
+construye el grafo de referencias del script en línea.
+
+Lo que dice el grafo, y es el hallazgo principal de esta tanda:
+
+| | |
+|---|---|
+| Declaraciones de nivel superior | 1.536 |
+| Referencias entre ellas | 4.391 |
+| Lo que alcanza cualquier módulo, sin cortar nada | **1.482 de 1.536** |
+
+**No hay fronteras de módulo en el grafo.** Desde `utmModule` se llega al interior de Pendientes y
+al revés, porque `render()`, `shell`, `header` y `state` son centros por los que todo pasa.
+
+Cortando esos cuatro centros los módulos se separan, y entonces Pendientes alcanza 845
+declaraciones. Pero **comparte 716 con Clientes y 716 con Gasto**, y ese número idéntico delata un
+solo puente. Trazándolo:
+
+```
+clientesModule -> clientesArbolPanelHtml -> ensureGastoCargado -> loadGastoAlertas
+  -> rerenderGasto -> updateSuiteNotificationsDom -> wireSuiteNotificationControls
+  -> restorePendingTaskFromButton -> ... todo Pendientes
+```
+
+Es **la campana de avisos**: engancha un botón que restaura una tarea. Cualquier módulo que repinte
+los avisos entra en Pendientes por ahí. Cortando esa sola arista, lo compartido con Clientes cae de
+716 a 59.
+
+Hay más puentes del mismo tipo, cada uno una línea concreta:
+
+| Arista | Qué hace |
+|---|---|
+| `wireSuiteNotificationControls` → `restorePendingTaskFromButton` | la campana restaura una tarea |
+| `initSharedPendingDb` → `acrmAvisosInstalar` | al abrir la base, Pendientes instala el vigilante del ACRM |
+| `handleTaskModuleClick` → `agenteResolverPendiente` | un clic en una tarea entra en Agentes IA |
+| `recoverSharedSession` → `signOutSuite` | la recuperación de sesión cierra la sesión de la Suite |
+
+### Lo que esto significa para sacar Pendientes
+
+Que **primero hay que cortar los puentes, y después mover**, no al revés. Mientras existan, ninguna
+frontera automática es de fiar: con los centros cortados el grafo deja fuera `acrmAvisosInstalar`
+—que Pendientes sí llama— y mete dentro `agenteEnviar` y `gastoAgenteInforme`, que son de Agentes IA
+y de Gasto y solo aparecen ahí porque sus módulos vuelven a su propio código por `render()`. La
+frontera gotea en las dos direcciones a la vez.
+
+Cada puente se corta como se cortó el de Anuncios, donde `clientesArbolPanelHtml` leía `adsPayload`
+y pasó a pedirlo por `LRAnuncios.payload()`: un PR pequeño, con una prueba que fija el contrato. Son
+cuatro cambios de pocas líneas cada uno. Cuando estén hechos, la frontera de Pendientes se puede
+calcular y el movimiento vuelve a ser mecánico.
+
+---
+
 ## Lo que esta auditoría no comprobó
 
 - **No se midió en ejecución.** Todo el acoplamiento se midió leyendo el código: nombres definidos y
