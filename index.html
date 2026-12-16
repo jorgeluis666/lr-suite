@@ -21031,7 +21031,7 @@
           event.preventDefault();
           event.stopPropagation();
           event.stopImmediatePropagation();
-          void agenteResolverPendiente(agentTaskButton.dataset.agenteTarea);
+          void tasksAgenteResolverPendiente(agentTaskButton.dataset.agenteTarea);
           return;
         }
 
@@ -35507,9 +35507,9 @@
           // Consultar la agenda no cambia nada, así que no se le pide permiso a nadie: se responde
           // sola y la conversación sigue. Todo lo que mueve algo pasa por la confirmación.
           sinConfirmar: new Set(LRPendientesCatalogo.consultas),
-          contexto: () => agenteTablero(),
-          ejecutar: (nombre, entrada) => agenteEjecutar(nombre, entrada),
-          etiqueta: (uso) => agenteEtiquetaAccion(uso)
+          contexto: () => tasksAgenteInforme(),
+          ejecutar: (nombre, entrada) => tasksAgenteEjecutar(nombre, entrada),
+          etiqueta: (uso) => tasksAgenteEtiqueta(uso)
         },
         gasto: {
           id: "gasto",
@@ -35726,7 +35726,7 @@
       // ── Lo que el agente ve del tablero ──────────────────────────────────────────────────
       // Texto plano, acotado: los pendientes del mes que está mirando la persona, los suyos
       // primero, con el id exacto que necesitan las herramientas.
-      function agenteTablero() {
+      function tasksAgenteInforme() {
         const yo = currentSuiteUserName();
         const delMes = tasks.filter((task) => taskMatchesMonth(task, state.taskMonth));
         const ordenadas = [...delMes].sort(
@@ -35837,12 +35837,12 @@
         return { total: filas.length, desde, siguiente: desde + 20 < filas.length ? desde + 20 : null, filas: filas.slice(desde, desde + 20) };
       }
 
-      function agenteDatosPendiente(task) {
+      function tasksAgenteDatosPendiente(task) {
         const id = taskId(task, tasks.indexOf(task));
         return { tarea_id: id, titulo: task[0], responsable: task[1], inicio: taskDateInputValue(task[5]), fin: taskDateInputValue(task[2]), estado: task[3], prioridad: task[4], vista: pendingTaskView(task), lista: pendingTaskList(task), categoria: pendingTaskCategory(task), color: task[TASK_COLOR_INDEX], segundos: timerSecondsForTask(id), bloqueada: isTaskLockedByOtherUser(id), internas: pendingSubtasks(task).length };
       }
 
-      function agenteGruposDisponibles() {
+      function tasksAgenteGrupos() {
         const grupos = new Map();
         [...manualPendingCategories, ...tasks.map(pendingTaskCategory).filter(Boolean)].forEach((grupo) => {
           grupos.set(grupo.id, { grupo_id: grupo.id, titulo: grupo.title, responsables: grupo.responsibleLabel, tipo: "categoria" });
@@ -35873,7 +35873,7 @@
         return "";
       }
 
-      function agenteEtiquetaExtendida(uso) {
+      function tasksAgenteEtiquetaExtendida(uso) {
         const herramienta = LRPendientesCatalogo.herramientas.find((item) => item.name === uso.name);
         if (!herramienta) return `Acción desconocida (${agenteLimpio(uso.name, 40)})`;
         const entrada = uso.input || {};
@@ -35894,7 +35894,7 @@
         return `${herramienta.description.split(". ")[0]} · ${detalles.join(" · ")}`;
       }
 
-      async function agenteEjecutarExtendido(nombre, entrada) {
+      async function tasksAgenteEjecutarExtendido(nombre, entrada) {
         const texto = (campo) => String(entrada[campo] ?? "").trim();
         const bien = (nota, datos = {}) => ({ ok: true, nota, ...datos });
         const mal = (motivo) => ({ ok: false, motivo });
@@ -35902,13 +35902,13 @@
         switch (nombre) {
           case "consultar_funciones": return bien("Catálogo de funciones disponible.", { funciones: LRPendientesCatalogo.herramientas, consultas: LRPendientesCatalogo.consultas });
           case "consultar_pendientes": {
-            const filas = tasks.filter((task) => (!entrada.buscar || normalizeText(task[0]).includes(normalizeText(entrada.buscar))) && (!entrada.mes || taskMatchesMonth(task, entrada.mes)) && (!entrada.vista || pendingTaskView(task) === entrada.vista) && (!entrada.responsable || isSameSuitePerson(task[1], entrada.responsable)) && (!entrada.estado || task[3] === entrada.estado) && (!entrada.prioridad || task[4] === entrada.prioridad)).map(agenteDatosPendiente);
+            const filas = tasks.filter((task) => (!entrada.buscar || normalizeText(task[0]).includes(normalizeText(entrada.buscar))) && (!entrada.mes || taskMatchesMonth(task, entrada.mes)) && (!entrada.vista || pendingTaskView(task) === entrada.vista) && (!entrada.responsable || isSameSuitePerson(task[1], entrada.responsable)) && (!entrada.estado || task[3] === entrada.estado) && (!entrada.prioridad || task[4] === entrada.prioridad)).map(tasksAgenteDatosPendiente);
             return bien("Pendientes consultados.", agentePagina(filas, entrada.desde));
           }
           case "consultar_historial":
             await loadArchivedCompletedTasks();
             return bien("Historial disponible en esta sesión; la consulta incluye el archivo remoto si hay conexión.", agentePagina(completedTasks.map((item, i) => ({ historial_id: completedTaskKey(item, i), tarea_id: item.id, titulo: item.title, responsable: item.owner, accion: item.action, fecha: item.completedAt, segundos: item.totalSeconds })).filter((item) => !entrada.buscar || normalizeText(item.titulo).includes(normalizeText(entrada.buscar))), entrada.desde));
-          case "consultar_organizacion": return bien("Organización consultada.", { responsables: agenteResponsables(), vistas: pendingBoardViews(), grupos: agenteGruposDisponibles(), colores: criticalRoutePalette, destinos: syncBoardTargets().map((item) => ({ destino: item.key, titulo: item.task?.[0] || item.label })), filtros: { mes: state.taskMonth, vista: state.taskView, responsable: state.taskOwner, estado: state.taskStatus, prioridad: state.taskPriority } });
+          case "consultar_organizacion": return bien("Organización consultada.", { responsables: agenteResponsables(), vistas: pendingBoardViews(), grupos: tasksAgenteGrupos(), colores: criticalRoutePalette, destinos: syncBoardTargets().map((item) => ({ destino: item.key, titulo: item.task?.[0] || item.label })), filtros: { mes: state.taskMonth, vista: state.taskView, responsable: state.taskOwner, estado: state.taskStatus, prioridad: state.taskPriority } });
           case "consultar_control": {
             const dia = entrada.fecha || localDayKey();
             const mes = entrada.mes || dia.slice(0, 7);
@@ -35945,7 +35945,7 @@
             return resultado(salida.estado === "borrada", "Lista eliminada; los pendientes se conservaron.");
           }
           case "editar_grupo": {
-            const grupo = agenteGruposDisponibles().find((item) => item.grupo_id === entrada.grupo_id);
+            const grupo = tasksAgenteGrupos().find((item) => item.grupo_id === entrada.grupo_id);
             if (!grupo) return mal("Ese grupo ya no existe; consulta la organización.");
             if (!("titulo" in entrada) && !("responsables" in entrada)) return mal("Falta el título o la etiqueta de responsables.");
             if (grupo.tipo === "categoria") {
@@ -35978,7 +35978,7 @@
         const { task, taskIndex } = findPendingTaskById(texto("tarea_id"));
         if (!task) return null; // El ejecutor existente comunica el ID inexistente.
         const id = taskId(task, taskIndex);
-        if (nombre === "consultar_pendiente") return bien("Detalle consultado.", { pendiente: agenteDatosPendiente(task), tareas_internas: agentePagina(pendingSubtasks(task), entrada.desde) });
+        if (nombre === "consultar_pendiente") return bien("Detalle consultado.", { pendiente: tasksAgenteDatosPendiente(task), tareas_internas: agentePagina(pendingSubtasks(task), entrada.desde) });
         if (nombre === "desbloquear_pendiente") {
           if (!currentSuiteUserIsSuperadmin()) return mal("Solo un superadministrador puede destrabar el cronómetro de otra persona.");
           forceUnlockTaskTimer(id);
@@ -36086,7 +36086,7 @@
         return null;
       }
 
-      function agenteEtiquetaAccion(uso) {
+      function tasksAgenteEtiqueta(uso) {
         const entrada = uso?.input || {};
         const { task } = findPendingTaskById(String(entrada.tarea_id || "").trim());
         const titulo = task ? `«${agenteLimpio(task[0])}»` : "un pendiente que ya no está en el tablero";
@@ -36154,15 +36154,15 @@
           ].filter(Boolean);
           return `Cambiar en ${titulo}: ${cambios.join(", ") || "nada"}`;
         }
-        return agenteEtiquetaExtendida(uso);
+        return tasksAgenteEtiquetaExtendida(uso);
       }
 
       // Asíncrona por «entregar_tarea», que abre una ventana y copia al portapapeles. Quien la
       // llama ya la espera.
-      async function agenteEjecutar(nombre, entrada = {}) {
+      async function tasksAgenteEjecutar(nombre, entrada = {}) {
         const errorEntrada = agenteValidarEntrada(nombre, entrada);
         if (errorEntrada) return { ok: false, motivo: errorEntrada };
-        const extendida = await agenteEjecutarExtendido(nombre, entrada);
+        const extendida = await tasksAgenteEjecutarExtendido(nombre, entrada);
         if (extendida) return extendida;
         const texto = (clave) => String(entrada?.[clave] ?? "").trim();
 
@@ -37563,7 +37563,7 @@
       // El icono de cada pendiente manda al agente a ese y no a otro. Abre el panel sin su resumen
       // de apertura —que aquí sobra, porque ya sabemos de cuál se trata— y le pide que lo saque
       // adelante tarea por tarea, empezando por la primera que siga pendiente.
-      async function agenteResolverPendiente(id) {
+      async function tasksAgenteResolverPendiente(id) {
         const { task, taskIndex } = findPendingTaskById(String(id || "").trim());
         if (!task || taskIndex < 0) return;
         agenteMontar();

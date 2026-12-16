@@ -369,7 +369,7 @@ Hay más puentes del mismo tipo, cada uno una línea concreta:
 |---|---|
 | `wireSuiteNotificationControls` → `restorePendingTaskFromButton` | la campana restaura una tarea |
 | `initSharedPendingDb` → `acrmAvisosInstalar` | al abrir la base, Pendientes instala el vigilante del ACRM |
-| `handleTaskModuleClick` → `agenteResolverPendiente` | un clic en una tarea entra en Agentes IA |
+| `handleTaskModuleClick` → `tasksAgenteResolverPendiente` | un clic en una tarea entra en el adaptador del agente |
 | `recoverSharedSession` → `signOutSuite` | la recuperación de sesión cierra la sesión de la Suite |
 
 ### Lo que esto significa para sacar Pendientes
