@@ -138,7 +138,11 @@ jobs:
           cp CNAME _site/
           cp -r assets _site/
           mkdir -p _site/src
-          cp -r src/modules _site/src/
+          # Toda carpeta de src/ que el index.html pida tiene que viajar. Esto decía solo
+          # «src/modules», y cuando apareció src/core el sitio publicado quedó pidiendo cinco
+          # archivos que no estaban: 404, y la Suite entera se quedaba en «Cargando el proyecto…».
+          # La prueba tests/publicacion.cjs comprueba que no vuelva a faltar ninguna.
+          cp -r src/core src/modules _site/src/
           find _site/src -name "BBDD" -type d -prune -exec rm -rf {} +
           find _site/src -name "*.md" -delete
           touch _site/.nojekyll
