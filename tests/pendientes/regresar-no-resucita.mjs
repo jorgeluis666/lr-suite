@@ -5,11 +5,17 @@
 // meter en la siguiente fusión: la tarea queda a la vez pendiente y completada.
 //
 // La lápida dice «esta se regresó a propósito», y la fusión la respeta.
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 
-const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+// Se leen también las piezas de Pendientes que ya salieron a su propia carpeta, para que extraer()
+// las encuentre allí: taskTombstones es una de ellas. Ver MODULARIDAD.md.
+const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+  + readdirSync(new URL('../../src/modules/lista-pendientes/', import.meta.url))
+    .filter((f) => f.endsWith('.js'))
+    .map((f) => readFileSync(new URL(`../../src/modules/lista-pendientes/${f}`, import.meta.url), 'utf8'))
+    .join('\n');
 
 function extraer(nombre) {
   let inicio = html.indexOf(`function ${nombre}(`);

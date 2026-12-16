@@ -7,7 +7,11 @@ const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].ma
 // fuente que analiza TypeScript, no en los <script> que se validan arriba: están envueltos en un
 // IIFE y el visitador entra igual, porque recorre todos los hijos. Ver MODULARIDAD.md.
 const nucleo=fs.readdirSync(require('node:path').join(__dirname,'../../src/core'))
- .map(f=>fs.readFileSync(require('node:path').join(__dirname,'../../src/core',f),'utf8'));
+ .map(f=>fs.readFileSync(require('node:path').join(__dirname,'../../src/core',f),'utf8'))
+// Y las piezas de Pendientes que ya salieron a su propia carpeta: taskDateInputValue es una de ellas.
+ .concat(fs.readdirSync(require('node:path').join(__dirname,'../../src/modules/lista-pendientes'))
+  .filter(f=>f.endsWith('.js'))
+  .map(f=>fs.readFileSync(require('node:path').join(__dirname,'../../src/modules/lista-pendientes',f),'utf8')));
 for(const script of scripts)new vm.Script(script);
 const source=ts.createSourceFile('inline.js',[...scripts,...nucleo].join('\n'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
 // Las funciones del selector de meses que siguen viviendo en el index.html. Ya no están aquí
