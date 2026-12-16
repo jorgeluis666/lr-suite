@@ -18741,6 +18741,20 @@
         updatePendingSyncStatusDom();
       }
 
+      // Lo que arranca en cuanto se ha intentado abrir la base compartida, haya ido bien o mal.
+      // Esto vivía dentro de initSharedPendingDb, que llamaba por su nombre al resumen diario del
+      // agente y a los avisos del ACRM: dos cosas que no son de Pendientes y que estaban ahí solo
+      // porque es el sitio donde ya hay sesión y el historial está en memoria. Ahora cada módulo
+      // se apunta al lado de su propio código y Pendientes no sabe quiénes son.
+      //
+      // Se llaman en el orden en que se apuntaron y sin red: si uno revienta, los de después no
+      // corren. Es exactamente lo que pasaba antes, y se deja igual a propósito para que este
+      // cambio no toque el comportamiento; arreglarlo es harina de otro costal.
+      const alAbrirLaBaseCompartida = [];
+      function alAbrirBaseCompartida(arranque) {
+        alAbrirLaBaseCompartida.push(arranque);
+      }
+
       async function initSharedPendingDb() {
         if (sharedPendingAvailable || sharedPendingInitializing) return;
         // Sin sesion no se lee ni se escribe la BBDD compartida: antes cualquier visitante de la pagina
@@ -18755,13 +18769,10 @@
         } finally {
           // Antes, un error a mitad de camino dejaba esto en true para siempre y la BBDD no volvia a conectarse.
           sharedPendingInitializing = false;
-          // Con el historial ya en memoria, el agente puede dar el resumen del día anterior. Va en
-          // el finally a propósito: si la carga falló, el resumen sale igual con la copia local de
-          // este navegador, que es mejor que no decir nada al abrir la app.
-          agenteResumenDiarioInstalar();
-          // Los avisos de la bandeja no dependen del módulo que esté en pantalla: mientras la
-          // Suite esté abierta, un lead que escribe saca su aviso del sistema.
-          acrmAvisosInstalar();
+          // Va en el finally a propósito: aunque la carga falle, lo que esté apuntado arranca
+          // igual con la copia local de este navegador, que es mejor que no hacer nada al abrir
+          // la app. Quién está apuntado lo dice cada módulo, no Pendientes.
+          for (const arranque of alAbrirLaBaseCompartida) arranque();
         }
       }
 
@@ -34522,6 +34533,11 @@
         });
       }
 
+      // Los avisos de la bandeja no dependen del módulo que esté en pantalla: mientras la Suite
+      // esté abierta, un lead que escribe saca su aviso del sistema. Por eso arrancan con la base
+      // compartida y no al abrir el ACRM.
+      alAbrirBaseCompartida(() => acrmAvisosInstalar());
+
       async function acrmAvisosCambiar(encender) {
         if (!encender) {
           acrmAvisosGuardar(false);
@@ -38029,6 +38045,9 @@
           if (!document.hidden) agenteResumenDiarioRevisar();
         });
       }
+
+      // Con el historial ya en memoria, el agente puede dar el resumen del día anterior.
+      alAbrirBaseCompartida(() => agenteResumenDiarioInstalar());
 
       // El agente vive pegado a su módulo: al cambiar a uno que no tiene agente, o al cerrar
       // sesión, desaparecen la tarjeta y el icono. Al volver, su conversación sigue donde estaba.

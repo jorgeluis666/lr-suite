@@ -301,7 +301,12 @@ assert.doesNotMatch(avisos[4].texto, /Pauta de TLM/);
 
 // ── Enganchado donde tiene que estar ──────────────────────────────────────
 // El historial ya está en memoria cuando se lanza: antes, el resumen de ayer habría salido vacío.
-assert.match(extraer('initSharedPendingDb'), /agenteResumenDiarioInstalar\(\);/,
+// Ya no se llama por su nombre desde initSharedPendingDb —Pendientes no arranca cosas ajenas—,
+// así que la garantía son las dos mitades de la cadena: que esa función recorra la lista de
+// apuntados al terminar, y que el resumen esté en esa lista. Juntas dicen lo mismo que antes.
+assert.match(extraer('initSharedPendingDb'), /for \(const arranque of alAbrirLaBaseCompartida\) arranque\(\);/,
+  'initSharedPendingDb ya no arranca lo que se apuntó a la base compartida');
+assert.match(html, /alAbrirBaseCompartida\(\(\) => agenteResumenDiarioInstalar\(\)\)/,
   'el resumen se lanza cuando la BBDD de pendientes acabó de cargar');
 // Cada minuto y al volver a la pestaña: a las 7:30 p. m. la pestaña suele estar en segundo plano.
 const instalar = extraer('agenteResumenDiarioInstalar');
