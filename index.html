@@ -19679,6 +19679,22 @@
         else updateSuiteNotificationsDom();
       }
 
+      // La campana vive en la barra de todos los módulos y su pestaña «pendientes» la pinta
+      // Pendientes. Mientras la campana llamaba a esas cuatro funciones por su nombre, cualquier
+      // módulo que repintara los avisos —Clientes y Gasto lo hacen al cargar su pacing— entraba por
+      // ahí en todo Pendientes: eran 716 declaraciones compartidas con cada uno, y cortando esta
+      // sola atadura bajan a 59. La campana ya pedía la guía así (LRPendientesGuia, unas líneas más
+      // abajo); esto es lo mismo para el resto.
+      const avisosDePendientes = {
+        html: () => "",
+        restaurar: null,
+        descargar: null,
+        enlazarAsignaciones: null,
+      };
+      function registrarAvisosDePendientes(acciones) {
+        Object.assign(avisosDePendientes, acciones);
+      }
+
       function suiteNotificationsHtml() {
         const scope = GASTO_NOTIF_FAMILIAS.some((familia) => familia.id === state.notificationsScope)
           ? state.notificationsScope
@@ -19742,7 +19758,7 @@
               <button class="notif-close" type="button" data-close-notifications>Cerrar</button>
             </div>`
             }
-            ${state.notificationsConfig ? notificationSettingsHtml() : tab === "funciones-ia" ? LRPendientesGuia.html(LRPendientesCatalogo) : tab === "pendientes" ? pendingNotificationsHtml() : `
+            ${state.notificationsConfig ? notificationSettingsHtml() : tab === "funciones-ia" ? LRPendientesGuia.html(LRPendientesCatalogo) : tab === "pendientes" ? avisosDePendientes.html() : `
             <div class="notif-head">
               <div>
                 <strong>Alertas de Gasto</strong>
@@ -19871,7 +19887,7 @@
         });
         document.getElementById("downloadCompletedTasks")?.addEventListener("click", (event) => {
           event.stopPropagation();
-          downloadCompletedTasksTable();
+          avisosDePendientes.descargar?.();
         });
         document.querySelectorAll("[data-completed-history-view]").forEach((button) => {
           button.addEventListener("click", (event) => {
@@ -19883,10 +19899,10 @@
         document.querySelectorAll("[data-restore-completed-task]").forEach((button) => {
           button.addEventListener("click", (event) => {
             event.stopPropagation();
-            void restorePendingTaskFromButton(button, button.dataset.restoreCompletedTask);
+            void avisosDePendientes.restaurar?.(button, button.dataset.restoreCompletedTask);
           });
         });
-        wireAssignmentNotificationButtons();
+        avisosDePendientes.enlazarAsignaciones?.();
         // Los botones de la ruedita repintan el panel: no dejan subir el clic, que si no lo cerraría
         // (el botón ya no estaría dentro de la zona).
         const onClick = (selector, handler) =>
@@ -25480,6 +25496,19 @@
         link.remove();
         URL.revokeObjectURL(url);
       }
+
+      // Lo que Pendientes le presta a la campana. Las cuatro funciones son suyas y siguen donde
+      // estaban; lo único que cambia es que ahora es él quien se ofrece, en vez de que la campana
+      // lo busque por el nombre. Va aquí, después de las cuatro, porque «avisosDePendientes» es un
+      // const y no se iza: registrarlo antes daría ReferenceError al cargar. Cuando Pendientes
+      // salga del index.html, esta llamada se va con él.
+      registrarAvisosDePendientes({
+        html: () => pendingNotificationsHtml(),
+        restaurar: (button, key) => restorePendingTaskFromButton(button, key),
+        descargar: () => downloadCompletedTasksTable(),
+        enlazarAsignaciones: () => wireAssignmentNotificationButtons(),
+      });
+
       function renderSuiteLock() {
         suiteGate(`
           <form class="suite-gate-form" id="suiteAccessForm">
