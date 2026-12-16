@@ -399,8 +399,8 @@ la que cada módulo se apunta al lado de su código, el ACRM bajó de 115 a 35 y
 
 **El de Agentes IA no era un puente**, y conviene dejarlo escrito para no volver a intentarlo. El
 agente toca 182 nombres que solo son de Pendientes, desde 60 de sus funciones, en 329 aristas:
-`agenteEjecutarExtendido` sola toca 76. Cortar la del clic habría movido el número del grafo sin
-cambiar nada real.
+`tasksAgenteEjecutarExtendido` sola toca 76. Cortar la del clic habría movido el número del grafo
+sin cambiar nada real.
 
 ---
 
@@ -412,8 +412,9 @@ propio código ya enseña la forma buena en dos sitios.
 `AGENTE_PERFILES` es un registro, y cada módulo entra en él con tres funciones:
 
 ```js
-tasks: { contexto: () => agenteTablero(),       ejecutar: agenteEjecutar,      etiqueta: agenteEtiquetaAccion }
-gasto: { contexto: () => gastoAgenteInforme(),  ejecutar: gastoAgenteEjecutar, etiqueta: gastoAgenteEtiqueta }
+tasks: { contexto: () => tasksAgenteInforme(), ejecutar: tasksAgenteEjecutar, etiqueta: tasksAgenteEtiqueta }
+gasto: { contexto: () => gastoAgenteInforme(), ejecutar: gastoAgenteEjecutar, etiqueta: gastoAgenteEtiqueta }
+acrm:  { contexto: () => acrmAgenteInforme(),  ejecutar: acrmAgenteEjecutar,  etiqueta: acrmAgenteEtiqueta }
 ```
 
 O sea que el chat **ya habla con los módulos por un contrato**, no por sus nombres. Partiendo sus
@@ -426,15 +427,21 @@ declaraciones por lo que tocan fuera de sí mismas:
 | Adaptador de Gasto (`gastoAgente*`) | 5 | 155 |
 | Adaptador del ACRM (`acrmAgente*`) | 9 | 424 |
 
-El adaptador de Pendientes pesa más que el núcleo entero, y ahí está el malentendido: no es que el
-agente dependa de Pendientes, es que **el adaptador de Pendientes está mal puesto y mal llamado**.
-Los de Gasto y del ACRM se llaman `gastoAgente*` y `acrmAgente*` y viven con su módulo. El de
-Pendientes se llama `agenteTablero`, `agenteEjecutar`, `agenteEtiquetaAccion` y vive dentro del
-agente, así que parece parte de él.
+El adaptador de Pendientes pesa más que el núcleo entero, y ahí estaba el malentendido: no es que
+el agente dependa de Pendientes, es que **su adaptador estaba mal puesto y mal llamado**. Los de
+Gasto y del ACRM se llaman `gastoAgente*` y `acrmAgente*` y viven con su módulo; el de Pendientes
+se llamaba `agenteTablero`, `agenteEjecutar`, `agenteEtiquetaAccion` y vivía dentro del agente, así
+que parecía parte de él.
 
-Lo que esto quiere decir para sacar Pendientes: el núcleo del chat se queda, y esas 19
-declaraciones se van con Pendientes, igual que las de Gasto se irían con Gasto. Renombrarlas a
-`tasksAgente*` antes de mover nada haría el reparto evidente y no cambia comportamiento.
+Ocho de esas funciones **ya se renombraron a `tasksAgente*`**: las tres del contrato y cinco
+ayudantes privados que nadie del núcleo llama. Al mover Pendientes se van con él, igual que las de
+Gasto se irían con Gasto.
+
+Las once restantes **se dejaron como estaban, a propósito**: el cronómetro (`agenteCronometro`,
+`agenteTiempoHtml`) y el resumen diario (`agenteTrabajoDePersona`, `agenteCierreFilas` y compañía)
+los llama el núcleo del chat, así que ponerles `tasksAgente*` diría una mentira sobre quién los
+usa. Son de Pendientes en sustancia y viven en el núcleo: ese es un problema distinto, y el día que
+Pendientes salga habrá que decidir si el núcleo los pide por el contrato o se quedan donde están.
 
 Un aviso sobre la medida: para ver fronteras hay que cortar `render`, `shell`, `header` y `state`, y
 al cortarlos un módulo pierde los caminos hacia su propio código cuando vuelve por `render()`. Eso
