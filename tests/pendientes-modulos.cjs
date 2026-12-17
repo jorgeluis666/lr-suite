@@ -1,0 +1,88 @@
+// Las tandas de Pendientes que ya salieron del index.html.
+//
+// Por qué existe: cada módulo exporta un objeto y el index.html lo desestructura con los mismos
+// nombres. Si los dos lados se desincronizan —alguien renombra en un sitio, o añade una función y
+// olvida exportarla— no hay error al cargar: el nombre queda en undefined y revienta el día que
+// alguien abra el tablero. Esto los ata.
+//
+// Está escrito para la lista, no para un módulo: la tercera tanda solo tiene que añadirse abajo y
+// hereda las seis comprobaciones. Sustituye a tests/pendientes-subtareas.cjs, que solo miraba la
+// primera. Ver MODULARIDAD.md.
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const raiz = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8');
+
+// Cada tanda: el archivo, el nombre global y lo que recibe inyectado (vacío si no recibe nada).
+const TANDAS = [
+  {archivo: 'subtareas.js', global: 'LRPendientesSubtareas', inyecta: ['findPendingTaskById', 'taskTimer']},
+  {archivo: 'formato.js', global: 'LRPendientesFormato', inyecta: []},
+];
+
+// Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían
+// de verse desde dentro y el tablero mostraría datos congelados.
+const NO_SE_MUDA = ['tasks', 'completedTasks', 'taskTimer', 'state', 'quotes', 'suiteUsers',
+  'sharedPendingAvailable', 'sharedLiveChannel', 'sharedLiveReady', 'sharedLiveSubscribed'];
+
+for (const tanda of TANDAS) {
+  const ruta = path.join(raiz, 'src/modules/lista-pendientes', tanda.archivo);
+  const modulo = fs.readFileSync(ruta, 'utf8');
+  const api = require(ruta);
+  const exporta = Object.keys(api).filter((n) => n !== 'configurar');
+
+  function desestructurados() {
+    // Sin llaves dentro: si no, el match empieza en el primer «const {» del archivo y se traga
+    // medio index.html.
+    const m = html.match(new RegExp(`const \\{([^{}]*)\\} = window\\.${tanda.global};`));
+    assert.ok(m, `El index.html ya no desestructura window.${tanda.global}`);
+    return m[1].split(',').map((s) => s.trim()).filter(Boolean);
+  }
+
+  test(`${tanda.archivo}: todo lo que el index.html pide, el módulo lo exporta`, () => {
+    const faltan = desestructurados().filter((n) => !(n in api));
+    assert.deepStrictEqual(faltan, [], `El index.html pide nombres que no existen: ${faltan}`);
+  });
+
+  test(`${tanda.archivo}: el index.html lo carga antes de usarlo`, () => {
+    const etiqueta = html.indexOf(`src/modules/lista-pendientes/${tanda.archivo}`);
+    const uso = html.indexOf(`window.${tanda.global}`);
+    assert.notStrictEqual(etiqueta, -1, 'Falta la etiqueta <script>: todo sería undefined');
+    assert.ok(etiqueta < uso, 'El módulo se usa antes de cargarse');
+  });
+
+  test(`${tanda.archivo}: nada quedó declarado dos veces`, () => {
+    // Un duplicado no siempre da error de sintaxis, pero deja dos versiones vivas y gana la última.
+    // Sería invisible hasta que diverjan.
+    const dobles = exporta.filter((n) => new RegExp(`^      (?:const|let|var|function|async function) ${n}\\b`, 'm').test(html));
+    assert.deepStrictEqual(dobles, [], `Siguen declarados en el index.html: ${dobles}`);
+  });
+
+  test(`${tanda.archivo}: recibe lo que no se pudo llevar`, () => {
+    if (!tanda.inyecta.length) {
+      assert.ok(!modulo.includes('function configurar'),
+        'Este módulo no debería recibir nada: si ahora lo necesita, toca estado y va en otra tanda');
+      return;
+    }
+    assert.strictEqual(typeof api.configurar, 'function', 'El módulo ya no acepta configurar()');
+    for (const dep of tanda.inyecta) {
+      assert.ok(new RegExp(`window\\.${tanda.global}\\.configurar\\(\\{[^]*?${dep},`).test(html),
+        `El index.html ya no inyecta ${dep}: el módulo trabajaría a ciegas`);
+    }
+  });
+
+  test(`${tanda.archivo}: no se trajo estado que la Suite reescribe`, () => {
+    const mudados = NO_SE_MUDA.filter((n) => new RegExp(`^  (?:const|let|var) ${n} = (?!\\{\\};)`, 'm').test(modulo));
+    assert.deepStrictEqual(mudados, [], `Estado mudado al módulo: ${mudados}`);
+  });
+
+  test(`${tanda.archivo}: sigue el contrato de la casa`, () => {
+    assert.ok(modulo.startsWith('(function (root) {'), 'Perdió el envoltorio IIFE');
+    assert.ok(modulo.includes("'use strict';"), 'Perdió el use strict');
+    assert.ok(modulo.includes('module.exports = api;') && modulo.includes(`root.${tanda.global} = api;`),
+      'Perdió la exportación doble: o no lo ve el navegador, o no lo ven las pruebas');
+  });
+}

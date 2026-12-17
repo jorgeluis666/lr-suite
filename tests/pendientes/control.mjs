@@ -53,8 +53,14 @@ assert.deepEqual({...contar(correo, 'Diego', hoy, mes)}, {pendientesDia: 1, pend
 assert.deepEqual({...contar({}, '', hoy, mes)}, {pendientesDia: 0, pendientesMes: 0, tareasDia: 0, tareasMes: 0});
 
 // Los dos sitios llaman a esta cuenta y a ninguna otra.
-const {readFileSync} = await import('node:fs');
-const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const {readFileSync, readdirSync} = await import('node:fs');
+// Se leen también las piezas de Pendientes que ya salieron a su propia carpeta, para que la
+// extracción por nombre las encuentre allí. Ver MODULARIDAD.md.
+const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+  + readdirSync(new URL('../../src/modules/lista-pendientes/', import.meta.url))
+    .filter((f) => f.endsWith('.js'))
+    .map((f) => readFileSync(new URL(`../../src/modules/lista-pendientes/${f}`, import.meta.url), 'utf8'))
+    .join('\n');
 const script = readFileSync(new URL('../../scripts/correo/resumen-persona.mjs', import.meta.url), 'utf8');
 assert.match(html, /LRControl\.contar\(/);
 assert.match(html, /lista-pendientes\/control\.js/);
