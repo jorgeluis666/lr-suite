@@ -1449,14 +1449,18 @@ export function bienvenidaFija(previos: Mensaje[]): string | null {
 // acababan en «Prefiero confirmarlo con el equipo», que no tiene sentido ahí. Se cierra con una
 // frase fija, con la hora de la reunión si se encuentra en el mensaje que la confirmó.
 const PALABRA_AGRADECIMIENTO = String.raw`(?:(?:muchas|mil|muchísimas|muchisimas)\s+)?(?:gracias|ok|okay|okey|listo|perfecto|genial|excelente|vale|dale|de acuerdo|entendido|super|súper|a ti|por todo|igualmente|nos vemos|quedamos así|quedamos asi)`;
-const RE_AGRADECIMIENTO = new RegExp(String.raw`^[¡!\s]*${PALABRA_AGRADECIMIENTO}(?:[,\s]+${PALABRA_AGRADECIMIENTO}){0,2}[!.,\s]*(?:[👍🙏😊🙌]\s*)*$`, "iu");
+const RE_AGRADECIMIENTO = new RegExp(String.raw`^[¡!\s]*${PALABRA_AGRADECIMIENTO}(?:[,\s]+${PALABRA_AGRADECIMIENTO}){0,2}[!.,\s]*(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f]\s*)*$`, "iu");
 const RE_RESERVA_DICHA = /qued[óo] agendad|reserv[ée]|agend[ée] (?:la|tu)|ya (?:est[aá]|quedó) agendad/i;
 
 export function cierreTrasReserva(ctx: Contexto, previos: Mensaje[]): string | null {
   const ultimo = previos[previos.length - 1];
   if (!ultimo || ultimo.rol !== "cliente" || !RE_AGRADECIMIENTO.test(ultimo.texto.trim())) return null;
   const confirmacion = [...previos].reverse().find((m) => m.rol === "asistente" && RE_RESERVA_DICHA.test(m.texto));
-  if (ctx.conversacion.etapa !== "agendado" && !confirmacion) return null;
+  if (ctx.conversacion.etapa !== "agendado" && !confirmacion) {
+    // Sin reunión de por medio, solo se contesta un agradecimiento de verdad («gracias»), no un
+    // «ok» o un «listo», que pueden ser la respuesta a una pregunta del asistente.
+    return /gracias/i.test(ultimo.texto) ? "¡Gracias a ti! Aquí estamos para lo que necesites." : null;
+  }
   const hora = confirmacion?.texto.match(/a las (\d{1,2}(?::\d{2})?\s*[ap]\.?\s?m\.?)/i)?.[1];
   return hora
     ? `¡Gracias a ti! Nos vemos en la reunión de las ${hora}.`
