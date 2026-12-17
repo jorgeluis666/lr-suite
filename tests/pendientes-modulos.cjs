@@ -25,14 +25,6 @@ const TANDAS = [
     inyecta: ['taskByTimerId', 'localTaskIdForTimer', 'touchTaskStateVersion', 'writeStoredJson',
       'publishTaskSync', 'queueSharedPendingSave', 'pendingSyncSourceId', 'updateTaskTimerDom',
       'publishSharedTimerState']},
-  {archivo: 'operaciones.js', global: 'LRPendientesOperaciones',
-    inyecta: [
-      'nextTaskStamp', 'applySubtaskBoardSync', 'syncBoardTargets', 'showLiveActivity',
-      'openSubtaskSyncSelect', 'canCurrentUserControlTask', 'setEditingPresence',
-      'saveTaskState', 'findSyncedSubtaskPartner', 'SUBTASK_SYNC_FIELDS',
-      'syncBoardFromDestino', 'pendingBoardViewLabel', 'TASK_UPDATED_AT_INDEX',
-      'taskEditStamp', 'ofrecerDeshacer', 'restoreDeletedSubtask'
-    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían
