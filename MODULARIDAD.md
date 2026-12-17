@@ -536,3 +536,39 @@ Y las pruebas que sacaban funciones del `index.html` por su nombre ahora leen la
 vuelva a ponerlas rojas.
 
 De las 547 declaraciones de Pendientes han salido **175**. Quedan 372.
+
+### El estado de la sincronización, en un objeto
+
+El muro que quedaba: ocho variables que escriben **los dos lados**. `signOutSuite` pone
+`sharedPendingAvailable` en false y deja los `sharedLive*` en null; el código de sincronización de
+Pendientes las escribe también. Mientras fueran `let` sueltos, nada que las tocara podía salir del
+`index.html`: una copia inyectada se quedaría congelada en el valor que tenía al arrancar.
+
+Ahora son un objeto, `sincro`, con los mismos ocho valores y nombres más cortos:
+
+| Antes | Ahora |
+|---|---|
+| `sharedPendingAvailable` | `sincro.disponible` |
+| `sharedLiveChannel` | `sincro.canal` |
+| `sharedLiveReady` | `sincro.listo` |
+| `sharedLiveSubscribed` | `sincro.suscrito` |
+| `sharedLiveReconnectTimer` | `sincro.reconexionTimer` |
+| `sharedPendingValidationTimer` | `sincro.validacionTimer` |
+| `sharedPendingError` | `sincro.error` |
+| `sharedPendingStatus` | `sincro.estado` |
+
+Viaja por referencia, igual que `taskTimer` con el módulo de subtareas, así que los dos lados ven
+lo que escribe el otro aunque uno de ellos viva en otro archivo.
+
+**Cómo se hizo, que es lo que importa.** Son 109 sitios y el cambio se hizo con el AST, no con
+expresiones regulares. El inventario previo comprobó las cuatro formas en que un renombrado
+mecánico se rompe —una propiedad ajena con el mismo nombre, la forma abreviada `{x}`, una variable
+local que tape a la de fuera, y el nombre dentro de un texto— y las cuatro dieron **cero**. Después
+se comprobó la equivalencia: renombrando el archivo original por texto y comparando con el
+resultado, **todo lo demás es idéntico**.
+
+`tasks` y `completedTasks` **no** entraron aquí. Son 209 sitios y son el estado del tablero, no el
+de la sincronización; van en su propio cambio.
+
+Lo que esto desbloquea: las 65 declaraciones de Pendientes que tocaban este estado ya pueden
+moverse sin editar su cuerpo.

@@ -43,7 +43,7 @@ function extraer(nombre) {
 const validar = extraer('validateSharedPendingState');
 assert.match(validar, /\{ force = false \} = \{\}/, 'tiene que poder forzarse');
 assert.match(validar, /state\.active !== "tasks"/);
-assert.match(validar, /sharedLiveSubscribed/, 'solo se ahorra la consulta si el canal en vivo está suscrito');
+assert.match(validar, /sincro.suscrito/, 'solo se ahorra la consulta si el canal en vivo está suscrito');
 assert.match(validar, /Date\.now\(\) - lastSharedPendingCheckAt < 180000/);
 // El orden importa: el canal se revive y la pestaña oculta se descarta ANTES del freno, o una
 // pestaña en otro módulo se quedaría sin reconectar el tiempo real.
@@ -66,7 +66,9 @@ const contexto = {
   Date, document: {visibilityState: 'visible'},
   state: {active: 'clientes'},
   sharedPendingApplying: false,
-  sharedLiveSubscribed: true,
+  // Las ocho de la sincronización van juntas en un objeto. Ver MODULARIDAD.md.
+  sincro: {suscrito: true, disponible: true, canal: null, listo: false, estado: 'ok', error: '',
+    reconexionTimer: null, validacionTimer: null},
   sharedBackupRecoveryTried: true,
   tasks: [{}],
   lastSharedPendingCheckAt: 0,
@@ -98,13 +100,13 @@ assert.equal(consultas, 12, 'dentro de Pendientes la cadencia no cambia');
 
 // Sin canal en vivo no hay quien avise, así que se vuelve a consultar siempre.
 contexto.state.active = 'clientes';
-contexto.sharedLiveSubscribed = false;
+contexto.sincro.suscrito = false;
 consultas = 0;
 for (let i = 0; i < 5; i++) await validate();
 assert.equal(consultas, 5, 'si el canal no está suscrito, el sondeo es la única red');
 
 // Y con la pestaña oculta no se consulta nunca.
-contexto.sharedLiveSubscribed = true;
+contexto.sincro.suscrito = true;
 contexto.document.visibilityState = 'hidden';
 consultas = 0;
 for (let i = 0; i < 5; i++) await validate();
@@ -116,7 +118,7 @@ assert.equal(/\.upsert\(/.test(archivar), false, 'ya no vuelve a subir la fila e
 assert.equal(/\.select\(/.test(archivar), false, 'ni la baja antes');
 assert.equal(/publishSharedChangedPing/.test(archivar), false, 'el aviso lo manda el guardado normal');
 // El comentario sí lo nombra; lo que no puede haber es una asignación.
-assert.equal(/sharedPendingError\s*=/.test(archivar), false,
+assert.equal(/sincro.error\s*=/.test(archivar), false,
   'un fallo del historial no puede pintarse como un fallo de la sincronización del tablero');
 assert.equal((archivar.match(/await sharedPendingClient/g) || []).length, 1, 'un solo viaje a Supabase');
 assert.match(archivar, /SHARED_PENDING_HISTORY_TABLE/);
