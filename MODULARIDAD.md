@@ -572,3 +572,35 @@ de la sincronización; van en su propio cambio.
 
 Lo que esto desbloquea: las 65 declaraciones de Pendientes que tocaban este estado ya pueden
 moverse sin editar su cuerpo.
+
+### Tercera tanda: el cronómetro
+
+`src/modules/lista-pendientes/cronometro.js`, global `LRPendientesCronometro`: **35 declaraciones,
+581 líneas**. Arrancar y parar el tiempo de una tarea, repartirlo por persona y por día, fundir lo
+que llega de otra pestaña con lo que hay aquí, y soltar un cronómetro colgado.
+
+**Cómo se eligió, que es lo único que vale la pena contar.** Un filtro por el nombre no sirve, y es
+la cuarta vez que se comprueba: «Timer» coge `acrmAvisosTimer` (del ACRM), `agenteResumenTimer`
+(del agente) y `avisoDeshacerTimer` (del aviso de deshacer). Esos siete se quitaron a mano.
+
+Después el grupo se cerró con dos cortes:
+
+1. **Lo que repinta está atado al marco**, no a Pendientes. `applySharedTimerPayload` llama a
+   `renderTasksIfActive`, `finishTaskTimerDurationEdit` a `tasksModule` y `updateTaskTimerDom` a
+   `agenteUI`: se quedan.
+2. **Lo que LEE un `let` que el index reasigna, se queda.** `taskByTimerId`,
+   `localTaskIdForTimer` y `toggleTaskTimer` leen `tasks`; `publishSharedTimerState` lee
+   `sharedPendingApplying`. Una copia inyectada de un `let` vivo se congela en el valor que tenía
+   al arrancar, y **ese fallo no lo caza ninguna prueba de texto**. Es el corte que importa.
+
+Lo que recibe por `configurar()` son nueve nombres: **ocho funciones y un `const` de arranque**
+(`pendingSyncSourceId`). Ninguno es un `let` vivo, a propósito.
+
+| | antes | ahora |
+|---|---|---|
+| declaraciones de Pendientes en el index | 372 | **337** |
+| fuera, en `src/modules/lista-pendientes` | 175 | **210** |
+
+**Nota honesta:** esta tanda **no necesitó el objeto `sincro`**. La única pieza del grupo que lo
+leía, `publishSharedTimerState`, se quedó en el index por leer `sharedPendingApplying`. El `sincro`
+desbloquea otras tandas, no esta.
