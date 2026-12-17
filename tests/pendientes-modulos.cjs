@@ -21,6 +21,10 @@ const html = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8');
 const TANDAS = [
   {archivo: 'subtareas.js', global: 'LRPendientesSubtareas', inyecta: ['findPendingTaskById', 'taskTimer']},
   {archivo: 'formato.js', global: 'LRPendientesFormato', inyecta: []},
+  {archivo: 'cronometro.js', global: 'LRPendientesCronometro',
+    inyecta: ['taskByTimerId', 'localTaskIdForTimer', 'touchTaskStateVersion', 'writeStoredJson',
+      'publishTaskSync', 'queueSharedPendingSave', 'pendingSyncSourceId', 'updateTaskTimerDom',
+      'publishSharedTimerState']},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían
