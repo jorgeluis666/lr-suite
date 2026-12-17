@@ -16331,15 +16331,6 @@
           publishTaskSync, queueSharedPendingSave, pendingSyncSourceId, updateTaskTimerDom,
           publishSharedTimerState,
         });
-        // Las operaciones sobre subtareas reciben 16 nombres: 14 funciones y 2 «const» de
-        // arranque. Ninguno es un «let» que el index reasigne, a propósito.
-        window.LRPendientesOperaciones.configurar({
-          nextTaskStamp, applySubtaskBoardSync, syncBoardTargets, showLiveActivity,
-          openSubtaskSyncSelect, canCurrentUserControlTask, setEditingPresence, saveTaskState,
-          findSyncedSubtaskPartner, SUBTASK_SYNC_FIELDS, syncBoardFromDestino,
-          pendingBoardViewLabel, TASK_UPDATED_AT_INDEX, taskEditStamp, ofrecerDeshacer,
-          restoreDeletedSubtask,
-        });
 
 
 
@@ -21874,6 +21865,19 @@
         "progressAt",
         "progressBack"
       ];
+
+      // Aquí y no arriba con los otros dos configurar(): dos de los nombres que recibe,
+      // SUBTASK_SYNC_FIELDS y TASK_UPDATED_AT_INDEX, son «const» declarados en este punto del
+      // script, y un «const» no se iza. Llamarlo antes revienta con «Cannot access … before
+      // initialization» y mata el script entero: el 17 de diciembre de 2025 dejó el sitio caído.
+      // La guarda de tests/pendientes-modulos.cjs comprueba este orden. Ver MODULARIDAD.md.
+      window.LRPendientesOperaciones.configurar({
+        nextTaskStamp, applySubtaskBoardSync, syncBoardTargets, showLiveActivity,
+        openSubtaskSyncSelect, canCurrentUserControlTask, setEditingPresence, saveTaskState,
+        findSyncedSubtaskPartner, SUBTASK_SYNC_FIELDS, syncBoardFromDestino,
+        pendingBoardViewLabel, TASK_UPDATED_AT_INDEX, taskEditStamp, ofrecerDeshacer,
+        restoreDeletedSubtask,
+      });
 
 
 

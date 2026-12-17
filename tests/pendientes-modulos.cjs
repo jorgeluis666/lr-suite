@@ -86,6 +86,29 @@ for (const tanda of TANDAS) {
     }
   });
 
+  // Esta prueba existe porque faltó: el 17 de diciembre de 2025 la cuarta tanda dejó el sitio
+  // caído. La llamada a configurar() pasaba SUBTASK_SYNC_FIELDS y TASK_UPDATED_AT_INDEX, dos
+  // «const» declarados MÁS ABAJO en el script. Un «const» no se iza: al evaluar el objeto saltó
+  // «Cannot access … before initialization» y el script en línea murió ahí, así que ni siquiera
+  // llegó a declararse el arranque. Las funciones sí se izan, por eso catorce de los dieciséis
+  // nombres no daban problema y el fallo parecía imposible.
+  test(`${tanda.archivo}: lo que recibe ya está declarado cuando se le llama`, () => {
+    if (!tanda.inyecta.length) return;
+    const lineas = html.split('\n');
+    const llamada = lineas.findIndex((l) => l.includes(`window.${tanda.global}.configurar({`));
+    assert.ok(llamada >= 0, `No encuentro la llamada a configurar de ${tanda.global}`);
+    const tarde = [];
+    for (const dep of tanda.inyecta) {
+      // Las funciones se izan: da igual dónde estén.
+      if (new RegExp(`^ {6}(?:async )?function ${dep}\\b`, 'm').test(html)) continue;
+      const declara = lineas.findIndex((l) => new RegExp(`^ {6}(?:const|let|var) ${dep}\\b`).test(l));
+      if (declara < 0) continue; // viene de otro sitio, no de este script
+      if (declara > llamada) tarde.push(`${dep} (línea ${declara + 1}, y se le llama en la ${llamada + 1})`);
+    }
+    assert.deepStrictEqual(tarde, [],
+      `Se le pasan nombres que todavía no existen, y eso mata el script entero: ${tarde.join('; ')}`);
+  });
+
   test(`${tanda.archivo}: no se trajo estado que la Suite reescribe`, () => {
     const mudados = NO_SE_MUDA.filter((n) => new RegExp(`^  (?:const|let|var) ${n} = (?!\\{\\};)`, 'm').test(modulo));
     assert.deepStrictEqual(mudados, [], `Estado mudado al módulo: ${mudados}`);
