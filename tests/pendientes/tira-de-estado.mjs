@@ -35,20 +35,34 @@ function extraer(nombre) {
   return html.slice(inicio, i + 1);
 }
 
+// Las ocho variables de la sincronización viven ahora en el objeto «sincro». Los casos de abajo
+// siguen pidiéndolas por su nombre de antes porque así se lee mejor qué situación describe cada
+// uno; la traducción se hace aquí y en un solo sitio. Ver MODULARIDAD.md.
+const EN_SINCRO = {
+  sharedPendingStatus: 'estado',
+  sharedPendingError: 'error',
+  sharedPendingAvailable: 'disponible',
+};
+
 function estado(mundo) {
+  const sincro = {estado: 'ok', error: '', disponible: true, canal: null, listo: false,
+    suscrito: false, reconexionTimer: null, validacionTimer: null};
+  const resto = {};
+  for (const [clave, valor] of Object.entries(mundo || {})) {
+    if (EN_SINCRO[clave]) sincro[EN_SINCRO[clave]] = valor;
+    else resto[clave] = valor;
+  }
   const contexto = {
     console,
-    sharedPendingStatus: 'ok',
-    sharedPendingError: '',
+    sincro,
     sharedPendingSaveInFlight: false,
     sharedPendingSavePending: false,
-    sharedPendingAvailable: true,
     sharedPendingClient: {},
     sharedPendingHealth: {readOk: true, writeOk: true, storageOk: true, lastWriteAt: 1, lastReadAt: 1},
     tasks: [],
     pendingHealthTime: () => 'hace un rato',
     pendingTasksDigest: () => 'abc',
-    ...mundo
+    ...resto
   };
   vm.createContext(contexto);
   vm.runInContext(`${extraer('pendingSyncStatusInfo')}\n${extraer('esProblemaDeSincronizacion')}`, contexto);

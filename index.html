@@ -12029,21 +12029,36 @@
       let applyingPresenceSync = false;
       let sharedPendingClient = null;
       let sharedPendingInitializing = false;
-      let sharedPendingAvailable = false;
+            // El estado de la sincronización, en un objeto y no en ocho variables sueltas.
+      //
+      // Por qué: a estas ocho las escriben los dos lados. signOutSuite pone disponible en false y
+      // deja el canal en null; el código de sincronización de Pendientes las escribe también. Mientras
+      // fueran «let» sueltos, nada que las tocara podía salir del index.html: una copia inyectada se
+      // quedaría congelada en el valor que tenía al arrancar. Como objeto viajan por referencia, igual
+      // que ya hace taskTimer con el módulo de subtareas. Ver MODULARIDAD.md.
+      //
+      // No lleva estado del tablero: tasks y completedTasks son otra cosa y van aparte.
+      const sincro = {
+        disponible: false,           // antes sharedPendingAvailable
+        canal: null,                 // antes sharedLiveChannel
+        listo: false,                // antes sharedLiveReady
+        suscrito: false,             // antes sharedLiveSubscribed
+        reconexionTimer: null,       // antes sharedLiveReconnectTimer
+        validacionTimer: null,       // antes sharedPendingValidationTimer
+        error: "",                   // antes sharedPendingError
+        estado: "local",             // antes sharedPendingStatus
+      };
       let sharedPendingApplying = false;
       let sharedPendingSaveTimer = null;
       let sharedPendingSaveInFlight = false;
       let sharedPendingSavePending = false;
       let sharedPendingRetryTimer = null;
-      let sharedPendingValidationTimer = null;
       // Llegó un aviso de cambio con la pestaña oculta y no se consultó nada: hay algo que mirar
       // al volver. Lo pone el aviso «changed» y lo limpia el listener de reanudación.
       let sharedPendingRemoteDirty = false;
       // Cuándo salió bien la última consulta de updated_at. Sirve para no repetirla cada cinco
       // segundos mientras se está en otro módulo.
       let lastSharedPendingCheckAt = 0;
-      let sharedPendingStatus = "local";
-      let sharedPendingError = "";
       let pendingConnectivityListenersReady = false;
       let sharedPendingHealth = {
         checkedAt: 0,
@@ -12053,10 +12068,6 @@
         storageOk: false,
         writeOk: false
       };
-      let sharedLiveChannel = null;
-      let sharedLiveReady = false;
-      let sharedLiveSubscribed = false;
-      let sharedLiveReconnectTimer = null;
       let sharedLiveRetryDelay = 1000;
       let sharedPendingResumeListenersReady = false;
       let sharedBackupRecoveryTried = false;
@@ -16248,8 +16259,8 @@
           // Pendientes se quedaba en local sin decir por qué.
           connectSharedPendingUser().catch((error) => {
             console.warn("No se pudo conectar Pendientes al arrancar:", error);
-            sharedPendingStatus = "error";
-            sharedPendingError = sharedPendingError || (error?.message || String(error));
+            sincro.estado = "error";
+            sincro.error = sincro.error || (error?.message || String(error));
           });
           // Cotizaciones y P&G ya no: se piden al abrir su módulo.
           loadClientesPrivados();
@@ -16295,15 +16306,15 @@
         cargaDiferida.financial = false;
         resetAutomationState();
         const client = ensureSharedPendingClient();
-        sharedLiveChannel = null;
-        sharedLiveSubscribed = false;
-        sharedLiveReady = false;
-        window.clearTimeout(sharedLiveReconnectTimer);
-        sharedLiveReconnectTimer = null;
+        sincro.canal = null;
+        sincro.suscrito = false;
+        sincro.listo = false;
+        window.clearTimeout(sincro.reconexionTimer);
+        sincro.reconexionTimer = null;
         // Sin sesion no se consulta la BBDD: al volver a entrar, connectSharedPendingUser la reabre.
-        window.clearInterval(sharedPendingValidationTimer);
-        sharedPendingValidationTimer = null;
-        sharedPendingAvailable = false;
+        window.clearInterval(sincro.validacionTimer);
+        sincro.validacionTimer = null;
+        sincro.disponible = false;
         if (client) await removeSharedChannelsByTopic(client, "lr-suite-pending-live");
         // scope "local": solo este navegador. El signOut global revocaba la sesion en todas las pestañas
         // y equipos del usuario, y una pestaña podia sacar a la otra en cadena.
@@ -17341,12 +17352,12 @@
       }
 
       async function ensureSharedPendingConnection() {
-        if (sharedPendingAvailable && sharedPendingClient) return true;
+        if (sincro.disponible && sharedPendingClient) return true;
 
         const motivo = motivoSinLibreria();
         if (motivo) {
-          sharedPendingError = motivo;
-          sharedPendingStatus = "local";
+          sincro.error = motivo;
+          sincro.estado = "local";
           updateSharedPendingHealth({ readOk: false, storageOk: false, writeOk: false });
           return false;
         }
@@ -17356,11 +17367,11 @@
           while (sharedPendingInitializing && Date.now() - startedAt < 10000) {
             await new Promise((resolve) => window.setTimeout(resolve, 200));
           }
-          if (sharedPendingAvailable && sharedPendingClient) return true;
+          if (sincro.disponible && sharedPendingClient) return true;
         }
 
         await initSharedPendingDb();
-        return Boolean(sharedPendingAvailable && sharedPendingClient);
+        return Boolean(sincro.disponible && sharedPendingClient);
       }
 
       // Datos comerciales privados (cotizaciones): viven en Supabase y solo se leen con sesion.
@@ -17667,9 +17678,9 @@
       async function connectSharedPendingUser() {
         await waitForSharedPendingLibrary();
         if (!ensureSharedPendingClient()) return false;
-        sharedPendingAvailable = false;
+        sincro.disponible = false;
         await initSharedPendingDb();
-        return sharedPendingAvailable;
+        return sincro.disponible;
       }
 
       function sharedPendingPayload(overrides = {}) {
@@ -17733,7 +17744,7 @@
           writeStoredJson(TIMER_STORAGE_KEY, taskTimer);
         } catch (error) {
           console.warn("No se pudo aplicar la copia remota de pendientes.", error);
-          sharedPendingError = "No se pudo aplicar la copia remota: " + (error?.message || error);
+          sincro.error = "No se pudo aplicar la copia remota: " + (error?.message || error);
           // Se avisa devolviendo false, no lanzando: quien llama decide si reintenta la fila, y el
           // resto de la carga inicial sigue adelante.
           return false;
@@ -17788,7 +17799,7 @@
           writeStoredJson(TIMER_STORAGE_KEY, taskTimer);
         } catch (error) {
           console.warn("No se pudo aplicar la copia remota en vivo.", error);
-          sharedPendingError = "No se pudo aplicar la copia remota: " + (error?.message || error);
+          sincro.error = "No se pudo aplicar la copia remota: " + (error?.message || error);
           return false;
         } finally {
           sharedPendingApplying = false;
@@ -17836,8 +17847,8 @@
       }
 
       function publishSharedTimerState() {
-        if (!sharedLiveChannel || !sharedLiveSubscribed || sharedPendingApplying) return;
-        sharedLiveChannel.send({
+        if (!sincro.canal || !sincro.suscrito || sharedPendingApplying) return;
+        sincro.canal.send({
           event: "timer",
           payload: sharedTimerPayload(),
           type: "broadcast"
@@ -17845,8 +17856,8 @@
       }
 
       function publishSharedPresence(entry) {
-        if (!sharedLiveChannel || !sharedLiveSubscribed || !entry?.id) return;
-        sharedLiveChannel.send({
+        if (!sincro.canal || !sincro.suscrito || !entry?.id) return;
+        sincro.canal.send({
           event: "presence",
           payload: {
             entry,
@@ -17858,8 +17869,8 @@
       }
 
       function publishSharedAssignment(notice) {
-        if (!sharedLiveChannel || !sharedLiveSubscribed || !notice?.id) return;
-        sharedLiveChannel.send({
+        if (!sincro.canal || !sincro.suscrito || !notice?.id) return;
+        sincro.canal.send({
           event: "assignment",
           payload: {
             notice,
@@ -17871,12 +17882,12 @@
       }
 
       function initSharedPendingLive() {
-        if (sharedLiveReady) return;
+        if (sincro.listo) return;
         // El canal es privado (Realtime Authorization): sin sesion de Supabase no se puede unir.
         if (!getSuiteAccessSession()) return;
         const client = ensureSharedPendingClient();
         if (!client) return;
-        sharedLiveReady = true;
+        sincro.listo = true;
         setupSharedPendingResumeListeners();
         subscribeSharedLiveChannel();
       }
@@ -17905,22 +17916,22 @@
 
 
       function scheduleSharedLiveReconnect() {
-        if (sharedLiveReconnectTimer || !sharedLiveReady || !getSuiteAccessSession()) return;
+        if (sincro.reconexionTimer || !sincro.listo || !getSuiteAccessSession()) return;
         const delay = sharedLiveRetryDelay;
         sharedLiveRetryDelay = Math.min(sharedLiveRetryDelay * 2, 30000);
-        sharedLiveReconnectTimer = window.setTimeout(() => {
-          sharedLiveReconnectTimer = null;
+        sincro.reconexionTimer = window.setTimeout(() => {
+          sincro.reconexionTimer = null;
           subscribeSharedLiveChannel();
         }, delay);
       }
 
       async function subscribeSharedLiveChannel() {
         const client = ensureSharedPendingClient();
-        if (!client || !sharedLiveReady || !getSuiteAccessSession()) return;
-        window.clearTimeout(sharedLiveReconnectTimer);
-        sharedLiveReconnectTimer = null;
-        sharedLiveChannel = null;
-        sharedLiveSubscribed = false;
+        if (!client || !sincro.listo || !getSuiteAccessSession()) return;
+        window.clearTimeout(sincro.reconexionTimer);
+        sincro.reconexionTimer = null;
+        sincro.canal = null;
+        sincro.suscrito = false;
         await removeSharedChannelsByTopic(client, "lr-suite-pending-live");
         // El canal es privado: Realtime tiene que llevar el JWT vigente del usuario, no el anon key.
         try {
@@ -17929,7 +17940,7 @@
           // Si falla, el join da CHANNEL_ERROR y se reintenta.
         }
         // Otra llamada pudo crear el canal mientras se esperaba arriba.
-        if (sharedLiveChannel || !sharedLiveReady || !getSuiteAccessSession()) return;
+        if (sincro.canal || !sincro.listo || !getSuiteAccessSession()) return;
         const channel = client.channel("lr-suite-pending-live", {
           config: {
             // Antes era publico: cualquiera con la anon key podia escuchar el estado de las tareas y
@@ -17940,7 +17951,7 @@
             }
           }
         });
-        sharedLiveChannel = channel;
+        sincro.canal = channel;
         channel
           .on("broadcast", { event: "state" }, (event) => applySharedLivePayload(event.payload))
           .on("broadcast", { event: "timer" }, (event) => applySharedTimerPayload(event.payload))
@@ -17959,11 +17970,11 @@
           .on("broadcast", { event: "assignment" }, (event) => applyAssignmentNotificationPayload(event.payload))
           .subscribe((status) => {
             // Estados de un canal ya reemplazado (o cerrado al salir) no deben tocar el actual.
-            if (channel !== sharedLiveChannel) return;
-            sharedLiveSubscribed = status === "SUBSCRIBED";
+            if (channel !== sincro.canal) return;
+            sincro.suscrito = status === "SUBSCRIBED";
             if (status === "SUBSCRIBED") {
               sharedLiveRetryDelay = 1000;
-              sharedPendingStatus = sharedPendingAvailable ? "shared" : "live";
+              sincro.estado = sincro.disponible ? "shared" : "live";
               publishPresenceSync(currentPendingPresenceEntry());
               // Lo guardado antes de tener el canal listo (la subida inicial al entrar) no se aviso:
               // el otro navegador revisa updated_at (consulta minima) y baja la fila solo si cambio.
@@ -17978,7 +17989,7 @@
 
 
       async function pullSharedPendingState() {
-        if (!sharedPendingAvailable || !sharedPendingClient) return;
+        if (!sincro.disponible || !sharedPendingClient) return;
         if (sharedPendingPullInFlight) {
           // Llego otro aviso durante la lectura: se lee de nuevo al terminar para no quedarse con
           // la version de antes de ese cambio.
@@ -18050,7 +18061,7 @@
             } catch {
               // El canal se reconecta solo con el token nuevo.
             }
-            sharedPendingError = "";
+            sincro.error = "";
             sharedSessionRecoveryFailures = 0;
             return true;
           };
@@ -18103,7 +18114,7 @@
       }
 
       async function checkSharedPendingRemote() {
-        if (!sharedPendingAvailable || !sharedPendingClient) return;
+        if (!sincro.disponible || !sharedPendingClient) return;
         const { stamp, error } = await readSharedPendingStamp();
         if (error) {
           updateSharedPendingHealth({ readOk: false });
@@ -18118,8 +18129,8 @@
       // tablero completo y Supabase descarta en silencio los mensajes que pasan su limite de tamaño;
       // este no depende del tamaño: quien lo recibe lee la fila al instante.
       function publishSharedChangedPing() {
-        if (!sharedLiveChannel || !sharedLiveSubscribed) return;
-        sharedLiveChannel.send({
+        if (!sincro.canal || !sincro.suscrito) return;
+        sincro.canal.send({
           event: "changed",
           payload: {
             sourceId: pendingSyncSourceId,
@@ -18131,7 +18142,7 @@
 
       function ensureSharedRealtimeAlive() {
         if (!getSuiteAccessSession()) return;
-        if (sharedLiveReady && !sharedLiveSubscribed && !sharedLiveReconnectTimer) subscribeSharedLiveChannel();
+        if (sincro.listo && !sincro.suscrito && !sincro.reconexionTimer) subscribeSharedLiveChannel();
       }
 
       // Al volver a la pestaña o recuperar internet: los timers estaban frenados por el navegador y el
@@ -18154,8 +18165,8 @@
       }
 
       async function saveSharedPendingState() {
-        if (!sharedPendingAvailable || !sharedPendingClient || sharedPendingApplying) return;
-        sharedPendingError = "";
+        if (!sincro.disponible || !sharedPendingClient || sharedPendingApplying) return;
+        sincro.error = "";
         let nextTaskTimer = taskTimer;
         // Antes de escribir hay que fusionar lo que el otro usuario haya guardado. Primero se consulta
         // solo updated_at: si la fila no cambio desde la ultima vez, no se baja el tablero completo.
@@ -18172,8 +18183,8 @@
           readError = result.error;
         }
         if (readError) {
-          sharedPendingError = readError.message;
-          sharedPendingStatus = readError.code === "PGRST205" ? "missing" : "error";
+          sincro.error = readError.message;
+          sincro.estado = readError.code === "PGRST205" ? "missing" : "error";
           updateSharedPendingHealth({
             readOk: false,
             storageOk: false,
@@ -18204,8 +18215,8 @@
           .upsert(payload, { onConflict: "app_id" });
         if (error) {
           if (isSharedAuthError(error)) recoverSharedSession(error);
-          sharedPendingError = error.message;
-          sharedPendingStatus = isStorageCapacityError(error) ? "storage" : error.code === "PGRST205" ? "missing" : "error";
+          sincro.error = error.message;
+          sincro.estado = isStorageCapacityError(error) ? "storage" : error.code === "PGRST205" ? "missing" : "error";
           updateSharedPendingHealth({
             storageOk: false,
             writeOk: false
@@ -18213,8 +18224,8 @@
           console.warn("No se pudo sincronizar pendientes compartidos:", error.message);
           return;
         }
-        sharedPendingError = "";
-        sharedPendingStatus = "shared";
+        sincro.error = "";
+        sincro.estado = "shared";
         lastSeenRemoteStamp = sharedRowStamp(payload);
         publishSharedChangedPing();
         updateSharedPendingHealth({
@@ -18259,7 +18270,7 @@
           sharedPendingSavePending = false;
           await saveSharedPendingState();
 
-          if (sharedPendingError) {
+          if (sincro.error) {
             sharedPendingSavePending = true;
             sharedPendingRetryTimer = window.setTimeout(flushSharedPendingSave, 3000);
             updatePendingSyncStatusDom();
@@ -18279,7 +18290,7 @@
       // Los respaldos los escribe la BBDD, no el navegador (ver saveSharedPendingState). Aqui solo
       // se leen, cuando el tablero local se quedo vacio y hay que rearmarlo.
       async function recoverSharedPendingBackups() {
-        if (!sharedPendingAvailable || !sharedPendingClient) return false;
+        if (!sincro.disponible || !sharedPendingClient) return false;
         const { data, error } = await sharedPendingClient
           .from(SHARED_PENDING_BACKUP_TABLE)
           .select("tasks,completed_tasks,task_timer,state_version")
@@ -18337,7 +18348,7 @@
         if (
           !force &&
           state.active !== "tasks" &&
-          sharedLiveSubscribed &&
+          sincro.suscrito &&
           Date.now() - lastSharedPendingCheckAt < 180000
         ) {
           return;
@@ -18372,7 +18383,7 @@
         // en este proyecto: ninguno de los tres es un fallo del cierre.
         if (!error) return true;
         if (error.code === "23505" || error.code === "PGRST205" || error.code === "42P01") return true;
-        // Un error local: sharedPendingError es el de la sincronización del tablero y pintarlo
+        // Un error local: sincro.error es el de la sincronización del tablero y pintarlo
         // aquí haría creer que el cierre no se guardó, cuando sí se guardó.
         console.warn("No se pudo crear la copia append-only del historial:", error.message);
         return false;
@@ -18385,7 +18396,7 @@
       // acumula lo hace más pesado, y se paga en egress todos los días aunque no haya cambiado
       // nada. Ahora la primera vez se trae todo paginando, y de ahí en adelante solo lo nuevo.
       async function loadArchivedCompletedTasks() {
-        if (!sharedPendingAvailable || !sharedPendingClient) return;
+        if (!sincro.disponible || !sharedPendingClient) return;
         let marca = "";
         try {
           marca = String(window.localStorage.getItem(HISTORY_WATERMARK_KEY) || "");
@@ -18464,11 +18475,11 @@
       }
 
       async function initSharedPendingDb() {
-        if (sharedPendingAvailable || sharedPendingInitializing) return;
+        if (sincro.disponible || sharedPendingInitializing) return;
         // Sin sesion no se lee ni se escribe la BBDD compartida: antes cualquier visitante de la pagina
         // se conectaba como anonimo y podia sobrescribir los pendientes con su copia local.
         if (!getSuiteAccessSession()) {
-          sharedPendingStatus = "local";
+          sincro.estado = "local";
           return;
         }
         sharedPendingInitializing = true;
@@ -18487,7 +18498,7 @@
       async function loadSharedPendingDb() {
         const client = ensureSharedPendingClient();
         if (!client) {
-          sharedPendingStatus = "local";
+          sincro.estado = "local";
           return;
         }
 
@@ -18499,21 +18510,21 @@
 
         if (error) {
           if (isSharedAuthError(error)) recoverSharedSession(error);
-          sharedPendingError = error.message;
-          sharedPendingStatus = error.code === "PGRST205" ? "missing" : "error";
+          sincro.error = error.message;
+          sincro.estado = error.code === "PGRST205" ? "missing" : "error";
           console.warn("BBDD compartida de pendientes no disponible:", error.message);
           return;
         }
 
-        sharedPendingAvailable = true;
-        sharedPendingStatus = "shared";
+        sincro.disponible = true;
+        sincro.estado = "shared";
 
         // La revisión periódica y los avisos al volver a la pestaña se instalan antes de tocar
         // nada: si algo de lo que viene falla, la pestaña se queda sin ellos y no vuelve a
         // intentar sincronizar en toda la sesión. Es lo que pasaba con el navegador lleno.
         setupSharedPendingResumeListeners();
-        window.clearInterval(sharedPendingValidationTimer);
-        sharedPendingValidationTimer = window.setInterval(
+        window.clearInterval(sincro.validacionTimer);
+        sincro.validacionTimer = window.setInterval(
           validateSharedPendingState,
           PENDING_BACKUP_VALIDATION_MS
         );
@@ -18545,7 +18556,7 @@
           }
         } catch (error) {
           console.warn("La carga inicial de pendientes no terminó completa.", error);
-          sharedPendingError = sharedPendingError || "No se pudo completar la carga: " + (error?.message || error);
+          sincro.error = sincro.error || "No se pudo completar la carga: " + (error?.message || error);
         }
         if (recoveredFromBackup) renderTasksIfActive();
       }
@@ -18670,11 +18681,11 @@
       }
 
       function pendingSyncStatusInfo() {
-        if (sharedPendingStatus === "storage") {
+        if (sincro.estado === "storage") {
           return {
             tone: "danger",
             label: "BBDD sin espacio",
-            detail: sharedPendingError || "Supabase no esta aceptando escrituras. Revisa cuota, limite o politicas."
+            detail: sincro.error || "Supabase no esta aceptando escrituras. Revisa cuota, limite o politicas."
           };
         }
         if (sharedPendingSaveInFlight || sharedPendingSavePending) {
@@ -18684,7 +18695,7 @@
             detail: "Guardando la copia visible de este navegador en Supabase."
           };
         }
-        if (sharedPendingAvailable && sharedPendingClient) {
+        if (sincro.disponible && sharedPendingClient) {
           if (sharedPendingHealth.readOk && sharedPendingHealth.writeOk && sharedPendingHealth.storageOk) {
             return {
               tone: "ok",
@@ -18698,18 +18709,18 @@
             detail: `Conectada, esperando confirmar guardado y espacio. Ultima lectura ${pendingHealthTime(sharedPendingHealth.lastReadAt)}.`
           };
         }
-        if (sharedPendingStatus === "missing") {
+        if (sincro.estado === "missing") {
           return {
             tone: "warn",
             label: "Tabla pendiente",
             detail: "Falta instalar o publicar la tabla de pendientes en Supabase."
           };
         }
-        if (sharedPendingError) {
+        if (sincro.error) {
           return {
             tone: "warn",
             label: "Modo local",
-            detail: sharedPendingError
+            detail: sincro.error
           };
         }
         return {
@@ -18785,7 +18796,7 @@
         sharedPendingSavePending = true;
         showLiveActivity("Sincronizando pendientes con la BBDD...");
         await flushSharedPendingSave();
-        if (sharedPendingAvailable && !sharedPendingError) {
+        if (sincro.disponible && !sincro.error) {
           // El botón «Sincronizar BBDD» consulta siempre, sin esperar a los tres minutos.
           await validateSharedPendingState({ force: true });
           showLiveActivity("Pendientes sincronizados con Supabase.");
@@ -18799,13 +18810,13 @@
         if (pendingConnectivityListenersReady) return;
         pendingConnectivityListenersReady = true;
         window.addEventListener("online", () => {
-          sharedPendingError = "";
-          sharedPendingStatus = sharedPendingAvailable ? "shared" : "local";
+          sincro.error = "";
+          sincro.estado = sincro.disponible ? "shared" : "local";
           forcePendingSync();
         });
         window.addEventListener("offline", () => {
-          sharedPendingStatus = "local";
-          sharedPendingError = "Sin internet. La app conserva una copia local y reintentara al reconectar.";
+          sincro.estado = "local";
+          sincro.error = "Sin internet. La app conserva una copia local y reintentara al reconectar.";
           updateSharedPendingHealth({ readOk: false, storageOk: false, writeOk: false });
         });
       }
@@ -19733,8 +19744,8 @@
         // Tampoco se espera: el catch evita que el fallo se pierda en la consola.
         initSharedPendingDb().catch((error) => {
           console.warn("No se pudo iniciar la BBDD compartida de pendientes:", error);
-          sharedPendingStatus = "error";
-          sharedPendingError = sharedPendingError || (error?.message || String(error));
+          sincro.estado = "error";
+          sincro.error = sincro.error || (error?.message || String(error));
         });
         saveTaskState({ broadcast: false, shared: false, version: normalizedStartDates, reason: "inicio" });
         saveTimerState({ broadcast: false, shared: false, version: false });
@@ -20462,7 +20473,7 @@
               if (!archived) {
                 console.warn(
                   "No se pudo guardar esta tarea en la BBDD historica; permanece cerrada en el estado compartido.",
-                  sharedPendingError || "Acceso rechazado por Supabase."
+                  sincro.error || "Acceso rechazado por Supabase."
                 );
               }
             })
@@ -24082,8 +24093,8 @@
             initSharedPendingLive();
           } catch (error) {
             console.error("Entraste, pero la sincronización de Pendientes falló:", error);
-            sharedPendingStatus = "error";
-            sharedPendingError = "Entraste, pero no se pudo sincronizar Pendientes: " + (error?.message || error);
+            sincro.estado = "error";
+            sincro.error = "Entraste, pero no se pudo sincronizar Pendientes: " + (error?.message || error);
           } finally {
             // Cotizaciones y P&G se piden al abrir su módulo, no al entrar.
             loadClientesPrivados();
@@ -34476,7 +34487,7 @@
             downloadCompletedTasksTable(); return bien("Descarga del historial solicitada al navegador.");
           case "sincronizar_tablero":
             await forcePendingSync();
-            return sharedPendingAvailable && !sharedPendingError ? bien("Tablero sincronizado.") : mal(sharedPendingError || "No se pudo confirmar la sincronización.");
+            return sincro.disponible && !sincro.error ? bien("Tablero sincronizado.") : mal(sincro.error || "No se pudo confirmar la sincronización.");
         }
         const { task, taskIndex } = findPendingTaskById(texto("tarea_id"));
         if (!task) return null; // El ejecutor existente comunica el ID inexistente.
