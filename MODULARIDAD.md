@@ -509,3 +509,30 @@ la señal de estar moviendo la pieza equivocada.
 
 De las 547, salieron 95. Las 452 restantes siguen en el `index.html`, y 65 de ellas tocan ese
 estado compartido.
+
+### La segunda tanda, y por qué se eligió al revés
+
+El candidato que parecía obvio —arrastrar y soltar— **no sirve**: `beginTaskPointerDrag` y sus dos
+hermanas llaman a `render()`, y por ahí se alcanza la aplicación entera. Su cierre pide **859
+nombres de fuera**. Cualquier grupo que repinte está atado al marco, no a Pendientes.
+
+Así que la segunda tanda se eligió por lo contrario. En vez de partir de un tema, se marcó **todo
+nombre que alguien reasigna en cualquier parte del script** —431 de ellos— y se movió solo lo que
+no depende de ninguno:
+
+`src/modules/lista-pendientes/formato.js`: **80 declaraciones, 650 líneas** de código. Dar formato a
+un pendiente en Markdown, pintar el medidor de subtareas, repartir el tiempo de un día, decidir si
+una tarea cae en un mes, armar el texto de un aviso de asignación.
+
+**No recibe nada.** No lleva `configurar()` porque no hay nada que inyectar: su cierre no sale de
+sí mismo. Si al añadir algo ahí hiciera falta un `configurar()`, es señal de que esa pieza toca
+estado y va en otra tanda.
+
+La guarda (`tests/pendientes-modulos.cjs`) está escrita para la lista, no para un módulo: la tercera
+tanda solo tiene que añadirse a `TANDAS` y hereda las seis comprobaciones.
+
+Y las pruebas que sacaban funciones del `index.html` por su nombre ahora leen la carpeta entera de
+`lista-pendientes`. Son veintitantos archivos; se hizo de una vez para que la siguiente tanda no
+vuelva a ponerlas rojas.
+
+De las 547 declaraciones de Pendientes han salido **175**. Quedan 372.

@@ -8,11 +8,17 @@
 //
 // Esta prueba saca las funciones reales del index.html y las corre con un localStorage que tiene
 // cuota. No necesita navegador ni red.
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 
-const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+// Se leen también las piezas de Pendientes que ya salieron a su propia carpeta, para que la
+// extracción por nombre las encuentre allí. Ver MODULARIDAD.md.
+const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+  + readdirSync(new URL('../../src/modules/lista-pendientes/', import.meta.url))
+    .filter((f) => f.endsWith('.js'))
+    .map((f) => readFileSync(new URL(`../../src/modules/lista-pendientes/${f}`, import.meta.url), 'utf8'))
+    .join('\n');
 
 // Saca `function nombre(...) { ... }` contando llaves, que es lo único fiable en un archivo de
 // 26.000 líneas sin módulos.

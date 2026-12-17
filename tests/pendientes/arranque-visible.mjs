@@ -8,11 +8,17 @@
 //   · render() vivía dentro del mismo try, así que un error dibujando un módulo borraba la sesión
 //     y devolvía al login.
 // Y encima se esperaban 10 segundos a una librería que, si no está, no va a llegar.
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 
-const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+// Se leen también las piezas de Pendientes que ya salieron a su propia carpeta, para que la
+// extracción por nombre las encuentre allí. Ver MODULARIDAD.md.
+const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+  + readdirSync(new URL('../../src/modules/lista-pendientes/', import.meta.url))
+    .filter((f) => f.endsWith('.js'))
+    .map((f) => readFileSync(new URL(`../../src/modules/lista-pendientes/${f}`, import.meta.url), 'utf8'))
+    .join('\n');
 
 function extraer(nombre) {
   const inicio = html.indexOf(`function ${nombre}(`);
