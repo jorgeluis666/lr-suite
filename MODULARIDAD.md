@@ -604,3 +604,78 @@ Lo que recibe por `configurar()` son nueve nombres: **ocho funciones y un `const
 **Nota honesta:** esta tanda **no necesitó el objeto `sincro`**. La única pieza del grupo que lo
 leía, `publishSharedTimerState`, se quedó en el index por leer `sharedPendingApplying`. El `sincro`
 desbloquea otras tandas, no esta.
+
+### Cuarta tanda: las operaciones sobre subtareas
+
+`src/modules/lista-pendientes/operaciones.js`, global `LRPendientesOperaciones`:
+**33 declaraciones, 685 líneas**. Añadir, borrar, renombrar, mover, marcar y reordenar las
+subtareas de un pendiente, más el emparejado con el tablero.
+
+Se cerró con los dos cortes de la tercera. **Repinta → se queda**: `openSubtaskOwnerSelect`,
+`applySubtaskBoardSync`, `openSubtaskSyncSelect`, `finishInlineSubtaskEdit` y
+`beginSubtaskPointerDrag`, todas por llamar a `tasksModule`. **Lee un `let` vivo → se queda**:
+`resetDailySubtasks` y `findSyncedSubtaskPartner`, por leer `tasks`. Recibe 16 nombres: 14
+funciones y 2 `const` de arranque.
+
+### Cómo resuelven los módulos los nombres que no declaran
+
+Esta tanda dejó claro algo que conviene escribir, porque parece un fallo y no lo es.
+
+`operaciones.js` usa **35 nombres que no declara ni recibe**: `findPendingTaskById`, `taskId`,
+`pendingSubtasks`, `TASK_SUBTASKS_INDEX`… No es un descuido, y no es nuevo: `cronometro.js` usa
+`taskTimer` **132 veces** sin declararlo, y `formato.js` tiene 40 nombres así. Los tres llevan
+meses funcionando en producción.
+
+Funciona porque **las declaraciones de nivel superior del script en línea están en el ámbito léxico
+global**, y cualquier otro script las alcanza. Los módulos se cargan antes que el script en línea,
+pero sus funciones solo se *ejecutan* después, cuando ya está todo declarado. Los nombres libres se
+resuelven **al llamar, no al cargar**.
+
+De ahí sale la regla de cuándo hace falta `configurar()` y cuándo no:
+
+| | |
+|---|---|
+| una **función** o un **`const`** del script en línea | se alcanza sola, no hace falta inyectarla |
+| un **`let` que alguien reasigna** | hay que dejarlo fuera: una copia se congela |
+| un **objeto** cuyo contenido cambia | se inyecta y viaja por referencia (`taskTimer`, `sincro`) |
+
+Lo que se inyecta de verdad son las piezas que el módulo necesita **poder sustituir**, para que las
+pruebas puedan ponerles una marca y ver si se encienden.
+
+`herramientas/nombres-libres.cjs` lista los nombres libres de un módulo:
+
+```sh
+node herramientas/nombres-libres.cjs src/modules/lista-pendientes/operaciones.js
+```
+
+| | antes | ahora |
+|---|---|---|
+| declaraciones de Pendientes en el index | 337 | **304** |
+| fuera, en `src/modules/lista-pendientes` | 210 | **243** |
+
+### Dónde va la llamada a `configurar()`, y por qué tumbó el sitio
+
+El 17 de diciembre de 2025 la cuarta tanda dejó `suite.limaretail.com` **sin cargar**. Vale la pena
+contarlo entero porque el fallo es fácil de repetir.
+
+La llamada `window.LRPendientesOperaciones.configurar({...})` se puso junto a las otras dos, sobre
+la línea 16336. Pero dos de los dieciséis nombres que pasa, `SUBTASK_SYNC_FIELDS` y
+`TASK_UPDATED_AT_INDEX`, son **`const` declarados más abajo** (líneas 20975 y 21858). Un `const` no
+se iza: al evaluar el objeto saltó `Cannot access 'SUBTASK_SYNC_FIELDS' before initialization`, **el
+script en línea murió ahí**, y nada declarado después llegó a existir. La pantalla quedó en «LR
+Suite no pudo cargar».
+
+Lo que engaña es que **las funciones sí se izan**. Catorce de los dieciséis nombres eran funciones y
+no daban el menor problema, así que el patrón parecía seguro.
+
+**La regla:** la llamada a `configurar()` va **después** de la última declaración `const`/`let` que
+le pasa, no junto a las demás por simetría. Si el módulo solo recibe funciones, da igual dónde esté.
+
+**Por qué no lo cazó nada.** Las pruebas de estos módulos son de texto y el orden de declaración no
+se ve ahí. En el navegador sí se veía: el error salía en la consola al primer cargue. No se miró la
+consola de la copia local de esa tanda —en las tres anteriores sí—, y la comprobación en producción
+lo tapó porque se llamó a `configurar()` a mano antes de leer la consola, así que la inyección
+parecía viva cuando nunca había prendido al cargar.
+
+`tests/pendientes-modulos.cjs` ahora comprueba este orden para cada tanda, saltándose las funciones
+porque esas sí se izan. La mordida es poner la llamada donde estaba.
