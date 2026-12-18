@@ -9,6 +9,7 @@
 import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {ponerTablero} from './tablero-de-prueba.mjs';
 
 // Se leen también las piezas de Pendientes que ya salieron a su propia carpeta, para que la
 // extracción por nombre las encuentre allí. Ver MODULARIDAD.md.
@@ -40,6 +41,8 @@ function extraer(nombre) {
 // ── El CSV ────────────────────────────────────────────────────────────────
 const csv = {String, RegExp};
 vm.createContext(csv);
+
+ponerTablero(csv);
 vm.runInContext(extraer('csvCell'), csv);
 const {csvCell} = csv;
 
@@ -82,6 +85,8 @@ const cat = {
   normalizePendingCategory: (c, extra = {}) => (c || extra?.id ? {...extra, ...(c || {})} : null)
 };
 vm.createContext(cat);
+
+ponerTablero(cat);
 vm.runInContext([extraer('pendingTaskCategory'), extraer('pendingCategoryById')].join('\n'), cat);
 const {pendingCategoryById} = cat;
 

@@ -11227,11 +11227,11 @@
       // medio año por delante, porque el panel se usa para planificar con fecha futura.
       function taskMonthOptions() {
         const extras = [state.taskMonth];
-        tasks.forEach((task) => {
+        tablero.tareas.forEach((task) => {
           extras.push(localMonthKey(taskDateInputValue(task[5]) || ""));
           extras.push(localMonthKey(taskDateInputValue(task[2]) || ""));
         });
-        completedTasks.forEach((task) => {
+        tablero.completadas.forEach((task) => {
           extras.push(localMonthKey(task?.completedAt || ""));
         });
         return suiteMonthLabels(extras.filter(Boolean), 6);
@@ -11810,8 +11810,22 @@
       // esas doce y subía el resultado al estado compartido. Nunca llegó a dispararse —hoy no
       // hay ningún título de esos en la fila—, pero seguía armada: bastaba volver a escribir uno
       // de esos títulos para perder el tablero entero de una persona.
-      let tasks = [];
-      let completedTasks = [];
+
+      // El tablero de Pendientes: las tareas abiertas y las cerradas, en un objeto y no en dos
+      // variables sueltas.
+      //
+      // Por qué: a estas dos las escriben los dos lados, igual que pasaba con las ocho de la
+      // sincronización antes del objeto «sincro». Mientras fueran «let» sueltos, las 54 declaraciones
+      // de Pendientes que solo dependen de ellas —1.447 líneas— no podían salir del index.html: una
+      // copia inyectada se quedaría congelada en el array que había al arrancar. Como objeto viajan
+      // por referencia. Ver MODULARIDAD.md.
+      //
+      // Ojo al nombre: «tasks» también es el identificador del módulo en state.active, y eso es un
+      // texto, no esta variable. Son cosas distintas con el mismo nombre.
+      const tablero = {
+        tareas: [],      // antes tasks
+        completadas: [], // antes completedTasks
+      };
       const SUITE_SUPERADMIN_ROLE = "superadmin";
       const SUITE_MEMBER_ROLE = "usuario";
       // Superadmin es una sola cuenta: la que administra accesos y permisos. Antes esta lista
@@ -15288,12 +15302,12 @@
           const value = readStoredJson(key, []);
           return Array.isArray(value) ? value : [];
         });
-        completedTasks = mergeCompletedTaskHistory(completedTasks, recovered);
+        tablero.completadas = mergeCompletedTaskHistory(tablero.completadas, recovered);
         return recovered.length > 0;
       }
 
       function ensureTaskIds() {
-        tasks = tasks.map((task, index) => {
+        tablero.tareas = tablero.tareas.map((task, index) => {
           taskId(task, index);
           taskCreatedAt(task);
           return task;
@@ -15302,7 +15316,7 @@
 
       function ensureTaskStartDates() {
         let changed = false;
-        tasks = tasks.map((task) => {
+        tablero.tareas = tablero.tareas.map((task) => {
           if (!Array.isArray(task)) return task;
           if (!taskDateInputValue(task[5])) {
             task[5] = localDayKey(taskCreatedAt(task)) || localDayKey();
@@ -15375,7 +15389,7 @@
       // Toma la lista actual como punto de partida: lo que cambie desde aqui es edicion local.
       function rememberTaskFieldSignatures() {
         taskFieldSignatures = new Map();
-        tasks.forEach((task, index) => {
+        tablero.tareas.forEach((task, index) => {
           if (!Array.isArray(task)) return;
           taskFieldSignatures.set(taskId(task, index), taskFieldSignature(task));
           lastTaskStamp = Math.max(lastTaskStamp, taskEditStamp(task));
@@ -15387,7 +15401,7 @@
       }
 
       function stampLocallyEditedTasks() {
-        tasks.forEach((task, index) => {
+        tablero.tareas.forEach((task, index) => {
           if (!Array.isArray(task)) return;
           const id = taskId(task, index);
           if (taskFieldSignatures.get(id) !== taskFieldSignature(task)) {
@@ -15677,11 +15691,11 @@
       function currentPendingBackup(reason = "cambio") {
         return {
           actorName: currentSuiteUserName(),
-          completedTasks,
+          completedTasks: tablero.completadas,
           createdAt: new Date().toISOString(),
           reason,
           stateVersion: pendingStateVersion || Date.now(),
-          tasks,
+          tasks: tablero.tareas,
           taskTimer,
           tombstonesById: taskTombstones()
         };
@@ -15690,7 +15704,7 @@
       function pendingTasksDigest() {
         return pendingBackupSignature({
           completedTasks: [],
-          tasks,
+          tasks: tablero.tareas,
           taskTimer: {},
           tombstonesById: taskTombstones()
         });
@@ -15716,16 +15730,16 @@
           );
           mergeArchivedTaskTimer(backup?.taskTimer);
         });
-        const previousTasks = JSON.stringify(tasks);
-        tasks = mergePendingTaskLists(
-          tasks,
+        const previousTasks = JSON.stringify(tablero.tareas);
+        tablero.tareas = mergePendingTaskLists(
+          tablero.tareas,
           ...backups.map((backup) => backup?.tasks)
         );
-        completedTasks = mergeCompletedTaskHistory(
-          completedTasks,
+        tablero.completadas = mergeCompletedTaskHistory(
+          tablero.completadas,
           ...backups.map((backup) => backup?.completedTasks)
         );
-        return previousTasks !== JSON.stringify(tasks);
+        return previousTasks !== JSON.stringify(tablero.tareas);
       }
 
       function readPendingPresence() {
@@ -16373,7 +16387,7 @@
 
       function completedDailySecondsForUser(name, dayKey = localDayKey()) {
         const userKey = suitePersonKey(name);
-        return completedTasks.reduce((sum, task) => {
+        return tablero.completadas.reduce((sum, task) => {
           if (!task || task.action === "eliminada") return sum;
           if (localDayKey(task.completedAt) !== dayKey) return sum;
           const dailySeconds = Number(task.dailySecondsByUser?.[dayKey]?.[userKey] || 0);
@@ -16386,7 +16400,7 @@
       // estaba terminada, así que no lo contaba ninguna de las otras dos funciones.
       function openTasksDailySecondsForUser(name, dayKey = localDayKey()) {
         const userKey = suitePersonKey(name);
-        return tasks.reduce((sum, task, index) => {
+        return tablero.tareas.reduce((sum, task, index) => {
           const id = taskId(task, index);
           return sum + Number(taskTimer.dailyById?.[id]?.[dayKey]?.[userKey] || 0);
         }, 0);
@@ -16420,11 +16434,11 @@
 
       // La cuenta está en src/modules/lista-pendientes/control.js, la misma que usa el correo.
       function pendingScoreForUser(name, dayKey = localDayKey(), monthKey = localMonthKey()) {
-        return window.LRControl.contar({ cerrados: completedTasks, tareas: tasks, subtareas: pendingSubtasks }, name, dayKey, monthKey);
+        return window.LRControl.contar({ cerrados: tablero.completadas, tareas: tablero.tareas, subtareas: pendingSubtasks }, name, dayKey, monthKey);
       }
 
       function taskByTimerId(id) {
-        return tasks.find((task, index) => taskId(task, index) === id) || null;
+        return tablero.tareas.find((task, index) => taskId(task, index) === id) || null;
       }
 
 
@@ -16434,8 +16448,8 @@
         if (taskByTimerId(id)) return id;
         const fingerprint = taskTimerFingerprintFromEntry(entry);
         if (!fingerprint || fingerprint === "|") return id;
-        const index = tasks.findIndex((task) => taskTimerFingerprint(task) === fingerprint);
-        return index >= 0 ? taskId(tasks[index], index) : id;
+        const index = tablero.tareas.findIndex((task) => taskTimerFingerprint(task) === fingerprint);
+        return index >= 0 ? taskId(tablero.tareas[index], index) : id;
       }
 
 
@@ -16703,8 +16717,8 @@
         if (!sharedPendingApplying) stampLocallyEditedTasks();
         pruneTaskTombstones();
         touchTaskStateVersion(options);
-        writeStoredJson(TASKS_STORAGE_KEY, tasks);
-        writeStoredJson(COMPLETED_STORAGE_KEY, completedTasks);
+        writeStoredJson(TASKS_STORAGE_KEY, tablero.tareas);
+        writeStoredJson(COMPLETED_STORAGE_KEY, tablero.completadas);
         if (options.backup !== false) saveLocalPendingBackup(options.reason || "cambio");
         if (options.broadcast !== false) publishTaskSync();
         if (options.shared !== false) queueSharedPendingSave();
@@ -16715,12 +16729,12 @@
         pruneTaskTombstones();
         return {
           actorName: currentSuiteUserName(),
-          completedTasks,
+          completedTasks: tablero.completadas,
           sourceId: pendingSyncSourceId,
           stateVersion: pendingStateVersion || 0,
           taskTimer,
           tombstonesById: taskTombstones(),
-          tasks,
+          tasks: tablero.tareas,
           updatedAt: Date.now()
         };
       }
@@ -16732,8 +16746,8 @@
 
       function tasksRenderSignature() {
         return JSON.stringify([
-          tasks,
-          completedTasks,
+          tablero.tareas,
+          tablero.completadas,
           taskTimerUiSignature(),
           state.taskOwner,
           state.taskStatus,
@@ -16816,9 +16830,9 @@
         const isNewer = !pendingStateVersion || incomingVersion >= pendingStateVersion;
         pendingStateVersion = Math.max(pendingStateVersion, incomingVersion || 0);
         persistTaskStateVersion();
-        tasks = mergePendingTaskLists(tasks, payload.tasks);
+        tablero.tareas = mergePendingTaskLists(tablero.tareas, payload.tasks);
         rememberTaskFieldSignatures();
-        completedTasks = mergeCompletedTaskHistory(completedTasks, payload.completedTasks);
+        tablero.completadas = mergeCompletedTaskHistory(tablero.completadas, payload.completedTasks);
         if (isNewer && payload.taskTimer && typeof payload.taskTimer === "object") {
           mergeTaskTimerSnapshot(payload.taskTimer, {
             actorName: payload.actorName,
@@ -16839,10 +16853,10 @@
 
       function refreshTaskStateFromStorage() {
         applyTaskSyncPayload({
-          completedTasks: readStoredJson(COMPLETED_STORAGE_KEY, completedTasks),
+          completedTasks: readStoredJson(COMPLETED_STORAGE_KEY, tablero.completadas),
           sourceId: "storage",
           taskTimer: readStoredJson(TIMER_STORAGE_KEY, taskTimer),
-          tasks: readStoredJson(TASKS_STORAGE_KEY, tasks),
+          tasks: readStoredJson(TASKS_STORAGE_KEY, tablero.tareas),
           updatedAt: Date.now()
         });
       }
@@ -17216,7 +17230,7 @@
         return {
           app_id: SHARED_PENDING_APP_ID,
           actor_name: currentSuiteUserName(),
-          completed_tasks: overrides.completedTasks || completedTasks,
+          completed_tasks: overrides.completedTasks || tablero.completadas,
           // La presencia ya no viaja en la fila. Viaja por broadcast, que es instantáneo y no se
           // cobra: meterla aquí hacía que cada guardado la subiera y cada lectura la bajara otra
           // vez, dentro del mismo paquete que el tablero entero. El primer guardado vacía la
@@ -17225,7 +17239,7 @@
           source_id: pendingSyncSourceId,
           state_version: pendingStateVersion || 0,
           task_timer: overrides.taskTimer || taskTimer,
-          tasks,
+          tasks: tablero.tareas,
           updated_at: new Date().toISOString()
         };
       }
@@ -17233,7 +17247,7 @@
 
       function applySharedPendingRow(row) {
         if (!row || row.source_id === pendingSyncSourceId) return;
-        const previousTasksSignature = JSON.stringify([tasks, completedTasks]);
+        const previousTasksSignature = JSON.stringify([tablero.tareas, tablero.completadas]);
         const incomingVersion = Number(row.state_version ?? (row.updated_at ? new Date(row.updated_at).getTime() : 0));
         mergeTaskTombstones(row.task_timer?.tombstonesById);
         const isNewer = !pendingStateVersion || incomingVersion >= pendingStateVersion;
@@ -17244,12 +17258,12 @@
         sharedPendingApplying = true;
         let normalizedStartDates = false;
         try {
-          if (JSON.stringify(tasks) !== JSON.stringify(row.tasks || [])) {
+          if (JSON.stringify(tablero.tareas) !== JSON.stringify(row.tasks || [])) {
             saveLocalPendingBackup("antes-de-aplicar-bbdd");
           }
-          tasks = isNewer ? mergePendingTaskLists(row.tasks, tasks) : mergePendingTaskLists(tasks, row.tasks);
+          tablero.tareas = isNewer ? mergePendingTaskLists(row.tasks, tablero.tareas) : mergePendingTaskLists(tablero.tareas, row.tasks);
           rememberTaskFieldSignatures();
-          completedTasks = mergeCompletedTaskHistory(completedTasks, row.completed_tasks);
+          tablero.completadas = mergeCompletedTaskHistory(tablero.completadas, row.completed_tasks);
           if (isNewer && row.task_timer && typeof row.task_timer === "object") {
             mergeTaskTimerSnapshot(row.task_timer, {
               actorName: row.actor_name,
@@ -17260,8 +17274,8 @@
           normalizedStartDates = ensureTaskStartDates();
           pendingStateVersion = normalizedStartDates ? Date.now() : Math.max(pendingStateVersion, incomingVersion || 0);
           persistTaskStateVersion();
-          writeStoredJson(TASKS_STORAGE_KEY, tasks);
-          writeStoredJson(COMPLETED_STORAGE_KEY, completedTasks);
+          writeStoredJson(TASKS_STORAGE_KEY, tablero.tareas);
+          writeStoredJson(COMPLETED_STORAGE_KEY, tablero.completadas);
           writeStoredJson(TIMER_STORAGE_KEY, taskTimer);
         } catch (error) {
           console.warn("No se pudo aplicar la copia remota de pendientes.", error);
@@ -17276,7 +17290,7 @@
         if (hasActiveTaskTimers()) ensureTaskTimerInterval();
         else stopTaskTimerIntervalIfIdle();
         publishTaskSync();
-        if (previousTasksSignature !== JSON.stringify([tasks, completedTasks])) {
+        if (previousTasksSignature !== JSON.stringify([tablero.tareas, tablero.completadas])) {
           showLiveActivity(`${row.actor_name || "Otro usuario"} actualizó pendientes.`);
         }
         renderTasksIfActive();
@@ -17290,18 +17304,18 @@
         mergeTaskTombstones(payload.tombstonesById, payload.taskTimer?.tombstonesById);
         const isNewer = !pendingStateVersion || incomingVersion >= pendingStateVersion;
         lastSharedStateAt = Math.max(lastSharedStateAt, incomingVersion || Number(payload.updatedAt || 0));
-        const previousTasksSignature = JSON.stringify([tasks, completedTasks]);
+        const previousTasksSignature = JSON.stringify([tablero.tareas, tablero.completadas]);
         const previousTimerUiSignature = taskTimerUiSignature();
         // Mismo blindaje que en applySharedPendingRow, por la misma razón.
         sharedPendingApplying = true;
         let normalizedStartDates = false;
         try {
-          if (JSON.stringify(tasks) !== JSON.stringify(payload.tasks || [])) {
+          if (JSON.stringify(tablero.tareas) !== JSON.stringify(payload.tasks || [])) {
             saveLocalPendingBackup("antes-de-aplicar-bbdd-vivo");
           }
-          tasks = isNewer ? mergePendingTaskLists(payload.tasks, tasks) : mergePendingTaskLists(tasks, payload.tasks);
+          tablero.tareas = isNewer ? mergePendingTaskLists(payload.tasks, tablero.tareas) : mergePendingTaskLists(tablero.tareas, payload.tasks);
           rememberTaskFieldSignatures();
-          completedTasks = mergeCompletedTaskHistory(completedTasks, payload.completedTasks);
+          tablero.completadas = mergeCompletedTaskHistory(tablero.completadas, payload.completedTasks);
           if (isNewer && payload.taskTimer && typeof payload.taskTimer === "object") {
             mergeTaskTimerSnapshot(payload.taskTimer, {
               actorName: payload.actorName,
@@ -17315,8 +17329,8 @@
           normalizedStartDates = ensureTaskStartDates();
           pendingStateVersion = normalizedStartDates ? Date.now() : Math.max(pendingStateVersion, lastSharedStateAt);
           persistTaskStateVersion();
-          writeStoredJson(TASKS_STORAGE_KEY, tasks);
-          writeStoredJson(COMPLETED_STORAGE_KEY, completedTasks);
+          writeStoredJson(TASKS_STORAGE_KEY, tablero.tareas);
+          writeStoredJson(COMPLETED_STORAGE_KEY, tablero.completadas);
           writeStoredJson(TIMER_STORAGE_KEY, taskTimer);
         } catch (error) {
           console.warn("No se pudo aplicar la copia remota en vivo.", error);
@@ -17326,7 +17340,7 @@
           sharedPendingApplying = false;
         }
         if (normalizedStartDates) queueSharedPendingSave();
-        const hasTaskChanges = previousTasksSignature !== JSON.stringify([tasks, completedTasks]);
+        const hasTaskChanges = previousTasksSignature !== JSON.stringify([tablero.tareas, tablero.completadas]);
         const hasTimerUiChanges = previousTimerUiSignature !== taskTimerUiSignature();
         if (hasActiveTaskTimers()) ensureTaskTimerInterval();
         else stopTaskTimerIntervalIfIdle();
@@ -17717,13 +17731,13 @@
         updateSharedPendingHealth({ readOk: true, lastReadAt: Date.now() });
         mergeTaskTombstones(data?.task_timer?.tombstonesById);
         if (Array.isArray(data?.tasks)) {
-          tasks = mergePendingTaskLists(tasks, data.tasks);
+          tablero.tareas = mergePendingTaskLists(tablero.tareas, data.tasks);
           rememberTaskFieldSignatures();
-          writeStoredJson(TASKS_STORAGE_KEY, tasks);
+          writeStoredJson(TASKS_STORAGE_KEY, tablero.tareas);
         }
         if (Array.isArray(data?.completed_tasks)) {
-          completedTasks = mergeCompletedTaskHistory(completedTasks, data.completed_tasks);
-          writeStoredJson(COMPLETED_STORAGE_KEY, completedTasks);
+          tablero.completadas = mergeCompletedTaskHistory(tablero.completadas, data.completed_tasks);
+          writeStoredJson(COMPLETED_STORAGE_KEY, tablero.completadas);
         }
         if (data?.task_timer && typeof data.task_timer === "object") {
           nextTaskTimer = mergedTaskTimerForSharedSave(data.task_timer);
@@ -17824,20 +17838,20 @@
           }
           return false;
         }
-        const previousState = JSON.stringify([tasks, completedTasks, taskTimer]);
+        const previousState = JSON.stringify([tablero.tareas, tablero.completadas, taskTimer]);
         (data || []).forEach((backup) => {
           mergeArchivedTaskTimer(backup?.task_timer);
         });
-        tasks = mergePendingTaskLists(tasks, ...(data || []).map((backup) => backup.tasks));
+        tablero.tareas = mergePendingTaskLists(tablero.tareas, ...(data || []).map((backup) => backup.tasks));
         rememberTaskFieldSignatures();
-        completedTasks = mergeCompletedTaskHistory(
-          completedTasks,
+        tablero.completadas = mergeCompletedTaskHistory(
+          tablero.completadas,
           ...(data || []).map((backup) => backup.completed_tasks)
         );
-        writeStoredJson(TASKS_STORAGE_KEY, tasks);
-        writeStoredJson(COMPLETED_STORAGE_KEY, completedTasks);
+        writeStoredJson(TASKS_STORAGE_KEY, tablero.tareas);
+        writeStoredJson(COMPLETED_STORAGE_KEY, tablero.completadas);
         writeStoredJson(TIMER_STORAGE_KEY, taskTimer);
-        return previousState !== JSON.stringify([tasks, completedTasks, taskTimer]);
+        return previousState !== JSON.stringify([tablero.tareas, tablero.completadas, taskTimer]);
       }
 
       async function validateSharedPendingState({ force = false } = {}) {
@@ -17849,7 +17863,7 @@
         }
         // Leer los respaldos baja hasta 40 copias completas del tablero: se intenta una sola vez por
         // sesion, no en cada revision.
-        if (!tasks.length && !sharedBackupRecoveryTried) {
+        if (!tablero.tareas.length && !sharedBackupRecoveryTried) {
           sharedBackupRecoveryTried = true;
           const recovered = await recoverSharedPendingBackups();
           if (recovered) {
@@ -17948,11 +17962,11 @@
         }
 
         if (!filas.length) return;
-        completedTasks = mergeCompletedTaskHistory(
-          completedTasks,
+        tablero.completadas = mergeCompletedTaskHistory(
+          tablero.completadas,
           filas.map((row) => row.payload)
         );
-        writeStoredJson(COMPLETED_STORAGE_KEY, completedTasks);
+        writeStoredJson(COMPLETED_STORAGE_KEY, tablero.completadas);
         // La marca se mueve solo después de guardar: si algo falla antes, la próxima carga vuelve
         // a pedir lo mismo en vez de dar por leído lo que no llegó a escribirse.
         const ultima = filas.reduce((mayor, row) => {
@@ -18071,7 +18085,7 @@
           // abrir la suite por la mañana y no tocar nada costaba una escritura completa. Ahora
           // solo se guarda si la fila no existía, si hubo que recuperarla de un respaldo o si lo
           // que quedó en memoria de verdad difiere de lo que vino. Ante la duda, se guarda.
-          const comoQueda = JSON.stringify([tasks, completedTasks]);
+          const comoQueda = JSON.stringify([tablero.tareas, tablero.completadas]);
           if (!data || recoveredFromBackup || comoQueda !== comoLlego) {
             await saveSharedPendingState();
           }
@@ -18221,7 +18235,7 @@
             return {
               tone: "ok",
               label: "BBDD verificada",
-              detail: `Lectura OK · Guardado OK · Espacio OK · Ultima prueba ${pendingHealthTime(sharedPendingHealth.lastWriteAt)} · ${tasks.length} pendientes · Lista ${pendingTasksDigest()}.`
+              detail: `Lectura OK · Guardado OK · Espacio OK · Ultima prueba ${pendingHealthTime(sharedPendingHealth.lastWriteAt)} · ${tablero.tareas.length} pendientes · Lista ${pendingTasksDigest()}.`
             };
           }
           return {
@@ -18755,7 +18769,7 @@
       // Los mismos filtros del tablero (responsable, estado, prioridad, mes y pestaña), para que
       // la campana cuente lo mismo que se está viendo en el módulo.
       function pendingNotificationsSummary() {
-        const filteredTasks = tasks.filter((task) => {
+        const filteredTasks = tablero.tareas.filter((task) => {
           const statusMatch = state.taskStatus === "Todos" || task[3] === state.taskStatus;
           const priorityMatch = state.taskPriority === "Todas" || task[4] === state.taskPriority;
           // La misma regla que el tablero: no basta con ser el responsable del pendiente, hay
@@ -18768,7 +18782,7 @@
           state.taskView === "todos"
             ? filteredTasks
             : filteredTasks.filter((task) => pendingTaskView(task) === state.taskView);
-        const completedByOwner = completedTasks.filter((task) => {
+        const completedByOwner = tablero.completadas.filter((task) => {
           // Un pendiente cerrado ya no tiene lista que recortar: manda quien lo tenía a su
           // cargo, comparado por persona y no letra a letra.
           const ownerMatch =
@@ -18813,7 +18827,7 @@
               <div class="panel-head completed-head">
                 <div>
                   <strong>${completedHistoryTitle}</strong>
-                  <p class="small">${completedVisible.length} pendientes visibles${!state.completedHistoryAll && state.taskOwner !== "Todos" ? ` de ${escapeHtml(state.taskOwner)}` : ""} · ${state.completedHistoryAll ? "Todos los meses y responsables" : state.taskMonth} · ${completedTasks.length} en historial total</p>
+                  <p class="small">${completedVisible.length} pendientes visibles${!state.completedHistoryAll && state.taskOwner !== "Todos" ? ` de ${escapeHtml(state.taskOwner)}` : ""} · ${state.completedHistoryAll ? "Todos los meses y responsables" : state.taskMonth} · ${tablero.completadas.length} en historial total</p>
                 </div>
                 <div class="history-actions">
                   <button class="btn" id="toggleCompletedCollapsed" type="button" aria-expanded="${state.completedHistoryCollapsed ? "false" : "true"}">${state.completedHistoryCollapsed ? "&#9656; Mostrar" : "&#9662; Minimizar"}</button>
@@ -18823,7 +18837,7 @@
                       : `<div class="history-tabs" role="tablist" aria-label="Filtro de historial de pendientes">
                     ${completedHistoryOptions.map(([id, label, count]) => `<button class="btn history-tab ${state.completedHistoryView === id ? "active" : ""}" type="button" data-completed-history-view="${id}">${label} (${count})</button>`).join("")}
                   </div>
-                  <button class="btn primary" id="downloadCompletedTasks" type="button" ${completedTasks.length ? "" : "disabled"}>Descargar tabla</button>`
+                  <button class="btn primary" id="downloadCompletedTasks" type="button" ${tablero.completadas.length ? "" : "disabled"}>Descargar tabla</button>`
                   }
                 </div>
               </div>
@@ -18832,7 +18846,7 @@
                   completedVisible.length
                     ? completedVisible
                         .map((task) => {
-                          const completedIndex = completedTasks.indexOf(task);
+                          const completedIndex = tablero.completadas.indexOf(task);
                           const key = completedTaskKey(task, completedIndex);
 
                           return `
@@ -18860,9 +18874,9 @@
                 </div>
                 <div class="metrics">
                   ${metric("Pendientes abiertos", visible.length, "Tareas visibles todavía activas")}
-                  ${metric("Vencidos", tasks.filter(pendingTaskIsOverdue).length, "Pendientes con fecha límite pasada")}
+                  ${metric("Vencidos", tablero.tareas.filter(pendingTaskIsOverdue).length, "Pendientes con fecha límite pasada")}
                   ${metric("Completados", completedByOwner.filter((task) => task.action !== "eliminada").length, "Historial filtrado de tareas cerradas")}
-                  ${metric("Bloqueados", tasks.filter((task) => task[3] === "Bloqueado").length, "Requieren destrabe operativo")}
+                  ${metric("Bloqueados", tablero.tareas.filter((task) => task[3] === "Bloqueado").length, "Requieren destrabe operativo")}
                 </div>
               </div>
               <div class="live-activity" id="liveActivityNotice" ${liveActivityMessage ? "" : "hidden"}>${escapeHtml(liveActivityMessage)}</div>
@@ -19207,7 +19221,7 @@
 
       function migrateCompletedFromTasks() {
         const active = [];
-        tasks.forEach((task, index) => {
+        tablero.tareas.forEach((task, index) => {
           const id = taskId(task, index);
           if (task[3] === "Completado") {
             taskTombstones()[id] = {
@@ -19216,8 +19230,8 @@
               closedBy: currentSuiteUserName(),
               title: task[0]
             };
-            if (!completedTasks.some((completed) => completed.id === id)) {
-              completedTasks.push({
+            if (!tablero.completadas.some((completed) => completed.id === id)) {
+              tablero.completadas.push({
                 id,
                 title: task[0],
                 owner: task[1],
@@ -19236,7 +19250,7 @@
             active.push(task);
           }
         });
-        tasks = active;
+        tablero.tareas = active;
       }
 
       function loadTaskState() {
@@ -19246,8 +19260,8 @@
         pendingStateVersion =
           Number(readStoredJson(TASK_STATE_VERSION_STORAGE_KEY, 0) || 0) || 0;
 
-        if (Array.isArray(savedTasks)) tasks = savedTasks;
-        if (Array.isArray(savedCompleted)) completedTasks = savedCompleted;
+        if (Array.isArray(savedTasks)) tablero.tareas = savedTasks;
+        if (Array.isArray(savedCompleted)) tablero.completadas = savedCompleted;
         recoverLegacyCompletedTasks();
         if (savedTimer && typeof savedTimer === "object") {
           applyTaskTimerSnapshot(savedTimer);
@@ -19378,18 +19392,18 @@
           taskTimer.activeUserKey = currentSuiteUserKey();
           taskTimer.activeUserName = currentSuiteUserName();
           taskTimer.startedAt = Date.now();
-          const taskIndex = tasks.findIndex((task, index) => taskId(task, index) === id);
+          const taskIndex = tablero.tareas.findIndex((task, index) => taskId(task, index) === id);
           taskTimer.activeById[id] = {
-            taskCreatedAt: tasks[taskIndex] ? taskCreatedAt(tasks[taskIndex]) : "",
-            taskOwner: tasks[taskIndex]?.[1] || "",
-            taskTitle: tasks[taskIndex]?.[0] || "",
+            taskCreatedAt: tablero.tareas[taskIndex] ? taskCreatedAt(tablero.tareas[taskIndex]) : "",
+            taskOwner: tablero.tareas[taskIndex]?.[1] || "",
+            taskTitle: tablero.tareas[taskIndex]?.[0] || "",
             userKey: taskTimer.activeUserKey,
             userName: taskTimer.activeUserName,
             startedAt: taskTimer.startedAt
           };
           const timerKey = taskTimerKeyForId(id, taskTimer.activeById[id]);
           if (timerKey) taskTimer.activeByKey[timerKey] = taskTimer.activeById[id];
-          if (tasks[taskIndex]) tasks[taskIndex][3] = "En proceso";
+          if (tablero.tareas[taskIndex]) tablero.tareas[taskIndex][3] = "En proceso";
           saveTaskState();
           saveTimerState();
           ensureTaskTimerInterval();
@@ -19652,7 +19666,7 @@
 
 
       function updatePendingTaskOwner(index, owner) {
-        const task = tasks[index];
+        const task = tablero.tareas[index];
         if (!task || !owner || !canCurrentUserControlTask(taskId(task, index))) {
           tasksModule();
           return;
@@ -19754,7 +19768,7 @@
       let pendingTaskFeedback = "";
 
       function pendingTaskNoticeHtml() {
-        const archived = completedTasks.find((record) => record.completedRecordId === lastClosedTaskKey && !taskTombstones()[tumbaDeCompletada(record)]);
+        const archived = tablero.completadas.find((record) => record.completedRecordId === lastClosedTaskKey && !taskTombstones()[tumbaDeCompletada(record)]);
         if (!archived && !pendingTaskFeedback) return "";
         const message = pendingTaskFeedback || `«${archived.title}» se archivó con todas sus tareas.`;
         return `<div class="pending-undo-notice" role="status">
@@ -19800,11 +19814,11 @@
       // —dos clics seguidos en la papelera— o cuando algo falló por el camino.
       function moveTaskToCompleted(id, action = "completada") {
         if (!id || closingTaskIds.has(id)) return false;
-        const index = tasks.findIndex((task, taskIndex) => taskId(task, taskIndex) === id);
+        const index = tablero.tareas.findIndex((task, taskIndex) => taskId(task, taskIndex) === id);
         if (index < 0) return false;
 
         closingTaskIds.add(id);
-        const task = tasks[index];
+        const task = tablero.tareas[index];
         try {
           const entry = activeTimerEntry(id);
           const workedByName = entry ? activeTimerWorkerName(id) : currentSuiteUserName();
@@ -19846,7 +19860,7 @@
             closedBy: currentSuiteUserName(),
             title: task[0]
           };
-          completedTasks = mergeCompletedTaskHistory(completedTasks, [completedRecord]);
+          tablero.completadas = mergeCompletedTaskHistory(tablero.completadas, [completedRecord]);
           lastClosedTaskKey = completedRecord.completedRecordId;
           // La cuenta de tareas internas la decía el confirm() que había antes de cerrar. Cerrar ya
           // no pregunta —se deshace desde este mismo aviso, que a diferencia de un toast no
@@ -19858,7 +19872,7 @@
             `«${task[0]}» se ${action === "eliminada" ? "eliminó" : "terminó"} con ` +
             `${internas.length} ${internas.length === 1 ? "tarea interna" : "tareas internas"}` +
             `${sinCompletar ? `, ${sinCompletar} sin completar` : ""}.`;
-          tasks.splice(index, 1);
+          tablero.tareas.splice(index, 1);
           collapsedSubtaskIds.delete(String(id));
           if (editingState.taskId === id) setEditingPresence(null);
           delete taskTimer.elapsedById[id];
@@ -19920,7 +19934,7 @@
 
       async function restoreCompletedTask(key) {
         if (restoringTaskKeys.has(key)) return;
-        const task = completedTasks.find((record, index) => completedTaskKey(record, index) === key);
+        const task = tablero.completadas.find((record, index) => completedTaskKey(record, index) === key);
         if (!task || taskTombstones()[tumbaDeCompletada(task)]) {
           if (lastClosedTaskKey === key) lastClosedTaskKey = "";
           state.notificationsOpen = false;
@@ -19932,7 +19946,7 @@
         try {
           const restored = await completedTaskSnapshot(task);
           // Una sincronización puede haber cambiado la lista durante la lectura del respaldo.
-          const index = completedTasks.findIndex((record, taskIndex) => completedTaskKey(record, taskIndex) === key);
+          const index = tablero.completadas.findIndex((record, taskIndex) => completedTaskKey(record, taskIndex) === key);
           if (index < 0 || taskTombstones()[tumbaDeCompletada(task)]) {
             if (lastClosedTaskKey === key) lastClosedTaskKey = "";
             state.notificationsOpen = false;
@@ -19945,7 +19959,7 @@
           restored[3] = "Pendiente";
           restored[TASK_UPDATED_AT_INDEX] = nextTaskStamp();
           restored[TASK_MANUAL_ORDER_INDEX] = topTaskManualOrder();
-          tasks.unshift(restored);
+          tablero.tareas.unshift(restored);
           if (task.totalSeconds) taskTimer.elapsedById[nextId] = task.totalSeconds;
           if (task.dailySecondsByUser) {
             taskTimer.dailyById = taskTimer.dailyById || {};
@@ -19957,7 +19971,7 @@
             closedBy: currentSuiteUserName(),
             title: task.title || ""
           };
-          completedTasks.splice(index, 1);
+          tablero.completadas.splice(index, 1);
           if (lastClosedTaskKey === key) lastClosedTaskKey = "";
           state.taskOwner = "Todos";
           state.taskStatus = "Todos";
@@ -20372,9 +20386,9 @@
         document.querySelectorAll("[data-task-draggable]").forEach((row) => {
           const groupKey = row.closest(".task-owner-group")?.dataset.groupKey || "";
           if (!groupKey) return;
-          const index = tasks.findIndex((task, taskIndex) => taskId(task, taskIndex) === row.dataset.taskId);
+          const index = tablero.tareas.findIndex((task, taskIndex) => taskId(task, taskIndex) === row.dataset.taskId);
           if (index < 0) return;
-          const task = tasks[index];
+          const task = tablero.tareas[index];
           if (task[TASK_CATEGORY_INDEX] || taskRoutePin(task)) return;
           task[TASK_ROUTE_PIN_INDEX] = groupKey;
         });
@@ -20394,9 +20408,9 @@
         // del arreglo, así que sin esto el pendiente soltado recibía un orden entre dos tareas que
         // no eran las de al lado en pantalla y el arrastre «no hacía nada». Primero se fijan los ids
         // (se derivan de la posición) y luego se ordena el arreglo como se ve.
-        tasks.forEach((task, index) => { if (Array.isArray(task)) taskId(task, index); });
+        tablero.tareas.forEach((task, index) => { if (Array.isArray(task)) taskId(task, index); });
         ensureTaskManualOrder();
-        tasks.sort(compareTasksByManualOrder);
+        tablero.tareas.sort(compareTasksByManualOrder);
 
         // El grupo del destino se lee del DOM antes de mover, porque el re-render
         // posterior reconstruye las filas.
@@ -20405,18 +20419,18 @@
             .querySelector(`[data-task-draggable][data-task-id="${CSS.escape(targetId)}"]`)
             ?.closest(".task-owner-group")?.dataset.groupKey || "";
 
-        const previousOrder = tasks.map((task, index) => taskId(task, index)).join("|");
-        const sourceIndex = tasks.findIndex((task, index) => taskId(task, index) === sourceId);
+        const previousOrder = tablero.tareas.map((task, index) => taskId(task, index)).join("|");
+        const sourceIndex = tablero.tareas.findIndex((task, index) => taskId(task, index) === sourceId);
         if (sourceIndex < 0) {
           clearTaskDropTargets();
           draggedTaskId = null;
           return;
         }
 
-        const [movedTask] = tasks.splice(sourceIndex, 1);
-        const targetIndex = tasks.findIndex((task, index) => taskId(task, index) === targetId);
+        const [movedTask] = tablero.tareas.splice(sourceIndex, 1);
+        const targetIndex = tablero.tareas.findIndex((task, index) => taskId(task, index) === targetId);
         if (targetIndex < 0) {
-          tasks.splice(sourceIndex, 0, movedTask);
+          tablero.tareas.splice(sourceIndex, 0, movedTask);
           clearTaskDropTargets();
           draggedTaskId = null;
           return;
@@ -20424,12 +20438,12 @@
 
         const previousGroupPin = taskRoutePin(movedTask);
         const previousCategory = movedTask[TASK_CATEGORY_INDEX];
-        adoptGroupFromNeighbour(movedTask, tasks[targetIndex], targetGroupKey);
+        adoptGroupFromNeighbour(movedTask, tablero.tareas[targetIndex], targetGroupKey);
         const nuevoIndice = direction === "after" ? targetIndex + 1 : targetIndex;
-        tasks.splice(nuevoIndice, 0, movedTask);
+        tablero.tareas.splice(nuevoIndice, 0, movedTask);
         reordenarSoloLaMovida(movedTask, nuevoIndice);
         draggedTaskId = null;
-        const nextOrder = tasks.map((task, index) => taskId(task, index)).join("|");
+        const nextOrder = tablero.tareas.map((task, index) => taskId(task, index)).join("|");
         const groupChanged =
           taskRoutePin(movedTask) !== previousGroupPin || movedTask[TASK_CATEGORY_INDEX] !== previousCategory;
         if (nextOrder === previousOrder && !groupChanged) {
@@ -20459,7 +20473,7 @@
 
       function ensureTaskManualOrder() {
         let changed = false;
-        tasks.forEach((task, index) => {
+        tablero.tareas.forEach((task, index) => {
           if (!Array.isArray(task)) return;
           if (!hasManualOrder(task)) {
             task[TASK_MANUAL_ORDER_INDEX] = index;
@@ -20487,8 +20501,8 @@
       // Los intermedios se agotan: entre 1 y 2 caben 1,5 · 1,25 · 1,125… Cuando el hueco baja de
       // una milésima se renumera todo una vez, que con dos personas pasa muy de vez en cuando.
       function reordenarSoloLaMovida(movedTask, nuevoIndice) {
-        const previa = tasks[nuevoIndice - 1];
-        const siguiente = tasks[nuevoIndice + 1];
+        const previa = tablero.tareas[nuevoIndice - 1];
+        const siguiente = tablero.tareas[nuevoIndice + 1];
         const ordenPrevia = Array.isArray(previa) ? taskManualOrder(previa) : null;
         const ordenSiguiente = Array.isArray(siguiente) ? taskManualOrder(siguiente) : null;
         const finito = (valor) => valor !== null && Number.isFinite(valor) && valor !== Number.MAX_SAFE_INTEGER;
@@ -20496,7 +20510,7 @@
         if (finito(ordenPrevia) && finito(ordenSiguiente)) {
           if (ordenSiguiente - ordenPrevia < 0.001) {
             // Sin sitio entre las dos: se renumera todo y se vuelve a intentar.
-            tasks.forEach((task, index) => {
+            tablero.tareas.forEach((task, index) => {
               if (Array.isArray(task)) task[TASK_MANUAL_ORDER_INDEX] = index;
             });
             return;
@@ -20513,14 +20527,14 @@
           return;
         }
         // Ninguna vecina tiene orden todavía: se numera todo una vez y queda la base puesta.
-        tasks.forEach((task, index) => {
+        tablero.tareas.forEach((task, index) => {
           if (Array.isArray(task)) task[TASK_MANUAL_ORDER_INDEX] = index;
         });
       }
 
       // Orden para que un pendiente nuevo quede primero sin renumerar (ni reescribir) los demas.
       function topTaskManualOrder() {
-        const orders = tasks.filter(hasManualOrder).map((task) => Number(task[TASK_MANUAL_ORDER_INDEX]));
+        const orders = tablero.tareas.filter(hasManualOrder).map((task) => Number(task[TASK_MANUAL_ORDER_INDEX]));
         return orders.length ? Math.min(...orders) - 1 : 0;
       }
 
@@ -20559,7 +20573,7 @@
         if (!canCurrentUserControlTask(sourceItem.dataset.taskId)) return;
 
         const sourceId = handle.dataset.taskDragHandle || sourceItem.dataset.taskId;
-        const sourceIndex = tasks.findIndex((task, index) => taskId(task, index) === sourceId);
+        const sourceIndex = tablero.tareas.findIndex((task, index) => taskId(task, index) === sourceId);
         if (sourceIndex < 0) return;
 
         const startPoint = { x: startEvent.clientX, y: startEvent.clientY };
@@ -20600,7 +20614,7 @@
           setEditingPresence({
             action: "Moviendo",
             id: sourceId,
-            title: tasks[sourceIndex][0]
+            title: tablero.tareas[sourceIndex][0]
           });
         };
 
@@ -21069,7 +21083,7 @@
           const normalized = normalizePendingList(list);
           if (normalized) map.set(normalized.id, normalized);
         });
-        tasks.forEach((task) => {
+        tablero.tareas.forEach((task) => {
           const list = pendingTaskList(task);
           if (list && !map.has(list.id)) map.set(list.id, list);
         });
@@ -21094,7 +21108,7 @@
         savePendingListCatalog();
         const elegidos = new Set((taskIds || []).map((value) => String(value)));
         let movidos = 0;
-        tasks.forEach((task, index) => {
+        tablero.tareas.forEach((task, index) => {
           if (!Array.isArray(task) || !elegidos.has(taskId(task, index))) return;
           if (!canCurrentUserControlTask(taskId(task, index))) return;
           task[TASK_LIST_INDEX] = list;
@@ -21109,7 +21123,7 @@
         const list = pendingListById(listId);
         if (!list) return { estado: "sin-lista" };
         let devueltos = 0;
-        tasks.forEach((task, index) => {
+        tablero.tareas.forEach((task, index) => {
           if (!Array.isArray(task) || pendingTaskList(task)?.id !== list.id) return;
           if (!canCurrentUserControlTask(taskId(task, index))) return;
           task[TASK_LIST_INDEX] = "";
@@ -21166,7 +21180,7 @@
 
       // Los pendientes que se pueden marcar al crear la lista: los que siguen abiertos.
       function pendingListDialogTasks() {
-        return tasks
+        return tablero.tareas
           .map((task, index) => ({ task, index, id: taskId(task, index) }))
           .filter(({ task }) => Array.isArray(task) && normalizeText(task[3]) !== "completado");
       }
@@ -21483,7 +21497,7 @@
       // La Vista del pendiente: una de las fijas o una lista. Elegir una lista saca al
       // pendiente de la que tuviera; elegir una fija lo saca de toda lista.
       function updatePendingTaskView(index, viewId) {
-        const task = tasks[index];
+        const task = tablero.tareas[index];
         const list = pendingListById(viewId);
         if (!task || (!list && !PENDING_BOARD_VIEW_IDS.includes(viewId)) || !canCurrentUserControlTask(taskId(task, index))) {
           tasksModule();
@@ -21512,7 +21526,7 @@
         const tituloHoy = pendingDayTitle();
         if (!tituloHoy) return;
         let cambios = false;
-        tasks.forEach((task, index) => {
+        tablero.tareas.forEach((task, index) => {
           if (!Array.isArray(task)) return;
           if (pendingTaskView(task) !== "dia") return;
           if (task[3] === "Completado") return;
@@ -21542,7 +21556,7 @@
         const hoy = localDayKey();
         if (!hoy) return;
         let cambios = false;
-        tasks.forEach((task, index) => {
+        tablero.tareas.forEach((task, index) => {
           if (!Array.isArray(task)) return;
           if (task[3] === "Completado") return;
           if (isTaskLockedByOtherUser(taskId(task, index))) return;
@@ -21598,7 +21612,7 @@
         if (fromGroup) return fromGroup;
         const local = manualPendingCategories.find((category) => category.id === categoryId);
         if (local) return local;
-        for (const task of tasks) {
+        for (const task of tablero.tareas) {
           const category = pendingTaskCategory(task);
           if (category?.id === categoryId) return category;
         }
@@ -21615,7 +21629,7 @@
         const nextCategory = normalizePendingCategory({ ...category, title });
         if (!nextCategory) return false;
         upsertPendingCategory(nextCategory);
-        tasks.forEach((task) => {
+        tablero.tareas.forEach((task) => {
           const taskCategory = pendingTaskCategory(task);
           if (taskCategory?.id === categoryId) task[TASK_CATEGORY_INDEX] = { ...taskCategory, title: nextCategory.title };
         });
@@ -21633,7 +21647,7 @@
           responsibleLabel: String(responsibleLabel || "").trim()
         });
         if (!nextCategory) return false;
-        tasks.forEach((task) => {
+        tablero.tareas.forEach((task) => {
           const taskCategory = pendingTaskCategory(task);
           if (taskCategory?.id === categoryId) task[TASK_CATEGORY_INDEX] = { ...taskCategory, responsibleLabel: nextCategory.responsibleLabel };
         });
@@ -21711,9 +21725,9 @@
 
 
       function findPendingTaskById(id) {
-        const taskIndex = tasks.findIndex((task, index) => taskId(task, index) === id);
+        const taskIndex = tablero.tareas.findIndex((task, index) => taskId(task, index) === id);
         return {
-          task: taskIndex >= 0 ? tasks[taskIndex] : null,
+          task: taskIndex >= 0 ? tablero.tareas[taskIndex] : null,
           taskIndex
         };
       }
@@ -21770,8 +21784,8 @@
       function findSyncedSubtaskPartner(syncId, selfSubtaskId) {
         const id = String(syncId || "").trim();
         if (!id) return null;
-        for (let index = 0; index < tasks.length; index += 1) {
-          const task = tasks[index];
+        for (let index = 0; index < tablero.tareas.length; index += 1) {
+          const task = tablero.tareas[index];
           if (!Array.isArray(task)) continue;
           const subtasks = pendingSubtasks(task);
           const subtask = subtasks.find((item) => subtaskSyncId(item) === id && item.id !== selfSubtaskId);
@@ -21786,8 +21800,8 @@
         if (!SUBTASK_SYNC_BOARD_VIEWS.includes(viewId)) return null;
         const today = viewId === "dia" ? normalizeText(pendingDayTitle()) : "";
         let fallback = null;
-        for (let index = 0; index < tasks.length; index += 1) {
-          const task = tasks[index];
+        for (let index = 0; index < tablero.tareas.length; index += 1) {
+          const task = tablero.tareas[index];
           if (!Array.isArray(task)) continue;
           if (pendingTaskView(task) !== viewId) continue;
           if (task[3] === "Completado") continue;
@@ -21806,8 +21820,8 @@
       function syncListBoards(list) {
         const boards = [];
         if (!list) return boards;
-        for (let index = 0; index < tasks.length; index += 1) {
-          const task = tasks[index];
+        for (let index = 0; index < tablero.tareas.length; index += 1) {
+          const task = tablero.tareas[index];
           if (!Array.isArray(task)) continue;
           if (pendingTaskList(task)?.id !== list.id) continue;
           if (task[3] === "Completado") continue;
@@ -22143,7 +22157,7 @@
           .filter(Boolean);
         // Sin marca propia: saveTaskState le pone la suya al ver que es un pendiente nuevo.
         copy[TASK_UPDATED_AT_INDEX] = 0;
-        tasks.splice(taskIndex + 1, 0, copy);
+        tablero.tareas.splice(taskIndex + 1, 0, copy);
         saveTaskState({ reason: "pendiente-duplicado" });
         return true;
       }
@@ -22229,9 +22243,9 @@
 
       function setPendingTaskColor(taskIdValue, color) {
         const normalizedColor = String(color || "").toLowerCase();
-        const taskIndex = tasks.findIndex((task, index) => taskId(task, index) === taskIdValue);
+        const taskIndex = tablero.tareas.findIndex((task, index) => taskId(task, index) === taskIdValue);
         if (taskIndex < 0 || !criticalRoutePalette.includes(normalizedColor)) return;
-        tasks[taskIndex][TASK_COLOR_INDEX] = normalizedColor;
+        tablero.tareas[taskIndex][TASK_COLOR_INDEX] = normalizedColor;
         saveTaskState({ reason: "color-tarea" });
         tasksModule();
       }
@@ -22297,7 +22311,7 @@
         const map = new Map();
         routes.forEach((route, routeIndex) => {
           route.items.forEach((item, stepIndex) => {
-            const index = tasks.indexOf(item.task);
+            const index = tablero.tareas.indexOf(item.task);
             if (index < 0) return;
             const id = taskId(item.task, index);
             if (!map.has(id)) map.set(id, { routeIndex, stepIndex, route, item });
@@ -22346,7 +22360,7 @@
           nextTask[TASK_CATEGORY_INDEX] = normalizedCategory;
           upsertPendingCategory(normalizedCategory);
         }
-        tasks.unshift(nextTask);
+        tablero.tareas.unshift(nextTask);
         saveTaskState({ reason: "tarea-creada" });
         notifyTaskAssignment(nextTask, id, owner);
         return { id, task: nextTask };
@@ -22771,7 +22785,7 @@
 
 
       function downloadCompletedTasksTable() {
-        if (!completedTasks.length) {
+        if (!tablero.completadas.length) {
           window.alert("Aún no hay tareas completadas para descargar.");
           return;
         }
@@ -22788,7 +22802,7 @@
           "Fecha fin",
           "Prioridad"
         ];
-        const rows = completedTasks.map((task) => [
+        const rows = tablero.completadas.map((task) => [
           task.title,
           task.owner || "Sin asignar",
           task.createdAt ? fmtDateTime(task.createdAt) : "Sin fecha",
@@ -23098,7 +23112,7 @@
         }
         // Los filtros de siempre primero: con esa lista se cuentan las pestanas, y la pestana
         // elegida recorta lo que se dibuja.
-        const filteredTasks = tasks.filter((task) => {
+        const filteredTasks = tablero.tareas.filter((task) => {
           const statusMatch = state.taskStatus === "Todos" || task[3] === state.taskStatus;
           const priorityMatch = state.taskPriority === "Todas" || task[4] === state.taskPriority;
           // «Responsable» es «enséñame lo de esta persona», y lo suyo son sus tareas internas:
@@ -23151,13 +23165,13 @@
         const categorizedTaskIds = new Set(
           manualCategoryGroups.flatMap((group) =>
             group.tasks.map((task) => {
-              const index = tasks.indexOf(task);
+              const index = tablero.tareas.indexOf(task);
               return taskId(task, index);
             })
           )
         );
         const routeVisible = visible.filter((task) => {
-          const index = tasks.indexOf(task);
+          const index = tablero.tareas.indexOf(task);
           return !categorizedTaskIds.has(taskId(task, index));
         });
         const criticalRoutes = suggestedCriticalRoutes(routeVisible);
@@ -23279,7 +23293,7 @@
                               ${categoryTaskFormHtml(group.category, owners)}
                               ${group.tasks
                                 .map((task, groupTaskIndex) => {
-                                  const taskIndex = tasks.indexOf(task);
+                                  const taskIndex = tablero.tareas.indexOf(task);
                                   const id = taskId(task, taskIndex);
                                   // El id viene del estado compartido en Supabase: se escapa antes de ir a atributos HTML.
                                   const safeId = escapeHtml(id);
@@ -23667,14 +23681,14 @@
             event.preventDefault();
             event.stopPropagation();
             const taskIdValue = button.dataset.taskColorDot;
-            const taskIndex = tasks.findIndex((task, index) => taskId(task, index) === taskIdValue);
+            const taskIndex = tablero.tareas.findIndex((task, index) => taskId(task, index) === taskIdValue);
             if (taskIndex < 0) return;
             closeCriticalRoutePickers();
             const picker = document.createElement("div");
             picker.className = "critical-route-picker open";
             picker.setAttribute("role", "group");
             picker.setAttribute("aria-label", "Colores del pendiente");
-            picker.innerHTML = pendingTaskPaletteHtml(taskIdValue, pendingTaskColor(tasks[taskIndex], criticalTaskMap.get(taskIdValue)));
+            picker.innerHTML = pendingTaskPaletteHtml(taskIdValue, pendingTaskColor(tablero.tareas[taskIndex], criticalTaskMap.get(taskIdValue)));
             document.body.appendChild(picker);
             const rect = button.getBoundingClientRect();
             const pickerRect = picker.getBoundingClientRect();
@@ -33019,7 +33033,7 @@
       // primero, con el id exacto que necesitan las herramientas.
       function tasksAgenteInforme() {
         const yo = currentSuiteUserName();
-        const delMes = tasks.filter((task) => taskMatchesMonth(task, state.taskMonth));
+        const delMes = tablero.tareas.filter((task) => taskMatchesMonth(task, state.taskMonth));
         const ordenadas = [...delMes].sort(
           (izquierda, derecha) =>
             (isSameSuitePerson(derecha[1], yo) ? 1 : 0) - (isSameSuitePerson(izquierda[1], yo) ? 1 : 0) ||
@@ -33048,7 +33062,7 @@
         ];
 
         ordenadas.slice(0, AGENTE_MAX_TAREAS).forEach((task, posicion) => {
-          const id = taskId(task, tasks.indexOf(task));
+          const id = taskId(task, tablero.tareas.indexOf(task));
           const internas = pendingSubtasks(task);
           const hechas = internas.filter((interna) => normalizeText(interna.status) === "completado").length;
           // El grupo es la pista más fuerte de a qué objetivo sirve el pendiente (una marca, una
@@ -33129,13 +33143,13 @@
       }
 
       function tasksAgenteDatosPendiente(task) {
-        const id = taskId(task, tasks.indexOf(task));
+        const id = taskId(task, tablero.tareas.indexOf(task));
         return { tarea_id: id, titulo: task[0], responsable: task[1], inicio: taskDateInputValue(task[5]), fin: taskDateInputValue(task[2]), estado: task[3], prioridad: task[4], vista: pendingTaskView(task), lista: pendingTaskList(task), categoria: pendingTaskCategory(task), color: task[TASK_COLOR_INDEX], segundos: timerSecondsForTask(id), bloqueada: isTaskLockedByOtherUser(id), internas: pendingSubtasks(task).length };
       }
 
       function tasksAgenteGrupos() {
         const grupos = new Map();
-        [...manualPendingCategories, ...tasks.map(pendingTaskCategory).filter(Boolean)].forEach((grupo) => {
+        [...manualPendingCategories, ...tablero.tareas.map(pendingTaskCategory).filter(Boolean)].forEach((grupo) => {
           grupos.set(grupo.id, { grupo_id: grupo.id, titulo: grupo.title, responsables: grupo.responsibleLabel, tipo: "categoria" });
         });
         document.querySelectorAll(".task-owner-group").forEach((grupo) => {
@@ -33174,7 +33188,7 @@
         const detalles = Object.entries(entrada).map(([campo, valor]) => {
           if (campo === "tarea_id" && task) valor = task[0];
           if (campo === "tarea_interna_id" && interna) valor = interna.title;
-          if (campo === "historial_id") valor = completedTasks.find((item, i) => completedTaskKey(item, i) === valor)?.title || valor;
+          if (campo === "historial_id") valor = tablero.completadas.find((item, i) => completedTaskKey(item, i) === valor)?.title || valor;
           if (campo === "lista_id") valor = pendingListById(valor)?.title || valor;
           if (campo === "hito_id" && interna) valor = subtaskChecklist(interna).find((item) => item.id === valor)?.title || valor;
           if (campo === "enlace_id" && interna) valor = subtaskLinks(interna).find((item) => item.id === valor)?.url || valor;
@@ -33193,12 +33207,12 @@
         switch (nombre) {
           case "consultar_funciones": return bien("Catálogo de funciones disponible.", { funciones: LRPendientesCatalogo.herramientas, consultas: LRPendientesCatalogo.consultas });
           case "consultar_pendientes": {
-            const filas = tasks.filter((task) => (!entrada.buscar || normalizeText(task[0]).includes(normalizeText(entrada.buscar))) && (!entrada.mes || taskMatchesMonth(task, entrada.mes)) && (!entrada.vista || pendingTaskView(task) === entrada.vista) && (!entrada.responsable || isSameSuitePerson(task[1], entrada.responsable)) && (!entrada.estado || task[3] === entrada.estado) && (!entrada.prioridad || task[4] === entrada.prioridad)).map(tasksAgenteDatosPendiente);
+            const filas = tablero.tareas.filter((task) => (!entrada.buscar || normalizeText(task[0]).includes(normalizeText(entrada.buscar))) && (!entrada.mes || taskMatchesMonth(task, entrada.mes)) && (!entrada.vista || pendingTaskView(task) === entrada.vista) && (!entrada.responsable || isSameSuitePerson(task[1], entrada.responsable)) && (!entrada.estado || task[3] === entrada.estado) && (!entrada.prioridad || task[4] === entrada.prioridad)).map(tasksAgenteDatosPendiente);
             return bien("Pendientes consultados.", agentePagina(filas, entrada.desde));
           }
           case "consultar_historial":
             await loadArchivedCompletedTasks();
-            return bien("Historial disponible en esta sesión; la consulta incluye el archivo remoto si hay conexión.", agentePagina(completedTasks.map((item, i) => ({ historial_id: completedTaskKey(item, i), tarea_id: item.id, titulo: item.title, responsable: item.owner, accion: item.action, fecha: item.completedAt, segundos: item.totalSeconds })).filter((item) => !entrada.buscar || normalizeText(item.titulo).includes(normalizeText(entrada.buscar))), entrada.desde));
+            return bien("Historial disponible en esta sesión; la consulta incluye el archivo remoto si hay conexión.", agentePagina(tablero.completadas.map((item, i) => ({ historial_id: completedTaskKey(item, i), tarea_id: item.id, titulo: item.title, responsable: item.owner, accion: item.action, fecha: item.completedAt, segundos: item.totalSeconds })).filter((item) => !entrada.buscar || normalizeText(item.titulo).includes(normalizeText(entrada.buscar))), entrada.desde));
           case "consultar_organizacion": return bien("Organización consultada.", { responsables: agenteResponsables(), vistas: pendingBoardViews(), grupos: tasksAgenteGrupos(), colores: criticalRoutePalette, destinos: syncBoardTargets().map((item) => ({ destino: item.key, titulo: item.task?.[0] || item.label })), filtros: { mes: state.taskMonth, vista: state.taskView, responsable: state.taskOwner, estado: state.taskStatus, prioridad: state.taskPriority } });
           case "consultar_control": {
             const dia = entrada.fecha || localDayKey();
@@ -33206,9 +33220,9 @@
             return bien("Control consultado.", { fecha: dia, mes, personas: agenteResponsables().map((persona) => ({ persona, ...pendingScoreForUser(persona, dia, mes), segundos: dailyWorkedSecondsForUser(persona, dia) })) });
           }
           case "restaurar_pendiente": {
-            const antes = new Set(tasks.map((task, i) => taskId(task, i)));
+            const antes = new Set(tablero.tareas.map((task, i) => taskId(task, i)));
             if (!await restoreCompletedTask(texto("historial_id"))) return mal("No se restauró el pendiente; revisa el historial o su respaldo.");
-            const nueva = tasks.find((task, i) => !antes.has(taskId(task, i)));
+            const nueva = tablero.tareas.find((task, i) => !antes.has(taskId(task, i)));
             return bien("Pendiente restaurado con sus tareas y tiempo.", { tarea_id: nueva?.[6] });
           }
           case "restaurar_tarea_interna": {
@@ -33231,7 +33245,7 @@
             return ["creada", "repetida"].includes(salida.estado) ? bien(`Lista ${salida.estado}.`, { lista_id: salida.list.id, movidos: salida.movidos || 0 }) : mal("No se pudo crear la lista.");
           }
           case "eliminar_lista": {
-            if (tasks.some((task, i) => pendingTaskList(task)?.id === entrada.lista_id && !canCurrentUserControlTask(taskId(task, i)))) return mal("La lista tiene pendientes bloqueados; no se eliminó.");
+            if (tablero.tareas.some((task, i) => pendingTaskList(task)?.id === entrada.lista_id && !canCurrentUserControlTask(taskId(task, i)))) return mal("La lista tiene pendientes bloqueados; no se eliminó.");
             const salida = deletePendingList(texto("lista_id"));
             return resultado(salida.estado === "borrada", "Lista eliminada; los pendientes se conservaron.");
           }
@@ -33240,7 +33254,7 @@
             if (!grupo) return mal("Ese grupo ya no existe; consulta la organización.");
             if (!("titulo" in entrada) && !("responsables" in entrada)) return mal("Falta el título o la etiqueta de responsables.");
             if (grupo.tipo === "categoria") {
-              if (tasks.some((task, i) => pendingTaskCategory(task)?.id === entrada.grupo_id && !canCurrentUserControlTask(taskId(task, i)))) return mal("El grupo incluye un pendiente bloqueado.");
+              if (tablero.tareas.some((task, i) => pendingTaskCategory(task)?.id === entrada.grupo_id && !canCurrentUserControlTask(taskId(task, i)))) return mal("El grupo incluye un pendiente bloqueado.");
               if ("titulo" in entrada) renamePendingCategory(entrada.grupo_id, texto("titulo"));
               if ("responsables" in entrada) updatePendingCategoryResponsible(entrada.grupo_id, texto("responsables"));
             } else {
@@ -33260,7 +33274,7 @@
           case "abrir_historial": openCompletedTaskHistory(); return bien("Historial abierto.");
           case "exportar_historial":
             await loadArchivedCompletedTasks();
-            if (!completedTasks.length) return mal("No hay registros para exportar.");
+            if (!tablero.completadas.length) return mal("No hay registros para exportar.");
             downloadCompletedTasksTable(); return bien("Descarga del historial solicitada al navegador.");
           case "sincronizar_tablero":
             await forcePendingSync();
@@ -33281,9 +33295,9 @@
             deleteTask(id);
             return resultado(!findPendingTaskById(id).task, "Pendiente eliminado y conservado en Terminados.");
           case "duplicar_pendiente": {
-            const ids = new Set(tasks.map((item) => item[6]));
+            const ids = new Set(tablero.tareas.map((item) => item[6]));
             if (!duplicatePendingTask(id)) return mal("No se pudo duplicar.");
-            return bien("Pendiente duplicado.", { tarea_id: tasks.find((item) => !ids.has(item[6]))?.[6] });
+            return bien("Pendiente duplicado.", { tarea_id: tablero.tareas.find((item) => !ids.has(item[6]))?.[6] });
           }
           case "ajustar_tiempo":
             if (activeTimerEntry(id)) return mal("Pausa primero el cronómetro para corregir su duración.");
@@ -33642,9 +33656,9 @@
           if (posicion !== "antes" && posicion !== "despues") {
             return { ok: false, motivo: "La posición tiene que ser «antes» o «despues»." };
           }
-          const ordenPrevio = tasks.map((item, indice) => taskId(item, indice)).join("|");
+          const ordenPrevio = tablero.tareas.map((item, indice) => taskId(item, indice)).join("|");
           reorderTaskByDrop(id, referenciaId, posicion === "antes" ? "before" : "after");
-          if (tasks.map((item, indice) => taskId(item, indice)).join("|") === ordenPrevio) {
+          if (tablero.tareas.map((item, indice) => taskId(item, indice)).join("|") === ordenPrevio) {
             return { ok: true, nota: `«${titulo}» ya estaba en ese sitio del tablero.` };
           }
           return {
@@ -34981,7 +34995,7 @@
       // un día pasado se perdería el tiempo de ayer de una tarea que se cerró hoy.
       function agenteSegundosDelDia(nombre, dia) {
         const persona = suitePersonKey(nombre);
-        const delHistorial = completedTasks.reduce((suma, registro) => {
+        const delHistorial = tablero.completadas.reduce((suma, registro) => {
           if (!registro || registro.action === "eliminada") return suma;
           return suma + Number(registro.dailySecondsByUser?.[dia]?.[persona] || 0);
         }, 0);
@@ -34993,7 +35007,7 @@
       // cerrado se llevó consigo (el historial no guarda las subtareas una por una).
       function agenteTrabajoDePersona(nombre, dia) {
         const persona = suitePersonKey(nombre);
-        const pendientes = completedTasks
+        const pendientes = tablero.completadas
           .filter(
             (registro) =>
               registro &&
@@ -35010,7 +35024,7 @@
           .sort((izquierda, derecha) => derecha.segundos - izquierda.segundos);
 
         const internas = [];
-        tasks.forEach((task) => {
+        tablero.tareas.forEach((task) => {
           pendingSubtasks(task).forEach((interna) => {
             // La diaria que se desmarcó sola al pasar el dia: ese dia sí se cerró, y lo que
             // lo prueba es su historial, no el check de la fila.
@@ -35025,7 +35039,7 @@
             internas.push(agenteLimpio(interna.title, 90));
           });
         });
-        const internasCerradas = completedTasks.reduce((suma, registro) => {
+        const internasCerradas = tablero.completadas.reduce((suma, registro) => {
           if (!registro || registro.action === "eliminada") return suma;
           return suma + Number(registro.subtasksDoneByUser?.[dia]?.[persona] || 0);
         }, 0);
@@ -35103,7 +35117,7 @@
           lineas.push("No hay nada cerrado en los últimos días: el historial no registra movimiento.");
         }
         // Y cómo arranca hoy quien lo está leyendo, para no dejar el mensaje en el pasado.
-        const mios = tasks.filter((task) => isSameSuitePerson(task[1], currentSuiteUserName()) && task[3] !== "Completado");
+        const mios = tablero.tareas.filter((task) => isSameSuitePerson(task[1], currentSuiteUserName()) && task[3] !== "Completado");
         const vencidos = mios.filter((task) => {
           const fin = taskDateInputValue(task[2]);
           return fin && fin < hoy;
@@ -35136,7 +35150,7 @@
           });
         });
         // Y lo que sigue abierto pero se trabajó ese día.
-        tasks.forEach((task, indice) => {
+        tablero.tareas.forEach((task, indice) => {
           const id = taskId(task, indice);
           const porPersona = taskTimer.dailyById?.[id]?.[dia] || {};
           const activo = activeTimerEntry(id);
@@ -35166,7 +35180,7 @@
       function agenteCierrePromedioMes(dia) {
         const mes = window.LRControl.mesDeDia(dia);
         const personas = agenteResumenPersonas().map((nombre) => suitePersonKey(nombre));
-        const tiempos = completedTasks
+        const tiempos = tablero.completadas
           .filter(
             (registro) =>
               registro &&

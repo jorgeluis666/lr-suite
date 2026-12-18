@@ -18,6 +18,7 @@ process.env.TZ = 'America/Lima';
 import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {ponerTablero} from './tablero-de-prueba.mjs';
 import '../../src/modules/lista-pendientes/control.js';
 
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
@@ -159,6 +160,8 @@ function tablero(tareas, {usuario = 'Jorge Luis', bloqueado = false} = {}) {
     saveTaskState: (motivo) => contexto.guardados.push(motivo?.reason || '')
   };
   vm.createContext(contexto);
+
+  ponerTablero(contexto);
   vm.runInContext(
     [
       constante('SUBTASK_CHECKLIST_LIMIT'),

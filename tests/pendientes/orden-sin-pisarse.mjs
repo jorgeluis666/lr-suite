@@ -9,6 +9,7 @@
 import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {ponerTablero} from './tablero-de-prueba.mjs';
 
 // Se leen también las piezas de Pendientes que ya salieron a su propia carpeta, para que la
 // extracción por nombre las encuentre allí. Ver MODULARIDAD.md.
@@ -47,6 +48,8 @@ const tarea = (id, orden) => {
 function montar(tareas) {
   const contexto = {Array, Number, TASK_MANUAL_ORDER_INDEX: ORDEN, tasks: tareas};
   vm.createContext(contexto);
+
+  ponerTablero(contexto);
   vm.runInContext(
     [extraer('hasManualOrder'), extraer('taskManualOrder'), extraer('reordenarSoloLaMovida')].join('\n'),
     contexto

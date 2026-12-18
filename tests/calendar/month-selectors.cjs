@@ -25,7 +25,7 @@ for(const n of names)assert.ok(found.has(n),n);
 function fixedDate(instant){return class extends Date{constructor(...args){super(...(args.length?args:[instant]));}static now(){return new Date(instant).getTime();}};}
 for(const instant of ['2026-12-31T23:59:59-05:00','2027-01-01T00:00:00-05:00','2027-01-15T12:00:00-05:00']){
  const expected=instant.slice(0,7),state={taskMonth:expected,quoteMonth:expected,quoteShowAll:false};
- const c=vm.createContext({Date:fixedDate(instant),state,tasks:[],completedTasks:[],quotes:[],SUITE_MONTH_FLOOR:'2026-01',SHEET_MONTH_NAMES:['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'],SHEET_MONTH_SHORT:['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']});
+ const c=vm.createContext({tablero:{get tareas(){return c.tasks;},set tareas(v){c.tasks=v;},get completadas(){return c.completedTasks;},set completadas(v){c.completedTasks=v;}},Date:fixedDate(instant),state,tasks:[],completedTasks:[],quotes:[],SUITE_MONTH_FLOOR:'2026-01',SHEET_MONTH_NAMES:['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'],SHEET_MONTH_SHORT:['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']});
  vm.runInContext([...found.values()].join('\n'),c);
  ok(c.taskMonthOptions().some(m=>m[0]===expected),'Pendientes: mes actual disponible');
  ok(c.taskMonthOptions().some(m=>m[0]==='2027-01'),'Pendientes: enero disponible desde diciembre');

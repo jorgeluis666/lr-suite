@@ -15,6 +15,7 @@ process.env.TZ = 'America/Lima';
 import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {ponerTablero} from './tablero-de-prueba.mjs';
 import '../../src/modules/lista-pendientes/control.js';
 
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
@@ -153,6 +154,8 @@ const contexto = {
   }
 };
 vm.createContext(contexto);
+
+ponerTablero(contexto);
 vm.runInContext(
   [
     constante('AGENTE_RESUMEN_CLAVE'), constante('AGENTE_CIERRE_MINUTOS'),
@@ -353,6 +356,8 @@ const dock = {
   document: {getElementById: () => ({classList: {toggle: () => {}}, hidden: false, title: '', setAttribute: () => {}})}
 };
 vm.createContext(dock);
+
+ponerTablero(dock);
 vm.runInContext([extraer('agenteEstado'), extraer('agenteAvisoPendiente'), extraer('agenteSincronizarDock')].join('\n'), dock);
 dock.agente = dock.agenteEstado('tasks');
 // Estando en otro módulo, el aviso entró sin que nadie lo viera (es lo que hace agenteAvisar).

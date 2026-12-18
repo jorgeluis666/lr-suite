@@ -7,6 +7,7 @@
 import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {ponerTablero} from './tablero-de-prueba.mjs';
 
 // Se leen también las piezas de Pendientes que ya salieron a su propia carpeta, para que la
 // extracción por nombre las encuentre allí. Ver MODULARIDAD.md.
@@ -66,6 +67,8 @@ const contexto = {
   publishPresenceSync: (e) => publicados.push(e)
 };
 vm.createContext(contexto);
+
+ponerTablero(contexto);
 // La firma vive fuera de la función, en el mismo ámbito; se trae tal cual del archivo.
 const declaracionFirma = (html.match(/^\s*let ultimaFirmaPresencia = "";$/m) || [])[0];
 assert.ok(declaracionFirma, 'no se encontró la variable que recuerda la última firma');

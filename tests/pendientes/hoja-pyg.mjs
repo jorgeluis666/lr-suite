@@ -9,6 +9,7 @@
 import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {ponerTablero} from './tablero-de-prueba.mjs';
 
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
   // El núcleo salió del index.html a src/core/; extraer() y constante() lo buscan ahí también,
@@ -47,6 +48,8 @@ const contexto = {
   SHEET_MONTH_SHORT: constante('SHEET_MONTH_SHORT')
 };
 vm.createContext(contexto);
+
+ponerTablero(contexto);
 // Las fuentes de inversión (Nexus, conversiones de Google) viven en su propio módulo desde que
 // P&G mezcla la hoja con los informes de Nexus: sin él, buildFinancialModel no corre.
 vm.runInContext(

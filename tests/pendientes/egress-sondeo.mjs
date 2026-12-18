@@ -10,6 +10,7 @@
 import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {ponerTablero} from './tablero-de-prueba.mjs';
 
 // Se leen también las piezas de Pendientes que ya salieron a su propia carpeta, para que la
 // extracción por nombre las encuentre allí. Ver MODULARIDAD.md.
@@ -85,6 +86,8 @@ const contexto = {
   }
 };
 vm.createContext(contexto);
+
+ponerTablero(contexto);
 vm.runInContext(codigo, contexto);
 const validate = contexto.validateSharedPendingState;
 
@@ -131,7 +134,7 @@ for (const codigoError of ['23505', 'PGRST205', '42P01']) {
 // Lo que sí tiene que seguir pasando antes de llamar aquí: el merge local y el guardado normal,
 // que es lo que de verdad sube el registro y la lápida.
 const cierre = html.slice(html.indexOf('taskTombstones()[id] = {'), html.indexOf('void archiveCompletedTask('));
-assert.match(cierre, /completedTasks = mergeCompletedTaskHistory\(completedTasks, \[completedRecord\]\)/);
+assert.match(cierre, /tablero\.completadas = mergeCompletedTaskHistory\(tablero\.completadas, \[completedRecord\]\)/);
 assert.match(cierre, /saveTaskState\(\{ reason: action \}\)/);
 
 console.log('PASS sondeo y archivado: en otro módulo un minuto de temporizador es una consulta en vez de doce, dentro de Pendientes siguen siendo doce, con la pestaña oculta ninguna, y cerrar una tarea cuesta un viaje a Supabase en vez de tres.');
