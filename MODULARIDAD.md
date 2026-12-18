@@ -839,7 +839,7 @@ esto no podía salir, por el tercer corte. Agrupar el estado primero y extraer d
 ya van dos veces: `tablero` abrió el cerebro del agente, `panelAgentes` abre esto.
 
 **La frontera se cortó sola**, y conviene ver dónde: fuera quedaron las trece que **cargan y
-guardan** (`agentesCargar`, `agentesEscribir`, `agentesCargarFicha`, `agentesPanelHtml`…), porque
+guardan** (`agentesCargar`, `agentesEscribir`, `agentesCargarFicha`, `agentesFichaHtml`…), porque
 llaman a `render`. Dentro quedó solo el dibujo. Nadie decidió ese reparto: salió de aplicar los tres
 cortes. Cuando la frontera aparece sola así, suele ser la buena.
 
@@ -852,6 +852,17 @@ expone 44 nombres y solo 33 cruzan la frontera.
 cortes y dice el precio de una tanda; `herramientas/sacar-modulo.cjs` mueve los cuerpos sin tocarlos.
 Vivían en scripts de sesión y **se perdieron dos veces**; este documento ya las daba por existentes.
 
-**Qué queda.** La sección de WhatsApp de la pantalla era la otra candidata grande, pero buena parte
-se fue en esta misma tanda, porque dibujar la pantalla y dibujar su WhatsApp resultaron ser lo mismo.
-Conviene volver a medir antes de elegir la siguiente.
+**Qué queda, medido sobre `776b766`.** La sección de WhatsApp ya no existe como candidata: se
+absorbió entera en esta tanda, porque dibujar la pantalla y dibujar su WhatsApp resultaron ser lo
+mismo. Lo que queda, por orden de lo que se gana:
+
+| candidato | decl | líneas | inyecta | proporción | bloquean |
+|---|---|---|---|---|---|
+| ACRM | 142 | **2.887** | 55 | 52 | **3** |
+| gasto | 77 | 1.443 | 20 | 72 | 12 |
+| clientes | 28 | 276 | 5 | 55 | 9 |
+
+El ACRM es el doble de grande que lo que acaba de salir, y lo bloquean **solo tres** `let`:
+`acrmLeadsEspera`, `acrmCotArchivoPara` y `acrmFichaAuto`. Tres líneas de trabajo para abrir 2.887.
+El gasto pide agrupar doce, y son doce que piden un objeto a gritos: `gastoDatos`, `gastoCargado`,
+`gastoCargando`, `gastoError`, `gastoMes`…
