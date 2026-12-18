@@ -32,14 +32,14 @@ Deno.serve(async req=>{
   const vistos=estadosDeEntrega(JSON.parse(body),phone);
   if(vistos.length){
    const ahora=new Date().toISOString();
-   const anotado=Promise.all(vistos.map(async e=>{
+   const anotado=Promise.all(vistos.map(async e=>{try{
     const r1=await db.from("lr_acrm_tanda_destinos").update({entregado_en:ahora}).eq("wa_message_id",e.id).is("entregado_en",null);
     if(r1.error)console.error("acrm-meta: no se pudo anotar la entrega",r1.error.message);
     if(e.estado==="read"){
      const r2=await db.from("lr_acrm_tanda_destinos").update({leido_en:ahora}).eq("wa_message_id",e.id).is("leido_en",null);
      if(r2.error)console.error("acrm-meta: no se pudo anotar la lectura",r2.error.message);
     }
-   }));
+   }catch(x){console.error("acrm-meta: no se pudo anotar el estado de entrega",String(x));}}));
    const runtime=(globalThis as any).EdgeRuntime;
    if(runtime?.waitUntil)runtime.waitUntil(anotado);
   }
