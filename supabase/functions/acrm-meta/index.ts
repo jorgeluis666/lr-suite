@@ -1,5 +1,5 @@
 import {createClient} from "npm:@supabase/supabase-js@2.105.3";
-import {fallosDeEntrega,parseEvents,validSignature} from "./payload.ts";
+import {estadosDeEntrega,fallosDeEntrega,parseEvents,validSignature} from "./payload.ts";
 Deno.serve(async req=>{
  const secret=Deno.env.get("META_APP_SECRET"),verify=Deno.env.get("WHATSAPP_VERIFY_TOKEN"),phone=Deno.env.get("WHATSAPP_PHONE_ID");
  if(!secret||!verify||!phone)return new Response("Webhook sin configurar",{status:503});
@@ -26,6 +26,24 @@ Deno.serve(async req=>{
    if(runtime?.waitUntil)runtime.waitUntil(anotado);
   }
  }catch(e){console.error("acrm-meta: estados ilegibles",String(e));}
+ // Entregado / leído del primer contacto: solo toca la fila cuyo wa_message_id coincide. Leído implica
+ // entregado, y un aviso tardío nunca borra una hora ya anotada.
+ try{
+  const vistos=estadosDeEntrega(JSON.parse(body),phone);
+  if(vistos.length){
+   const ahora=new Date().toISOString();
+   const anotado=Promise.all(vistos.map(async e=>{
+    const r1=await db.from("lr_acrm_tanda_destinos").update({entregado_en:ahora}).eq("wa_message_id",e.id).is("entregado_en",null);
+    if(r1.error)console.error("acrm-meta: no se pudo anotar la entrega",r1.error.message);
+    if(e.estado==="read"){
+     const r2=await db.from("lr_acrm_tanda_destinos").update({leido_en:ahora}).eq("wa_message_id",e.id).is("leido_en",null);
+     if(r2.error)console.error("acrm-meta: no se pudo anotar la lectura",r2.error.message);
+    }
+   }));
+   const runtime=(globalThis as any).EdgeRuntime;
+   if(runtime?.waitUntil)runtime.waitUntil(anotado);
+  }
+ }catch(e){console.error("acrm-meta: estados de entrega ilegibles",String(e));}
  // Only durable ingestion before 200; no model call or outbound message on this path.
  // If persistence fails, return 503 so Meta retries; message IDs make retries idempotent.
  const results=await Promise.all(events.map(e=>db.rpc("lr_acrm_recibir_meta",{p_evento:e}).abortSignal(AbortSignal.timeout(1800))));

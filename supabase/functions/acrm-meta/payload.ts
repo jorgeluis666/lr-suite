@@ -59,3 +59,21 @@ export function fallosDeEntrega(payload:any,phoneId:string){
  }
  return fallos.slice(0,20);
 }
+
+// Entregado y leído: solo el id del mensaje y el estado, sin teléfono. El que llama lo cruza con
+// lr_acrm_tanda_destinos.wa_message_id, así que los avisos de las conversaciones normales no hacen nada.
+export function estadosDeEntrega(payload:any,phoneId:string){
+ const estados:Array<{id:string,estado:"delivered"|"read"}>=[];
+ if(payload?.object!=="whatsapp_business_account")return estados;
+ for(const entry of payload.entry||[])for(const change of entry.changes||[]){
+  const v=change.value;
+  if(change.field!=="messages"||String(v?.metadata?.phone_number_id)!==phoneId)continue;
+  for(const s of v.statuses||[]){
+   if(s?.status!=="delivered"&&s?.status!=="read")continue;
+   const id=String(s.id||"");
+   if(!id.startsWith("wamid.")||id.length>200)continue;
+   estados.push({id,estado:s.status});
+  }
+ }
+ return estados.slice(0,50);
+}

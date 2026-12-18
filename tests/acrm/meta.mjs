@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';import {fallosDeEntrega,parseEvents,validSignature} from '../../supabase/functions/acrm-meta/payload.ts';
+import assert from 'node:assert/strict';import {estadosDeEntrega,fallosDeEntrega,parseEvents,validSignature} from '../../supabase/functions/acrm-meta/payload.ts';
 const msg={from:'51999888777',id:'wamid.test',timestamp:'1793509200',type:'text',text:{body:'Quiero cotizar'},referral:{source_type:'ad',source_id:'ad-1'}};
 const payload={object:'whatsapp_business_account',entry:[{changes:[{field:'messages',value:{metadata:{phone_number_id:'123456789'},contacts:[{wa_id:'51999888777',profile:{name:'Prueba'}}],messages:[msg]}}]}]};
 const [event]=parseEvents(payload,'123456789');assert.equal(event.anuncio_id,'ad-1');assert.equal(event.nombre,'Prueba');assert.equal(parseEvents(payload,'999').length,0);
@@ -23,4 +23,15 @@ assert.deepEqual(fallosDeEntrega(estados,'123456789'),[{codigo:131049,titulo:'Me
 assert.equal(JSON.stringify(fallosDeEntrega(estados,'123456789')).includes('51999888777'),false,'el teléfono no puede salir en lo que se anota');
 assert.equal(fallosDeEntrega(estados,'999').length,0,'solo los avisos de nuestro número');
 assert.equal(fallosDeEntrega({object:'otra'},'123456789').length,0);
+// Entregado y leído: id y estado, nada más.
+const vistos={object:'whatsapp_business_account',entry:[{changes:[{field:'messages',value:{metadata:{phone_number_id:'123456789'},statuses:[
+  {id:'wamid.a',recipient_id:'51999888777',status:'sent'},
+  {id:'wamid.b',recipient_id:'51999888777',status:'delivered'},
+  {id:'wamid.c',recipient_id:'51999888777',status:'read'},
+  {id:'otro',recipient_id:'51999888777',status:'read'},
+  {id:'wamid.d',recipient_id:'51999888777',status:'failed'}]}}]}]};
+assert.deepEqual(estadosDeEntrega(vistos,'123456789'),[{id:'wamid.b',estado:'delivered'},{id:'wamid.c',estado:'read'}]);
+assert.equal(JSON.stringify(estadosDeEntrega(vistos,'123456789')).includes('51999888777'),false,'el teléfono no sale');
+assert.equal(estadosDeEntrega(vistos,'999').length,0);
+assert.equal(estadosDeEntrega({object:'otra'},'123456789').length,0);
 console.log('PASS Meta: signed payload, tamper rejection, destination phone scoping, named contact matching, ad attribution and organic distinction.');
