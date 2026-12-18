@@ -28712,6 +28712,13 @@
         if (!agendaCargado && !agendaCargando) { agendaCalendarioConfigurar(); cargarAgendaResumen(); }
         if (agendaVista === "reglas" && !agendaConfig) cargarAgendaConfig();
 
+        // Como en WhatsApp: la conversación abre en el último mensaje y lo antiguo queda arriba.
+        // Si quien la lee ya subió, un repintado (llega un adjunto, se envía algo) no lo devuelve abajo.
+        const hiloAntes = document.querySelector(".agenda-chat-panel .agenda-mensajes");
+        const hiloPrevio = hiloAntes && hiloAntes.dataset.waHilo === String(agendaChatActivo)
+          ? { top: hiloAntes.scrollTop, alFinal: hiloAntes.scrollHeight - hiloAntes.scrollTop - hiloAntes.clientHeight < 40 }
+          : null;
+
         const contadores = agendaResumen?.contadores || {};
         const resumen = [
           `${contadores.citas_hoy ?? 0} citas hoy`,
@@ -28739,6 +28746,12 @@
                   : agendaVistaAgendaHtml()}
           </section>
         `);
+
+        const hiloNuevo = document.querySelector(".agenda-chat-panel .agenda-mensajes");
+        if (hiloNuevo) {
+          hiloNuevo.dataset.waHilo = String(agendaChatActivo);
+          hiloNuevo.scrollTop = !hiloPrevio || hiloPrevio.alFinal ? hiloNuevo.scrollHeight : hiloPrevio.top;
+        }
 
         document.querySelectorAll("[data-agenda-vista]").forEach((boton) => {
           boton.addEventListener("click", () => {
