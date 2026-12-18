@@ -20,6 +20,7 @@ amplía el check de etapas de `lr_suite_automation_components` con `asistente`, 
 | `lr_suite_agenda_citas` | Las reuniones, con diagnóstico, origen (`asistente` o `equipo`), `google_event_id` y enlace de Meet. |
 | `lr_suite_agenda_revisiones` | Por respuesta: borrador, veredicto del filtro, observaciones y lo que se envió. |
 | `lr_suite_agenda_solicitudes` | Lo que el asistente no resuelve solo: reprogramar, cancelar o una consulta para el equipo. |
+| `lr_suite_agenda_modulos_reglas` | Las reglas «Siempre / Nunca» que el equipo escribe para un módulo del bot (`reserva`, `humano`, `seguimiento`, `cierre`): una fila por regla, máximo 10 por módulo y de 3 a 300 caracteres, con el tope puesto por un trigger. Migración `20261218150000_agenda_modulos_reglas.sql`, que además añade `modulos_activos` a `lr_suite_agenda_config` (los cuatro por defecto). |
 | `lr_suite_agenda_log` | Bitácora de la función (webhook, Claude, validación, Calendar, panel). Alimenta la tira de estado del módulo y se conserva un mes. |
 
 ### La regla que evita el peor error

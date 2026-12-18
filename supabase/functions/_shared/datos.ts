@@ -46,6 +46,8 @@ export type Config = {
   seguimiento_max: number;
   modelo_conversacion?: string;
   modelo_validacion?: string;
+  // Qué módulos del prompt lleva esta cuenta. Ausente: los cuatro. Lista vacía: ninguno.
+  modulos_activos?: Modulo[];
 };
 
 export type Estandares = {
@@ -63,7 +65,21 @@ export type Estandares = {
   // Cómo abre una conversación nueva y ejemplos de cómo responder. Vacíos: no van al prompt.
   saludo: string;
   ejemplos: string;
+  // Las reglas «Siempre / Nunca» de cada módulo del bot. Viajan aquí porque todos los que leen los
+  // estándares las necesitan y así se leen en el mismo sitio. Módulo sin reglas: lista vacía.
+  modulos_reglas: ReglasModulos;
 };
+
+// Los módulos del bot de la Agenda. El orden es el de aparición en el prompt.
+export const MODULOS = ["reserva", "humano", "seguimiento", "cierre"] as const;
+export type Modulo = typeof MODULOS[number];
+export const REGLAS_POR_MODULO = 10;
+
+export type ReglasModulos = Record<Modulo, { siempre: string[]; nunca: string[] }>;
+
+export function sinReglas(): ReglasModulos {
+  return Object.fromEntries(MODULOS.map((m) => [m, { siempre: [], nunca: [] }])) as ReglasModulos;
+}
 
 export type Conocimiento = {
   tipo: string;
@@ -136,6 +152,7 @@ export async function leerConfig(cliente: Cliente): Promise<Config> {
     // falta más criterio. Si la fila no trae nada, mandan estos.
     modelo_conversacion: fila.modelo_conversacion || "claude-haiku-5-5",
     modelo_validacion: fila.modelo_validacion || "claude-haiku-5-5",
+    modulos_activos: modulosActivos(fila),
   };
 }
 
@@ -161,7 +178,38 @@ export async function leerEstandares(cliente: Cliente): Promise<Estandares> {
     mensaje_traspaso: String(fila.mensaje_traspaso || "").trim(),
     saludo: String(fila.saludo || "").trim(),
     ejemplos: String(fila.ejemplos || "").trim(),
+    modulos_reglas: await leerReglasModulos(cliente),
   };
+}
+
+// Las reglas por módulo de esta cuenta. Si la tabla aún no existe (la migración no se ha aplicado) o
+// la lectura falla, el bot sigue con lo que tenía: sin reglas de módulo, igual que antes. Una regla
+// que no se pudo leer no debe tumbar una respuesta a un cliente.
+export async function leerReglasModulos(cliente: Cliente): Promise<ReglasModulos> {
+  const reglas = sinReglas();
+  const { data, error } = await db()
+    .from("lr_suite_agenda_modulos_reglas")
+    .select("modulo, tipo, texto")
+    .eq("tenant_id", cliente.tenantId)
+    .order("orden", { ascending: true })
+    .order("creado_at", { ascending: true });
+  if (error) return reglas;
+  for (const fila of data ?? []) {
+    const modulo = String(fila.modulo) as Modulo;
+    const texto = String(fila.texto ?? "").trim();
+    if (!(MODULOS as readonly string[]).includes(modulo) || !texto) continue;
+    const destino = fila.tipo === "siempre" ? reglas[modulo].siempre : fila.tipo === "nunca" ? reglas[modulo].nunca : null;
+    if (destino && destino.length < REGLAS_POR_MODULO) destino.push(texto);
+  }
+  return reglas;
+}
+
+// Qué módulos lleva esta cuenta. Sin la columna (migración sin aplicar) o con un valor roto: los
+// cuatro. Una lista vacía sí se respeta: es quien apagó los cuatro.
+export function modulosActivos(config: { modulos_activos?: unknown }): Modulo[] {
+  const v = config.modulos_activos;
+  if (!Array.isArray(v)) return [...MODULOS];
+  return MODULOS.filter((m) => v.includes(m));
 }
 
 export async function leerConocimiento(cliente: Cliente): Promise<Conocimiento[]> {
