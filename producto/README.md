@@ -24,6 +24,8 @@ devuelve `false` para que una instalación a medias quede cerrada y no abierta.
   token de WhatsApp de cada cliente.
 - `BBDD/50-modulos.sql` — las reglas «Siempre / Nunca» por módulo del agente y el interruptor por módulo.
   Va en `lr_suite_agenda_config`, no en `lr_agente_tenants`, que el cliente no puede escribir.
+- `BBDD/60-temas.sql` — los temas propios: reglas «Siempre / Nunca» que solo se activan cuando el cliente escribe
+  ciertas palabras (hasta 5 por cuenta, con su tope puesto por un trigger).
 - `BBDD/99-comprobar.sql` — revienta si la instalación quedó a medias. No es opcional: el editor
   SQL de Supabase ejecuta solo lo seleccionado y contesta «Success» igual.
 

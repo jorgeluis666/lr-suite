@@ -49,7 +49,8 @@ const PASOS = [
   ['Paso 8', '30-planes.sql', null],
   ['Paso 9', '40-motor.sql', null],
   ['Paso 10', '50-modulos.sql', null],
-  ['Paso 11', '99-comprobar.sql', null],
+  ['Paso 11', '60-temas.sql', null],
+  ['Paso 12', '99-comprobar.sql', null],
 ];
 
 export function armar() {
