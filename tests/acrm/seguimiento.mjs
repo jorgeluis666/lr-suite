@@ -39,7 +39,7 @@ const c = vm.createContext({
   saveQuoteInvestment: (...args) => { saved = args; },
   refrescarCotizaciones: async () => { refreshed++; return refreshOK; },
   ensureQuotesLoaded: () => {}, getSuiteAccessSession: () => null, currentSuiteUserName: () => 'Jorge Luis',
-  icons: {}, ACRM_ICONOS: {}, ACRM_LEADS_FILTROS: [['todos','Todos'], ['nuevo','Sin tocar'], ['contactado','Contactados'], ['respondio','Respondieron'], ['cotizados','Con cotización'], ['ganado','Ganados']],
+  icons: {}, ACRM_ICONOS: {}, ACRM_LEADS_FILTROS: [['todos','Todos'], ['nuevo','Sin tocar'], ['contactado','Contactados'], ['respondio','Respondieron'], ['cotizados','Seguimiento de Cotizaciones'], ['ganado','Ganados'], ['perdido','Perdidos']],
   acrmLeadsCargar: () => { leadsCargados += 1; }, acrmPlantillasCargar: () => {},
   exportQuotesXls: () => {},
   // El panel de la conversación de WhatsApp vive en su propio trozo del index.html; acá solo

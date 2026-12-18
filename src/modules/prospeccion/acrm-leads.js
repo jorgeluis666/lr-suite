@@ -187,7 +187,7 @@ async function resumen(client){
 // pulsa, con el Origen y el buscador que estén puestos. Son conteos sin filas (head), uno por
 // filtro, así que cuestan lo mismo con cuatro mil leads que con cuarenta y no bajan ninguna fila
 // que nadie va a mirar. 'todos' va primero porque es el botón que está puesto al entrar.
-const FILTROS_CONTEO=['todos','nuevo','contactado','respondio','cotizados','ganado'];
+const FILTROS_CONTEO=['todos','nuevo','contactado','respondio','cotizados','ganado','perdido'];
 async function conteos(client,{canal:origen='',busqueda=''}={}){
  const {canal,sub}=partirCanal(origen);
  const texto=String(busqueda||'').trim().replace(/[\\%_]/g,m=>'\\'+m);

@@ -22,10 +22,12 @@ const inicio = html.indexOf('<div class="acrm-leads-filtros">');
 const fin = html.indexOf('<div id="acrmTablaLeads">', inicio);
 assert.ok(inicio > 0 && fin > inicio, 'no se encontró la barra de filtros de la Tabla Maestra');
 const FILTROS = [['todos', 'Todos'], ['nuevo', 'Sin tocar'], ['contactado', 'Contactados'],
-  ['respondio', 'Respondieron'], ['cotizados', 'Con cotización'], ['ganado', 'Ganados']];
+  ['respondio', 'Respondieron'], ['cotizados', 'Seguimiento de Cotizaciones'], ['ganado', 'Ganados'], ['perdido', 'Perdidos']];
+// «Seguimiento de Cotizaciones» no es un filtro de leads: su cifra son las cotizaciones vivas (más abajo).
+const CONTADOS = FILTROS.filter(([id]) => id !== 'cotizados');
 const acrmLeads = {filtro: 'todos', canal: '', busqueda: '', total: 0, conteos: null, conteosClave: ''};
 const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
-const barra = vm.runInNewContext('`' + html.slice(inicio, fin) + '`', {ACRM_LEADS_FILTROS: FILTROS, acrmLeads, escapeHtml});
+const barra = vm.runInNewContext('`' + html.slice(inicio, fin) + '`', {ACRM_LEADS_FILTROS: FILTROS, acrmLeads, escapeHtml, acrmSeguimiento: {abierto: false}});
 
 const dom = new JSDOM(`<section class="acrm-leads">${barra}</section>`, {url: 'https://example.test'});
 const d = dom.window.document;
@@ -44,16 +46,16 @@ const pildora = (filtro) => d.querySelector(`[data-lead-filtro-n="${filtro}"]`);
 const texto = (filtro) => (pildora(filtro).hidden ? null : pildora(filtro).textContent);
 
 // Cada filtro de la barra tiene su marca, y ninguna muestra nada hasta que haya conteos.
-assert.deepEqual(FILTROS.map(([id]) => Boolean(pildora(id))), FILTROS.map(() => true), 'cada filtro tiene dónde poner su número');
+assert.deepEqual(CONTADOS.map(([id]) => Boolean(pildora(id))), CONTADOS.map(() => true), 'cada filtro tiene dónde poner su número');
 pintar();
-assert.deepEqual(FILTROS.map(([id]) => texto(id)), FILTROS.map(() => null), 'sin conteos, los botones se quedan como antes');
+assert.deepEqual(CONTADOS.map(([id]) => texto(id)), CONTADOS.map(() => null), 'sin conteos, los botones se quedan como antes');
 assert.equal(d.getElementById('acrmSeguimientoN').hidden, true, 'y el de cotizaciones tampoco inventa un cero');
 
 // Con los conteos puestos, cada botón lleva el suyo.
-acrmLeads.conteos = {todos: 4433, nuevo: 4100, contactado: 220, respondio: 85, cotizados: 28, ganado: 9};
+acrmLeads.conteos = {todos: 4433, nuevo: 4100, contactado: 220, respondio: 85, cotizados: 28, ganado: 9, perdido: 3};
 pintar();
 const comoLaPantalla = (n) => vm.runInContext('fmtNumber', c)(n);
-assert.deepEqual(FILTROS.map(([id]) => texto(id)), [4433, 4100, 220, 85, 28, 9].map(comoLaPantalla),
+assert.deepEqual(CONTADOS.map(([id]) => texto(id)), [4433, 4100, 220, 85, 9, 3].map(comoLaPantalla),
   'el número de cada botón es el de su propio filtro, con el separador de miles de la suite');
 assert.equal(texto('todos'), '4,433', 'y los miles se separan, que son cuatro mil leads');
 assert.ok(d.querySelector('[data-lead-filtro="nuevo"]').textContent.startsWith('Sin tocar'), 'el nombre del filtro sigue delante de la cifra');
@@ -65,7 +67,7 @@ assert.equal(texto('ganado'), null, 'lo que no vino no se dibuja');
 assert.equal(texto('todos'), comoLaPantalla(4433));
 acrmLeads.conteos = null;
 pintar();
-assert.deepEqual(FILTROS.map(([id]) => texto(id)), FILTROS.map(() => null), 'si el conteo falla, los botones vuelven a su nombre a secas');
+assert.deepEqual(CONTADOS.map(([id]) => texto(id)), CONTADOS.map(() => null), 'si el conteo falla, los botones vuelven a su nombre a secas');
 
 // «Seguimiento de Cotizaciones» cuenta las cotizaciones vivas, que es con lo que abre ese panel, y
 // solo cuando ya están cargadas: la cifra no justifica bajar la hoja entera.

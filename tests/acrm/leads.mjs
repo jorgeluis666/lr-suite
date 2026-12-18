@@ -136,14 +136,14 @@ assert.ok(pedidos.every((p) => op(p, 'select')[0][2]?.head), 'los conteos no baj
 // El número que lleva cada filtro de la tabla: uno por botón, sin bajar filas, y con el Origen y el
 // buscador puestos, para que la cifra sea exactamente lo que trae ese filtro si se pulsa.
 pedidos.length = 0;
-const porFiltro = {todos: 4087, nuevo: 3900, contactado: 120, respondio: 40, cotizados: 27, ganado: 9};
+const porFiltro = {todos: 4087, nuevo: 3900, contactado: 120, respondio: 40, cotizados: 27, ganado: 9, perdido: 4};
 const cuentas = lector({lr_acrm_embudo: (p) => {
   const etapa = op(p, 'eq').find((o) => o[1] === 'etapa')?.[2];
   const cotizados = op(p, 'in').some((o) => o[1] === 'etapa');
   return {count: porFiltro[cotizados ? 'cotizados' : etapa || 'todos'], error: null};
 }});
 assert.deepEqual(plano(await api.conteos(cuentas, {canal: 'linkedin', busqueda: '50%_off'})), porFiltro);
-assert.equal(pedidos.length, 6, 'un conteo por filtro y ninguno más');
+assert.equal(pedidos.length, 7, 'un conteo por filtro y ninguno más');
 assert.ok(pedidos.every((p) => op(p, 'select')[0][2]?.head), 'los números de los filtros tampoco bajan filas');
 assert.ok(pedidos.every((p) => String(op(p, 'select')[0][1]).includes('lr_acrm_capturas!inner')), 'con Origen o búsqueda el conteo pasa por la captura');
 assert.deepEqual(plano(op(pedidos[0], 'eq')[0]), ['eq', 'lr_acrm_capturas.canal', 'linkedin'], 'el Origen puesto cuenta solo ese canal');

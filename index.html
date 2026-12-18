@@ -28982,8 +28982,11 @@
         ["nuevo", "Sin tocar"],
         ["contactado", "Contactados"],
         ["respondio", "Respondieron"],
-        ["cotizados", "Con cotización"],
-        ["ganado", "Ganados"]
+        // «cotizados» ya no es una tabla de leads: su botón abre el Seguimiento de Cotizaciones.
+        ["cotizados", "Seguimiento de Cotizaciones"],
+        ["ganado", "Ganados"],
+        // Los leads cuya cotización se marcó como perdida en el Seguimiento (etapa «perdido»).
+        ["perdido", "Perdidos"]
       ];
 
       function acrmLeadCotizacion(lead) {
@@ -29137,8 +29140,10 @@
         const enHistoria = acrmLeads.mensajesAbierto;
         document.getElementById("acrmTablaLeads").hidden = abierto || enHistoria;
         document.getElementById("acrmSeguimiento").hidden = !abierto || enHistoria;
-        document.getElementById("acrmSeguimientoAbrir").setAttribute("aria-expanded", String(abierto));
-        document.getElementById("acrmSeguimientoAbrir").setAttribute("aria-pressed", String(abierto));
+        const botonSeguimiento = document.getElementById("acrmSeguimientoAbrir");
+        botonSeguimiento.setAttribute("aria-expanded", String(abierto));
+        botonSeguimiento.setAttribute("aria-pressed", String(abierto));
+        botonSeguimiento.classList.toggle("active", abierto);
         document.querySelectorAll("[data-lead-filtro]").forEach((boton) => {
           boton.classList.toggle("active", !abierto && boton.dataset.leadFiltro === acrmLeads.filtro);
         });
@@ -29645,7 +29650,7 @@
             try {
               await api.marcarPerdida(client, q.id, motivo.value, detalle.value);
               cerrar(true);
-              avisoCotizaciones(`${q.cliente || "La cotización"} quedó como perdida: ${api.textoMotivo(motivo.value)}. La encuentras en «Perdidas».`);
+              avisoCotizaciones(`${q.cliente || "La cotización"} quedó como perdida: ${api.textoMotivo(motivo.value)}. La encuentras en «Perdidos».`);
               // Las cotizaciones y también los leads: la etapa pasa a «perdido» y se retira la acción pendiente.
               void refrescarCotizaciones();
               void acrmLeadsCargar({ conResumen: true });
@@ -32632,8 +32637,10 @@
               </div>
               <div class="acrm-leads-filtros">
                 <div class="acrm-vistas"><div class="segmented" role="group" aria-label="Filtrar por etapa">${ACRM_LEADS_FILTROS.map(
-                  ([id, texto]) => `<button type="button" class="${acrmLeads.filtro === id ? "active" : ""}" data-lead-filtro="${id}">${texto}<span class="acrm-filtro-n" data-lead-filtro-n="${id}" hidden></span></button>`
-                ).join("")}</div><button class="btn acrm-seguimiento-boton" type="button" id="acrmSeguimientoAbrir" aria-controls="acrmSeguimiento" aria-expanded="false" aria-pressed="false">Seguimiento de Cotizaciones<span class="acrm-filtro-n" id="acrmSeguimientoN" hidden></span></button></div>
+                  ([id, texto]) => id === "cotizados"
+                    ? `<button type="button" class="${acrmSeguimiento.abierto ? "active" : ""}" id="acrmSeguimientoAbrir" aria-controls="acrmSeguimiento" aria-expanded="false" aria-pressed="false">${texto}<span class="acrm-filtro-n" id="acrmSeguimientoN" hidden></span></button>`
+                    : `<button type="button" class="${acrmLeads.filtro === id ? "active" : ""}" data-lead-filtro="${id}">${texto}<span class="acrm-filtro-n" data-lead-filtro-n="${id}" hidden></span></button>`
+                ).join("")}</div></div>
                 <label class="control">Origen <select id="acrmLeadsCanal"><option value="">Todos</option><option value="linkedin" ${acrmLeads.canal === "linkedin" ? "selected" : ""}>LinkedIn</option><option value="meta_whatsapp" ${acrmLeads.canal === "meta_whatsapp" ? "selected" : ""}>Meta Ads / WhatsApp</option><option value="ads_library" ${acrmLeads.canal === "ads_library" ? "selected" : ""}>Ads Library</option><option value="nexus_demo" ${acrmLeads.canal === "nexus_demo" ? "selected" : ""}>Demo de la agencia</option><option value="nexus_auditoria" ${acrmLeads.canal === "nexus_auditoria" ? "selected" : ""}>Auditoría Google Ads</option><option value="nexus_powerkpi" ${acrmLeads.canal === "nexus_powerkpi" ? "selected" : ""}>PowerKpi</option><option value="nexus_powerkpi:demo" ${acrmLeads.canal === "nexus_powerkpi:demo" ? "selected" : ""}>PowerKpi · Demo</option><option value="nexus_powerkpi:tablero" ${acrmLeads.canal === "nexus_powerkpi:tablero" ? "selected" : ""}>PowerKpi · Tablero</option><option value="directo" ${acrmLeads.canal === "directo" ? "selected" : ""}>Directo</option></select></label>
               </div>
               </div>
