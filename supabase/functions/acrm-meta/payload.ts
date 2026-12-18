@@ -38,3 +38,24 @@ export function parseEvents(payload:any,phoneId:string){
  if(events.length>100)throw Error("Demasiados eventos");
  return events;
 }
+
+// Lo que Meta cuenta DESPUÉS de aceptar un envío. La API contesta 200 con un id aunque luego no
+// entregue —número sin WhatsApp, límite de mensajes de marketing, usuario que bloqueó—, y ese motivo
+// solo viaja aquí, en `statuses`. Se anotan solo los fallos y solo el código y el título del error:
+// ni teléfono ni id de mensaje, porque lo que sale en la bitácora no debe permitir identificar a nadie.
+export function fallosDeEntrega(payload:any,phoneId:string){
+ const fallos:Array<{codigo:number|null,titulo:string}>=[];
+ if(payload?.object!=="whatsapp_business_account")return fallos;
+ for(const entry of payload.entry||[])for(const change of entry.changes||[]){
+  const v=change.value;
+  if(change.field!=="messages"||String(v?.metadata?.phone_number_id)!==phoneId)continue;
+  for(const s of v.statuses||[]){
+   if(s?.status!=="failed")continue;
+   for(const e of (Array.isArray(s.errors)&&s.errors.length?s.errors:[{}])){
+    fallos.push({codigo:Number.isFinite(Number(e?.code))?Number(e.code):null,
+     titulo:String(e?.title||e?.message||"sin detalle").slice(0,200)});
+   }
+  }
+ }
+ return fallos.slice(0,20);
+}

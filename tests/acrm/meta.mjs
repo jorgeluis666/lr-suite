@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';import {parseEvents,validSignature} from '../../supabase/functions/acrm-meta/payload.ts';
+import assert from 'node:assert/strict';import {fallosDeEntrega,parseEvents,validSignature} from '../../supabase/functions/acrm-meta/payload.ts';
 const msg={from:'51999888777',id:'wamid.test',timestamp:'1793509200',type:'text',text:{body:'Quiero cotizar'},referral:{source_type:'ad',source_id:'ad-1'}};
 const payload={object:'whatsapp_business_account',entry:[{changes:[{field:'messages',value:{metadata:{phone_number_id:'123456789'},contacts:[{wa_id:'51999888777',profile:{name:'Prueba'}}],messages:[msg]}}]}]};
 const [event]=parseEvents(payload,'123456789');assert.equal(event.anuncio_id,'ad-1');assert.equal(event.nombre,'Prueba');assert.equal(parseEvents(payload,'999').length,0);
@@ -15,4 +15,12 @@ assert.equal(sinReferral.anuncio_id,null);
 assert.equal(sinReferral.referral,null,'quien escribe por su cuenta no trae referral: null, no un objeto vacío');
 const body=JSON.stringify(payload),secret='test-only';const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);const bytes=new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(body)));const signature='sha256='+Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
 assert.equal(await validSignature(body,signature,secret),true);assert.equal(await validSignature(body+'x',signature,secret),false);assert.equal(await validSignature(body,null,secret),false);
+// Fallos de entrega: solo código y título, sin teléfono ni id de mensaje.
+const estados={object:'whatsapp_business_account',entry:[{changes:[{field:'messages',value:{metadata:{phone_number_id:'123456789'},statuses:[
+  {id:'wamid.x',recipient_id:'51999888777',status:'delivered'},
+  {id:'wamid.y',recipient_id:'51999888777',status:'failed',errors:[{code:131049,title:'Message undeliverable',message:'texto largo'}]}]}}]}]};
+assert.deepEqual(fallosDeEntrega(estados,'123456789'),[{codigo:131049,titulo:'Message undeliverable'}]);
+assert.equal(JSON.stringify(fallosDeEntrega(estados,'123456789')).includes('51999888777'),false,'el teléfono no puede salir en lo que se anota');
+assert.equal(fallosDeEntrega(estados,'999').length,0,'solo los avisos de nuestro número');
+assert.equal(fallosDeEntrega({object:'otra'},'123456789').length,0);
 console.log('PASS Meta: signed payload, tamper rejection, destination phone scoping, named contact matching, ad attribution and organic distinction.');

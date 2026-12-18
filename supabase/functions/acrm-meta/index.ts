@@ -1,5 +1,5 @@
 import {createClient} from "npm:@supabase/supabase-js@2.105.3";
-import {parseEvents,validSignature} from "./payload.ts";
+import {fallosDeEntrega,parseEvents,validSignature} from "./payload.ts";
 Deno.serve(async req=>{
  const secret=Deno.env.get("META_APP_SECRET"),verify=Deno.env.get("WHATSAPP_VERIFY_TOKEN"),phone=Deno.env.get("WHATSAPP_PHONE_ID");
  if(!secret||!verify||!phone)return new Response("Webhook sin configurar",{status:503});
@@ -15,6 +15,17 @@ Deno.serve(async req=>{
  let events;
  try{events=parseEvents(JSON.parse(body),phone);}catch{return new Response("Payload inválido",{status:400});}
  const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false}});
+ // Avisos de estado: si Meta dice que un envío no se entregó, queda en la bitácora con el motivo.
+ // Nunca puede tumbar la recepción de mensajes, así que va aparte y sin esperar.
+ try{
+  const fallos=fallosDeEntrega(JSON.parse(body),phone);
+  if(fallos.length){
+   const anotado=db.from("lr_suite_agenda_log").insert(fallos.map(f=>({nivel:"error",origen:"webhook",evento:"whatsapp no entregó un mensaje",wa_id:null,detalle:f})))
+    .then(r=>{if(r.error)console.error("acrm-meta: no se pudo anotar el fallo de entrega",r.error.message);});
+   const runtime=(globalThis as any).EdgeRuntime;
+   if(runtime?.waitUntil)runtime.waitUntil(anotado);
+  }
+ }catch(e){console.error("acrm-meta: estados ilegibles",String(e));}
  // Only durable ingestion before 200; no model call or outbound message on this path.
  // If persistence fails, return 503 so Meta retries; message IDs make retries idempotent.
  const results=await Promise.all(events.map(e=>db.rpc("lr_acrm_recibir_meta",{p_evento:e}).abortSignal(AbortSignal.timeout(1800))));
