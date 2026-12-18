@@ -22,6 +22,11 @@ begin
   if to_regprocedure('public.is_lr_suite_pending_user()') is not null then
     v_faltan := v_faltan || 'QUITAR is_lr_suite_pending_user(), que es el portero de la herramienta interna';
   end if;
+  -- Los permisos por módulo de la Suite también se instalan provisionales y también se quitan.
+  if to_regprocedure('public.lr_suite_tiene_modulo(text)') is not null
+     or to_regprocedure('public.lr_suite_tiene_modulo(text[])') is not null then
+    v_faltan := v_faltan || 'QUITAR lr_suite_tiene_modulo(), la llave de módulos de la herramienta interna';
+  end if;
 
   -- 3. Las tablas.
   foreach v_tabla in array array[

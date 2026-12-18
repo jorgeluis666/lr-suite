@@ -32,7 +32,9 @@ await db.exec(`CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_ro
 CREATE SCHEMA auth;CREATE TABLE auth.users(id uuid PRIMARY KEY, email text, email_confirmed_at timestamptz);
 INSERT INTO auth.users VALUES('${ANA}','ana@clinicasur.pe',now()),('${BRUNO}','bruno@repuestosnorte.pe',now());
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
-CREATE FUNCTION public.is_lr_suite_pending_user() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT false $$;`);
+CREATE FUNCTION public.is_lr_suite_pending_user() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT false $$;
+CREATE FUNCTION public.lr_suite_tiene_modulo(p text) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;
+CREATE FUNCTION public.lr_suite_tiene_modulo(p text[]) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;`);
 // Ese `false` no es un detalle: es el portero provisional que describe producto/BBDD/INSTALAR.md,
 // el que vive solo durante la instalación. Devuelve false para que una instalación que se corte a
 // mitad deje la base CERRADA y no abierta. La prueba lo monta igual que el documento manda, porque
@@ -56,7 +58,9 @@ await assert.rejects(
 // rollback, todo lo que viene después falla con 25P02 y parecería que el portero está roto.
 await db.exec(`rollback;`);
 
-await db.exec(`DROP FUNCTION public.is_lr_suite_pending_user() CASCADE;`);
+await db.exec(`DROP FUNCTION public.lr_suite_tiene_modulo(text) CASCADE;
+DROP FUNCTION public.lr_suite_tiene_modulo(text[]) CASCADE;
+DROP FUNCTION public.is_lr_suite_pending_user() CASCADE;`);
 await db.exec(portero);
 await db.exec(readFileSync(aqui('../../producto/BBDD/10-politicas.sql'), 'utf8'));
 await db.exec(readFileSync(aqui('../../producto/BBDD/20-cuentas.sql'), 'utf8'));

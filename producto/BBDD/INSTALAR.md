@@ -43,7 +43,15 @@ Cada paso es un archivo entero. Ejecútalos **completos**, uno a uno.
 ```sql
 create function public.is_lr_suite_pending_user() returns boolean
   language sql stable as $$ select false $$;
+create function public.lr_suite_tiene_modulo(p_modulo text) returns boolean
+  language sql stable as $$ select false $$;
+create function public.lr_suite_tiene_modulo(p_modulos text[]) returns boolean
+  language sql stable as $$ select false $$;
 ```
+
+Son tres, no una: desde los permisos por módulo, `agenda.sql` exige también las dos
+`lr_suite_tiene_modulo` (las del `perfiles.sql` de usuarios-claves, que aquí tampoco deben existir).
+Todas devuelven `false` por la misma razón.
 
 **2. `src/modules/agenda/BBDD/agenda.sql`** (del repositorio de LR Suite) — crea las nueve tablas de
 la agenda y sus funciones.
@@ -51,9 +59,11 @@ la agenda y sus funciones.
 **3. `supabase/migrations/20261209093000_agente_multicliente.sql`** — añade `tenant_id`, la clave
 compuesta `(tenant_id, wa_id)` y las tres tablas de cuentas.
 
-**4. Quitar el provisional.** A partir de aquí ya no debe existir en este proyecto:
+**4. Quitar los provisionales.** A partir de aquí ya no deben existir en este proyecto:
 
 ```sql
+drop function public.lr_suite_tiene_modulo(text) cascade;
+drop function public.lr_suite_tiene_modulo(text[]) cascade;
 drop function public.is_lr_suite_pending_user() cascade;
 ```
 

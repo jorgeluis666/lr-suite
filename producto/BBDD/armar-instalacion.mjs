@@ -17,16 +17,24 @@ const RAIZ = '../../';
 // El portero provisional devuelve false, no true: si la instalación se corta a mitad, la base queda
 // CERRADA y no abierta. El razonamiento largo está en INSTALAR.md.
 const PROVISIONAL = `-- ── Paso 1: el portero provisional ─────────────────────────────────────────
--- Vive solo durante esta instalación. \`agenda.sql\` se niega a instalarse sin él (su línea 290) y
--- la migración del multicliente lo usa en sus políticas. Devuelve false para que una instalación a
--- medias deje la base cerrada: no funciona nada, que es el fallo correcto.
+-- Viven solo durante esta instalación. \`agenda.sql\` se niega a instalarse sin las tres llaves de
+-- LR Suite (is_lr_suite_pending_user y las dos lr_suite_tiene_modulo, que añadieron los permisos
+-- por módulo) y la migración del multicliente usa la primera en sus políticas. Devuelven false
+-- para que una instalación a medias deje la base cerrada: no funciona nada, que es el fallo
+-- correcto.
 create or replace function public.is_lr_suite_pending_user() returns boolean
+  language sql stable as $provisional$ select false $provisional$;
+create or replace function public.lr_suite_tiene_modulo(p_modulo text) returns boolean
+  language sql stable as $provisional$ select false $provisional$;
+create or replace function public.lr_suite_tiene_modulo(p_modulos text[]) returns boolean
   language sql stable as $provisional$ select false $provisional$;
 `;
 
-const QUITAR = `-- ── Paso 4: fuera el provisional ───────────────────────────────────────────
--- A partir de aquí no debe existir en este proyecto. El cascade se lleva las políticas que lo
+const QUITAR = `-- ── Paso 4: fuera los provisionales ────────────────────────────────────────
+-- A partir de aquí no deben existir en este proyecto. El cascade se lleva las políticas que los
 -- usaban, que son justo las que sustituyen los pasos 5 a 7.
+drop function public.lr_suite_tiene_modulo(text) cascade;
+drop function public.lr_suite_tiene_modulo(text[]) cascade;
 drop function public.is_lr_suite_pending_user() cascade;
 `;
 

@@ -17,10 +17,16 @@
 -- Paso 1
 -- ═══════════════════════════════════════════════════════════════════════════
 -- ── Paso 1: el portero provisional ─────────────────────────────────────────
--- Vive solo durante esta instalación. `agenda.sql` se niega a instalarse sin él (su línea 290) y
--- la migración del multicliente lo usa en sus políticas. Devuelve false para que una instalación a
--- medias deje la base cerrada: no funciona nada, que es el fallo correcto.
+-- Viven solo durante esta instalación. `agenda.sql` se niega a instalarse sin las tres llaves de
+-- LR Suite (is_lr_suite_pending_user y las dos lr_suite_tiene_modulo, que añadieron los permisos
+-- por módulo) y la migración del multicliente usa la primera en sus políticas. Devuelven false
+-- para que una instalación a medias deje la base cerrada: no funciona nada, que es el fallo
+-- correcto.
 create or replace function public.is_lr_suite_pending_user() returns boolean
+  language sql stable as $provisional$ select false $provisional$;
+create or replace function public.lr_suite_tiene_modulo(p_modulo text) returns boolean
+  language sql stable as $provisional$ select false $provisional$;
+create or replace function public.lr_suite_tiene_modulo(p_modulos text[]) returns boolean
   language sql stable as $provisional$ select false $provisional$;
 
 
@@ -264,12 +270,26 @@ create index if not exists lr_suite_agenda_solicitudes_abiertas_idx
 create table if not exists public.lr_suite_agenda_log (
   id bigserial primary key,
   nivel text not null default 'info' check (nivel in ('info', 'error')),
-  origen text not null check (origen in ('webhook', 'claude', 'validacion', 'calendar', 'panel')),
+  origen text not null constraint lr_suite_agenda_log_origen_check
+    check (origen in ('webhook', 'claude', 'validacion', 'calendar', 'panel', 'datos', 'voz', 'agenda', 'push')),
   evento text not null,
   wa_id text,
   detalle jsonb not null default '{}'::jsonb,
   creado_at timestamptz not null default now()
 );
+
+-- Migración para una instalación anterior del módulo: la bitácora nació con cinco orígenes y el
+-- motor escribe siete. `voz` (transcribir una nota de voz) y `datos` (leer los ejemplos de
+-- criterio) llegaron después y nadie amplió la restricción, así que la base rechazaba esos cinco
+-- apuntes; como anotar() se traga el error a propósito —un bot que deja de contestar porque no
+-- pudo escribir su log es peor que un log incompleto—, no se escribieron nunca y nadie se enteró.
+-- Faltaban justo los de cuando algo falla, que es cuando se va a mirar la bitácora.
+alter table public.lr_suite_agenda_log
+  drop constraint if exists lr_suite_agenda_log_origen_check;
+
+alter table public.lr_suite_agenda_log
+  add constraint lr_suite_agenda_log_origen_check
+  check (origen in ('webhook', 'claude', 'validacion', 'calendar', 'panel', 'datos', 'voz', 'agenda', 'push'));
 
 create index if not exists lr_suite_agenda_log_creado_idx
   on public.lr_suite_agenda_log(creado_at desc);
@@ -314,14 +334,28 @@ declare
     'lr_suite_agenda_solicitudes',
     'lr_suite_agenda_log'
   ];
+  v_modulos text[];
 begin
   -- Sin esa función no hay puerta que valga: mejor parar aquí que dejar las tablas abiertas.
-  if to_regprocedure('public.is_lr_suite_pending_user()') is null then
+  if to_regprocedure('public.is_lr_suite_pending_user()') is null
+    or to_regprocedure('public.lr_suite_tiene_modulo(text)') is null
+    or to_regprocedure('public.lr_suite_tiene_modulo(text[])') is null then
     raise exception
-      'Falta public.is_lr_suite_pending_user(). Ejecuta antes src/modules/lista-pendientes/BBDD/security-hardening-2026-09.sql';
+      'Faltan las llaves de LR Suite. Ejecuta antes src/modules/usuarios-claves/BBDD/perfiles.sql';
   end if;
 
   foreach v_tabla in array v_tablas loop
+    -- Las conversaciones, los mensajes y la configuración del bot las lee también la bandeja de
+    -- WhatsApp del CRM (acrmWaCargar y acrmAvisosRevisar), que además apaga y enciende el bot desde
+    -- lr_suite_agenda_config. Acotarlas a «agenda» dejaba esa bandeja vacía, y sin un error que lo
+    -- explicara, a quien tuviera el CRM y no la Agenda. El resto de las tablas sí son solo de aquí.
+    v_modulos := case
+      when v_tabla in ('lr_suite_agenda_conversaciones', 'lr_suite_agenda_mensajes',
+                       'lr_suite_agenda_config')
+        then array['agenda', 'prospeccion']
+      else array['agenda']
+    end;
+
     execute format('alter table public.%I enable row level security', v_tabla);
     -- Supabase concede privilegios a anon y authenticated por defecto: anon se queda sin nada y
     -- authenticated pasa además por las políticas de abajo.
@@ -335,17 +369,22 @@ begin
 
     execute format(
       'create policy "agenda lee" on public.%I for select to authenticated
-         using (public.is_lr_suite_pending_user())', v_tabla);
+         using (public.is_lr_suite_pending_user()
+                and (select public.lr_suite_tiene_modulo(%L::text[])))', v_tabla, v_modulos);
     execute format(
       'create policy "agenda inserta" on public.%I for insert to authenticated
-         with check (public.is_lr_suite_pending_user())', v_tabla);
+         with check (public.is_lr_suite_pending_user()
+                     and (select public.lr_suite_tiene_modulo(%L::text[])))', v_tabla, v_modulos);
     execute format(
       'create policy "agenda actualiza" on public.%I for update to authenticated
-         using (public.is_lr_suite_pending_user())
-         with check (public.is_lr_suite_pending_user())', v_tabla);
+         using (public.is_lr_suite_pending_user()
+                and (select public.lr_suite_tiene_modulo(%L::text[])))
+         with check (public.is_lr_suite_pending_user()
+                     and (select public.lr_suite_tiene_modulo(%L::text[])))', v_tabla, v_modulos, v_modulos);
     execute format(
       'create policy "agenda borra" on public.%I for delete to authenticated
-         using (public.is_lr_suite_pending_user())', v_tabla);
+         using (public.is_lr_suite_pending_user()
+                and (select public.lr_suite_tiene_modulo(%L::text[])))', v_tabla, v_modulos);
   end loop;
 end $politicas$;
 
@@ -635,7 +674,7 @@ declare
   v_desde date;
   v_hasta date;
 begin
-  if not public.is_lr_suite_pending_user() then
+  if not (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('agenda')) then
     raise exception 'sin permiso';
   end if;
 
@@ -730,7 +769,7 @@ set search_path = public
 stable
 as $chat$
 begin
-  if not public.is_lr_suite_pending_user() then
+  if not (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('agenda')) then
     raise exception 'sin permiso';
   end if;
 
@@ -1267,9 +1306,11 @@ COMMIT;
 -- ═══════════════════════════════════════════════════════════════════════════
 -- Paso 4
 -- ═══════════════════════════════════════════════════════════════════════════
--- ── Paso 4: fuera el provisional ───────────────────────────────────────────
--- A partir de aquí no debe existir en este proyecto. El cascade se lleva las políticas que lo
+-- ── Paso 4: fuera los provisionales ────────────────────────────────────────
+-- A partir de aquí no deben existir en este proyecto. El cascade se lleva las políticas que los
 -- usaban, que son justo las que sustituyen los pasos 5 a 7.
+drop function public.lr_suite_tiene_modulo(text) cascade;
+drop function public.lr_suite_tiene_modulo(text[]) cascade;
 drop function public.is_lr_suite_pending_user() cascade;
 
 
@@ -2366,6 +2407,11 @@ begin
   --    dos correos de Lima Retail a los datos de los clientes.
   if to_regprocedure('public.is_lr_suite_pending_user()') is not null then
     v_faltan := v_faltan || 'QUITAR is_lr_suite_pending_user(), que es el portero de la herramienta interna';
+  end if;
+  -- Los permisos por módulo de la Suite también se instalan provisionales y también se quitan.
+  if to_regprocedure('public.lr_suite_tiene_modulo(text)') is not null
+     or to_regprocedure('public.lr_suite_tiene_modulo(text[])') is not null then
+    v_faltan := v_faltan || 'QUITAR lr_suite_tiene_modulo(), la llave de módulos de la herramienta interna';
   end if;
 
   -- 3. Las tablas.
