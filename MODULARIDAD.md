@@ -794,3 +794,35 @@ base compartida.
 
 La guarda nueva ata el otro lado, que es el que no se puede olvidar: *todo lo que el index sigue
 llamando, lo tiene que recuperar*. Cubre las cinco tandas, no solo esta.
+
+### La pantalla de agentes, en un objeto
+
+Tercera vez que se hace el mismo movimiento, y ya es un patrón con nombre: **el estado que escriben
+los dos lados vive en un objeto, no en variables sueltas**. Primero `sincro` (ocho), luego `tablero`
+(dos), ahora `panelAgentes` (**41**).
+
+Lo que lo pide es siempre el mismo corte, el tercero: un `let` que alguien reasigna no puede salir
+si el index lo recupera por desestructuración. La pantalla de agentes son **1.728 líneas que salen
+por solo diez inyecciones** —la mejor proporción medida del proyecto— y estaban presas de estas 41.
+
+Fue el caso más limpio de los tres: **0** formas abreviadas, **0** propiedades ajenas con el mismo
+nombre, **0** claves de objeto, **0** locales que tapen, **0** menciones dentro de textos. Solo usos,
+411 de ellos.
+
+**Dos cosas que este tenía y el tablero no:**
+
+**Los 41 no estaban juntos.** Entre ellos viven las constantes `AGENTES_*`, que se quedan donde
+estaban porque son valores de arranque, no estado. Así que se borra cada declaración por su cuenta y
+el objeto ocupa el sitio de la primera. Eso **las sube a todas**, y por eso hay que comprobar antes
+que ningún valor inicial nombre nada: si uno llamara a algo declarado más abajo, al subir
+reventaría. El transformador lo comprueba y se niega si no se cumple.
+
+**Cada uno llevaba su valor y su comentario**, y los dos se conservan.
+
+**Cómo se comprobó que es solo un renombrado**, ya que deshacerlo no sirve cuando se mueven líneas:
+la cuenta tiene que cuadrar exacta. 648 menciones `agentes[A-Z]` en `main`, 196 después —las
+funciones, que no se tocan— y las **452 que faltan son 411 usos + 41 declaraciones**. Más: cero
+comentarios perdidos y los 41 valores iniciales idénticos.
+
+**Qué desbloquea.** Con esto, la pantalla de agentes y su sección de WhatsApp pueden salir. Son las
+dos extracciones más grandes que quedan en el proyecto.
