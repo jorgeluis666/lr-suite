@@ -319,3 +319,21 @@ Instalación: workflow manual **Integrar calendarios de Agenda**, primero diagn�
 imprime presencia de secretos, estado de configuración y cantidades; nunca credenciales ni reuniones.
 No configura un calendario del agente por suposición ni envía invitaciones durante la sincronización.
 Pruebas: `node tests/acrm/agenda-calendarios.mjs` (dependencia PGlite del paquete tests/acrm).
+
+## El prompt por módulos
+
+El prompt del asistente es un **núcleo** que va siempre (cómo se presenta, formato de WhatsApp, conocimiento,
+estándares globales y seguridad) y cuatro **módulos**: `reserva` (cómo avanza hacia la cita y cómo agenda),
+`humano` (cuándo pasa la conversación a una persona), `seguimiento` (retomar una conversación enfriada) y
+`cierre` (cuánto explica antes de dedicarse a cerrar la reunión). Cada módulo puede llevar reglas «Siempre /
+Nunca» del equipo y se puede apagar por cuenta con `lr_suite_agenda_config.modulos_activos`.
+
+- Con los cuatro cargados y sin reglas, el texto es el de siempre.
+- Lo que NO es de ningún módulo ni se puede apagar: la sección «Seguridad» y los estándares globales.
+- `seguimiento` y `cierre` solo aparecen cuando el bot está en esa situación; sus reglas, igual.
+- Si la migración no se ha aplicado, el bot sigue exactamente como antes: sin reglas y con los cuatro módulos.
+- Esto es independiente del Agente de agente.limaretail.com, que tiene sus propios módulos (catálogo y cobro) y su
+  propio SQL. No comparten archivos.
+
+Pruebas: `node tests/acrm/bot-modulos.mjs` y `node tests/acrm/agenda-modulos-reglas.mjs`.
+El router (qué módulos lleva cada mensaje) y el panel para editar las reglas son las siguientes etapas.
