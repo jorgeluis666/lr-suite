@@ -1,4 +1,18 @@
 -- ============================================================================
+-- ⚠ NO VOLVER A EJECUTAR ESTE ARCHIVO TAL COMO ESTÁ.
+--
+-- Este es el SQL que se aplicó a la base el 2 de noviembre de 2026 (803 líneas). Se guarda aquí
+-- como registro de lo que existe en la base, porque durante semanas solo vivió en una rama sin PR.
+-- La base ya NO coincide del todo con él: la migración 20261210150000_crm_fase1_sin_authenticated.sql
+-- le quitó a `authenticated` los `grant` de todo lo que empieza por lr_suite_crm_. Si se vuelve a
+-- ejecutar, sus `grant` y sus políticas «crm lee» (la puerta a secas de la Suite) vuelven y reabren
+-- el desvío de los permisos por módulo que esa migración cerró. Antes de reaplicarlo hay que cambiar
+-- su sección «quién puede» y esas políticas.
+--
+-- Solo se añadió este aviso, en comentarios; el SQL de abajo es el original sin cambios.
+-- ============================================================================
+
+-- ============================================================================
 -- CRM · Fase 1: un contacto por persona, armado con lo que la Suite ya tiene
 -- Proyecto: brfsipssqfsuoplxxcth (plan gratuito)
 --

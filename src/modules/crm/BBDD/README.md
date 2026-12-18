@@ -1,5 +1,12 @@
 # BBDD · CRM
 
+> **⚠ Este SQL ya está aplicado en la base y no se debe volver a ejecutar tal cual.** Se aplicó el 2 de
+> noviembre de 2026; `crm.sql` está aquí como registro de lo que existe. La migración
+> `supabase/migrations/20261210150000_crm_fase1_sin_authenticated.sql` le quitó a `authenticated` los
+> permisos de todo lo `lr_suite_crm_*`; reejecutar `crm.sql` los devolvería junto con las políticas
+> «crm lee». Hay que revisar su sección «quién puede» antes de reaplicarlo. Las tablas están vacías y la
+> fase 2 (el módulo en el panel) todavía no existe.
+
 `crm.sql` crea el CRM de la fase 1 y hace la primera sincronización. Se ejecuta completo en
 Supabase > SQL Editor y es idempotente.
 

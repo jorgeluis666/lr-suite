@@ -1,5 +1,9 @@
 # CRM
 
+> **Estado:** la fase 1 (solo base de datos) está aplicada desde el 2 de noviembre de 2026, sin permisos para
+> `authenticated` desde la migración `20261210150000`. No hay módulo en el panel todavía. El SQL de
+> `BBDD/crm.sql` no se debe volver a ejecutar tal cual; ver `BBDD/README.md`.
+
 Une en una sola ficha por persona lo que la Suite ya sabe de cada contacto comercial, que hoy
 está repartido en cinco lugares que no se conocen:
 
