@@ -11,12 +11,28 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const raiz = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8');
+
+// Desde la sexta tanda, agenteResumenDiarioInstalar ya no vive en el index.html sino en
+// agente-nucleo.js. El apunte sí se queda en el index, al lado de la lista. Así que para leer un
+// cuerpo hay que mirar donde está el código, no donde estaba.
+const modulos = path.join(raiz, 'src', 'modules', 'lista-pendientes');
+const FUENTES = [['index.html', html]];
+for (const f of fs.readdirSync(modulos).filter((x) => x.endsWith('.js'))) {
+  FUENTES.push([f, fs.readFileSync(path.join(modulos, f), 'utf8')]);
+}
+
+function dondeVive(nombre) {
+  for (const [archivo, texto] of FUENTES) {
+    const m = texto.match(new RegExp(`^( *)(?:async )?function ${nombre}\\([^]*?^\\1}`, 'm'));
+    if (m) return {archivo, texto, cuerpo: m[0], inicio: m.index};
+  }
+  assert.fail(`No encuentro ${nombre} en el index.html ni en ningún módulo de Pendientes`);
+}
 
 function cuerpo(nombre) {
-  const m = html.match(new RegExp(`^( *)(?:async )?function ${nombre}\\([^]*?^\\1}`, 'm'));
-  assert.ok(m, `No encuentro ${nombre} en el index.html`);
-  return m[0];
+  return dondeVive(nombre).cuerpo;
 }
 
 const AJENAS = ['agenteResumenDiarioInstalar', 'acrmAvisosInstalar'];
@@ -36,11 +52,18 @@ test('cada módulo se apunta al lado de su propio código', () => {
   for (const fn of AJENAS) {
     const apunte = new RegExp(`alAbrirBaseCompartida\\(\\(\\) => ${fn}\\(\\)\\)`);
     assert.ok(apunte.test(html), `${fn} ya no se apunta a sí misma`);
-    // Y se apunta DESPUÉS de definirse, no antes, para que se lea donde vive.
-    assert.ok(
-      html.indexOf(`function ${fn}(`) < html.search(apunte),
-      `${fn} se apunta antes de estar definida`
-    );
+    const vive = dondeVive(fn);
+    if (vive.archivo === 'index.html') {
+      // Y se apunta DESPUÉS de definirse, no antes, para que se lea donde vive.
+      assert.ok(vive.inicio < html.search(apunte), `${fn} se apunta antes de estar definida`);
+    } else {
+      // Vive en un módulo: lo que importa es que el index la haya recuperado antes de apuntarla,
+      // o el apunte guardaría una flecha hacia un nombre que todavía no existe.
+      const recupera = html.indexOf(`  ${fn},`);
+      assert.ok(recupera > 0, `${fn} vive en ${vive.archivo} y el index.html no la recupera`);
+      assert.ok(recupera < html.search(apunte),
+        `${fn} se apunta antes de que el index la recupere de ${vive.archivo}`);
+    }
   }
 });
 
