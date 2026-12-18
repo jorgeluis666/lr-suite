@@ -17,8 +17,8 @@ const entre = (desde, hasta) => {
 };
 
 const constantes = entre('      const AGENTES_WA_MODULOS = [', '      let agentesWaEstandares = null;');
-const seccion = entre('      function agentesWaModulosHtml() {', '      // Cuándo deja de contestar y le pasa la conversación a una persona.');
-const guardado = entre('        if (accion === "guardar-modulo") {', '        if (accion === "guardar-seguimiento") {');
+const seccion = entre('      // Lo escrito ahora mismo en las tarjetas', '      // Cuándo deja de contestar y le pasa la conversación a una persona.');
+const guardado = entre('        if (accion === "añadir-regla"', '        if (accion === "guardar-seguimiento") {');
 
 // El navegador de mentira: lo justo para que la sección y el guardado corran.
 function entorno(extra = {}) {
@@ -33,7 +33,11 @@ function entorno(extra = {}) {
     agentesWaModulos: null, agentesWaModulosBorrador: {},
     renders: 0,
     escritura: null, llamadas, campos,
-    document: {getElementById: (id) => campos[id] ? {value: campos[id].value, checked: campos[id].checked} : null},
+    document: {
+      getElementById: (id) => (campos[id] && 'checked' in campos[id] ? {checked: campos[id].checked} : null),
+      // Las filas de regla de una tarjeta: campos['waMod-x-siempre'] = ['regla 1', 'regla 2'].
+      querySelectorAll: (sel) => (campos[sel.match(/^#(\S+) /)?.[1]] || []).map((value) => ({value})),
+    },
     cliente: null,
   };
   // Con cierres y no con 	his: la página las llama sueltas, sin receptor.
@@ -87,7 +91,7 @@ test('lo escrito y no guardado se conserva si la validación falla', () => {
 
 // Lo que viene del contexto de vm trae otro Array: se compara por su JSON, no por su prototipo.
 const plano = (x) => JSON.parse(JSON.stringify(x));
-const boton = (modulo) => ({dataset: {agentesWa: 'guardar-modulo', modulo}});
+const boton = (modulo, accion = 'guardar-modulo', extra = {}) => ({dataset: {agentesWa: accion, modulo, ...extra}});
 // Como el de Supabase: cada operación devuelve un constructor al que se le encadenan filtros y que se
 // ejecuta al esperarlo (con await). Lo que se ejecutó queda en registro, en orden.
 const clientes = () => {
@@ -112,8 +116,8 @@ const clientes = () => {
 test('guardar un módulo borra SUS reglas, escribe las nuevas con el cliente y actualiza el interruptor', async () => {
   const {registro, cliente} = clientes();
   const c = entorno({agentesWaModulos: {tenant: 't-1', reglas, activos: ['reserva', 'humano', 'seguimiento', 'cierre']}, cliente});
-  c.campos['waMod-reserva-siempre'] = {value: 'Pregunta por la sede\n  Confirma el correo  \n'};
-  c.campos['waMod-reserva-nunca'] = {value: 'Agendes en feriado'};
+  c.campos['waMod-reserva-siempre'] = ['Pregunta por la sede', '  Confirma el correo  ', '   '];
+  c.campos['waMod-reserva-nunca'] = ['Agendes en feriado'];
   c.campos['waMod-reserva-activo'] = {checked: false};
   await c.guardar(boton('reserva'));
   assert.equal(c.escritura.marca, 'wa-modulo-reserva');
@@ -130,14 +134,14 @@ test('guardar un módulo borra SUS reglas, escribe las nuevas con el cliente y a
 
 test('más de diez reglas o una regla fuera de 3 a 300 caracteres no se guarda y no se pierde lo escrito', async () => {
   for (const [siempre, nunca, aviso] of [
-    [Array.from({length: 7}, (_, i) => `regla ${i}`).join('\n'), Array.from({length: 4}, (_, i) => `otra ${i}`).join('\n'), /hasta 10 reglas/],
-    ['ab', '', /de 3 a 300/],
-    ['x'.repeat(301), '', /de 3 a 300/],
+    [Array.from({length: 7}, (_, i) => `regla ${i}`), Array.from({length: 4}, (_, i) => `otra ${i}`), /hasta 10 reglas/],
+    [['ab'], [], /de 3 a 300/],
+    [['x'.repeat(301)], [], /de 3 a 300/],
   ]) {
     const {registro, cliente} = clientes();
     const c = entorno({agentesWaModulos: {tenant: 't-1', reglas, activos: ['reserva']}, cliente});
-    c.campos['waMod-humano-siempre'] = {value: siempre};
-    c.campos['waMod-humano-nunca'] = {value: nunca};
+    c.campos['waMod-humano-siempre'] = siempre;
+    c.campos['waMod-humano-nunca'] = nunca;
     c.campos['waMod-humano-activo'] = {checked: true};
     await c.guardar(boton('humano'));
     assert.match(c.agentesAviso, aviso);
@@ -146,6 +150,36 @@ test('más de diez reglas o una regla fuera de 3 a 300 caracteres no se guarda y
     assert.ok(c.agentesWaModulosBorrador.humano, 'y deja el borrador para repintarlo');
     assert.equal(c.renders, 1, 'repinta una vez para mostrar el aviso');
   }
+});
+
+test('«+ Añadir regla» suma una fila vacía sin perder lo escrito en las demás tarjetas', async () => {
+  const c = entorno({agentesWaModulos: {tenant: 't-1', reglas, activos: ['reserva', 'humano']}});
+  c.campos['waMod-reserva-activo'] = {checked: true};
+  c.campos['waMod-reserva-siempre'] = ['Pregunta por la sede'];
+  c.campos['waMod-reserva-nunca'] = [];
+  c.campos['waMod-humano-activo'] = {checked: false};
+  c.campos['waMod-humano-siempre'] = ['Escrito y sin guardar'];
+  c.campos['waMod-humano-nunca'] = [];
+  await c.guardar(boton('reserva', 'añadir-regla', {tipo: 'nunca'}));
+  assert.deepEqual(plano(c.agentesWaModulosBorrador.reserva), {siempre: ['Pregunta por la sede'], nunca: [''], encendido: true});
+  assert.deepEqual(plano(c.agentesWaModulosBorrador.humano), {siempre: ['Escrito y sin guardar'], nunca: [], encendido: false}, 'lo de otra tarjeta se conserva');
+  assert.equal(c.renders, 1);
+  const salida = c.agentesWaModulosHtml();
+  assert.ok(salida.includes('data-agentes-wa="añadir-regla" data-modulo="reserva" data-tipo="nunca"'), 'cada lista tiene su botón');
+  assert.ok(salida.includes('Escrito y sin guardar'), 'y lo pintado vuelve con lo escrito');
+});
+
+test('«Quitar» saca solo esa fila, y «+ Añadir» se bloquea al llegar a 10', async () => {
+  const c = entorno({agentesWaModulos: {tenant: 't-1', reglas, activos: ['reserva']}});
+  c.campos['waMod-reserva-activo'] = {checked: true};
+  c.campos['waMod-reserva-siempre'] = ['uno', 'dos', 'tres'];
+  c.campos['waMod-reserva-nunca'] = [];
+  await c.guardar(boton('reserva', 'quitar-regla', {tipo: 'siempre', indice: '1'}));
+  assert.deepEqual(plano(c.agentesWaModulosBorrador.reserva.siempre), ['uno', 'tres']);
+  c.campos['waMod-reserva-siempre'] = Array.from({length: 10}, (_, i) => `regla ${i}`);
+  await c.guardar(boton('reserva', 'añadir-regla', {tipo: 'siempre'}));
+  assert.equal(c.agentesWaModulosBorrador.reserva.siempre.length, 10, 'la fila 11 no se crea');
+  assert.match(c.agentesWaModulosHtml().match(/data-agentes-wa="añadir-regla" data-modulo="reserva"[^>]*>/)[0], /disabled/, 'y el botón va apagado');
 });
 
 test('un módulo que no existe no hace nada', async () => {

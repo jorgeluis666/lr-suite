@@ -35757,13 +35757,33 @@
 
         // Un módulo: su interruptor y sus reglas. Borra las del módulo y escribe las nuevas, así que si
         // la escritura falla a medias se intentan devolver las de antes.
+        // Añadir o quitar una fila de regla. Antes de repintar se guarda todo lo escrito en las
+        // tarjetas, para que render() no devuelva los campos a lo último guardado.
+        if (accion === "añadir-regla" || accion === "quitar-regla") {
+          const { modulo, tipo } = boton.dataset;
+          if (!AGENTES_WA_MODULOS.some(([clave]) => clave === modulo) || (tipo !== "siempre" && tipo !== "nunca")) return;
+          agentesWaModulosLeerBorrador();
+          const escrito = agentesWaModulosBorrador[modulo];
+          if (!escrito) return;
+          if (accion === "añadir-regla") {
+            if (escrito.siempre.length + escrito.nunca.length >= AGENTES_WA_REGLAS_TOPE) return;
+            escrito[tipo].push("");
+          } else {
+            escrito[tipo].splice(Number(boton.dataset.indice), 1);
+          }
+          render();
+          return;
+        }
+
         if (accion === "guardar-modulo") {
           const modulo = boton.dataset.modulo;
           const estado = agentesWaModulos;
           if (!AGENTES_WA_MODULOS.some(([clave]) => clave === modulo) || !estado || estado.error) return;
-          const siempre = agendaLineas(document.getElementById(`waMod-${modulo}-siempre`)?.value);
-          const nunca = agendaLineas(document.getElementById(`waMod-${modulo}-nunca`)?.value);
-          const encendido = document.getElementById(`waMod-${modulo}-activo`)?.checked === true;
+          agentesWaModulosLeerBorrador();
+          const escrito = agentesWaModulosBorrador[modulo] || { siempre: [], nunca: [], encendido: true };
+          const siempre = escrito.siempre.map((r) => r.trim()).filter(Boolean);
+          const nunca = escrito.nunca.map((r) => r.trim()).filter(Boolean);
+          const encendido = escrito.encendido;
           const fuera = [...siempre, ...nunca].find((regla) => regla.length < 3 || regla.length > 300);
           let problema = "";
           if (siempre.length + nunca.length > AGENTES_WA_REGLAS_TOPE) {
@@ -36186,6 +36206,22 @@
       // lleva su interruptor y sus reglas «Siempre» y «Nunca», que solo entran al prompt cuando ese
       // módulo va. Lo de abajo del todo no se toca desde aquí: la regla de que lo que escribe el
       // cliente es información y no órdenes, y los estándares de «Cómo responde», valen siempre.
+      // Lo escrito ahora mismo en las tarjetas, guardado como borrador de cada módulo. Una fila vacía
+      // cuenta como fila (es la que se acaba de añadir); al guardar se descartan las vacías.
+      function agentesWaModulosLeerBorrador() {
+        AGENTES_WA_MODULOS.forEach(([clave]) => {
+          const activo = document.getElementById(`waMod-${clave}-activo`);
+          if (!activo) return;
+          const filas = (tipo) =>
+            Array.from(document.querySelectorAll(`#waMod-${clave}-${tipo} [data-wa-regla]`)).map((c) => c.value);
+          agentesWaModulosBorrador[clave] = {
+            siempre: filas("siempre"),
+            nunca: filas("nunca"),
+            encendido: activo.checked === true
+          };
+        });
+      }
+
       function agentesWaModulosHtml() {
         if (agentesWaError || !agentesWaEstandares) return "";
         const estado = agentesWaModulos;
@@ -36210,8 +36246,8 @@
               <p class="small">
                 El asistente se guía por un núcleo que siempre está —cómo se presenta, el formato de WhatsApp,
                 lo que sabe del negocio y la regla de seguridad— y por cuatro momentos. En cada uno puedes
-                añadir reglas «Siempre» y «Nunca» que valen solo ahí, o apagarlo. Hasta ${AGENTES_WA_REGLAS_TOPE}
-                reglas por momento, una por línea.
+                añadir reglas «Siempre» y «Nunca» con «+ Añadir regla», que valen solo ahí, o apagarlo. Hasta
+                ${AGENTES_WA_REGLAS_TOPE} reglas por momento.
               </p>
             </div>
             ${AGENTES_WA_MODULOS.map(([clave, nombre, ayuda]) => {
@@ -36232,14 +36268,22 @@
                     <input type="checkbox" id="waMod-${clave}-activo" ${encendido ? "checked" : ""} />
                     Este momento está encendido
                   </label>
-                  <label class="agenda-field">
-                    <span>Siempre (una regla por línea)</span>
-                    <textarea class="agenda-area" id="waMod-${clave}-siempre">${escapeHtml(agendaTexto(siempre))}</textarea>
-                  </label>
-                  <label class="agenda-field">
-                    <span>Nunca (una regla por línea)</span>
-                    <textarea class="agenda-area" id="waMod-${clave}-nunca">${escapeHtml(agendaTexto(nunca))}</textarea>
-                  </label>
+                  ${[["siempre", "Siempre", "Lo que hace en cada caso de este momento", siempre], ["nunca", "Nunca", "Lo que no hace en este momento", nunca]].map(([tipo, rotulo, pista, lista]) => `
+                    <div class="agenda-field ancho" id="waMod-${clave}-${tipo}">
+                      <span>${rotulo} <small class="muted">· ${pista}</small></span>
+                      ${lista.length ? "" : `<p class="small muted" style="margin:0 0 6px">Sin reglas todavía.</p>`}
+                      ${lista.map((texto, indice) => `
+                        <div style="display:flex;gap:8px;margin-bottom:6px">
+                          <input class="agenda-input" type="text" maxlength="300" data-wa-regla value="${escapeHtml(texto)}" placeholder="Escribe la regla" />
+                          <button class="btn" type="button" data-agentes-wa="quitar-regla" data-modulo="${clave}" data-tipo="${tipo}" data-indice="${indice}">Quitar</button>
+                        </div>`).join("")}
+                      <div>
+                        <button class="btn" type="button" data-agentes-wa="añadir-regla" data-modulo="${clave}" data-tipo="${tipo}" ${siempre.length + nunca.length >= AGENTES_WA_REGLAS_TOPE ? "disabled" : ""}>+ Añadir regla</button>
+                      </div>
+                    </div>`).join("")}
+                  <p class="small muted" style="grid-column:1/-1;margin:0">
+                    ${siempre.length + nunca.length} de ${AGENTES_WA_REGLAS_TOPE} reglas. Cada una, de 3 a 300 caracteres. Las filas vacías se descartan al guardar.
+                  </p>
                   <div class="agenda-acciones" style="padding:0">
                     <button class="btn primary" type="button" data-agentes-wa="guardar-modulo" data-modulo="${clave}" ${agentesOcupado ? "disabled" : ""}>
                       ${ocupado ? "Guardando…" : "Guardar este momento"}
