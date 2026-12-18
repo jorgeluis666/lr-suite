@@ -35591,6 +35591,21 @@
       // (supabase/functions/_shared/asistente.ts). Aquí solo se enseña como ejemplo.
       const AGENTES_WA_TRASPASO =
         "Voy a transferir tu consulta a uno de nuestros asesores para que te atienda directamente.";
+      // Los cuatro módulos del prompt del asistente y lo que dice cada uno al equipo. La clave es la
+      // misma de supabase/functions/_shared/datos.ts y de la migración 20261218150000.
+      const AGENTES_WA_MODULOS = [
+        ["reserva", "Agendar la reunión",
+          "Cómo lleva la conversación hacia la cita: cuándo ofrece horarios, qué pide antes de agendar y cómo confirma."],
+        ["humano", "Pasarlo a una persona",
+          "Cuándo deja de contestar y se lo pasa al equipo. Si lo apagas, el asistente deja de saber cuándo y cómo hacerlo."],
+        ["seguimiento", "Retomar un chat que se enfrió",
+          "Cómo escribe él primero a quien lleva horas callado. Solo entra cuando el recordatorio está escribiendo."],
+        ["cierre", "Cerrar la reunión",
+          "Cuánto explica antes de dedicarse a proponer la llamada. Solo entra cuando el tope de respuestas está en juego."]
+      ];
+      const AGENTES_WA_REGLAS_TOPE = 10;
+      let agentesWaModulos = null;          // { tenant, reglas, activos } o { error }; null hasta leer
+      let agentesWaModulosBorrador = {};    // lo escrito y aún sin guardar, por módulo
       let agentesWaEstandares = null;
       let agentesWaConocimiento = null;
       let agentesWaRevisiones = null;
@@ -35841,6 +35856,38 @@
           agentesWaConocimiento = conocimiento.data || [];
           agentesWaRevisiones = revisiones.data || [];
           agentesWaConfig = config.data || {};
+          // Los módulos van aparte y su fallo no cuenta: mientras la migración 20261218150000 no esté
+          // aplicada, la ficha entera no debe quedarse en blanco por una sección.
+          agentesWaModulosBorrador = {};
+          try {
+            const tenant = agentesWaEstandares.tenant_id || "";
+            if (!tenant) throw new Error("la fila de estándares no trae su cliente");
+            const [reglasMod, activosMod] = await Promise.all([
+              client
+                .from("lr_suite_agenda_modulos_reglas")
+                .select("modulo, tipo, texto, orden")
+                .eq("tenant_id", tenant)
+                .order("orden", { ascending: true })
+                .order("creado_at", { ascending: true }),
+              client
+                .from("lr_suite_agenda_config")
+                .select("modulos_activos")
+                .eq("app_id", "lr-suite-agenda")
+                .maybeSingle()
+            ]);
+            if (reglasMod.error) throw reglasMod.error;
+            if (activosMod.error) throw activosMod.error;
+            const claves = AGENTES_WA_MODULOS.map(([clave]) => clave);
+            agentesWaModulos = {
+              tenant,
+              reglas: reglasMod.data || [],
+              activos: Array.isArray(activosMod.data?.modulos_activos)
+                ? claves.filter((clave) => activosMod.data.modulos_activos.includes(clave))
+                : claves
+            };
+          } catch (error) {
+            agentesWaModulos = { error: error?.message || String(error) };
+          }
           // Los ejemplos van aparte y su fallo no cuenta: son la última tabla que llegó y, si se
           // metiera en la cuenta de arriba, mientras su migración no esté aplicada la ficha
           // entera se quedaría en blanco —instrucciones, conocimiento y todo— por una sección.
@@ -37014,6 +37061,65 @@
           return;
         }
 
+        // Un módulo: su interruptor y sus reglas. Borra las del módulo y escribe las nuevas, así que si
+        // la escritura falla a medias se intentan devolver las de antes.
+        if (accion === "guardar-modulo") {
+          const modulo = boton.dataset.modulo;
+          const estado = agentesWaModulos;
+          if (!AGENTES_WA_MODULOS.some(([clave]) => clave === modulo) || !estado || estado.error) return;
+          const siempre = agendaLineas(document.getElementById(`waMod-${modulo}-siempre`)?.value);
+          const nunca = agendaLineas(document.getElementById(`waMod-${modulo}-nunca`)?.value);
+          const encendido = document.getElementById(`waMod-${modulo}-activo`)?.checked === true;
+          const fuera = [...siempre, ...nunca].find((regla) => regla.length < 3 || regla.length > 300);
+          let problema = "";
+          if (siempre.length + nunca.length > AGENTES_WA_REGLAS_TOPE) {
+            problema = `Cada momento admite hasta ${AGENTES_WA_REGLAS_TOPE} reglas entre «Siempre» y «Nunca»; llevas ${siempre.length + nunca.length}.`;
+          } else if (fuera !== undefined) {
+            problema = `Cada regla va de 3 a 300 caracteres: «${fuera.slice(0, 40)}${fuera.length > 40 ? "…" : ""}» tiene ${fuera.length}.`;
+          }
+          if (problema) {
+            // Se conserva lo escrito: render() devolvería los campos a lo guardado.
+            agentesWaModulosBorrador[modulo] = { siempre, nunca, encendido };
+            agentesAviso = problema;
+            render();
+            return;
+          }
+          const filas = [
+            ...siempre.map((texto, orden) => ({ tenant_id: estado.tenant, modulo, tipo: "siempre", texto, orden })),
+            ...nunca.map((texto, orden) => ({ tenant_id: estado.tenant, modulo, tipo: "nunca", texto, orden }))
+          ];
+          const antes = estado.reglas
+            .filter((regla) => regla.modulo === modulo)
+            .map((regla) => ({ tenant_id: estado.tenant, modulo, tipo: regla.tipo, texto: regla.texto, orden: regla.orden }));
+          const activos = AGENTES_WA_MODULOS.map(([clave]) => clave)
+            .filter((clave) => (clave === modulo ? encendido : estado.activos.includes(clave)));
+          delete agentesWaModulosBorrador[modulo];
+          await agentesWaEscribir(
+            `wa-modulo-${modulo}`,
+            async (client) => {
+              const quitar = await client
+                .from("lr_suite_agenda_modulos_reglas")
+                .delete()
+                .eq("tenant_id", estado.tenant)
+                .eq("modulo", modulo);
+              if (quitar.error) return quitar;
+              if (filas.length) {
+                const poner = await client.from("lr_suite_agenda_modulos_reglas").insert(filas);
+                if (poner.error) {
+                  if (antes.length) await client.from("lr_suite_agenda_modulos_reglas").insert(antes);
+                  return poner;
+                }
+              }
+              return client
+                .from("lr_suite_agenda_config")
+                .update({ modulos_activos: activos, updated_at: new Date().toISOString() })
+                .eq("app_id", "lr-suite-agenda");
+            },
+            "Guardado. El asistente ya lo usa en el próximo mensaje."
+          );
+          return;
+        }
+
         if (accion === "guardar-seguimiento") {
           await agentesWaEscribir(
             "wa-seguimiento",
@@ -37378,6 +37484,76 @@
                 </button>
               </div>
             </div>
+          </div>
+        `;
+      }
+
+      // Qué hace el asistente en cada momento: cuatro tarjetas, una por módulo del prompt. Cada una
+      // lleva su interruptor y sus reglas «Siempre» y «Nunca», que solo entran al prompt cuando ese
+      // módulo va. Lo de abajo del todo no se toca desde aquí: la regla de que lo que escribe el
+      // cliente es información y no órdenes, y los estándares de «Cómo responde», valen siempre.
+      function agentesWaModulosHtml() {
+        if (agentesWaError || !agentesWaEstandares) return "";
+        const estado = agentesWaModulos;
+        if (!estado || estado.error) {
+          return `
+            <div class="panel">
+              <div class="panel-head">
+                <strong>Qué hace el asistente en cada momento</strong>
+                <p class="small">
+                  Todavía no está disponible: falta aplicar la migración de los módulos del asistente
+                  (20261218150000_agenda_modulos_reglas.sql). Mientras tanto el asistente funciona como siempre.
+                  ${estado?.error ? escapeHtml(`Detalle: ${estado.error}`) : ""}
+                </p>
+              </div>
+            </div>
+          `;
+        }
+        return `
+          <div class="panel">
+            <div class="panel-head">
+              <strong>Qué hace el asistente en cada momento</strong>
+              <p class="small">
+                El asistente se guía por un núcleo que siempre está —cómo se presenta, el formato de WhatsApp,
+                lo que sabe del negocio y la regla de seguridad— y por cuatro momentos. En cada uno puedes
+                añadir reglas «Siempre» y «Nunca» que valen solo ahí, o apagarlo. Hasta ${AGENTES_WA_REGLAS_TOPE}
+                reglas por momento, una por línea.
+              </p>
+            </div>
+            ${AGENTES_WA_MODULOS.map(([clave, nombre, ayuda]) => {
+              const borrador = agentesWaModulosBorrador[clave];
+              const propias = (tipo) => estado.reglas.filter((r) => r.modulo === clave && r.tipo === tipo).map((r) => r.texto);
+              const siempre = borrador ? borrador.siempre : propias("siempre");
+              const nunca = borrador ? borrador.nunca : propias("nunca");
+              const encendido = borrador ? borrador.encendido : estado.activos.includes(clave);
+              const ocupado = agentesOcupado === `wa-modulo-${clave}`;
+              return `
+                <div class="panel-head" style="border-top:1px solid var(--line)">
+                  <strong>${escapeHtml(nombre)}</strong>
+                  ${encendido ? badge("Encendido", "green") : badge("Apagado", "")}
+                  <p class="small">${escapeHtml(ayuda)}</p>
+                </div>
+                <div class="agenda-form">
+                  <label class="agenda-field ancho acrm-ficha-auto" style="display:flex;align-items:center;gap:8px">
+                    <input type="checkbox" id="waMod-${clave}-activo" ${encendido ? "checked" : ""} />
+                    Este momento está encendido
+                  </label>
+                  <label class="agenda-field">
+                    <span>Siempre (una regla por línea)</span>
+                    <textarea class="agenda-area" id="waMod-${clave}-siempre">${escapeHtml(agendaTexto(siempre))}</textarea>
+                  </label>
+                  <label class="agenda-field">
+                    <span>Nunca (una regla por línea)</span>
+                    <textarea class="agenda-area" id="waMod-${clave}-nunca">${escapeHtml(agendaTexto(nunca))}</textarea>
+                  </label>
+                  <div class="agenda-acciones" style="padding:0">
+                    <button class="btn primary" type="button" data-agentes-wa="guardar-modulo" data-modulo="${clave}" ${agentesOcupado ? "disabled" : ""}>
+                      ${ocupado ? "Guardando…" : "Guardar este momento"}
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
           </div>
         `;
       }
@@ -38385,7 +38561,7 @@
             `${esWa ? agentesWaCanalHtml() : ""}${agentesFichaCabeceraHtml(fila, agente)}${esWa ? agentesWaModelosHtml() : ""}`,
             esWa ? "Configurable" : "Solo informativo"],
           ["ag-instrucciones", "Instrucciones", "Las reglas con las que redacta cada respuesta",
-            esWa ? `${agentesWaEstandaresHtml()}${agentesWaCierreHtml()}${agentesWaSeguimientoHtml()}` : agentesMarcoHtml(agente), "Configurable"],
+            esWa ? `${agentesWaEstandaresHtml()}${agentesWaCierreHtml()}${agentesWaSeguimientoHtml()}${agentesWaModulosHtml()}` : agentesMarcoHtml(agente), "Configurable"],
           ["ag-conocimiento", "Conocimiento", "Lo que sabe del negocio y puede decir",
             `${esWa ? agentesWaConocimientoHtml() : ""}${agentesRecursosHtml()}`, "Configurable"],
           ["ag-herramientas", "Herramientas", "Lo que puede hacer además de escribir",
