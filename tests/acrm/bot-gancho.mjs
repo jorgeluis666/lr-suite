@@ -304,7 +304,7 @@ assert.ok(
   muestra.huecos.some((h) => h.inicio >= '2026-12-10T17:00:00'),
   'alguna opción cae por la tarde',
 );
-assert.match(muestra.nota, /muestra repartida del día, no todos los huecos/);
+assert.match(muestra.nota, /días más cercanos con hueco, una muestra y no todos los libres/);
 assert.match(muestra.nota, /no le digas que está ocupada/);
 
 // ── Preguntar por una hora concreta ──────────────────────────────────────

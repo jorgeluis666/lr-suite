@@ -44,28 +44,31 @@ const delCheck = async () => {
   return literales(filas[0].def).sort();
 };
 
-const ESPERADOS = ['calendar', 'claude', 'datos', 'panel', 'validacion', 'voz', 'webhook'];
+const ESPERADOS = ['agenda', 'calendar', 'claude', 'datos', 'panel', 'push', 'validacion', 'voz', 'webhook'];
 
 // ── 1. El CHECK, tal como queda instalado ──────────────────────────────────
 assert.deepEqual(await delCheck(), ESPERADOS,
-  'el CHECK de la bitácora admite los siete orígenes del motor');
+  'el CHECK de la bitácora admite los nueve orígenes del motor');
 
 // ── 2. Idempotencia, en los dos órdenes ────────────────────────────────────
 // La migración puede correr antes o después del archivo del módulo —quien reinstala el módulo
 // vuelve a pasar agenda.sql—, y las dos cosas tienen que dejar lo mismo.
+// Las migraciones van en orden: la de `datos`/`voz` estrecha el CHECK a siete y la de
+// `agenda`/`push` lo deja en nueve.
 await db.exec(readFileSync('../../supabase/migrations/20261211070000_agenda_log_origenes.sql', 'utf8'));
-assert.deepEqual(await delCheck(), ESPERADOS, 'aplicar la migración encima no cambia nada');
+await db.exec(readFileSync('../../supabase/migrations/20261218120000_agenda_log_origenes_agenda_push.sql', 'utf8'));
+assert.deepEqual(await delCheck(), ESPERADOS, 'aplicar las migraciones encima no cambia nada');
 await db.exec(AGENDA);
 assert.deepEqual(await delCheck(), ESPERADOS, 'y reinstalar el módulo encima tampoco');
 
-// ── 3. Los siete entran de verdad, y lo que no es un origen no ─────────────
+// ── 3. Los nueve entran de verdad, y lo que no es un origen no ─────────────
 // Lo que de verdad importaba: que el insert pase. Antes, estos dos reventaban en silencio.
 for (const origen of ESPERADOS) {
   await q('INSERT INTO public.lr_suite_agenda_log(nivel,origen,evento) VALUES($1,$2,$3)',
     ['info', origen, `prueba de ${origen}`]);
 }
-assert.equal(Number((await q('SELECT count(*) AS n FROM public.lr_suite_agenda_log'))[0].n), 7,
-  'los siete apuntes quedan escritos');
+assert.equal(Number((await q('SELECT count(*) AS n FROM public.lr_suite_agenda_log'))[0].n), ESPERADOS.length,
+  'los nueve apuntes quedan escritos');
 
 await assert.rejects(
   () => q('INSERT INTO public.lr_suite_agenda_log(nivel,origen,evento) VALUES($1,$2,$3)',
