@@ -33,12 +33,33 @@ const TANDAS = [
       'syncBoardFromDestino', 'pendingBoardViewLabel', 'TASK_UPDATED_AT_INDEX',
       'taskEditStamp', 'ofrecerDeshacer', 'restoreDeletedSubtask'
     ]},
+  {archivo: 'agente-nucleo.js', global: 'LRPendientesAgente',
+    inyecta: [
+      'tasksAgenteInforme', 'gastoAgenteInforme', 'gastoAgenteEjecutar',
+      'gastoAgenteEtiqueta', 'acrmAgenteInforme', 'acrmAgenteEjecutar', 'acrmAgenteEtiqueta',
+      'agentePerfil', 'agenteResponsables', 'findPendingTaskById', 'pendingScoreForUser',
+      'dailyWorkedSecondsForUser', 'tablero', 'pendingTaskCategory', 'TASK_COLOR_INDEX',
+      'manualPendingCategories', 'pendingListById', 'tasksAgenteEjecutarExtendido',
+      'createPendingTask', 'toggleTaskTimer', 'completeTask', 'reorderTaskByDrop',
+      'saveTaskState', 'updatePendingTaskOwner', 'agenteAbrir', 'agenteResolver',
+      'agenteTurno', 'agenteEnviar', 'agenteIrAlAviso', 'agenteSincronizarDock',
+      'agenteDibujar', 'readStoredJson', 'writeStoredJson', 'openTasksDailySecondsForUser',
+      'activeDailySecondsForUser', 'taskTimer'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían
 // de verse desde dentro y el tablero mostraría datos congelados.
 const NO_SE_MUDA = ['tasks', 'completedTasks', 'taskTimer', 'state', 'quotes', 'suiteUsers',
   'sharedPendingAvailable', 'sharedLiveChannel', 'sharedLiveReady', 'sharedLiveSubscribed'];
+
+// Lo que un módulo necesita YA CARGADO, no al llamarlo.
+//
+// agente-nucleo.js arma AGENTE_PERFILES al cargar el archivo, y ahí dentro lee
+// LRPendientesCatalogo.consultas. En el navegador eso funciona porque su etiqueta <script> va
+// después de agente-catalogo.js; aquí hay que darle lo mismo o revienta al requerirlo. Esto no es
+// un apaño de la prueba: es la misma dependencia de orden, escrita donde se ve.
+require(path.join(raiz, 'src/modules/lista-pendientes/agente-catalogo.js'));
 
 for (const tanda of TANDAS) {
   const ruta = path.join(raiz, 'src/modules/lista-pendientes', tanda.archivo);
@@ -119,5 +140,39 @@ for (const tanda of TANDAS) {
     assert.ok(modulo.includes("'use strict';"), 'Perdió el use strict');
     assert.ok(modulo.includes('module.exports = api;') && modulo.includes(`root.${tanda.global} = api;`),
       'Perdió la exportación doble: o no lo ve el navegador, o no lo ven las pruebas');
+  });
+}
+
+test('agente-nucleo.js se carga después de agente-catalogo.js', () => {
+  // AGENTE_PERFILES lee LRPendientesCatalogo AL CARGAR, no al llamar. Si alguien sube la etiqueta
+  // con las otras cuatro tandas por simetría, el módulo revienta al arrancar y se lleva la página.
+  const catalogo = html.indexOf('agente-catalogo.js?v=');
+  const nucleo = html.indexOf('agente-nucleo.js?v=');
+  assert.ok(catalogo >= 0 && nucleo >= 0, 'Falta alguna de las dos etiquetas <script>');
+  assert.ok(catalogo < nucleo,
+    'agente-nucleo.js se carga antes que agente-catalogo.js: AGENTE_PERFILES revienta al arrancar');
+});
+
+// Lo que el index.html sigue nombrando, lo tiene que recuperar.
+//
+// Por qué existe, y es una lección cara: la herramienta que decide qué se lleva una tanda mira las
+// referencias DENTRO de otras declaraciones. Una llamada suelta de nivel superior —como el
+// «alAbrirBaseCompartida(() => agenteResumenDiarioInstalar())» de la sexta tanda— no está dentro de
+// ninguna, así que no la ve, y el nombre se va sin que nadie lo recupere. No falla al cargar: falla
+// el día que alguien entra y se abre la base compartida, con un ReferenceError y la pantalla en
+// blanco. Esto lo ata por el otro lado, que es el que no se puede olvidar.
+for (const tanda of TANDAS) {
+  test(`${tanda.archivo}: el index recupera todo lo que sigue nombrando`, () => {
+    const api = require(path.join(raiz, 'src/modules/lista-pendientes', tanda.archivo));
+    const exporta = Object.keys(api).filter((n) => n !== 'configurar');
+    const m = html.match(new RegExp(`const \\{([^{}]*)\\} = window\\.${tanda.global};`));
+    assert.ok(m, `El index.html ya no desestructura window.${tanda.global}`);
+    const recupera = new Set(m[1].split(',').map((x) => x.trim()).filter(Boolean));
+    // El index sin el bloque de la desestructuración, que si no se cuenta a sí mismo.
+    const resto = html.replace(m[0], '');
+    const huerfanos = exporta.filter((n) => !recupera.has(n)
+      && new RegExp(`(?<![\\w.$])${n}\\s*\\(`).test(resto));
+    assert.deepStrictEqual(huerfanos, [],
+      `El index.html llama a estos y no los recupera de ${tanda.global}, así que son ReferenceError en cuanto se usen: ${huerfanos.join(', ')}`);
   });
 }

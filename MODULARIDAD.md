@@ -733,3 +733,64 @@ aserciones siguen hablando de `tasks`, que es como se lee en la hoja y en el res
 
 Cuatro pruebas más sí se cambiaron de verdad, porque afirmaban sobre el texto del código:
 `codigo-muerto.mjs`, `egress-sondeo.mjs`, `regresar-no-resucita.mjs` y la del calendario.
+
+### El tercer corte: lo que una declaración ES
+
+Las cinco primeras tandas se cerraron con dos cortes, y los dos miran lo que una declaración **lee**:
+lo que repinta está atado al marco, y lo que lee un `let` que el index reasigna se queda. La sexta
+necesitó un tercero, que mira lo que una declaración **es**:
+
+> Un `let` que alguien reasigna **no puede salir** si el index lo recupera por desestructuración.
+
+El index hace `const {x} = window.LRModulo`, y eso es una **foto**. Si el módulo reasigna su `x`, el
+index sigue viendo la de antes. No falla nada: enseña datos viejos.
+
+Ese corte cambia las conclusiones, y por eso importa medirlo antes de elegir:
+
+| candidato | decl | líneas | inyecta | proporción | se congelarían |
+|---|---|---|---|---|---|
+| la pantalla de agentes | 80 | 1.728 | 10 | **173** | **39** ✗ |
+| WhatsApp del agente | 73 | 1.207 | 23 | 52 | **23** ✗ |
+| **el cerebro del agente** | **71** | **1.270** | **36** | **35** | **0** ✓ |
+| lo que toca el tablero | 39 | 979 | 49 | 20 | 0 |
+
+La pantalla de agentes parecía la mejor extracción del proyecto —1.728 líneas por solo diez
+inyecciones— y está descartada: 39 de sus declaraciones son `let` de estado. Es el mismo muro que
+`sincro` y `tablero`, una planta más arriba, y se quita igual: agrupándolos en un objeto.
+
+`herramientas/` no tiene aún esta medida; vive en los scripts de la sesión (`cerrar6.cjs`,
+`peligro.cjs`). Antes de elegir una tanda, hay que correrla.
+
+### La sexta tanda: el cerebro del agente
+
+`src/modules/lista-pendientes/agente-nucleo.js`, global `LRPendientesAgente`: **71 declaraciones,
+1.270 líneas**, cuerpos intactos. Lo que entiende una orden, la ejecuta sobre los pendientes, arma
+el resumen diario y redacta el cierre.
+
+**La hizo posible la quinta.** El adaptador de Pendientes (`tasksAgente*`) estaba bloqueado porque
+siete de sus ocho piezas leían `tasks`. Con el tablero en un objeto, sale entero. Comprobado en el
+navegador: se mete una tarea en el `tablero` del index y `tasksAgenteGrupos()` del módulo la ve,
+también después de reasignar el array entero.
+
+Se quedaron en el index `agenteAbrir`, `agenteDibujar`, `agenteEnviar`, `agenteResolver`,
+`agenteTurno`, `agenteIrAlAviso` y `agenteSincronizarDock`: son el dock y el marco.
+
+#### Dos fallos que cazaron las pruebas, no yo
+
+**Uno: hay dependencias de CARGA, no solo de llamada.** El módulo arma `AGENTE_PERFILES` al cargar
+el archivo, y ahí dentro lee `LRPendientesCatalogo.consultas`. Puse su etiqueta `<script>` con las
+otras cuatro tandas, por simetría, y reventaba al arrancar. Va **después** de `agente-catalogo.js`,
+con el comentario que lo explica y una guarda para que nadie la suba.
+
+Esto rompe la regla que valía hasta ahora —«los nombres libres se resuelven al llamar, no al
+cargar»—. Vale para lo que está **dentro de una función**. Lo que está en el cuerpo del módulo, como
+el inicializador de un `const`, corre al cargar el archivo.
+
+**Dos, y es el peor: la herramienta no ve las llamadas sueltas.** El grafo mira las referencias
+**dentro de otras declaraciones**. La línea `alAbrirBaseCompartida(() => agenteResumenDiarioInstalar())`
+es una sentencia de nivel superior, no está dentro de ninguna declaración, y no la vio. El nombre se
+fue sin que nadie lo recuperara. **No falla al cargar**: falla el día que alguien entra y se abre la
+base compartida.
+
+La guarda nueva ata el otro lado, que es el que no se puede olvidar: *todo lo que el index sigue
+llamando, lo tiene que recuperar*. Cubre las cinco tandas, no solo esta.
