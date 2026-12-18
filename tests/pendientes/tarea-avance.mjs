@@ -20,6 +20,7 @@ process.env.TZ = 'America/Lima';
 import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {ponerTablero} from './tablero-de-prueba.mjs';
 // La diaria que se desmarca sola apunta quién la cerró, y esa cuenta vive en el control.
 import '../../src/modules/lista-pendientes/control.js';
 
@@ -162,6 +163,8 @@ function tablero(tareas) {
     saveTaskState: (motivo) => contexto.guardados.push(motivo?.reason || '')
   };
   vm.createContext(contexto);
+
+  ponerTablero(contexto);
   vm.runInContext(
     [
       constante('SUBTASK_CHECKLIST_LIMIT'),

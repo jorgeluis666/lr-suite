@@ -12,6 +12,7 @@ process.env.TZ = 'America/Lima';
 import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {ponerTablero} from './tablero-de-prueba.mjs';
 
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
   // El núcleo salió del index.html a src/core/; extraer() y constante() lo buscan ahí también,
@@ -83,6 +84,8 @@ function montar(tareas = [], {bloqueadas = []} = {}) {
     localStorage: {getItem: () => null, setItem: () => {}}
   };
   vm.createContext(contexto);
+
+  ponerTablero(contexto);
   vm.runInContext(
     [
       constante('PENDING_WEEKDAY_TITLES'),
@@ -134,6 +137,8 @@ function montarAlta() {
     notifyTaskAssignment: () => {}
   };
   vm.createContext(contexto);
+
+  ponerTablero(contexto);
   vm.runInContext(extraer('createPendingTask'), contexto);
   return contexto;
 }
@@ -319,6 +324,8 @@ assert.deepEqual(c.guardados, [], 'y no se guarda nada');
     pendingListById: (id) => listas.find((lista) => lista.id === id) || null
   };
   vm.createContext(contexto);
+
+  ponerTablero(contexto);
   vm.runInContext(
     [
       constante('PENDING_WEEKDAY_TITLES'),

@@ -14,6 +14,7 @@ process.env.TZ = 'America/Lima';
 import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {ponerTablero} from './tablero-de-prueba.mjs';
 
 // Se leen también las piezas de Pendientes que ya salieron a su propia carpeta, para que la
 // extracción por nombre las encuentre allí. Ver MODULARIDAD.md.
@@ -65,6 +66,8 @@ function estado(mundo) {
     ...resto
   };
   vm.createContext(contexto);
+
+  ponerTablero(contexto);
   vm.runInContext(`${extraer('pendingSyncStatusInfo')}\n${extraer('esProblemaDeSincronizacion')}`, contexto);
   const info = contexto.pendingSyncStatusInfo();
   return {...info, seAsoma: contexto.esProblemaDeSincronizacion(info.tone)};

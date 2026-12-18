@@ -11,6 +11,7 @@
 import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {ponerTablero} from './tablero-de-prueba.mjs';
 
 // Se leen también las piezas de Pendientes que ya salieron a su propia carpeta, para que la
 // extracción por nombre las encuentre allí. Ver MODULARIDAD.md.
@@ -56,6 +57,8 @@ const contexto = {
   document: {querySelector: (sel) => (sel === '#app .suite-gate-text' ? parrafo : null)}
 };
 vm.createContext(contexto);
+
+ponerTablero(contexto);
 vm.runInContext(guardia.slice(guardia.indexOf('(function ()')), contexto);
 
 oyentes.error({message: 'algo reventó'});
@@ -76,6 +79,8 @@ const contexto2 = {
   document: {querySelector: (sel) => (sel === '#app .suite-gate-text' ? otro : null)}
 };
 vm.createContext(contexto2);
+
+ponerTablero(contexto2);
 vm.runInContext(guardia.slice(guardia.indexOf('(function ()')), contexto2);
 oyentes2.unhandledrejection({reason: undefined});
 assert.match(otro.textContent, /LR Suite no pudo cargar/);
@@ -89,6 +94,8 @@ const contexto3 = {
   document: {querySelector: () => tercero}
 };
 vm.createContext(contexto3);
+
+ponerTablero(contexto3);
 vm.runInContext(guardia.slice(guardia.indexOf('(function ()')), contexto3);
 oyentes3.error({message: 'ya con la suite en marcha'});
 assert.equal(tercero.textContent, 'Cargando…');

@@ -8,6 +8,7 @@
 import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {ponerTablero} from './tablero-de-prueba.mjs';
 
 // Se leen también las piezas de Pendientes que ya salieron a su propia carpeta, para que extraer()
 // las encuentre allí: taskTombstones es una de ellas. Ver MODULARIDAD.md.
@@ -53,6 +54,8 @@ function montar() {
     currentSuiteUserName: () => 'Jorge Luis'
   };
   vm.createContext(contexto);
+
+  ponerTablero(contexto);
   vm.runInContext(
     [extraer('taskTombstones'), extraer('tumbaDeCompletada'),
       extraer('mergeCompletedTaskHistory'), extraer('pruneTaskTombstones')].join('\n'),
@@ -98,7 +101,7 @@ assert.equal(Object.keys(quedan).filter((k) => !k.startsWith('completed:')).leng
 // ── Y «Regresar» pone la lápida antes de sacarla de la lista ─────────────
 const restaurar = extraer('restoreCompletedTask');
 assert.match(restaurar, /taskTombstones\(\)\[tumbaDeCompletada\(task\)\]/);
-assert.ok(restaurar.indexOf('tumbaDeCompletada(task)') < restaurar.indexOf('completedTasks.splice'),
+assert.ok(restaurar.indexOf('tumbaDeCompletada(task)') < restaurar.indexOf('tablero.completadas.splice'),
   'la lápida se pone antes del splice, o se pierde la identidad del registro');
 assert.match(restaurar, /action: "regresada"/);
 

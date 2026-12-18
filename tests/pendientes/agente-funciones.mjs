@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import '../../src/modules/lista-pendientes/control.js';
 import '../../src/modules/lista-pendientes/agente-catalogo.js';
 import {test} from 'node:test';
+import {ponerTablero} from './tablero-de-prueba.mjs';
 
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
   // El núcleo salió del index.html a src/core/; extraer() y constante() lo buscan ahí también,
@@ -190,6 +191,8 @@ function tablero(tareas, {usuario = 'Jorge Luis', bloqueado = false} = {}) {
     saveTaskState: (motivo) => contexto.guardados.push(motivo?.reason || '')
   };
   vm.createContext(contexto);
+
+  ponerTablero(contexto);
   vm.runInContext(
     [
       constante('SUBTASK_CHECKLIST_LIMIT'),

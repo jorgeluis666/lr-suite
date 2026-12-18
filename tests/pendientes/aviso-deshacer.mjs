@@ -17,6 +17,7 @@ process.env.TZ = 'America/Lima';
 import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {ponerTablero} from './tablero-de-prueba.mjs';
 
 // Se leen también las piezas de Pendientes que ya salieron a su propia carpeta, para que la
 // extracción por nombre las encuentre allí. Ver MODULARIDAD.md.
@@ -95,6 +96,9 @@ function montar() {
   };
 
   vm.createContext(contexto);
+
+
+  ponerTablero(contexto);
   vm.runInContext(
     `let avisoDeshacerTimer = null;\n${extraer('salirSuave')}\n${extraer('ofrecerDeshacer')}\n${extraer('offerSubtaskUndo')}`,
     contexto

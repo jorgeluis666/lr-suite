@@ -679,3 +679,57 @@ parecía viva cuando nunca había prendido al cargar.
 
 `tests/pendientes-modulos.cjs` ahora comprueba este orden para cada tanda, saltándose las funciones
 porque esas sí se izan. La mordida es poner la llamada donde estaba.
+
+### El tablero, en un objeto
+
+Después de cuatro tandas, lo que quedaba en el `index.html` ya no se podía partir por temas: se midió
+el adaptador del agente (`tasksAgente*`) y **siete de sus ocho piezas leen `tasks` o tocan el
+marco**; los grupos pequeños que sí cerraban daban 12 o 13 líneas por inyección, más cableado que
+código. El muro era siempre el mismo.
+
+**54 declaraciones y 1.447 líneas estaban bloqueadas por `tasks` y `completedTasks` y por nada más.**
+Así que pasan a un objeto, igual que las ocho de la sincronización en su día:
+
+| Antes | Ahora |
+|---|---|
+| `tasks` | `tablero.tareas` |
+| `completedTasks` | `tablero.completadas` |
+
+Una referencia tomada antes ve hasta **la reasignación del array entero** (`tablero.tareas = []`),
+que es justo lo que un `let` nunca pudo hacer y lo que bloqueaba esas 54.
+
+**Aquí había tres formas, no una**, y por eso el cambio se hizo con el AST:
+
+| | |
+|---|---|
+| el uso normal, 186 sitios | `tasks.find(…)` → `tablero.tareas.find(…)` |
+| la forma abreviada, 6 sitios | `{tasks,}` → `{tasks: tablero.tareas,}` |
+| la declaración, 2 | se borran, las sustituye el objeto |
+
+Y **dos que no se tocan**: una propiedad ajena con el mismo nombre (42) y el nombre dentro de un
+texto (29). Esto último importa: **`state.active === "tasks"` es el identificador del módulo, no
+esta variable.** Son cosas distintas con el mismo nombre, y un renombrado por texto se las come —se
+comprobó: destroza `"lr-suite-standalone-tasks-v4"` y `id: "tasks"`.
+
+Las seis formas abreviadas conservan su clave a propósito: arman cargas que se **guardan y se
+comparan fuera**, así que si la clave pasara a `tareas` las copias viejas dejarían de leerse.
+
+**Cómo se comprobó que el cambio es solo un renombrado:** deshaciéndolo. Se aplicó la transformación
+inversa al resultado y **devuelve el original byte a byte**.
+
+**Un aviso que dejó esta tanda:** ya existe otro `tablero`, local, dentro del ACRM. Hoy no convive
+con ningún `tablero.tareas`, pero si alguien mete código de Pendientes ahí dentro leería el objeto
+equivocado **y no fallaría nada**: devolvería datos de otra cosa. `tests/estado-tablero.cjs` lo
+vigila.
+
+#### Las pruebas y el alias
+
+Veintiocho pruebas montan funciones en una caja y le daban `tasks` y `completedTasks` sueltos.
+`tests/pendientes/tablero-de-prueba.mjs` le pone al contexto un `tablero` que es un **alias vivo**
+del mismo almacenamiento —con getters y setters, así que una escritura por cualquiera de los dos
+nombres la ve el otro, también al reasignar—. No es un parche para que pasen: es exactamente la
+relación que hay en producción, donde `tablero.tareas` **es** la lista, no una copia. Las
+aserciones siguen hablando de `tasks`, que es como se lee en la hoja y en el resto del proyecto.
+
+Cuatro pruebas más sí se cambiaron de verdad, porque afirmaban sobre el texto del código:
+`codigo-muerto.mjs`, `egress-sondeo.mjs`, `regresar-no-resucita.mjs` y la del calendario.

@@ -9,6 +9,7 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {ponerTablero} from './tablero-de-prueba.mjs';
 const html=readFileSync(new URL('../../index.html',import.meta.url),'utf8');
 function extract(name){
  let start=html.indexOf(`function ${name}(`);assert.notEqual(start,-1);
@@ -34,7 +35,9 @@ function setup(){
  localMonthKey:x=>String(x).slice(0,7),refreshPendingSurfaces:()=>{},ensureSharedPendingConnection:async()=>true,
  sharedPendingClient:{from(table){queries.push(['from',table]);return this;},select(x){queries.push(['select',x]);return this;},eq(...a){queries.push(['eq',...a]);return this;},contains(...a){queries.push(['contains',...a]);return this;},lte(...a){queries.push(['lte',...a]);return this;},order(...a){queries.push(['order',...a]);return this;},async limit(n){queries.push(['limit',n]);return {data:[{tasks:[clone(original)]}],error:null};}}
  };
- vm.createContext(c);vm.runInContext(['completeTask','deleteTask','moveTaskToCompleted','completedTaskSnapshot','restoreCompletedTask'].map(extract).join('\n'),c);
+ vm.createContext(c);
+
+ ponerTablero(c);vm.runInContext(['completeTask','deleteTask','moveTaskToCompleted','completedTaskSnapshot','restoreCompletedTask'].map(extract).join('\n'),c);
  return {c,alerts,saves,queries};
 }
 let {c,alerts,saves}=setup();
@@ -79,7 +82,9 @@ const clicks={Element:ClickTarget,openPendingListMenuId:'open-list',
  document:{querySelectorAll:()=>[{remove:()=>actions.push('menu-removed')}]},
  openCompletedTaskHistory:()=>actions.push('history'),
  restorePendingTaskFromButton:(button,key)=>actions.push(`undo:${key}`)};
-vm.createContext(clicks);vm.runInContext(extract('handleTaskModuleClick'),clicks);
+vm.createContext(clicks);
+
+ponerTablero(clicks);vm.runInContext(extract('handleTaskModuleClick'),clicks);
 for(const [selector,button,expected] of [
  ['[data-open-completed-history]',{},'history'],
  ['[data-undo-completed-task]',{dataset:{undoCompletedTask:'archived-id'}},'undo:archived-id']
