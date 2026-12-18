@@ -28333,7 +28333,8 @@
       }
 
       function agendaVistaAgendaHtml() {
-        const citas = [...(agendaResumen?.citas || [])].filter(c =>
+        // Una cita cancelada ya no ocupa el calendario: sigue en la ficha de la conversación.
+        const citas = [...(agendaResumen?.citas || [])].filter(c => c.estado !== "cancelada").filter(c =>
           agendaFuente === "todos" ||
           (agendaFuente === "asistente"
             ? c.origen === "asistente" || c.responsables?.includes("Agente LR WhatsApp")
