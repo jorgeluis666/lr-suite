@@ -15622,17 +15622,53 @@
 
       // De varias copias de la sesion gana la que vence mas tarde: otra pestaña pudo
       // renovarla, o uno de los almacenamientos puede haberse quedado atras.
+      function suiteSessionExpiresAt(value) {
+        try {
+          return Number(JSON.parse(value)?.expires_at || 0);
+        } catch {
+          return 0;
+        }
+      }
+
       function freshestSuiteSession(candidates) {
-        const expiresAt = (value) => {
-          try {
-            return Number(JSON.parse(value)?.expires_at || 0);
-          } catch {
-            return 0;
-          }
-        };
         return candidates
           .filter((value) => typeof value === "string" && value)
-          .reduce((best, value) => (best === null || expiresAt(value) > expiresAt(best) ? value : best), null);
+          .reduce((best, value) => (best === null || suiteSessionExpiresAt(value) > suiteSessionExpiresAt(best) ? value : best), null);
+      }
+
+      // Lo que Supabase renueva vive en memoria; en el navegador de Jorge Luis lo que se escribía en
+      // ese momento (localStorage y cookie) no se quedaba, y la copia guardada se atrasaba días: al
+      // recargar se usaba un token de renovación ya gastado («refresh_token_already_used») y la suite
+      // volvía al login. Aquí se vuelve a escribir la sesión vigente, con el mismo almacenamiento,
+      // poco después de guardarla y al ocultar o cerrar la página. No pisa una copia más reciente
+      // (otra pestaña pudo renovarla) ni reescribe lo que ya está igual.
+      let suiteAuthVolcadoPendiente = 0;
+      let suiteAuthVolcando = false;
+
+      function volcarSesionGuardada() {
+        suiteAuthVolcando = true;
+        try {
+          suiteAuthMemory.forEach((value, key) => {
+            let enLocal = null;
+            try {
+              enLocal = localStorage.getItem(key);
+            } catch {
+              // Sin localStorage queda la cookie.
+            }
+            const copias = [enLocal, readSuiteAuthCookie(key)];
+            if (copias.some((copia) => copia && suiteSessionExpiresAt(copia) > suiteSessionExpiresAt(value))) return;
+            if (copias.every((copia) => copia === value)) return;
+            suiteAuthStorage.setItem(key, value);
+          });
+        } finally {
+          suiteAuthVolcando = false;
+        }
+      }
+
+      function agendarVolcadoDeSesion() {
+        if (suiteAuthVolcando) return;
+        window.clearTimeout(suiteAuthVolcadoPendiente);
+        suiteAuthVolcadoPendiente = window.setTimeout(volcarSesionGuardada, 1500);
       }
 
       const suiteAuthStorage = {
@@ -15671,6 +15707,7 @@
           // Mientras quede una copia en cookie la sesion sobrevive al refresco, asi que
           // deja de ser un fallo que reportar.
           if (savedInCookie) suiteAuthStorageError = "";
+          agendarVolcadoDeSesion();
         },
         removeItem(key) {
           suiteAuthMemory.delete(key);
@@ -15682,6 +15719,12 @@
           }
         }
       };
+
+      // Justo antes de recargar o cerrar: es cuando la copia guardada tiene que estar al día.
+      window.addEventListener("pagehide", volcarSesionGuardada);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") volcarSesionGuardada();
+      });
 
       function writeStoredJson(key, value) {
         return writeStoredValue(key, JSON.stringify(value));
@@ -16176,7 +16219,7 @@
         } catch {
           // Sin localStorage se mira la cookie.
         }
-        return /(?:^|;\s*)lrs_sb_[^=]*_0=/.test(document.cookie);
+        return /(?:^|;\s*)lrs_sb[-_][^=]*_0=/.test(document.cookie);
       }
 
       async function restoreSuiteAccessSession() {
