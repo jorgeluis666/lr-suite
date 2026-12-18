@@ -29589,7 +29589,9 @@
               await api.marcarPerdida(client, q.id, motivo.value, detalle.value);
               cerrar(true);
               avisoCotizaciones(`${q.cliente || "La cotización"} quedó como perdida: ${api.textoMotivo(motivo.value)}. La encuentras en «Perdidas».`);
+              // Las cotizaciones y también los leads: la etapa pasa a «perdido» y se retira la acción pendiente.
               void refrescarCotizaciones();
+              void acrmLeadsCargar({ conResumen: true });
             } catch (fallo) {
               error.textContent = `No se guardó: ${fallo.message || fallo}`;
               si.disabled = no.disabled = false;
