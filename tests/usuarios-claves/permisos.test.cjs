@@ -383,7 +383,13 @@ const COMPARTIDO = {
   'fn:run_lr_suite_automation': 'ídem, el botón que dispara esos workflows',
   'fn:lr_suite_directorio': 'los nombres y el orden del equipo hacen falta en todas las pantallas',
   'fn:lr_agente_tenant_actual':
-    'no es una puerta: resuelve la identidad (null para la casa, su cliente para un cliente)'
+    'no es una puerta: resuelve la identidad (null para la casa, su cliente para un cliente)',
+  'fn:lr_suite_crm_puede':
+    'la puerta del CRM fase 1, hoy inerte: 20261210150000 le quitó a authenticated todo lo ' +
+    'lr_suite_crm_ y aún no hay módulo «crm» que acotar (llega con la fase 2)',
+  'fn:lr_suite_crm_distintos':
+    'ancla de las políticas «crm lee» que crm.sql crea al final con SQL dinámico: mismo caso, ' +
+    'inertes mientras authenticated no tenga permisos sobre lr_suite_crm_'
 };
 
 // Y lo que la migración acota de otra forma que un conjunto al final, porque su política es un OR.
