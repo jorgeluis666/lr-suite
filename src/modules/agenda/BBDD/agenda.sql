@@ -236,7 +236,7 @@ create table if not exists public.lr_suite_agenda_log (
   id bigserial primary key,
   nivel text not null default 'info' check (nivel in ('info', 'error')),
   origen text not null constraint lr_suite_agenda_log_origen_check
-    check (origen in ('webhook', 'claude', 'validacion', 'calendar', 'panel', 'datos', 'voz')),
+    check (origen in ('webhook', 'claude', 'validacion', 'calendar', 'panel', 'datos', 'voz', 'agenda', 'push')),
   evento text not null,
   wa_id text,
   detalle jsonb not null default '{}'::jsonb,
@@ -254,7 +254,7 @@ alter table public.lr_suite_agenda_log
 
 alter table public.lr_suite_agenda_log
   add constraint lr_suite_agenda_log_origen_check
-  check (origen in ('webhook', 'claude', 'validacion', 'calendar', 'panel', 'datos', 'voz'));
+  check (origen in ('webhook', 'claude', 'validacion', 'calendar', 'panel', 'datos', 'voz', 'agenda', 'push'));
 
 create index if not exists lr_suite_agenda_log_creado_idx
   on public.lr_suite_agenda_log(creado_at desc);

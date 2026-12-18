@@ -34,7 +34,9 @@ export type Origen =
   | "calendar"
   | "panel"
   | "datos"
-  | "voz";
+  | "voz"
+  | "agenda"
+  | "push";
 
 // La bitácora alimenta la tira de estado del módulo. Si falla no se interrumpe la conversación:
 // un bot que deja de contestar porque no pudo escribir su log es peor que un log incompleto.
