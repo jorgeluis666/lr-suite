@@ -10338,7 +10338,7 @@
 
       .agentes-config-cuerpo {
         display: grid;
-        gap: 18px;
+        gap: 0;
         min-width: 0;
       }
 
@@ -10349,9 +10349,18 @@
         scroll-margin-top: 16px;
       }
 
+      /* Una línea y aire entre secciones: antes todo iba a 18 px y no se veía dónde acababa Identidad
+         y empezaba Instrucciones. Dentro de una sección las tarjetas siguen a 12 px, así la
+         distancia entre secciones es mayor que la de las tarjetas de una misma. */
+      .agentes-seccion + .agentes-seccion {
+        margin-top: 36px;
+        padding-top: 28px;
+        border-top: 1px solid #dbe3ee;
+      }
+
       .agentes-seccion-titulo {
         margin: 0;
-        font-size: 13px;
+        font-size: 18px;
         font-weight: 700;
         color: #06132b;
       }
@@ -10374,6 +10383,12 @@
 
       .agentes-config .panel-head {
         padding: 13px 16px;
+      }
+
+      /* El título de cada tarjeta, un escalón por debajo del de la sección. */
+      .agentes-config .panel-head > strong {
+        font-size: 14px;
+        color: #06132b;
       }
 
       .agentes-config .agenda-form {
@@ -36250,7 +36265,8 @@
                 ${AGENTES_WA_REGLAS_TOPE} reglas por momento.
               </p>
             </div>
-            ${AGENTES_WA_MODULOS.map(([clave, nombre, ayuda]) => {
+          </div>
+          ${AGENTES_WA_MODULOS.map(([clave, nombre, ayuda]) => {
               const borrador = agentesWaModulosBorrador[clave];
               const propias = (tipo) => estado.reglas.filter((r) => r.modulo === clave && r.tipo === tipo).map((r) => r.texto);
               const siempre = borrador ? borrador.siempre : propias("siempre");
@@ -36258,7 +36274,8 @@
               const encendido = borrador ? borrador.encendido : estado.activos.includes(clave);
               const ocupado = agentesOcupado === `wa-modulo-${clave}`;
               return `
-                <div class="panel-head" style="border-top:1px solid var(--line)">
+                <div class="panel">
+                <div class="panel-head">
                   <strong>${escapeHtml(nombre)}</strong>
                   ${encendido ? badge("Encendido", "green") : badge("Apagado", "")}
                   <p class="small">${escapeHtml(ayuda)}</p>
@@ -36290,9 +36307,9 @@
                     </button>
                   </div>
                 </div>
+                </div>
               `;
             }).join("")}
-          </div>
         `;
       }
 
