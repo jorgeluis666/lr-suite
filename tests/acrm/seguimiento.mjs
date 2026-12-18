@@ -21,7 +21,7 @@ const q = (id, fecha, estado = 'Enviado', hechos = 0) => ({ id, captura: `co:${i
 const quotes = [q('futura', '2026-11-23'), q('vencida', '2026-11-01'), q('hoy', '2026-11-20'), q('aprobada', '2026-11-01', 'Aprobado'), q('perdida', '2026-11-02', 'Perdido'), q('sin fecha', ''), q('completa', '2026-09-01', 'Enviado', 8)];
 quotes[1].cliente = '<img src=x onerror=alert(1)> Ángela';
 Object.assign(quotes[4], { motivoPerdida: 'precio', detallePerdida: '<b>se fue con otra</b>', perdidaEn: '2026-11-10T15:00:00Z' });
-let aviso, opened = '', saved, refreshed = 0, refreshOK = true, marked;
+let leadsCargados = 0, aviso, opened = '', saved, refreshed = 0, refreshOK = true, marked;
 const normalizeText = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const escapeHtml = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const c = vm.createContext({
@@ -40,7 +40,7 @@ const c = vm.createContext({
   refrescarCotizaciones: async () => { refreshed++; return refreshOK; },
   ensureQuotesLoaded: () => {}, getSuiteAccessSession: () => null, currentSuiteUserName: () => 'Jorge Luis',
   icons: {}, ACRM_ICONOS: {}, ACRM_LEADS_FILTROS: [['todos','Todos'], ['nuevo','Sin tocar'], ['contactado','Contactados'], ['respondio','Respondieron'], ['cotizados','Con cotización'], ['ganado','Ganados']],
-  acrmLeadsCargar: () => {}, acrmPlantillasCargar: () => {},
+  acrmLeadsCargar: () => { leadsCargados += 1; }, acrmPlantillasCargar: () => {},
   exportQuotesXls: () => {},
   // El panel de la conversación de WhatsApp vive en su propio trozo del index.html; acá solo
   // importa que montar el CRM no se caiga por él.
@@ -126,6 +126,7 @@ assert.match(dlg.querySelector('.pregunta-error').textContent, /detalle/i, '«Ot
 dlg.querySelector('textarea').value = 'Cerró el negocio'; enviar();
 await tick(); await tick();
 assert.deepEqual(llamadas, [['vencida', 'otro', 'Cerró el negocio']]);
+assert.ok(leadsCargados >= 1, 'al marcar como perdida se vuelven a leer los leads (etapa y acción pendiente)');
 assert.ok(!d.querySelector('dialog.pregunta-perdida'), 'el modal se cierra al confirmar');
 assert.match(aviso[0], /perdida/);
 d.querySelector('[data-cot-perdida="hoy"]').click();
