@@ -4,19 +4,37 @@
 // de mentira: una prueba que reescribe la función en el test no prueba la que está publicada.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import vm from 'node:vm';
 
-const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+// El cuerpo de la pantalla de agentes ya no vive solo en el index.html: lo que la dibuja salió a
+// agentes-pantalla.js. Así que un trozo se busca donde esté, como en arranque-base-compartida.cjs.
+const raiz = new URL('../', import.meta.url);
+const lee = (r) => readFileSync(new URL(r, raiz), 'utf8').replace(/\r\n/g, '\n');
+const html = lee('index.html');
+// Al salir, los cuerpos se re-sangraron: dentro del IIFE del módulo están cuatro espacios más a la
+// izquierda que en el index. Se los devolvemos al leer, y así los marcadores de abajo —que están
+// escritos con la sangría del index— casan vivan donde vivan. Es un desplazamiento uniforme, así que
+// esto reconstruye el texto original exacto.
+const sangra = (t) => t.split('\n').map((l) => (l.trim() ? '    ' + l : l)).join('\n');
+const FUENTES = [html];
+for (const f of readdirSync(new URL('src/modules/lista-pendientes/', raiz))) {
+  if (f.endsWith('.js')) FUENTES.push(sangra(lee('src/modules/lista-pendientes/' + f)));
+}
 const entre = (desde, hasta) => {
-  const i = html.indexOf(desde);
-  assert.ok(i >= 0, `existe «${desde.slice(0, 50)}»`);
-  const j = html.indexOf(hasta, i + desde.length);
-  assert.ok(j > i, `y termina en «${hasta.slice(0, 50)}»`);
-  return html.slice(i, j);
+  for (const texto of FUENTES) {
+    const i = texto.indexOf(desde);
+    if (i < 0) continue;
+    const j = texto.indexOf(hasta, i + desde.length);
+    assert.ok(j > i, `«${desde.slice(0, 40)}» está, pero no termina en «${hasta.slice(0, 40)}»`);
+    return texto.slice(i, j);
+  }
+  return assert.fail(`no encuentro «${desde.slice(0, 50)}» ni en el index.html ni en ningún módulo`);
 };
 
-const constantes = entre('      const AGENTES_WA_MODULOS = [', '      function agentesUsd(');
+// Acababa en «function agentesUsd(», que se fue a agentes-pantalla.js. El trozo que importa son las
+// dos constantes, que siguen en el index: ahora corta en lo que viene justo después de ellas.
+const constantes = entre('      const AGENTES_WA_MODULOS = [', '      // La cola de revisión');
 const seccion = entre('      // Lo escrito ahora mismo en las tarjetas', '      // Cuándo deja de contestar y le pasa la conversación a una persona.');
 const guardado = entre('        if (accion === "añadir-regla"', '        if (accion === "guardar-seguimiento") {');
 

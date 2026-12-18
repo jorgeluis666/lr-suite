@@ -46,6 +46,13 @@ const TANDAS = [
       'agenteDibujar', 'readStoredJson', 'writeStoredJson', 'openTasksDailySecondsForUser',
       'activeDailySecondsForUser', 'taskTimer'
     ]},
+  {archivo: 'agentes-pantalla.js', global: 'LRAgentesPantalla',
+    inyecta: [
+      'panelAgentes', 'AGENTES_NOMBRES', 'AGENTES_FOTOS', 'badge', 'AGENTES_TIPOS',
+      'AGENTES_WA', 'agendaTexto', 'AGENTES_WA_MODULOS', 'AGENTES_WA_REGLAS_TOPE',
+      'AGENTES_WA_TRASPASO', 'AGENTES_WA_TIPOS', 'agendaBadgeVeredicto',
+      'AGENTES_HERRAMIENTAS'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían

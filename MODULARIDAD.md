@@ -826,3 +826,32 @@ comentarios perdidos y los 41 valores iniciales idénticos.
 
 **Qué desbloquea.** Con esto, la pantalla de agentes y su sección de WhatsApp pueden salir. Son las
 dos extracciones más grandes que quedan en el proyecto.
+
+### La pantalla de agentes sale: 1.777 líneas
+
+La extracción más grande del proyecto, y la que llevaba más tiempo bloqueada. Son **43 declaraciones
+y 1.777 líneas** a `src/modules/lista-pendientes/agentes-pantalla.js`, con los cuerpos intactos: todo
+lo que dibuja la pantalla —la lista, la ficha, los permisos, los recursos, el gasto, y la sección
+entera de WhatsApp—.
+
+**La hizo posible la tanda anterior.** Hasta que los 41 `let agentes*` pasaron a ser `panelAgentes`,
+esto no podía salir, por el tercer corte. Agrupar el estado primero y extraer después es el camino, y
+ya van dos veces: `tablero` abrió el cerebro del agente, `panelAgentes` abre esto.
+
+**La frontera se cortó sola**, y conviene ver dónde: fuera quedaron las trece que **cargan y
+guardan** (`agentesCargar`, `agentesEscribir`, `agentesCargarFicha`, `agentesPanelHtml`…), porque
+llaman a `render`. Dentro quedó solo el dibujo. Nadie decidió ese reparto: salió de aplicar los tres
+cortes. Cuando la frontera aparece sola así, suele ser la buena.
+
+**Diez de las 43 no se recuperan en el `index.html`**, y está bien: son las que solo se llaman desde
+dentro del módulo (`agentesFilaHtml`, `agentesRayitaHtml`, `agentesWaCuentas`…). La guarda de
+huérfanos no las marca porque el index no las nombra. Un módulo con interior propio es mejor módulo:
+expone 44 nombres y solo 33 cruzan la frontera.
+
+**Las herramientas, por fin dentro del repositorio.** `herramientas/cerrar-grupo.cjs` aplica los tres
+cortes y dice el precio de una tanda; `herramientas/sacar-modulo.cjs` mueve los cuerpos sin tocarlos.
+Vivían en scripts de sesión y **se perdieron dos veces**; este documento ya las daba por existentes.
+
+**Qué queda.** La sección de WhatsApp de la pantalla era la otra candidata grande, pero buena parte
+se fue en esta misma tanda, porque dibujar la pantalla y dibujar su WhatsApp resultaron ser lo mismo.
+Conviene volver a medir antes de elegir la siguiente.
