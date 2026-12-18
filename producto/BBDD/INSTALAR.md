@@ -8,7 +8,7 @@ cabecera de `00-portero.sql`.
 **Pega `INSTALAR-TODO.sql` entero en el editor SQL y córrelo sin nada seleccionado.** Lleva los
 pasos de abajo en orden, incluido el último, que revienta si algo quedó a medias.
 
-Once pegadas son once oportunidades de dejarse media selección; una sola es una.
+Doce pegadas son doce oportunidades de dejarse media selección; una sola es una.
 
 Ese archivo está generado: si cambias alguno de los `.sql`, vuelve a correr `node
 armar-instalacion.mjs` desde esta carpeta. No hace falta acordarse —
@@ -90,7 +90,11 @@ trigger y no solo por el panel) y la columna `modulos_activos` en `lr_suite_agen
 va ahí y no en `lr_agente_tenants` porque esa tabla es de solo lectura para el cliente. Es idempotente: en un
 proyecto que ya tiene el esquema se puede correr solo.
 
-**11. `99-comprobar.sql`** — revienta si falta algo. **No te saltes este paso.**
+**11. `60-temas.sql`** — los temas propios del agente: la tabla `lr_agente_temas` (hasta 5 por cuenta; cada uno con
+sus palabras de activación y de 1 a 10 reglas «Siempre / Nunca»). Un trigger pone el tope y las longitudes, para que
+valgan también para quien escriba sin pasar por el panel. Es idempotente.
+
+**12. `99-comprobar.sql`** — revienta si falta algo. **No te saltes este paso.**
 
 ## Por qué el último paso no es opcional
 
@@ -100,11 +104,11 @@ resuelve aplicando las migraciones con el workflow «Aplicar una migración» en
 mano, y este proyecto todavía no tiene ese workflow.
 
 Mientras no lo tenga, `99-comprobar.sql` es lo que convierte ese silencio en un error: comprueba el
-portero, que el de la agencia no esté, las dieciocho tablas, las 46 políticas, la tabla de reglas por módulo con su tope, las columnas del plan,
+portero, que el de la agencia no esté, las diecinueve tablas, las 50 políticas, la tabla de reglas por módulo con su tope, la de temas con su trigger, las columnas del plan,
 que la doble llave del gasto esté en pie, que ninguna tabla conserve el default del cliente cero y que
 la tabla del token siga cerrada.
 
-Ese 46 no es un número calculado a mano: `tests/acrm/producto-aislamiento.mjs` ejecuta esta misma
+Ese 50 no es un número calculado a mano: `tests/acrm/producto-aislamiento.mjs` ejecuta esta misma
 comprobación sobre una base de verdad, así que si algún archivo deja de crear lo que crea hoy, la
 prueba se cae antes de que nadie publique una comprobación que no comprueba.
 

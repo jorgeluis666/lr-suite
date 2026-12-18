@@ -2508,7 +2508,104 @@ commit;
 
 
 -- ═══════════════════════════════════════════════════════════════════════════
--- Paso 11  (99-comprobar.sql)
+-- Paso 11  (60-temas.sql)
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Los temas propios del agente: reglas «Siempre / Nunca» que se activan solo cuando el cliente
+-- escribe ciertas palabras (hasta 5 temas por cuenta).
+--
+-- ⚠️ ESTE ARCHIVO NO SE APLICA AL PROYECTO DE LA AGENCIA. ⚠️ Ver la cabecera de 00-portero.sql.
+--
+-- Qué trae
+--   `lr_agente_temas`: un tema por fila. El dueño le pone un nombre (3 a 40 letras), de 1 a 10
+--   palabras que lo activan (3 a 30 letras cada una) y de 1 a 10 reglas entre «Siempre» y «Nunca»
+--   (3 a 300 letras cada una). Un trigger pone el tope de 5 temas por cuenta y las longitudes de
+--   cada palabra y de cada regla, que un CHECK no puede mirar dentro de un arreglo: así los límites
+--   valen también para quien escriba sin pasar por el panel.
+--
+-- Qué NO cambia
+--   Las reglas duras del agente (no inventar precios, no confirmar pagos, no prometer «gratis») no
+--   dependen de los temas: se aplican después, a cada borrador, sea cual sea el tema que se activó.
+--
+-- Es idempotente: sirve para el instalador y también para correrlo solo en un proyecto que ya tiene
+-- el esquema. Se ejecuta DESPUÉS de 00-portero.sql (el portero) y de 40-motor.sql.
+begin;
+do $temas$
+declare
+  v_politica text;
+begin
+  if to_regprocedure('public.lr_agente_mis_tenants()') is null then
+    raise exception 'Falta public.lr_agente_mis_tenants(). Ejecuta antes producto/BBDD/00-portero.sql';
+  end if;
+  execute $t$
+    create table if not exists public.lr_agente_temas (
+      id        uuid primary key default gen_random_uuid(),
+      tenant_id uuid not null references public.lr_agente_tenants(id) on delete cascade,
+      nombre    text not null check (char_length(btrim(nombre)) between 3 and 40),
+      palabras  text[] not null check (cardinality(palabras) between 1 and 10),
+      siempre   text[] not null default '{}',
+      nunca     text[] not null default '{}',
+      orden     integer not null default 0,
+      creado_at timestamptz not null default now(),
+      check (cardinality(siempre) + cardinality(nunca) between 1 and 10)
+    )
+  $t$;
+  execute 'create index if not exists lr_agente_temas_tenant_idx on public.lr_agente_temas (tenant_id, orden)';
+  execute $f$
+    create or replace function public.lr_agente_temas_valida()
+    returns trigger
+    language plpgsql
+    set search_path = ''
+    as $fn$
+    declare
+      x text;
+    begin
+      foreach x in array new.palabras loop
+        if x is null or char_length(btrim(x)) not between 3 and 30 then
+          raise exception 'Cada palabra que activa un tema debe tener entre 3 y 30 letras.'
+            using errcode = 'check_violation';
+        end if;
+      end loop;
+      foreach x in array new.siempre || new.nunca loop
+        if x is null or char_length(btrim(x)) not between 3 and 300 then
+          raise exception 'Cada regla debe tener entre 3 y 300 letras.'
+            using errcode = 'check_violation';
+        end if;
+      end loop;
+      perform pg_advisory_xact_lock(hashtextextended(new.tenant_id::text || '/temas', 0));
+      if (select count(*) from public.lr_agente_temas t
+           where t.tenant_id = new.tenant_id and t.id is distinct from new.id) >= 5 then
+        raise exception 'Ya tienes 5 temas, que es el máximo. Borra uno antes de añadir otro.'
+          using errcode = 'check_violation';
+      end if;
+      return new;
+    end
+    $fn$
+  $f$;
+  execute 'drop trigger if exists lr_agente_temas_valida on public.lr_agente_temas';
+  execute 'create trigger lr_agente_temas_valida
+             before insert or update on public.lr_agente_temas
+             for each row execute function public.lr_agente_temas_valida()';
+  execute 'alter table public.lr_agente_temas enable row level security';
+  execute 'revoke all on public.lr_agente_temas from anon';
+  execute 'grant select, insert, update, delete on public.lr_agente_temas to authenticated';
+  foreach v_politica in array array['producto lee', 'producto inserta', 'producto actualiza', 'producto borra'] loop
+    execute format('drop policy if exists %I on public.lr_agente_temas', v_politica);
+  end loop;
+  execute 'create policy "producto lee" on public.lr_agente_temas for select to authenticated
+             using (tenant_id in (select public.lr_agente_mis_tenants()))';
+  execute 'create policy "producto inserta" on public.lr_agente_temas for insert to authenticated
+             with check (tenant_id in (select public.lr_agente_mis_tenants()))';
+  execute 'create policy "producto actualiza" on public.lr_agente_temas for update to authenticated
+             using (tenant_id in (select public.lr_agente_mis_tenants()))
+             with check (tenant_id in (select public.lr_agente_mis_tenants()))';
+  execute 'create policy "producto borra" on public.lr_agente_temas for delete to authenticated
+             using (tenant_id in (select public.lr_agente_mis_tenants()))';
+end $temas$;
+commit;
+
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Paso 12  (99-comprobar.sql)
 -- ═══════════════════════════════════════════════════════════════════════════
 -- La comprobación de que la instalación quedó entera. Se ejecuta al final, y existe por una razón
 -- concreta: **el editor SQL de Supabase ejecuta solo lo que está seleccionado.** Si alguien pega un
@@ -2548,7 +2645,9 @@ begin
     'lr_suite_agenda_revisiones', 'lr_suite_agenda_solicitudes', 'lr_suite_agenda_log',
     -- Lo que añade 40-motor.sql: lo que el motor lee y lo que mide el gasto.
     'lr_suite_agenda_criterio', 'lr_agente_corridas', 'lr_suite_agente_uso',
-    'lr_agente_consumo', 'lr_agente_leads_periodo', 'lr_agente_modulos_reglas'
+    'lr_agente_consumo', 'lr_agente_leads_periodo', 'lr_agente_modulos_reglas',
+    -- Lo que añade 60-temas.sql: los temas propios.
+    'lr_agente_temas'
   ] loop
     if to_regclass('public.' || v_tabla) is null then
       v_faltan := v_faltan || ('la tabla ' || v_tabla);
@@ -2563,10 +2662,11 @@ begin
 
   -- Nueve tablas de la agenda por cuatro políticas, más las dos de cuentas: 38. Y las cuatro de
   -- lr_suite_agenda_criterio, que entra con 40-motor.sql: 42. Y las cuatro de
-  -- lr_agente_modulos_reglas, que entra con 50-modulos.sql: 46.
-  if v_politicas < 46 then
+  -- lr_agente_modulos_reglas, que entra con 50-modulos.sql: 46. Y las cuatro de lr_agente_temas, que entra
+  -- con 60-temas.sql: 50.
+  if v_politicas < 50 then
     v_faltan := v_faltan ||
-      ('solo hay ' || v_politicas || ' políticas «producto …» de las 46 esperadas: la instalación quedó a medias');
+      ('solo hay ' || v_politicas || ' políticas «producto …» de las 50 esperadas: la instalación quedó a medias');
   end if;
 
   -- Los módulos del agente (50-modulos.sql). Sin la tabla el panel no guarda ninguna regla; sin el
@@ -2586,6 +2686,18 @@ begin
      where table_schema = 'public' and table_name = 'lr_suite_agenda_config' and column_name = 'modulos_activos'
   ) then
     v_faltan := v_faltan || 'la columna modulos_activos de lr_suite_agenda_config (producto/BBDD/50-modulos.sql)';
+  end if;
+
+  -- Los temas propios (60-temas.sql). Sin la tabla el panel no guarda ningún tema; sin el trigger, el tope
+  -- de 5 temas y las longitudes de cada palabra y de cada regla solo existirían en el navegador.
+  if to_regclass('public.lr_agente_temas') is null then
+    v_faltan := v_faltan || 'la tabla lr_agente_temas (producto/BBDD/60-temas.sql)';
+  elsif not exists (
+    select 1 from pg_trigger
+     where tgrelid = 'public.lr_agente_temas'::regclass
+       and tgname = 'lr_agente_temas_valida' and not tgisinternal
+  ) then
+    v_faltan := v_faltan || 'el trigger lr_agente_temas_valida, que pone el tope de 5 temas y las longitudes (producto/BBDD/60-temas.sql)';
   end if;
 
   -- 5. Las columnas del plan. Sin ellas el panel entra igual —pide de lo más completo a lo más
@@ -2658,5 +2770,5 @@ begin
     raise exception E'La instalación NO está completa. Falta:\n  · %', array_to_string(v_faltan, E'\n  · ');
   end if;
 
-  raise notice 'Instalación completa: portero del producto puesto, el de la agencia ausente, 18 tablas, % políticas, la doble llave del gasto en pie y la tabla del token cerrada.', v_politicas;
+  raise notice 'Instalación completa: portero del producto puesto, el de la agencia ausente, 19 tablas, % políticas, la doble llave del gasto en pie y la tabla del token cerrada.', v_politicas;
 end $comprobar$;

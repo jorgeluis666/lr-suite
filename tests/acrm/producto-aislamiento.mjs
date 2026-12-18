@@ -67,6 +67,7 @@ await db.exec(readFileSync(aqui('../../producto/BBDD/20-cuentas.sql'), 'utf8'));
 await db.exec(readFileSync(aqui('../../producto/BBDD/30-planes.sql'), 'utf8'));
 await db.exec(readFileSync(aqui('../../producto/BBDD/40-motor.sql'), 'utf8'));
 await db.exec(readFileSync(aqui('../../producto/BBDD/50-modulos.sql'), 'utf8'));
+await db.exec(readFileSync(aqui('../../producto/BBDD/60-temas.sql'), 'utf8'));
 
 // La comprobación de instalación, corrida aquí para que su cuenta de políticas no sea un número
 // que alguien calculó de cabeza: si no cuadra con lo que estos archivos crean de verdad, la prueba
@@ -243,6 +244,71 @@ assert.deepEqual(
 await assert.rejects(
   () => comoAna(`update public.lr_suite_agenda_config set modulos_activos = array['catalogo','cobros']`),
   /check|violates/i, 'una clave de módulo mal escrita no se acepta en silencio');
+
+// ── 5c. Los temas propios (60-temas.sql): las mismas cuatro puertas y los límites ──
+await db.query(
+  `insert into public.lr_agente_temas(tenant_id, nombre, palabras, siempre, nunca) values
+     ($1,'Garantía',array['garantía','devolución'],array['Pide el número de boleta'],'{}'),
+     ($2,'Delivery',array['delivery','envío'],'{}',array['Prometas hora exacta'])`, [sur, norte]);
+
+const temasDeAna = await comoAna(`select tenant_id, nombre from public.lr_agente_temas`);
+assert.equal(temasDeAna.length, 1, 'Ana ve un tema: el suyo');
+assert.equal(temasDeAna[0].tenant_id, sur, 'y es el de Clínica Sur');
+assert.equal(
+  (await comoAna(`select 1 from public.lr_agente_temas where tenant_id = $1`, [norte])).length,
+  0, 'preguntar por los temas de otro no devuelve nada');
+await assert.rejects(
+  () => comoAna(`insert into public.lr_agente_temas(tenant_id, nombre, palabras, siempre)
+                 values($1,'Intruso',array['intruso'],array['Regla ajena'])`, [norte]),
+  /policy|política|row-level/i,
+  'Ana no puede escribir un tema en el agente de otro cliente');
+await assert.rejects(
+  () => comoAna(`update public.lr_agente_temas set tenant_id = $1 where tenant_id = $2`, [norte, sur]),
+  /policy|política|row-level/i,
+  'ni mover un tema suyo a la cuenta de otro');
+assert.equal(
+  (await comoAna(`update public.lr_agente_temas set nombre = 'Hackeado' where tenant_id = $1 returning 1`, [norte])).length,
+  0, 'ni editar los temas de otro');
+assert.equal(
+  (await comoAna(`delete from public.lr_agente_temas where tenant_id = $1 returning 1`, [norte])).length,
+  0, 'ni borrar los temas de otro');
+assert.equal(
+  (await q(`select count(*)::int n from public.lr_agente_temas`))[0].n, 2,
+  'y los dos temas siguen ahí: no es que no se vieran');
+
+// Los límites. Con un solo tema en la cuenta, para que el tope de 5 no tape el motivo del rechazo.
+const tema = (nombre, palabras, siempre, nunca = "'{}'") =>
+  comoAna(`insert into public.lr_agente_temas(tenant_id, nombre, palabras, siempre, nunca)
+          values($1,${nombre},${palabras},${siempre},${nunca})`, [sur]);
+const lista = (n, largo = 5) => `array[${Array.from({length: n}, (_, i) => `'${String(i).padStart(largo, 'x')}'`).join(',')}]`;
+await assert.rejects(() => tema("'ab'", "array['hola']", "array['Una regla']"), /check|violates/i, 'un nombre de 2 letras');
+await assert.rejects(() => tema(`'${'n'.repeat(41)}'`, "array['hola']", "array['Una regla']"), /check|violates/i, 'un nombre de 41 letras');
+await assert.rejects(() => tema("'Ok1'", "array[]::text[]", "array['Una regla']"), /check|violates/i, 'un tema sin ninguna palabra');
+await assert.rejects(() => tema("'Ok2'", lista(11), "array['Una regla']"), /check|violates/i, 'más de 10 palabras');
+await assert.rejects(() => tema("'Ok3'", "array['ab']", "array['Una regla']"), /entre 3 y 30/, 'una palabra de 2 letras');
+await assert.rejects(() => tema("'Ok4'", `array['${'p'.repeat(31)}']`, "array['Una regla']"), /entre 3 y 30/, 'una palabra de 31 letras');
+await assert.rejects(() => tema("'Ok5'", "array['hola']", "array['ab']"), /entre 3 y 300/, 'una regla de 2 letras');
+await assert.rejects(() => tema("'Ok6'", "array['hola']", `array['${'r'.repeat(301)}']`), /entre 3 y 300/, 'una regla de 301 letras');
+await assert.rejects(() => tema("'Ok7'", "array['hola']", "'{}'"), /check|violates/i, 'un tema sin ninguna regla');
+await assert.rejects(() => tema("'Ok8'", "array['hola']", lista(6), lista(5)), /check|violates/i, 'más de 10 reglas entre Siempre y Nunca');
+// Justo en el borde, sí: 3 y 30 letras, 3 y 300, y 10 reglas repartidas.
+await tema("'Ok9'", `array['abc','${'p'.repeat(30)}']`, `array['abc','${'r'.repeat(300)}']`, lista(8));
+
+// El tope de 5 temas: ya hay 2 (Garantía y Ok9); caben 3 más y el sexto se rechaza en la base.
+for (const n of ['A1', 'B2', 'C3']) await tema(`'Tema ${n}'`, "array['hola']", "array['Una regla']");
+await assert.rejects(
+  () => tema("'Tema seis'", "array['hola']", "array['Una regla']"),
+  /5 temas/,
+  'el sexto tema se rechaza en la base, no solo en el panel');
+assert.equal(
+  (await comoAna(`update public.lr_agente_temas set nombre = 'Garantía editada' where nombre = 'Garantía' returning 1`)).length,
+  1, 'editar un tema no cuenta contra el tope');
+await assert.rejects(
+  () => comoAna(`update public.lr_agente_temas set palabras = array['ab'] where nombre = 'Garantía editada'`),
+  /entre 3 y 30/, 'y las longitudes también se vigilan al editar');
+assert.equal(
+  (await q(`select count(*)::int n from public.lr_agente_temas where tenant_id = $1`, [norte]))[0].n, 1,
+  'los temas de Norte no cuentan para el tope de Ana: cada cuenta tiene el suyo');
 
 // ── 6. Alguien sin cuenta no ve nada ───────────────────────────────────────
 // El caso del que se registra y todavía no tiene cliente: tiene sesión válida y cero pertenencias.
