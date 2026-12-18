@@ -5,10 +5,10 @@ cabecera de `00-portero.sql`.
 
 ## La forma corta
 
-**Pega `INSTALAR-TODO.sql` entero en el editor SQL y córrelo sin nada seleccionado.** Lleva los nueve
-pasos de abajo en orden, incluido el Paso 10, que revienta si algo quedó a medias.
+**Pega `INSTALAR-TODO.sql` entero en el editor SQL y córrelo sin nada seleccionado.** Lleva los
+pasos de abajo en orden, incluido el último, que revienta si algo quedó a medias.
 
-Nueve pegadas son nueve oportunidades de dejarse media selección; una sola es una.
+Once pegadas son once oportunidades de dejarse media selección; una sola es una.
 
 Ese archivo está generado: si cambias alguno de los `.sql`, vuelve a correr `node
 armar-instalacion.mjs` desde esta carpeta. No hace falta acordarse —
@@ -84,9 +84,15 @@ el historial de consumo y el contador del periodo con la doble llave del gasto. 
 cero, que en la Suite es un respaldo y aquí sería la cuenta donde acaban los datos de quien se olvide
 de decir de quién son.
 
-**10. `99-comprobar.sql`** — revienta si falta algo. **No te saltes este paso.**
+**10. `50-modulos.sql`** — los módulos del agente (`catalogo`, `cobro`, `pedido`, `humano`): la tabla
+`lr_agente_modulos_reglas` con las reglas «Siempre / Nunca» de cada módulo (tope de 10 por módulo, puesto por un
+trigger y no solo por el panel) y la columna `modulos_activos` en `lr_suite_agenda_config`. El interruptor
+va ahí y no en `lr_agente_tenants` porque esa tabla es de solo lectura para el cliente. Es idempotente: en un
+proyecto que ya tiene el esquema se puede correr solo.
 
-## Por qué el paso 10 no es opcional
+**11. `99-comprobar.sql`** — revienta si falta algo. **No te saltes este paso.**
+
+## Por qué el último paso no es opcional
 
 **El editor SQL de Supabase ejecuta solo lo que está seleccionado.** Si te dejas media selección sin
 querer, contesta «Success» y la instalación queda a medias sin un solo aviso. En LR Suite eso se
@@ -94,11 +100,11 @@ resuelve aplicando las migraciones con el workflow «Aplicar una migración» en
 mano, y este proyecto todavía no tiene ese workflow.
 
 Mientras no lo tenga, `99-comprobar.sql` es lo que convierte ese silencio en un error: comprueba el
-portero, que el de la agencia no esté, las diecisiete tablas, las 42 políticas, las columnas del plan,
+portero, que el de la agencia no esté, las dieciocho tablas, las 46 políticas, la tabla de reglas por módulo con su tope, las columnas del plan,
 que la doble llave del gasto esté en pie, que ninguna tabla conserve el default del cliente cero y que
 la tabla del token siga cerrada.
 
-Ese 42 no es un número calculado a mano: `tests/acrm/producto-aislamiento.mjs` ejecuta esta misma
+Ese 46 no es un número calculado a mano: `tests/acrm/producto-aislamiento.mjs` ejecuta esta misma
 comprobación sobre una base de verdad, así que si algún archivo deja de crear lo que crea hoy, la
 prueba se cae antes de que nadie publique una comprobación que no comprueba.
 

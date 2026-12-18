@@ -55,12 +55,12 @@ assert.equal(
                 'lr_suite_agenda_conversaciones','lr_suite_agenda_mensajes','lr_suite_agenda_citas',
                 'lr_suite_agenda_revisiones','lr_suite_agenda_solicitudes','lr_suite_agenda_log',
                 'lr_suite_agenda_criterio','lr_agente_corridas','lr_suite_agente_uso',
-                'lr_agente_consumo','lr_agente_leads_periodo')`)).n,
-  17, 'las diecisiete tablas');
+                'lr_agente_consumo','lr_agente_leads_periodo','lr_agente_modulos_reglas')`)).n,
+  18, 'las dieciocho tablas');
 
 assert.equal(
   (await una(`select count(*)::int n from pg_policies where schemaname='public' and policyname like 'producto %'`)).n,
-  42, 'las 42 políticas del producto');
+  46, 'las 46 políticas del producto');
 
 // Y lo que 40-motor.sql promete: la doble llave en pie y ni un default apuntando al cliente cero.
 assert.notEqual(
@@ -125,7 +125,7 @@ assert.equal(
   'el alta manual no conecta ningún número ni guarda ningún token');
 
 console.log('PASS instalación del producto: INSTALAR-TODO.sql coincide con sus fuentes y se ' +
-  'instala entero en una base limpia — 17 tablas, 42 políticas «producto …», la doble llave del ' +
+  'instala entero en una base limpia — 18 tablas, 46 políticas «producto …», la doble llave del ' +
   'gasto en pie, ni un default del cliente cero, el portero de la ' +
   'agencia fuera y el del producto dentro, la tabla del token sin un solo permiso y ninguna ' +
   'política de la Suite superviviente. Y el alta manual deja admin a quien se registró, se niega ' +
