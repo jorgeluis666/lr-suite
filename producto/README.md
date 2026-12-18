@@ -22,6 +22,8 @@ devuelve `false` para que una instalación a medias quede cerrada y no abierta.
 - `BBDD/10-politicas.sql` — las cuatro políticas sobre las nueve tablas de la agenda.
 - `BBDD/20-cuentas.sql` — las tablas de cuentas, y deja cerrada `lr_agente_numeros`, donde vive el
   token de WhatsApp de cada cliente.
+- `BBDD/50-modulos.sql` — las reglas «Siempre / Nunca» por módulo del agente y el interruptor por módulo.
+  Va en `lr_suite_agenda_config`, no en `lr_agente_tenants`, que el cliente no puede escribir.
 - `BBDD/99-comprobar.sql` — revienta si la instalación quedó a medias. No es opcional: el editor
   SQL de Supabase ejecuta solo lo seleccionado y contesta «Success» igual.
 

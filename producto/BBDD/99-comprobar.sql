@@ -36,7 +36,7 @@ begin
     'lr_suite_agenda_revisiones', 'lr_suite_agenda_solicitudes', 'lr_suite_agenda_log',
     -- Lo que añade 40-motor.sql: lo que el motor lee y lo que mide el gasto.
     'lr_suite_agenda_criterio', 'lr_agente_corridas', 'lr_suite_agente_uso',
-    'lr_agente_consumo', 'lr_agente_leads_periodo'
+    'lr_agente_consumo', 'lr_agente_leads_periodo', 'lr_agente_modulos_reglas'
   ] loop
     if to_regclass('public.' || v_tabla) is null then
       v_faltan := v_faltan || ('la tabla ' || v_tabla);
@@ -50,10 +50,30 @@ begin
    where schemaname = 'public' and policyname like 'producto %';
 
   -- Nueve tablas de la agenda por cuatro políticas, más las dos de cuentas: 38. Y las cuatro de
-  -- lr_suite_agenda_criterio, que entra con 40-motor.sql: 42.
-  if v_politicas < 42 then
+  -- lr_suite_agenda_criterio, que entra con 40-motor.sql: 42. Y las cuatro de
+  -- lr_agente_modulos_reglas, que entra con 50-modulos.sql: 46.
+  if v_politicas < 46 then
     v_faltan := v_faltan ||
-      ('solo hay ' || v_politicas || ' políticas «producto …» de las 42 esperadas: la instalación quedó a medias');
+      ('solo hay ' || v_politicas || ' políticas «producto …» de las 46 esperadas: la instalación quedó a medias');
+  end if;
+
+  -- Los módulos del agente (50-modulos.sql). Sin la tabla el panel no guarda ninguna regla; sin el
+  -- trigger, el tope de 10 reglas por módulo solo existiría en el navegador; sin la columna, no hay
+  -- interruptor y los cuatro módulos quedan siempre encendidos sin que nada lo avise.
+  if to_regclass('public.lr_agente_modulos_reglas') is null then
+    v_faltan := v_faltan || 'la tabla lr_agente_modulos_reglas (producto/BBDD/50-modulos.sql)';
+  elsif not exists (
+    select 1 from pg_trigger
+     where tgrelid = 'public.lr_agente_modulos_reglas'::regclass
+       and tgname = 'lr_agente_modulos_reglas_tope' and not tgisinternal
+  ) then
+    v_faltan := v_faltan || 'el trigger lr_agente_modulos_reglas_tope, que pone el tope de 10 reglas por módulo (producto/BBDD/50-modulos.sql)';
+  end if;
+  if not exists (
+    select 1 from information_schema.columns
+     where table_schema = 'public' and table_name = 'lr_suite_agenda_config' and column_name = 'modulos_activos'
+  ) then
+    v_faltan := v_faltan || 'la columna modulos_activos de lr_suite_agenda_config (producto/BBDD/50-modulos.sql)';
   end if;
 
   -- 5. Las columnas del plan. Sin ellas el panel entra igual —pide de lo más completo a lo más
@@ -126,5 +146,5 @@ begin
     raise exception E'La instalación NO está completa. Falta:\n  · %', array_to_string(v_faltan, E'\n  · ');
   end if;
 
-  raise notice 'Instalación completa: portero del producto puesto, el de la agencia ausente, 17 tablas, % políticas, la doble llave del gasto en pie y la tabla del token cerrada.', v_politicas;
+  raise notice 'Instalación completa: portero del producto puesto, el de la agencia ausente, 18 tablas, % políticas, la doble llave del gasto en pie y la tabla del token cerrada.', v_politicas;
 end $comprobar$;

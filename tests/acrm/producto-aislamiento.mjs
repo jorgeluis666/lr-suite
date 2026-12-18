@@ -66,6 +66,7 @@ await db.exec(readFileSync(aqui('../../producto/BBDD/10-politicas.sql'), 'utf8')
 await db.exec(readFileSync(aqui('../../producto/BBDD/20-cuentas.sql'), 'utf8'));
 await db.exec(readFileSync(aqui('../../producto/BBDD/30-planes.sql'), 'utf8'));
 await db.exec(readFileSync(aqui('../../producto/BBDD/40-motor.sql'), 'utf8'));
+await db.exec(readFileSync(aqui('../../producto/BBDD/50-modulos.sql'), 'utf8'));
 
 // La comprobación de instalación, corrida aquí para que su cuenta de políticas no sea un número
 // que alguien calculó de cabeza: si no cuadra con lo que estos archivos crean de verdad, la prueba
@@ -168,6 +169,80 @@ assert.equal(
 assert.equal(
   (await q(`select count(*)::int n from public.lr_suite_agenda_conversaciones`))[0].n, 2,
   'y las dos conversaciones siguen ahí: el delete no borró nada, no es que no se viera');
+
+// ── 5b. Las reglas por módulo (50-modulos.sql): las mismas cuatro puertas ──
+// Se siembra una regla por cuenta como service_role, y luego se entra como Ana.
+await db.query(
+  `insert into public.lr_agente_modulos_reglas(tenant_id, modulo, tipo, texto) values
+     ($1,'cobro','nunca','No ofrezcas descuentos por tu cuenta'),
+     ($2,'cobro','nunca','No des el yape personal del dueño')`, [sur, norte]);
+
+const reglasDeAna = await comoAna(`select tenant_id, texto from public.lr_agente_modulos_reglas`);
+assert.equal(reglasDeAna.length, 1, 'Ana ve una regla de módulo: la suya');
+assert.equal(reglasDeAna[0].tenant_id, sur, 'y es la de Clínica Sur');
+assert.equal(
+  (await comoAna(`select 1 from public.lr_agente_modulos_reglas where tenant_id = $1`, [norte])).length,
+  0, 'preguntar por las reglas de otro no devuelve nada');
+
+await assert.rejects(
+  () => comoAna(`insert into public.lr_agente_modulos_reglas(tenant_id, modulo, tipo, texto)
+                 values($1,'cobro','siempre','Manda siempre el yape de otro')`, [norte]),
+  /policy|política|row-level/i,
+  'Ana no puede escribir una regla en el agente de otro cliente');
+await assert.rejects(
+  () => comoAna(`update public.lr_agente_modulos_reglas set tenant_id = $1 where tenant_id = $2`, [norte, sur]),
+  /policy|política|row-level/i,
+  'ni mover una regla suya a la cuenta de otro');
+assert.equal(
+  (await comoAna(`delete from public.lr_agente_modulos_reglas where tenant_id = $1 returning 1`, [norte])).length,
+  0, 'ni borrar las reglas de otro');
+assert.equal(
+  (await q(`select count(*)::int n from public.lr_agente_modulos_reglas`))[0].n, 2,
+  'y las dos reglas siguen ahí');
+
+// Lo que sí puede hacer con lo suyo: añadir hasta el tope de 10 por módulo, y ni una más.
+for (let i = 1; i < 10; i++) {
+  await comoAna(`insert into public.lr_agente_modulos_reglas(tenant_id, modulo, tipo, texto, orden)
+                 values($1,'cobro','siempre',$2,$3)`, [sur, `Regla número ${i}`, i]);
+}
+await assert.rejects(
+  () => comoAna(`insert into public.lr_agente_modulos_reglas(tenant_id, modulo, tipo, texto)
+                 values($1,'cobro','siempre','La regla once')`, [sur]),
+  /10 reglas/,
+  'la regla 11 del mismo módulo se rechaza en la base, no solo en el panel');
+await comoAna(`insert into public.lr_agente_modulos_reglas(tenant_id, modulo, tipo, texto)
+               values($1,'catalogo','siempre','Otro módulo, otra cuenta de reglas')`, [sur]);
+assert.equal(
+  (await comoAna(`update public.lr_agente_modulos_reglas set texto = 'Editada y sigue valiendo'
+                  where texto = 'Regla número 1' returning 1`)).length,
+  1, 'editar el texto de una regla no cuenta contra el tope');
+
+// Los límites del texto y las claves, que el panel no puede saltarse.
+for (const [modulo, tipo, texto, por] of [
+  ['humano', 'siempre', 'ab', 'un texto de menos de 3 letras'],
+  ['humano', 'siempre', 'x'.repeat(301), 'un texto de más de 300'],
+  ['inventado', 'siempre', 'Un módulo que no existe', 'un módulo que no existe'],
+  ['catalogo', 'quizas', 'Un tipo que no existe', 'un tipo que no existe'],
+]) {
+  await assert.rejects(
+    () => comoAna(`insert into public.lr_agente_modulos_reglas(tenant_id, modulo, tipo, texto)
+                   values($1,$2,$3,$4)`, [sur, modulo, tipo, texto]),
+    /check|violates/i, `se rechaza ${por}`);
+}
+
+// El interruptor vive en lr_suite_agenda_config, que Ana sí puede escribir en su cuenta; el valor
+// tiene que ser una clave de módulo, y apagar uno no toca la cuenta de al lado.
+await db.query(`insert into public.lr_suite_agenda_config(app_id, tenant_id) values('clinica-sur',$1),('repuestos-norte',$2)`, [sur, norte]);
+assert.deepEqual(
+  (await comoAna(`select modulos_activos from public.lr_suite_agenda_config`))[0].modulos_activos,
+  ['catalogo', 'cobro', 'pedido', 'humano'], 'por defecto los cuatro módulos van encendidos');
+await comoAna(`update public.lr_suite_agenda_config set modulos_activos = array['catalogo','humano']`);
+assert.deepEqual(
+  (await q(`select modulos_activos from public.lr_suite_agenda_config where tenant_id = $1`, [norte]))[0].modulos_activos,
+  ['catalogo', 'cobro', 'pedido', 'humano'], 'apagar módulos en la cuenta de Ana no apaga los de la otra');
+await assert.rejects(
+  () => comoAna(`update public.lr_suite_agenda_config set modulos_activos = array['catalogo','cobros']`),
+  /check|violates/i, 'una clave de módulo mal escrita no se acepta en silencio');
 
 // ── 6. Alguien sin cuenta no ve nada ───────────────────────────────────────
 // El caso del que se registra y todavía no tiene cliente: tiene sesión válida y cero pertenencias.

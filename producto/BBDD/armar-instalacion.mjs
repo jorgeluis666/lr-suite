@@ -48,12 +48,13 @@ const PASOS = [
   ['Paso 7', '20-cuentas.sql', null],
   ['Paso 8', '30-planes.sql', null],
   ['Paso 9', '40-motor.sql', null],
-  ['Paso 10', '99-comprobar.sql', null],
+  ['Paso 10', '50-modulos.sql', null],
+  ['Paso 11', '99-comprobar.sql', null],
 ];
 
 export function armar() {
   const trozos = [
-    `-- INSTALAR-TODO.sql — los nueve pasos de INSTALAR.md, en orden, en un solo archivo.
+    `-- INSTALAR-TODO.sql — los pasos de INSTALAR.md, en orden, en un solo archivo.
 --
 -- ⚠️ ESTE ARCHIVO NO SE APLICA AL PROYECTO DE LA AGENCIA. ⚠️
 -- Va al proyecto de Supabase de agente.limaretail.com y a ninguno más. Aplicado al de
@@ -65,7 +66,7 @@ export function armar() {
 --
 -- Cómo se ejecuta: pégalo ENTERO en el editor SQL y córrelo sin nada seleccionado. El editor
 -- ejecuta solo la selección si hay una, así que una selección a medias instala a medias y contesta
--- «Success» igual. El Paso 9 es lo que convierte ese silencio en un error.
+-- «Success» igual. El último paso es lo que convierte ese silencio en un error.
 `,
   ];
 
