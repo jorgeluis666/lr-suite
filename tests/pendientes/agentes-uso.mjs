@@ -86,10 +86,11 @@ vm.runInContext(
     linea('SHEET_MONTH_NAMES'),
     objeto('AGENTES_NOMBRES'),
     objeto('AGENTES_FOTOS'),
-    // agentesOcupado es la fila que está esperando respuesta del servidor: agentesFilaHtml la
-    // consulta para deshabilitar su interruptor mientras tanto. Sin declararla aquí, el módulo
-    // entero reventaba al pintar la primera fila.
-    'let agentesDias = 30; let agentesPanel = null; let agentesOcupado = null;',
+    // panelAgentes.ocupado es la fila que está esperando respuesta del servidor:
+    // agentesFilaHtml lo consulta para deshabilitar su interruptor mientras tanto. Desde que la
+    // pantalla guarda su estado en un objeto, basta con uno: los campos que falten salen
+      // undefined, igual que antes salían las variables que no se declaraban aquí.
+    'const panelAgentes = {dias: 30, panel: null, ocupado: null};',
     extraer('monthLabelFor'),
     extraer('badgeTone'),
     extraer('badge'),

@@ -25037,10 +25037,10 @@
               const client = ensureSharedPendingClient();
               const {data,error} = await client.rpc('lr_suite_agente_ficha',{p_clave:'supervisor',p_dias:7});
               if (error) { window.alert('No se pudo abrir Agentes IA. Revisa tu sesión.'); return; }
-              state.active = 'agentes'; agentesFicha = null; agentesFichaPedida = '';
-              agentesAbierto = data?.agente ? 'supervisor' : '';
-              agentesNuevoAgente = !data?.agente;
-              agentesAltaSugerida = data?.agente ? {} : {clave:'supervisor',nombre:'Supervisor de ingreso',donde:'Clientes · Ficha e ingreso',funcion:'clientes-supervisor',rol:'Revisa el checklist y propone próximos pasos. No escribe ni envía mensajes.'};
+              state.active = 'agentes'; panelAgentes.ficha = null; panelAgentes.fichaPedida = '';
+              panelAgentes.abierto = data?.agente ? 'supervisor' : '';
+              panelAgentes.nuevoAgente = !data?.agente;
+              panelAgentes.altaSugerida = data?.agente ? {} : {clave:'supervisor',nombre:'Supervisor de ingreso',donde:'Clientes · Ficha e ingreso',funcion:'clientes-supervisor',rol:'Revisa el checklist y propone próximos pasos. No escribe ni envía mensajes.'};
               render();
             },
             onLoad: rows => { clientesIngresos = rows; }
@@ -32809,10 +32809,10 @@
           // mira a quién habría que escribirle y se quiere escribirle.
           alTandas: () => {
             state.active = "agentes";
-            agentesAbierto = AGENTES_WA;
-            agentesFicha = null;
-            agentesFichaPedida = "";
-            agentesIrA = "ag-envios";
+            panelAgentes.abierto = AGENTES_WA;
+            panelAgentes.ficha = null;
+            panelAgentes.fichaPedida = "";
+            panelAgentes.irA = "ag-envios";
             render();
           }
         });
@@ -34243,36 +34243,71 @@
         demo: "demo.png"
       };
 
-      let agentesPanel = null;
-      let agentesDias = 30;
-      let agentesCargando = false;
-      let agentesError = "";
+            // La pantalla de agentes, en un objeto y no en 41 variables sueltas.
+      //
+      // Por qué: estas 41 bloqueaban las 1.728 líneas de la pantalla, que salen del index.html por solo
+      // diez inyecciones. Son «let» que se reasignan, así que si salieran con el módulo, la copia que el
+      // index recupera por desestructuración se quedaría congelada y la pantalla enseñaría datos viejos
+      // sin que fallara nada. Como campos de un «const» viajan por referencia.
+      //
+      // Es el mismo movimiento que «sincro» y «tablero». Ver MODULARIDAD.md.
+      const panelAgentes = {
+        panel: null,
+        dias: 30,
+        cargando: false,
+        error: "",
+        pedido: "",
+        abierto: "",
+        irA: "",
+        ficha: null,
+        fichaCargando: false,
+        fichaError: "",
+        fichaPedida: "",
+        ocupado: "",
+        aviso: "",
+        nuevoAgente: false,
+        altaSugerida: {},
+        borrando: "",
+        waModulos: null,                                  // { tenant, reglas, activos } o { error }; null hasta leer
+        waModulosBorrador: {},                            // lo escrito y aún sin guardar, por módulo
+        waEstandares: null,
+        waConocimiento: null,
+        waRevisiones: null,
+        waCriterio: null,                                 // los ejemplos de la Afinación de criterio
+        waCriterioError: "",
+        waCola: null,
+        waColaError: "",
+        waCorrigiendo: 0,
+        waCorreccion: { pulida: "", criterio: "" },
+        waConfig: null,
+        waPrueba: null,
+        waPruebaMensaje: "",
+        waPruebaRespuestas: 0,
+        waSeguimientoLista: null,
+        waError: "",
+        waPedido: "",
+        waRegistro: null,
+        waRegistroWa: "",                                 // la conversación abierta; vacío, solo la lista
+        waRegistroPedido: "",
+        waRegistroError: "",
+        waFiltroTipo: "",
+        waMedidas: null,                                  // las cuentas de «Cómo le va», calculadas con el registro
+        waCanal: null,                                    // cómo ve Meta el número; se pide a mano, no se guarda
+      };
       // El periodo que ya se pidió, se haya conseguido o no. Sin esto el módulo entra en bucle: al
       // terminar una lectura se redibuja, el dibujo vuelve a pedir la lectura, y si la primera
       // falló —la migración sin aplicar, la sesión caída— no hay nada que corte la cadena. Serían
       // llamadas a Supabase en bucle, y el error nunca llegaría a verse porque cada intento lo
       // borra. Un fallo se mira una vez y se reintenta a mano, con el botón.
-      let agentesPedido = "";
 
       // La ficha del agente abierto. Vacío = la lista.
-      let agentesAbierto = "";
       // Una sección a la que ir dentro de la ficha, para quien llega desde otro módulo y no tiene
       // por qué aterrizar arriba del todo. Se consume en cuanto esa sección existe en la página:
       // la ficha se lee después de pintarse, así que el primer repintado puede no tenerla aún.
-      let agentesIrA = "";
-      let agentesFicha = null;
-      let agentesFichaCargando = false;
-      let agentesFichaError = "";
-      let agentesFichaPedida = "";
       // Qué operación de escritura está en curso, para dejar el botón en «Guardando…» y no mandar
       // dos veces lo mismo.
-      let agentesOcupado = "";
-      let agentesAviso = "";
-      let agentesNuevoAgente = false;
-      let agentesAltaSugerida = {};
       // La clave que está esperando confirmación para borrarse. Borrar un agente no se deshace, y
       // un diálogo del navegador aquí se come el repintado: la confirmación va en la misma fila.
-      let agentesBorrando = "";
 
       // ── Las reglas del asistente de WhatsApp ─────────────────────────────
       // Cómo responde y lo que sabe decir se escriben aquí, en la ficha de su agente, con el resto
@@ -34313,47 +34348,22 @@
           "Cuánto explica antes de dedicarse a proponer la llamada. Solo entra cuando el tope de respuestas está en juego."]
       ];
       const AGENTES_WA_REGLAS_TOPE = 10;
-      let agentesWaModulos = null;          // { tenant, reglas, activos } o { error }; null hasta leer
-      let agentesWaModulosBorrador = {};    // lo escrito y aún sin guardar, por módulo
-      let agentesWaEstandares = null;
-      let agentesWaConocimiento = null;
-      let agentesWaRevisiones = null;
-      let agentesWaCriterio = null;   // los ejemplos de la Afinación de criterio
-      let agentesWaCriterioError = "";
       // La cola de revisión: respuestas reales del asistente esperando que alguien las apruebe o
       // las corrija. null hasta que se piden.
-      let agentesWaCola = null;
-      let agentesWaColaError = "";
       // La que se está corrigiendo ahora, y lo escrito en su caja, para que un repintado no lo
       // borre: corregir una respuesta es escribir dos párrafos y no se puede perder a la mitad.
-      let agentesWaCorrigiendo = 0;
-      let agentesWaCorreccion = { pulida: "", criterio: "" };
-      let agentesWaConfig = null;
-      let agentesWaPrueba = null;
       // El mensaje de prueba se guarda aquí porque probar repinta el módulo: si no, la caja se
       // queda vacía justo cuando se quiere cambiar una palabra y volver a probar.
-      let agentesWaPruebaMensaje = "";
       // Con qué número de respuesta se prueba, para ver qué diría pasado el tope sin tener que
       // mantener una conversación entera. Vive fuera del dibujo por lo mismo que el mensaje.
-      let agentesWaPruebaRespuestas = 0;
       // A quién le tocaría el recordatorio ahora mismo. null: no se ha mirado todavía.
-      let agentesWaSeguimientoLista = null;
-      let agentesWaError = "";
       // Igual que agentesPedido: se pide una vez por ficha abierta. Sin esto cada dibujo volvería a
       // pedir las cuatro lecturas, y un fallo entraría en bucle borrándose a sí mismo.
-      let agentesWaPedido = "";
       // El registro de una conversación se carga aparte y solo al abrirla: son cinco tablas y el
       // proyecto está en el plan gratuito, así que no se traen con la ficha.
-      let agentesWaRegistro = null;
-      let agentesWaRegistroWa = "";      // la conversación abierta; vacío, solo la lista
-      let agentesWaRegistroPedido = "";
-      let agentesWaRegistroError = "";
       // El tipo por el que está filtrada la tabla de conocimiento. Vive fuera del dibujo porque
       // guardar una pieza repinta el módulo entero: si viviera en el <select>, el filtro se
       // perdería en cada guardado, justo cuando se está repasando un tipo pieza por pieza.
-      let agentesWaFiltroTipo = "";
-      let agentesWaMedidas = null;      // las cuentas de «Cómo le va», calculadas con el registro
-      let agentesWaCanal = null;        // cómo ve Meta el número; se pide a mano, no se guarda
 
       // Dólares, que es la moneda en la que cobra Anthropic. Con cuatro decimales mientras sea
       // calderilla: a dos, media semana del agente de Pendientes se leería como «$0.00».
@@ -34372,39 +34382,39 @@
       }
 
       function agentesNombre(clave) {
-        const ficha = (agentesPanel?.agentes || []).find((fila) => fila.clave === clave);
+        const ficha = (panelAgentes.panel?.agentes || []).find((fila) => fila.clave === clave);
         return agentesRotulo(ficha?.nombre || AGENTES_NOMBRES[clave] || String(clave || ""));
       }
 
       function agentesFila(clave) {
-        return (agentesPanel?.agentes || []).find((fila) => fila.clave === clave) || null;
+        return (panelAgentes.panel?.agentes || []).find((fila) => fila.clave === clave) || null;
       }
 
       async function agentesCargar(forzar = false) {
-        if (agentesCargando) return;
-        if (!forzar && agentesPedido === String(agentesDias)) return;
-        agentesPedido = String(agentesDias);
+        if (panelAgentes.cargando) return;
+        if (!forzar && panelAgentes.pedido === String(panelAgentes.dias)) return;
+        panelAgentes.pedido = String(panelAgentes.dias);
 
         const client = ensureSharedPendingClient();
         if (!client) {
-          agentesError = motivoSinLibreria() || "Sin conexión con Supabase.";
+          panelAgentes.error = motivoSinLibreria() || "Sin conexión con Supabase.";
           if (state.active === "agentes") render();
           return;
         }
 
-        agentesCargando = true;
-        agentesError = "";
+        panelAgentes.cargando = true;
+        panelAgentes.error = "";
         if (state.active === "agentes") render();
 
         try {
-          const { data, error } = await client.rpc("lr_suite_agentes_panel", { p_dias: agentesDias });
+          const { data, error } = await client.rpc("lr_suite_agentes_panel", { p_dias: panelAgentes.dias });
           if (error) throw error;
-          agentesPanel = data || null;
+          panelAgentes.panel = data || null;
         } catch (error) {
-          agentesError = agentesMotivo(error, "No se pudo leer el tablero de agentes");
-          agentesPanel = null;
+          panelAgentes.error = agentesMotivo(error, "No se pudo leer el tablero de agentes");
+          panelAgentes.panel = null;
         } finally {
-          agentesCargando = false;
+          panelAgentes.cargando = false;
           if (state.active === "agentes") render();
         }
       }
@@ -34419,34 +34429,34 @@
       }
 
       async function agentesCargarFicha(forzar = false) {
-        if (!agentesAbierto || agentesFichaCargando) return;
-        const marca = `${agentesAbierto}:${agentesDias}`;
-        if (!forzar && agentesFichaPedida === marca) return;
-        agentesFichaPedida = marca;
+        if (!panelAgentes.abierto || panelAgentes.fichaCargando) return;
+        const marca = `${panelAgentes.abierto}:${panelAgentes.dias}`;
+        if (!forzar && panelAgentes.fichaPedida === marca) return;
+        panelAgentes.fichaPedida = marca;
 
         const client = ensureSharedPendingClient();
         if (!client) {
-          agentesFichaError = motivoSinLibreria() || "Sin conexión con Supabase.";
+          panelAgentes.fichaError = motivoSinLibreria() || "Sin conexión con Supabase.";
           if (state.active === "agentes") render();
           return;
         }
 
-        agentesFichaCargando = true;
-        agentesFichaError = "";
+        panelAgentes.fichaCargando = true;
+        panelAgentes.fichaError = "";
         if (state.active === "agentes") render();
 
         try {
           const { data, error } = await client.rpc("lr_suite_agente_ficha", {
-            p_clave: agentesAbierto,
-            p_dias: agentesDias
+            p_clave: panelAgentes.abierto,
+            p_dias: panelAgentes.dias
           });
           if (error) throw error;
-          agentesFicha = data || null;
+          panelAgentes.ficha = data || null;
         } catch (error) {
-          agentesFichaError = agentesMotivo(error, "No se pudo leer la ficha del agente");
-          agentesFicha = null;
+          panelAgentes.fichaError = agentesMotivo(error, "No se pudo leer la ficha del agente");
+          panelAgentes.ficha = null;
         } finally {
-          agentesFichaCargando = false;
+          panelAgentes.fichaCargando = false;
           if (state.active === "agentes") render();
         }
       }
@@ -34454,31 +34464,31 @@
       // Borrar no puede pasar por agentesEscribir: esa vuelve a pedir la ficha al terminar, y la
       // del agente borrado ya no existe. Esta cierra la ficha y vuelve a la lista.
       async function agentesBorrar(clave) {
-        if (agentesOcupado || !clave) return;
+        if (panelAgentes.ocupado || !clave) return;
         const client = ensureSharedPendingClient();
         if (!client) {
-          agentesAviso = motivoSinLibreria() || "Sin conexión con Supabase.";
+          panelAgentes.aviso = motivoSinLibreria() || "Sin conexión con Supabase.";
           render();
           return;
         }
 
-        agentesOcupado = "borrar";
-        agentesAviso = "";
+        panelAgentes.ocupado = "borrar";
+        panelAgentes.aviso = "";
         render();
 
         try {
           const { error } = await client.rpc("lr_suite_agente_borrar", { p_clave: clave });
           if (error) throw error;
-          agentesOcupado = "";
-          agentesBorrando = "";
-          agentesAbierto = "";
-          agentesFicha = null;
-          agentesFichaPedida = "";
-          agentesAviso = "Agente eliminado del catálogo.";
+          panelAgentes.ocupado = "";
+          panelAgentes.borrando = "";
+          panelAgentes.abierto = "";
+          panelAgentes.ficha = null;
+          panelAgentes.fichaPedida = "";
+          panelAgentes.aviso = "Agente eliminado del catálogo.";
           await agentesCargar(true);
         } catch (error) {
-          agentesOcupado = "";
-          agentesAviso = agentesMotivo(error, "No se pudo eliminar");
+          panelAgentes.ocupado = "";
+          panelAgentes.aviso = agentesMotivo(error, "No se pudo eliminar");
           render();
         }
       }
@@ -34486,16 +34496,16 @@
       // Todas las escrituras pasan por aquí: así el aviso, el botón ocupado y el refresco de la
       // ficha se escriben una sola vez.
       async function agentesEscribir(marca, llamada, hecho) {
-        if (agentesOcupado) return;
+        if (panelAgentes.ocupado) return;
         const client = ensureSharedPendingClient();
         if (!client) {
-          agentesAviso = motivoSinLibreria() || "Sin conexión con Supabase.";
+          panelAgentes.aviso = motivoSinLibreria() || "Sin conexión con Supabase.";
           render();
           return;
         }
 
-        agentesOcupado = marca;
-        agentesAviso = "";
+        panelAgentes.ocupado = marca;
+        panelAgentes.aviso = "";
 
         try {
           // Read form values before render replaces the inputs with saved/default values.
@@ -34503,14 +34513,14 @@
           render();
           const { error } = await request;
           if (error) throw error;
-          agentesAviso = hecho;
-          agentesOcupado = "";
+          panelAgentes.aviso = hecho;
+          panelAgentes.ocupado = "";
           // Lo escrito cambia la ficha y los contadores de la lista: las dos se vuelven a pedir.
           await agentesCargarFicha(true);
           await agentesCargar(true);
         } catch (error) {
-          agentesOcupado = "";
-          agentesAviso = agentesMotivo(error, "No se pudo guardar");
+          panelAgentes.ocupado = "";
+          panelAgentes.aviso = agentesMotivo(error, "No se pudo guardar");
           render();
         }
       }
@@ -34519,13 +34529,13 @@
       // directas a las tablas (RLS manda: las reglas las edita quien tiene la Suite), no por la
       // Edge Function; solo la prueba necesita la función, porque llama al modelo.
       async function agentesWaCargar(forzar = false) {
-        if (agentesAbierto !== AGENTES_WA) return;
-        if (!forzar && agentesWaPedido === AGENTES_WA) return;
-        agentesWaPedido = AGENTES_WA;
+        if (panelAgentes.abierto !== AGENTES_WA) return;
+        if (!forzar && panelAgentes.waPedido === AGENTES_WA) return;
+        panelAgentes.waPedido = AGENTES_WA;
 
         const client = ensureSharedPendingClient();
         if (!client) {
-          agentesWaError = motivoSinLibreria() || "Sin conexión con Supabase.";
+          panelAgentes.waError = motivoSinLibreria() || "Sin conexión con Supabase.";
           if (state.active === "agentes") render();
           return;
         }
@@ -34561,15 +34571,15 @@
           for (const lectura of [estandares, conocimiento, revisiones, config]) {
             if (lectura.error) throw lectura.error;
           }
-          agentesWaEstandares = estandares.data || {};
-          agentesWaConocimiento = conocimiento.data || [];
-          agentesWaRevisiones = revisiones.data || [];
-          agentesWaConfig = config.data || {};
+          panelAgentes.waEstandares = estandares.data || {};
+          panelAgentes.waConocimiento = conocimiento.data || [];
+          panelAgentes.waRevisiones = revisiones.data || [];
+          panelAgentes.waConfig = config.data || {};
           // Los módulos van aparte y su fallo no cuenta: mientras la migración 20261218150000 no esté
           // aplicada, la ficha entera no debe quedarse en blanco por una sección.
-          agentesWaModulosBorrador = {};
+          panelAgentes.waModulosBorrador = {};
           try {
-            const tenant = agentesWaEstandares.tenant_id || "";
+            const tenant = panelAgentes.waEstandares.tenant_id || "";
             if (!tenant) throw new Error("la fila de estándares no trae su cliente");
             const [reglasMod, activosMod] = await Promise.all([
               client
@@ -34587,7 +34597,7 @@
             if (reglasMod.error) throw reglasMod.error;
             if (activosMod.error) throw activosMod.error;
             const claves = AGENTES_WA_MODULOS.map(([clave]) => clave);
-            agentesWaModulos = {
+            panelAgentes.waModulos = {
               tenant,
               reglas: reglasMod.data || [],
               activos: Array.isArray(activosMod.data?.modulos_activos)
@@ -34595,23 +34605,23 @@
                 : claves
             };
           } catch (error) {
-            agentesWaModulos = { error: error?.message || String(error) };
+            panelAgentes.waModulos = { error: error?.message || String(error) };
           }
           // Los ejemplos van aparte y su fallo no cuenta: son la última tabla que llegó y, si se
           // metiera en la cuenta de arriba, mientras su migración no esté aplicada la ficha
           // entera se quedaría en blanco —instrucciones, conocimiento y todo— por una sección.
-          agentesWaCriterio = criterio.error ? [] : (criterio.data || []);
+          panelAgentes.waCriterio = criterio.error ? [] : (criterio.data || []);
           // La cola va con la ficha: es lo primero que se mira de esta sección, y pedirla aparte
           // obligaría a pulsar un botón para ver lo que hay que hacer.
           const cola = await client.rpc("lr_suite_agenda_criterio_cola", { p_tope: 15 });
-          agentesWaCola = cola.error ? [] : (cola.data || []);
-          agentesWaColaError = cola.error ? `No se pudo leer la cola: ${cola.error.message}` : "";
-          agentesWaCriterioError = criterio.error
+          panelAgentes.waCola = cola.error ? [] : (cola.data || []);
+          panelAgentes.waColaError = cola.error ? `No se pudo leer la cola: ${cola.error.message}` : "";
+          panelAgentes.waCriterioError = criterio.error
             ? `No se pudieron leer los ejemplos: ${criterio.error.message || criterio.error}`
             : "";
-          agentesWaError = "";
+          panelAgentes.waError = "";
         } catch (error) {
-          agentesWaError = `No se pudieron leer las reglas del asistente: ${error?.message || error}`;
+          panelAgentes.waError = `No se pudieron leer las reglas del asistente: ${error?.message || error}`;
         }
         if (state.active === "agentes") render();
       }
@@ -34636,7 +34646,7 @@
       // como resuelto: se enseña el desenlace de cada conversación y que cada quien saque la
       // cuenta que le importe. Y se mide con nuestras propias tablas, sin pedirle nada a Meta.
       async function agentesWaMedir(client) {
-        const desde = new Date(Date.now() - agentesDias * 86400000).toISOString();
+        const desde = new Date(Date.now() - panelAgentes.dias * 86400000).toISOString();
         const mes = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
         try {
           const [mensajes, citas, derivaciones, enviadosMes] = await Promise.all([
@@ -34715,7 +34725,7 @@
         );
 
         return {
-          dias: agentesDias,
+          dias: panelAgentes.dias,
           conversaciones: porChat.size,
           conCita: new Set(citas.map((c) => c.wa_id)).size,
           derivadas: transferidas.size,
@@ -34727,7 +34737,7 @@
       }
 
       function agentesWaMedidasHtml() {
-        const m = agentesWaMedidas;
+        const m = panelAgentes.waMedidas;
         if (!m) return "";
         if (m.error) {
           return `<div class="panel"><p class="empty">No se pudieron calcular las cuentas: ${escapeHtml(m.error)}</p></div>`;
@@ -34777,14 +34787,14 @@
       }
 
       async function agentesWaRegistroCargar(wa, forzar = false) {
-        if (agentesAbierto !== AGENTES_WA) return;
+        if (panelAgentes.abierto !== AGENTES_WA) return;
         const pedido = wa || "(lista)";
-        if (!forzar && agentesWaRegistroPedido === pedido) return;
-        agentesWaRegistroPedido = pedido;
+        if (!forzar && panelAgentes.waRegistroPedido === pedido) return;
+        panelAgentes.waRegistroPedido = pedido;
 
         const client = ensureSharedPendingClient();
         if (!client) {
-          agentesWaRegistroError = motivoSinLibreria() || "Sin conexión con Supabase.";
+          panelAgentes.waRegistroError = motivoSinLibreria() || "Sin conexión con Supabase.";
           if (state.active === "agentes") render();
           return;
         }
@@ -34797,13 +34807,13 @@
             .limit(15);
           if (conversaciones.error) throw conversaciones.error;
           const lista = conversaciones.data || [];
-          agentesWaMedidas = await agentesWaMedir(client);
+          panelAgentes.waMedidas = await agentesWaMedir(client);
 
           // Sin conversación elegida se abre la última, que es la que casi siempre se quiere ver.
           const elegida = wa || lista[0]?.wa_id || "";
           if (!elegida) {
-            agentesWaRegistro = { conversaciones: lista, wa: "", eventos: [], sueltos: [] };
-            agentesWaRegistroError = "";
+            panelAgentes.waRegistro = { conversaciones: lista, wa: "", eventos: [], sueltos: [] };
+            panelAgentes.waRegistroError = "";
             if (state.active === "agentes") render();
             return;
           }
@@ -34851,7 +34861,7 @@
             if (lectura.error) throw lectura.error;
           }
 
-          agentesWaRegistro = {
+          panelAgentes.waRegistro = {
             conversaciones: lista,
             wa: elegida,
             eventos: agentesWaEventos({
@@ -34863,10 +34873,10 @@
             }),
             sueltos: sueltos.data || []
           };
-          agentesWaRegistroWa = elegida;
-          agentesWaRegistroError = "";
+          panelAgentes.waRegistroWa = elegida;
+          panelAgentes.waRegistroError = "";
         } catch (error) {
-          agentesWaRegistroError = `No se pudo leer el registro: ${error?.message || error}`;
+          panelAgentes.waRegistroError = `No se pudo leer el registro: ${error?.message || error}`;
         }
         if (state.active === "agentes") render();
       }
@@ -34935,16 +34945,16 @@
       // Las reglas no se guardan con agentesEscribir porque eso recarga la ficha del agente, y lo
       // que hay que volver a leer aquí son las reglas.
       async function agentesWaEscribir(marca, trabajo, hecho) {
-        if (agentesOcupado) return;
+        if (panelAgentes.ocupado) return;
         const client = ensureSharedPendingClient();
         if (!client) {
-          agentesAviso = motivoSinLibreria() || "Sin conexión con Supabase.";
+          panelAgentes.aviso = motivoSinLibreria() || "Sin conexión con Supabase.";
           render();
           return;
         }
 
-        agentesOcupado = marca;
-        agentesAviso = "";
+        panelAgentes.ocupado = marca;
+        panelAgentes.aviso = "";
 
         try {
           // El formulario se lee antes de repintar: render() devuelve los campos a lo guardado.
@@ -34952,12 +34962,12 @@
           render();
           const { error } = await peticion;
           if (error) throw error;
-          agentesAviso = hecho;
-          agentesOcupado = "";
+          panelAgentes.aviso = hecho;
+          panelAgentes.ocupado = "";
           await agentesWaCargar(true);
         } catch (error) {
-          agentesOcupado = "";
-          agentesAviso = `No se pudo guardar: ${error?.message || error}`;
+          panelAgentes.ocupado = "";
+          panelAgentes.aviso = `No se pudo guardar: ${error?.message || error}`;
           render();
         }
       }
@@ -34997,7 +35007,7 @@
         const tokens = Number(total.entrada || 0) + Number(total.salida || 0) + Number(total.cache_lee || 0);
         const agentes = Array.isArray(datos?.agentes) ? datos.agentes : [];
         const cifras = [
-          ["Gasto del mes", agentesUsd(mes.costo), mes.completo ? monthLabelFor(mes.mes) : `últimos ${datos?.dias || agentesDias} días`],
+          ["Gasto del mes", agentesUsd(mes.costo), mes.completo ? monthLabelFor(mes.mes) : `últimos ${datos?.dias || panelAgentes.dias} días`],
           ["Hoy", agentesUsd(mes.hoy?.costo || 0), `${fmtNumber(Number(mes.hoy?.llamadas || 0))} llamadas`],
           ["Costo medio", llamadas ? agentesUsd(medio) : "—", `${fmtNumber(llamadas)} llamadas`],
           ["Tokens", agentesCorto(tokens), `${agentesCorto(Number(total.entrada || 0))} entrada`],
@@ -35057,7 +35067,7 @@
       // La rayita de gasto de un agente: una barra por día del periodo, con los días sin gasto en
       // gris. Sin los huecos, tres días callado se verían como tres días de trabajo seguidos.
       function agentesRayitaHtml(serie, datos, clase = "agentes-rayita") {
-        const dias = Number(datos?.dias || agentesDias);
+        const dias = Number(datos?.dias || panelAgentes.dias);
         const porDia = new Map((Array.isArray(serie) ? serie : []).map((fila) => [String(fila.dia), fila]));
         const hoy = new Date(`${String(datos?.hoy || "")}T12:00:00`);
         if (Number.isNaN(hoy.getTime())) return "";
@@ -35131,7 +35141,7 @@
             </span>
             <span class="agentes-fila-grafico">
               ${rayita}
-              ${rayita ? `<span class="agentes-fila-pie">Gasto · ${escapeHtml(String(datos?.dias || agentesDias))} días</span>` : ""}
+              ${rayita ? `<span class="agentes-fila-pie">Gasto · ${escapeHtml(String(datos?.dias || panelAgentes.dias))} días</span>` : ""}
             </span>
             <span class="agentes-fila-kpis">
               ${indicadores
@@ -35151,7 +35161,7 @@
                      title="${fila.activo ? "Encendido. Tócalo para apagarlo." : "Apagado: no corre aunque lo llamen."}"
                      data-agentes-encender="${escapeHtml(fila.clave)}"
                      data-valor="${fila.activo ? "off" : "on"}"
-                     ${agentesOcupado === `encender:${fila.clave}` ? "disabled" : ""}></button>`}
+                     ${panelAgentes.ocupado === `encender:${fila.clave}` ? "disabled" : ""}></button>`}
               <button class="btn compacto" type="button" data-agentes-abrir="${escapeHtml(fila.clave)}">Configuración</button>
               ${agentesAlertas(fila)
                 .map(([texto, tono]) => badge(texto, tono))
@@ -35236,7 +35246,7 @@
 
       // La serie del conjunto, debajo de los agentes.
       function agentesPorDiaHtml(datos) {
-        const dias = Number(datos?.dias || agentesDias);
+        const dias = Number(datos?.dias || panelAgentes.dias);
         const porDia = new Map((Array.isArray(datos?.por_dia) ? datos.por_dia : []).map((fila) => [String(fila.dia), fila]));
         const hoy = new Date(`${String(datos?.hoy || "")}T12:00:00`);
         if (Number.isNaN(hoy.getTime())) return "";
@@ -35280,7 +35290,7 @@
       // clave tiene que ser la misma que esa función escriba en el registro de uso, o el gasto
       // aparecerá suelto, marcado como «sin ficha».
       function agentesAltaHtml() {
-        if (!agentesNuevoAgente) return "";
+        if (!panelAgentes.nuevoAgente) return "";
         return `
           <div class="panel">
             <div class="panel-head">
@@ -35295,19 +35305,19 @@
             <div class="agenda-form">
               <label class="agenda-field">
                 <span>Clave</span>
-                <input class="agenda-input" type="text" data-agentes-alta="clave" placeholder="cotizaciones" value="${escapeHtml(agentesAltaSugerida.clave || '')}" />
+                <input class="agenda-input" type="text" data-agentes-alta="clave" placeholder="cotizaciones" value="${escapeHtml(panelAgentes.altaSugerida.clave || '')}" />
               </label>
               <label class="agenda-field">
                 <span>Nombre</span>
-                <input class="agenda-input" type="text" data-agentes-alta="nombre" placeholder="Agente de cotizaciones" value="${escapeHtml(agentesAltaSugerida.nombre || '')}" />
+                <input class="agenda-input" type="text" data-agentes-alta="nombre" placeholder="Agente de cotizaciones" value="${escapeHtml(panelAgentes.altaSugerida.nombre || '')}" />
               </label>
               <label class="agenda-field">
                 <span>Dónde vive</span>
-                <input class="agenda-input" type="text" data-agentes-alta="donde" placeholder="Módulo Cotizaciones" value="${escapeHtml(agentesAltaSugerida.donde || '')}" />
+                <input class="agenda-input" type="text" data-agentes-alta="donde" placeholder="Módulo Cotizaciones" value="${escapeHtml(panelAgentes.altaSugerida.donde || '')}" />
               </label>
               <label class="agenda-field">
                 <span>Edge Function</span>
-                <input class="agenda-input" type="text" data-agentes-alta="funcion" placeholder="cotizaciones-agente" value="${escapeHtml(agentesAltaSugerida.funcion || '')}" />
+                <input class="agenda-input" type="text" data-agentes-alta="funcion" placeholder="cotizaciones-agente" value="${escapeHtml(panelAgentes.altaSugerida.funcion || '')}" />
               </label>
               <label class="agenda-field">
                 <span>Modelo declarado</span>
@@ -35315,11 +35325,11 @@
               </label>
               <label class="agenda-field ancho">
                 <span>Qué hace</span>
-                <textarea class="agenda-area" data-agentes-alta="rol" placeholder="Una línea: qué resuelve este agente.">${escapeHtml(agentesAltaSugerida.rol || '')}</textarea>
+                <textarea class="agenda-area" data-agentes-alta="rol" placeholder="Una línea: qué resuelve este agente.">${escapeHtml(panelAgentes.altaSugerida.rol || '')}</textarea>
               </label>
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn primary" type="button" data-agentes-crear ${agentesOcupado === "alta" ? "disabled" : ""}>
-                  ${agentesOcupado === "alta" ? "Guardando…" : "Añadir al catálogo"}
+                <button class="btn primary" type="button" data-agentes-crear ${panelAgentes.ocupado === "alta" ? "disabled" : ""}>
+                  ${panelAgentes.ocupado === "alta" ? "Guardando…" : "Añadir al catálogo"}
                 </button>
                 <button class="btn" type="button" data-agentes-cancelar-alta>Cancelar</button>
               </div>
@@ -35349,8 +35359,8 @@
                 <textarea class="agenda-area agentes-area-larga" data-agentes-marco placeholder="Pacing = gastado / (presupuesto × días transcurridos / días del mes). Bueno entre 0,9 y 1,1; alarma por encima de 1,2.&#10;CPL objetivo por marca: Royal Baby S/ 12, Mr. Sushi S/ 9.&#10;Nunca compares marcas de rubros distintos.">${escapeHtml(marco)}</textarea>
               </label>
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn primary" type="button" data-agentes-guardar-marco ${agentesOcupado === "marco" ? "disabled" : ""}>
-                  ${agentesOcupado === "marco" ? "Guardando…" : "Guardar el marco"}
+                <button class="btn primary" type="button" data-agentes-guardar-marco ${panelAgentes.ocupado === "marco" ? "disabled" : ""}>
+                  ${panelAgentes.ocupado === "marco" ? "Guardando…" : "Guardar el marco"}
                 </button>
               </div>
             </div>
@@ -35371,7 +35381,7 @@
             <div class="agenda-form">
               <label class="agenda-field">
                 <span>Nombre</span>
-                <input class="agenda-input" type="text" data-agentes-campo="nombre" value="${escapeHtml(agente?.nombre || fila?.nombre || agentesAbierto)}" />
+                <input class="agenda-input" type="text" data-agentes-campo="nombre" value="${escapeHtml(agente?.nombre || fila?.nombre || panelAgentes.abierto)}" />
               </label>
               <label class="agenda-field">
                 <span>Dónde vive</span>
@@ -35413,26 +35423,26 @@
                   // de correr (supabase/functions/clientes-supervisor/handler.mjs). Para el resto
                   // es una marca del catálogo, y decir otra cosa sería prometer un apagado que no
                   // existe.
-                  agentesAbierto === "supervisor"
+                  panelAgentes.abierto === "supervisor"
                     ? "Apagarlo aquí sí lo detiene: su función lo comprueba antes de cada recomendación."
-                    : agentesAbierto === AGENTES_WA
+                    : panelAgentes.abierto === AGENTES_WA
                       ? "Apagarlo aquí no lo detiene: solo lo marca en el catálogo. El asistente se apaga en Agenda, en el panel de estado de arriba."
                       : "Apagarlo aquí no lo detiene: solo lo marca en el catálogo. Quien decide si corre es su módulo."
                 }</span>
               </label>
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn compacto primary" type="button" data-agentes-guardar-ficha ${agentesOcupado === "ficha" ? "disabled" : ""}>
-                  ${agentesOcupado === "ficha" ? "Guardando…" : "Guardar la ficha"}
+                <button class="btn compacto primary" type="button" data-agentes-guardar-ficha ${panelAgentes.ocupado === "ficha" ? "disabled" : ""}>
+                  ${panelAgentes.ocupado === "ficha" ? "Guardando…" : "Guardar la ficha"}
                 </button>
                 ${agente?.actualizado_por ? `<span class="small muted">Última edición: ${escapeHtml(agente.actualizado_por)}</span>` : ""}
-                ${agentesBorrando === agentesAbierto
+                ${panelAgentes.borrando === panelAgentes.abierto
                   ? `
                     <span class="agentes-borrar-aviso">
                       Se borra su ficha y el material que tenga cargado. El gasto que ya hizo se queda en el
                       registro, así que si vuelve a hablar reaparecerá aquí sin ficha.
                     </span>
-                    <button class="btn compacto agentes-borrar-si" type="button" data-agentes-borrar-si ${agentesOcupado === "borrar" ? "disabled" : ""}>
-                      ${agentesOcupado === "borrar" ? "Eliminando…" : "Sí, eliminar"}
+                    <button class="btn compacto agentes-borrar-si" type="button" data-agentes-borrar-si ${panelAgentes.ocupado === "borrar" ? "disabled" : ""}>
+                      ${panelAgentes.ocupado === "borrar" ? "Eliminando…" : "Sí, eliminar"}
                     </button>
                     <button class="btn compacto" type="button" data-agentes-borrar-no>Cancelar</button>
                   `
@@ -35445,7 +35455,7 @@
 
       function agentesRecursoHtml(recurso) {
         const tipo = AGENTES_TIPOS.find(([clave]) => clave === recurso.tipo);
-        const ocupado = agentesOcupado === `recurso:${recurso.id}`;
+        const ocupado = panelAgentes.ocupado === `recurso:${recurso.id}`;
         return `
           <article class="agentes-recurso ${recurso.activo ? "" : "apagado"}" data-agentes-recurso="${recurso.id}">
             <div class="agentes-recurso-cabecera">
@@ -35491,10 +35501,10 @@
       }
 
       function agentesRecursosHtml() {
-        const recursos = Array.isArray(agentesFicha?.recursos) ? agentesFicha.recursos : [];
+        const recursos = Array.isArray(panelAgentes.ficha?.recursos) ? panelAgentes.ficha.recursos : [];
         const activos = recursos.filter((recurso) => recurso.activo);
         const caracteres = activos.reduce((suma, recurso) => suma + Number(recurso.contenido?.length || 0), 0);
-        const marco = String(agentesFicha?.agente?.marco || "").length;
+        const marco = String(panelAgentes.ficha?.agente?.marco || "").length;
         const total = caracteres + marco;
         return `
           <div class="panel">
@@ -35504,7 +35514,7 @@
                 ${escapeHtml(
                   `${activos.length} ${activos.length === 1 ? "documento encendido" : "documentos encendidos"} · con el marco son ${fmtNumber(total)} caracteres (unos ${fmtNumber(Math.round(total / 4))} tokens) en cada llamada.`
                 )}
-                ${agentesAbierto === AGENTES_WA
+                ${panelAgentes.abierto === AGENTES_WA
                   ? "Esa cuenta no incluye lo de «Lo que sabe y puede decir», que viaja aparte y también ocupa."
                   : "No incluye el prompt que el agente trae en su código."}
               </p>
@@ -35512,7 +35522,7 @@
             <div class="agentes-recursos">
               ${recursos.length
                 ? recursos.map((recurso) => agentesRecursoHtml(recurso)).join("")
-                : agentesAbierto === AGENTES_WA
+                : panelAgentes.abierto === AGENTES_WA
                   ? `<p class="empty">Sin documentos sueltos. Lo que este agente sabe está arriba, en «Lo que sabe y puede decir»: esto es solo para pegarle material extra.</p>`
                   : `<p class="empty">Todavía no se le cargó nada. Corre solo con el prompt que trae en su código.</p>`}
             </div>
@@ -35546,8 +35556,8 @@
                 <textarea class="agenda-area agentes-area-larga" data-agentes-nuevo="contenido" placeholder="Las instrucciones, o el texto del documento pegado. Hasta 20.000 caracteres."></textarea>
               </label>
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn primary" type="button" data-agentes-anadir ${agentesOcupado === "nuevo" ? "disabled" : ""}>
-                  ${agentesOcupado === "nuevo" ? "Guardando…" : "Cargar al agente"}
+                <button class="btn primary" type="button" data-agentes-anadir ${panelAgentes.ocupado === "nuevo" ? "disabled" : ""}>
+                  ${panelAgentes.ocupado === "nuevo" ? "Guardando…" : "Cargar al agente"}
                 </button>
               </div>
             </div>
@@ -35564,11 +35574,11 @@
       }
 
       function agentesGastoFichaHtml(fila) {
-        const porLlamada = Array.isArray(agentesFicha?.por_llamada) ? agentesFicha.por_llamada : [];
-        const ultimas = Array.isArray(agentesFicha?.ultimas) ? agentesFicha.ultimas : [];
+        const porLlamada = Array.isArray(panelAgentes.ficha?.por_llamada) ? panelAgentes.ficha.por_llamada : [];
+        const ultimas = Array.isArray(panelAgentes.ficha?.ultimas) ? panelAgentes.ficha.ultimas : [];
         const llamadas = Number(fila?.llamadas || 0);
         const cifras = [
-          ["Gasto", agentesUsd(fila?.costo), `últimos ${agentesDias} días`],
+          ["Gasto", agentesUsd(fila?.costo), `últimos ${panelAgentes.dias} días`],
           ["Llamadas", fmtNumber(llamadas), fila?.ultimo ? fmtDateTime(fila.ultimo) : "nunca"],
           ["Costo medio", llamadas ? agentesUsd(Number(fila?.costo || 0) / llamadas) : "—", "por llamada"],
           ["Tokens", agentesCorto(Number(fila?.entrada || 0) + Number(fila?.salida || 0) + Number(fila?.cache_lee || 0)), `${agentesCorto(Number(fila?.salida || 0))} de salida`],
@@ -35594,7 +35604,7 @@
                    <strong>Su gasto, día a día</strong>
                    <p class="small">${escapeHtml(agentesAlertas(fila).map(([texto]) => texto).join(" · "))}</p>
                  </div>
-                 <div class="agentes-grafico-ficha">${agentesRayitaHtml(fila.por_dia, agentesPanel, "agentes-rayita grande")}</div>
+                 <div class="agentes-grafico-ficha">${agentesRayitaHtml(fila.por_dia, panelAgentes.panel, "agentes-rayita grande")}</div>
                </div>`
             : ""}
           ${porLlamada.length
@@ -35665,7 +35675,7 @@
         const id = boton.dataset.id;
 
         if (accion === "guardar-estandares") {
-          const limites = { ...(agentesWaEstandares?.limites || {}) };
+          const limites = { ...(panelAgentes.waEstandares?.limites || {}) };
           limites.descuento_max_pct = Number(agendaValor("waDescuento")) || 0;
           await agentesWaEscribir(
             "wa-estandares",
@@ -35710,16 +35720,16 @@
 
         // Preguntarle a Meta cómo está el número. No escribe nada: es una consulta.
         if (accion === "canal") {
-          agentesOcupado = "wa-canal";
-          agentesWaCanal = null;
+          panelAgentes.ocupado = "wa-canal";
+          panelAgentes.waCanal = null;
           render();
           try {
             const r = await agendaLlamar("canal");
-            agentesWaCanal = r?.canal || { ok: false, motivo: "Meta no contestó nada." };
+            panelAgentes.waCanal = r?.canal || { ok: false, motivo: "Meta no contestó nada." };
           } catch (error) {
-            agentesWaCanal = { ok: false, motivo: error?.message || String(error) };
+            panelAgentes.waCanal = { ok: false, motivo: error?.message || String(error) };
           }
-          agentesOcupado = "";
+          panelAgentes.ocupado = "";
           render();
           return;
         }
@@ -35747,11 +35757,11 @@
 
         // Cambiar de conversación en el registro no escribe nada: solo vuelve a leer.
         if (accion === "registro") {
-          agentesWaRegistroWa = boton.dataset.wa || "";
-          agentesWaRegistro = null;
-          agentesWaRegistroError = "";
+          panelAgentes.waRegistroWa = boton.dataset.wa || "";
+          panelAgentes.waRegistro = null;
+          panelAgentes.waRegistroError = "";
           render();
-          await agentesWaRegistroCargar(agentesWaRegistroWa, true);
+          await agentesWaRegistroCargar(panelAgentes.waRegistroWa, true);
           return;
         }
 
@@ -35778,7 +35788,7 @@
           const { modulo, tipo } = boton.dataset;
           if (!AGENTES_WA_MODULOS.some(([clave]) => clave === modulo) || (tipo !== "siempre" && tipo !== "nunca")) return;
           agentesWaModulosLeerBorrador();
-          const escrito = agentesWaModulosBorrador[modulo];
+          const escrito = panelAgentes.waModulosBorrador[modulo];
           if (!escrito) return;
           if (accion === "añadir-regla") {
             if (escrito.siempre.length + escrito.nunca.length >= AGENTES_WA_REGLAS_TOPE) return;
@@ -35792,10 +35802,10 @@
 
         if (accion === "guardar-modulo") {
           const modulo = boton.dataset.modulo;
-          const estado = agentesWaModulos;
+          const estado = panelAgentes.waModulos;
           if (!AGENTES_WA_MODULOS.some(([clave]) => clave === modulo) || !estado || estado.error) return;
           agentesWaModulosLeerBorrador();
-          const escrito = agentesWaModulosBorrador[modulo] || { siempre: [], nunca: [], encendido: true };
+          const escrito = panelAgentes.waModulosBorrador[modulo] || { siempre: [], nunca: [], encendido: true };
           const siempre = escrito.siempre.map((r) => r.trim()).filter(Boolean);
           const nunca = escrito.nunca.map((r) => r.trim()).filter(Boolean);
           const encendido = escrito.encendido;
@@ -35808,8 +35818,8 @@
           }
           if (problema) {
             // Se conserva lo escrito: render() devolvería los campos a lo guardado.
-            agentesWaModulosBorrador[modulo] = { siempre, nunca, encendido };
-            agentesAviso = problema;
+            panelAgentes.waModulosBorrador[modulo] = { siempre, nunca, encendido };
+            panelAgentes.aviso = problema;
             render();
             return;
           }
@@ -35822,7 +35832,7 @@
             .map((regla) => ({ tenant_id: estado.tenant, modulo, tipo: regla.tipo, texto: regla.texto, orden: regla.orden }));
           const activos = AGENTES_WA_MODULOS.map(([clave]) => clave)
             .filter((clave) => (clave === modulo ? encendido : estado.activos.includes(clave)));
-          delete agentesWaModulosBorrador[modulo];
+          delete panelAgentes.waModulosBorrador[modulo];
           await agentesWaEscribir(
             `wa-modulo-${modulo}`,
             async (client) => {
@@ -35867,19 +35877,19 @@
 
         // Mirar no envía: la misma consulta que usa el envío, en seco.
         if (accion === "ver-seguimiento") {
-          if (agentesOcupado) return;
-          agentesOcupado = "wa-seguimiento-ver";
-          agentesAviso = "";
+          if (panelAgentes.ocupado) return;
+          panelAgentes.ocupado = "wa-seguimiento-ver";
+          panelAgentes.aviso = "";
           render();
           try {
             const client = ensureSharedPendingClient();
             const { data, error } = await client.rpc("lr_suite_agenda_seguimiento_pendientes", { p_tope: 20 });
             if (error) throw error;
-            agentesWaSeguimientoLista = data || [];
+            panelAgentes.waSeguimientoLista = data || [];
           } catch (error) {
-            agentesAviso = `No se pudo mirar: ${error?.message || error}`;
+            panelAgentes.aviso = `No se pudo mirar: ${error?.message || error}`;
           }
-          agentesOcupado = "";
+          panelAgentes.ocupado = "";
           render();
           return;
         }
@@ -35905,7 +35915,7 @@
           const titulo = agendaValor("waNuevoTitulo");
           const contenido = agendaValor("waNuevoContenido");
           if (!titulo || !contenido) {
-            agentesAviso = "Hacen falta el título y el contenido.";
+            panelAgentes.aviso = "Hacen falta el título y el contenido.";
             render();
             return;
           }
@@ -35922,7 +35932,7 @@
           const titulo = document.querySelector(`[data-wa-conocimiento-titulo="${id}"]`)?.value?.trim() || "";
           const contenido = document.querySelector(`[data-wa-conocimiento-contenido="${id}"]`)?.value?.trim() || "";
           if (!titulo || !contenido) {
-            agentesAviso = "Una ficha del conocimiento necesita título y contenido.";
+            panelAgentes.aviso = "Una ficha del conocimiento necesita título y contenido.";
             render();
             return;
           }
@@ -35973,46 +35983,46 @@
         // Corregir abre la caja con la respuesta que salió ya dentro: casi siempre lo que hay
         // que arreglar es una palabra, y volver a escribirla entera es trabajo tirado.
         if (accion === "cola-corregir") {
-          const fila = (agentesWaCola || []).find((f) => String(f.mensaje) === String(id));
-          agentesWaCorrigiendo = Number(id);
-          agentesWaCorreccion = { pulida: fila?.respuesta || "", criterio: "" };
-          agentesAviso = "";
+          const fila = (panelAgentes.waCola || []).find((f) => String(f.mensaje) === String(id));
+          panelAgentes.waCorrigiendo = Number(id);
+          panelAgentes.waCorreccion = { pulida: fila?.respuesta || "", criterio: "" };
+          panelAgentes.aviso = "";
           render();
           return;
         }
 
         if (accion === "cola-cancelar") {
-          agentesWaCorrigiendo = 0;
-          agentesWaCorreccion = { pulida: "", criterio: "" };
+          panelAgentes.waCorrigiendo = 0;
+          panelAgentes.waCorreccion = { pulida: "", criterio: "" };
           render();
           return;
         }
 
         if (accion === "cola-aprobar" || accion === "cola-descartar" || accion === "cola-guardar") {
-          if (agentesOcupado) return;
+          if (panelAgentes.ocupado) return;
           const veredicto = accion === "cola-aprobar"
             ? "aprobado"
             : accion === "cola-descartar" ? "descartado" : "corregido";
           const pulida = document.querySelector("[data-wa-cola-pulida]")?.value?.trim() || "";
           const criterio = document.querySelector("[data-wa-cola-criterio]")?.value?.trim() || "";
           if (veredicto === "corregido" && !pulida) {
-            agentesAviso = "Escribe la respuesta que debía dar.";
+            panelAgentes.aviso = "Escribe la respuesta que debía dar.";
             render();
             return;
           }
           if (veredicto === "corregido" && !criterio) {
-            agentesAviso = "Falta la regla: sin ella el modelo copia el ejemplo en casos que solo se parecen.";
+            panelAgentes.aviso = "Falta la regla: sin ella el modelo copia el ejemplo en casos que solo se parecen.";
             render();
             return;
           }
           const client = ensureSharedPendingClient();
           if (!client) {
-            agentesAviso = motivoSinLibreria() || "Sin conexión con Supabase.";
+            panelAgentes.aviso = motivoSinLibreria() || "Sin conexión con Supabase.";
             render();
             return;
           }
-          agentesOcupado = `cola:${id}`;
-          agentesAviso = "";
+          panelAgentes.ocupado = `cola:${id}`;
+          panelAgentes.aviso = "";
           render();
           try {
             const { error } = await client.rpc("lr_suite_agenda_criterio_revisar", {
@@ -36022,18 +36032,18 @@
               p_criterio: veredicto === "corregido" ? criterio : null
             });
             if (error) throw error;
-            agentesOcupado = "";
-            agentesWaCorrigiendo = 0;
-            agentesWaCorreccion = { pulida: "", criterio: "" };
-            agentesAviso = veredicto === "corregido"
+            panelAgentes.ocupado = "";
+            panelAgentes.waCorrigiendo = 0;
+            panelAgentes.waCorreccion = { pulida: "", criterio: "" };
+            panelAgentes.aviso = veredicto === "corregido"
               ? "Guardado como ejemplo. Entra en la próxima conversación."
               : veredicto === "aprobado" ? "Marcada como buena." : "Fuera de la cola.";
             // Se vuelve a leer todo: la cola pierde esta fila y, si se corrigió, la lista de
             // ejemplos gana una.
             await agentesWaCargar(true);
           } catch (error) {
-            agentesOcupado = "";
-            agentesAviso = `No se pudo guardar: ${error?.message || error}`;
+            panelAgentes.ocupado = "";
+            panelAgentes.aviso = `No se pudo guardar: ${error?.message || error}`;
             render();
           }
           return;
@@ -36044,13 +36054,13 @@
           const pregunta = agendaValor("waCriterioPregunta");
           const pulida = agendaValor("waCriterioPulida");
           if (!pregunta || !pulida) {
-            agentesAviso = "Hacen falta la pregunta del cliente y la respuesta que debía dar.";
+            panelAgentes.aviso = "Hacen falta la pregunta del cliente y la respuesta que debía dar.";
             render();
             return;
           }
           // El orden deja el ejemplo nuevo al final de la lista: el equipo decide luego si lo
           // sube. Y es lo que recorta la lectura cuando hay más de doce.
-          const orden = 100 + (agentesWaCriterio?.length || 0);
+          const orden = 100 + (panelAgentes.waCriterio?.length || 0);
           await agentesWaEscribir(
             "wa-criterio-nuevo",
             (client) =>
@@ -36072,7 +36082,7 @@
           const pregunta = leer("pregunta");
           const pulida = leer("pulida");
           if (!pregunta || !pulida) {
-            agentesAviso = "Un ejemplo necesita la pregunta y la respuesta que debía dar.";
+            panelAgentes.aviso = "Un ejemplo necesita la pregunta y la respuesta que debía dar.";
             render();
             return;
           }
@@ -36126,36 +36136,36 @@
         }
 
         if (accion === "probar") {
-          if (agentesOcupado) return;
+          if (panelAgentes.ocupado) return;
           const mensaje = document.getElementById("waPruebaMensaje")?.value?.trim() || "";
           if (!mensaje) {
-            agentesAviso = "Escribe el mensaje que mandaría el cliente.";
+            panelAgentes.aviso = "Escribe el mensaje que mandaría el cliente.";
             render();
             return;
           }
-          agentesWaPruebaMensaje = mensaje;
-          agentesWaPruebaRespuestas = Math.min(50, Math.max(0, Number(agendaValor("waPruebaRespuestas")) || 0));
-          agentesWaPrueba = null;
-          agentesAviso = "";
-          agentesOcupado = "wa-probar";
+          panelAgentes.waPruebaMensaje = mensaje;
+          panelAgentes.waPruebaRespuestas = Math.min(50, Math.max(0, Number(agendaValor("waPruebaRespuestas")) || 0));
+          panelAgentes.waPrueba = null;
+          panelAgentes.aviso = "";
+          panelAgentes.ocupado = "wa-probar";
           render();
           try {
-            agentesWaPrueba = await agendaLlamar("probar", { mensaje, respuestas: agentesWaPruebaRespuestas });
+            panelAgentes.waPrueba = await agendaLlamar("probar", { mensaje, respuestas: panelAgentes.waPruebaRespuestas });
           } catch (error) {
-            agentesAviso = `No se pudo probar: ${error?.message || error}`;
+            panelAgentes.aviso = `No se pudo probar: ${error?.message || error}`;
           }
-          agentesOcupado = "";
+          panelAgentes.ocupado = "";
           render();
         }
       }
 
       // ── Las reglas del asistente de WhatsApp: los paneles ────────────────
       function agentesWaEstandaresHtml() {
-        if (agentesWaError) return `<div class="panel"><p class="empty">${escapeHtml(agentesWaError)}</p></div>`;
-        if (!agentesWaEstandares) return `<div class="panel"><p class="empty">Leyendo las reglas…</p></div>`;
-        const e = agentesWaEstandares;
+        if (panelAgentes.waError) return `<div class="panel"><p class="empty">${escapeHtml(panelAgentes.waError)}</p></div>`;
+        if (!panelAgentes.waEstandares) return `<div class="panel"><p class="empty">Leyendo las reglas…</p></div>`;
+        const e = panelAgentes.waEstandares;
         const descuento = Number(e.limites?.descuento_max_pct ?? 0);
-        const encendido = agentesWaConfig?.bot_activo !== false;
+        const encendido = panelAgentes.waConfig?.bot_activo !== false;
         return `
           <div class="panel">
             <div class="panel-head">
@@ -36208,8 +36218,8 @@
                 <span class="agentes-pista">Enseñarle una conversación de muestra afina el tono y el largo mejor que una regla. No las repite tal cual.</span>
               </label>
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn primary" type="button" data-agentes-wa="guardar-estandares" ${agentesOcupado === "wa-estandares" ? "disabled" : ""}>
-                  ${agentesOcupado === "wa-estandares" ? "Guardando…" : "Guardar cómo responde"}
+                <button class="btn primary" type="button" data-agentes-wa="guardar-estandares" ${panelAgentes.ocupado === "wa-estandares" ? "disabled" : ""}>
+                  ${panelAgentes.ocupado === "wa-estandares" ? "Guardando…" : "Guardar cómo responde"}
                 </button>
               </div>
             </div>
@@ -36229,7 +36239,7 @@
           if (!activo) return;
           const filas = (tipo) =>
             Array.from(document.querySelectorAll(`#waMod-${clave}-${tipo} [data-wa-regla]`)).map((c) => c.value);
-          agentesWaModulosBorrador[clave] = {
+          panelAgentes.waModulosBorrador[clave] = {
             siempre: filas("siempre"),
             nunca: filas("nunca"),
             encendido: activo.checked === true
@@ -36238,8 +36248,8 @@
       }
 
       function agentesWaModulosHtml() {
-        if (agentesWaError || !agentesWaEstandares) return "";
-        const estado = agentesWaModulos;
+        if (panelAgentes.waError || !panelAgentes.waEstandares) return "";
+        const estado = panelAgentes.waModulos;
         if (!estado || estado.error) {
           return `
             <div class="panel">
@@ -36267,12 +36277,12 @@
             </div>
           </div>
           ${AGENTES_WA_MODULOS.map(([clave, nombre, ayuda]) => {
-              const borrador = agentesWaModulosBorrador[clave];
+              const borrador = panelAgentes.waModulosBorrador[clave];
               const propias = (tipo) => estado.reglas.filter((r) => r.modulo === clave && r.tipo === tipo).map((r) => r.texto);
               const siempre = borrador ? borrador.siempre : propias("siempre");
               const nunca = borrador ? borrador.nunca : propias("nunca");
               const encendido = borrador ? borrador.encendido : estado.activos.includes(clave);
-              const ocupado = agentesOcupado === `wa-modulo-${clave}`;
+              const ocupado = panelAgentes.ocupado === `wa-modulo-${clave}`;
               return `
                 <div class="panel">
                 <div class="panel-head">
@@ -36302,7 +36312,7 @@
                     ${siempre.length + nunca.length} de ${AGENTES_WA_REGLAS_TOPE} reglas. Cada una, de 3 a 300 caracteres. Las filas vacías se descartan al guardar.
                   </p>
                   <div class="agenda-acciones" style="padding:0">
-                    <button class="btn primary" type="button" data-agentes-wa="guardar-modulo" data-modulo="${clave}" ${agentesOcupado ? "disabled" : ""}>
+                    <button class="btn primary" type="button" data-agentes-wa="guardar-modulo" data-modulo="${clave}" ${panelAgentes.ocupado ? "disabled" : ""}>
                       ${ocupado ? "Guardando…" : "Guardar este momento"}
                     </button>
                   </div>
@@ -36317,8 +36327,8 @@
       // misma fila que «Cómo responde», pero se guardan aparte: PostgREST solo actualiza las
       // columnas que le llegan, así que cada sección puede tener su propio botón sin pisarse.
       function agentesWaDerivacionHtml() {
-        if (agentesWaError || !agentesWaEstandares) return "";
-        const e = agentesWaEstandares;
+        if (panelAgentes.waError || !panelAgentes.waEstandares) return "";
+        const e = panelAgentes.waEstandares;
         return `
           <div class="panel">
             <div class="panel-head">
@@ -36348,8 +36358,8 @@
                 <input class="agenda-input" type="text" id="waSegura" value="${escapeHtml(e.respuesta_segura || "")}" />
               </label>
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn primary" type="button" data-agentes-wa="guardar-derivacion" ${agentesOcupado === "wa-derivacion" ? "disabled" : ""}>
-                  ${agentesOcupado === "wa-derivacion" ? "Guardando…" : "Guardar la derivación"}
+                <button class="btn primary" type="button" data-agentes-wa="guardar-derivacion" ${panelAgentes.ocupado === "wa-derivacion" ? "disabled" : ""}>
+                  ${panelAgentes.ocupado === "wa-derivacion" ? "Guardando…" : "Guardar la derivación"}
                 </button>
               </div>
             </div>
@@ -36374,7 +36384,7 @@
           UNKNOWN: ["Calidad sin datos", ""],
           NA: ["Calidad sin datos", ""]
         };
-        const c = agentesWaCanal;
+        const c = panelAgentes.waCanal;
         const filas = c?.ok
           ? [
               ["Número", c.numero || "—"],
@@ -36409,8 +36419,8 @@
                  </div>`
               : ""}
             <div class="agenda-acciones">
-              <button class="btn" type="button" data-agentes-wa="canal" ${agentesOcupado === "wa-canal" ? "disabled" : ""}>
-                ${agentesOcupado === "wa-canal" ? "Preguntando…" : c ? "Volver a consultar" : "Consultar a Meta"}
+              <button class="btn" type="button" data-agentes-wa="canal" ${panelAgentes.ocupado === "wa-canal" ? "disabled" : ""}>
+                ${panelAgentes.ocupado === "wa-canal" ? "Preguntando…" : c ? "Volver a consultar" : "Consultar a Meta"}
               </button>
             </div>
           </div>
@@ -36418,7 +36428,7 @@
       }
 
       function agentesWaModelosHtml() {
-        if (agentesWaError || !agentesWaEstandares) return "";
+        if (panelAgentes.waError || !panelAgentes.waEstandares) return "";
         return `
           <div class="panel">
             <div class="panel-head">
@@ -36432,15 +36442,15 @@
             <div class="agenda-form">
               <label class="agenda-field">
                 <span>Modelo que conversa</span>
-                <input class="agenda-input" type="text" id="waModeloConversacion" value="${escapeHtml(agentesWaConfig?.modelo_conversacion || "claude-haiku-5-5")}" />
+                <input class="agenda-input" type="text" id="waModeloConversacion" value="${escapeHtml(panelAgentes.waConfig?.modelo_conversacion || "claude-haiku-5-5")}" />
               </label>
               <label class="agenda-field">
                 <span>Modelo que valida</span>
-                <input class="agenda-input" type="text" id="waModeloValidacion" value="${escapeHtml(agentesWaConfig?.modelo_validacion || "claude-haiku-5-5")}" />
+                <input class="agenda-input" type="text" id="waModeloValidacion" value="${escapeHtml(panelAgentes.waConfig?.modelo_validacion || "claude-haiku-5-5")}" />
               </label>
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn primary" type="button" data-agentes-wa="guardar-modelos" ${agentesOcupado === "wa-modelos" ? "disabled" : ""}>
-                  ${agentesOcupado === "wa-modelos" ? "Guardando…" : "Guardar los modelos"}
+                <button class="btn primary" type="button" data-agentes-wa="guardar-modelos" ${panelAgentes.ocupado === "wa-modelos" ? "disabled" : ""}>
+                  ${panelAgentes.ocupado === "wa-modelos" ? "Guardando…" : "Guardar los modelos"}
                 </button>
               </div>
             </div>
@@ -36457,9 +36467,9 @@
       // Las dos cosas las comprueba el filtro en código, no son un consejo al modelo: en modo
       // gancho un mensaje largo se frena, y pasado el tope se frena el que no proponga la reunión.
       function agentesWaCierreHtml() {
-        if (agentesWaError || !agentesWaConfig) return "";
-        const tope = Number(agentesWaConfig.tope_respuestas ?? 0);
-        const gancho = agentesWaConfig.modo_gancho === true;
+        if (panelAgentes.waError || !panelAgentes.waConfig) return "";
+        const tope = Number(panelAgentes.waConfig.tope_respuestas ?? 0);
+        const gancho = panelAgentes.waConfig.modo_gancho === true;
         return `
           <div class="panel">
             <div class="panel-head">
@@ -36478,7 +36488,7 @@
               </label>
               <label class="agenda-field">
                 <span>Largo de una respuesta gancho</span>
-                <input class="agenda-input" type="number" min="80" max="2000" step="10" id="waLargoGancho" value="${Number(agentesWaConfig.largo_gancho ?? 320)}" />
+                <input class="agenda-input" type="number" min="80" max="2000" step="10" id="waLargoGancho" value="${Number(panelAgentes.waConfig.largo_gancho ?? 320)}" />
               </label>
               <label class="agenda-field">
                 <span>Respuestas con información antes de cerrar (0: sin tope)</span>
@@ -36486,7 +36496,7 @@
               </label>
               <label class="agenda-field ancho">
                 <span>Por qué la llamada le sirve más que el chat</span>
-                <textarea class="agenda-area" id="waMotivoReunion" placeholder="En la llamada miramos juntos tu cuenta y sales con una idea concreta de qué cambiaría. Por chat solo se puede hablar en general.">${escapeHtml(agentesWaConfig.motivo_reunion || "")}</textarea>
+                <textarea class="agenda-area" id="waMotivoReunion" placeholder="En la llamada miramos juntos tu cuenta y sales con una idea concreta de qué cambiaría. Por chat solo se puede hablar en general.">${escapeHtml(panelAgentes.waConfig.motivo_reunion || "")}</textarea>
                 <span class="small muted">Es lo que convierte «eso lo vemos en la reunión» en una razón y no en una puerta cerrada. Lo dice con sus palabras, nunca copiado entero.</span>
               </label>
               <p class="small muted" style="grid-column:1/-1;margin:0">
@@ -36495,8 +36505,8 @@
                   : "Sin tope, responde todas las veces que haga falta. El tope se cuenta por conversación y se reinicia con cada contacto nuevo."}
               </p>
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn primary" type="button" data-agentes-wa="guardar-cierre" ${agentesOcupado === "wa-cierre" ? "disabled" : ""}>
-                  ${agentesOcupado === "wa-cierre" ? "Guardando…" : "Guardar"}
+                <button class="btn primary" type="button" data-agentes-wa="guardar-cierre" ${panelAgentes.ocupado === "wa-cierre" ? "disabled" : ""}>
+                  ${panelAgentes.ocupado === "wa-cierre" ? "Guardando…" : "Guardar"}
                 </button>
               </div>
             </div>
@@ -36513,10 +36523,10 @@
       // La lista de a quién le toca sale de la base, no de aquí, y el botón de abajo la enseña
       // sin enviar nada: es la forma de ver qué haría antes de dejarlo suelto.
       function agentesWaSeguimientoHtml() {
-        if (agentesWaError || !agentesWaConfig) return "";
-        const activo = agentesWaConfig.seguimiento_activo === true;
-        const horas = Number(agentesWaConfig.seguimiento_horas ?? 4);
-        const max = Number(agentesWaConfig.seguimiento_max ?? 1);
+        if (panelAgentes.waError || !panelAgentes.waConfig) return "";
+        const activo = panelAgentes.waConfig.seguimiento_activo === true;
+        const horas = Number(panelAgentes.waConfig.seguimiento_horas ?? 4);
+        const max = Number(panelAgentes.waConfig.seguimiento_max ?? 1);
         return `
           <div class="panel">
             <div class="panel-head">
@@ -36549,22 +36559,22 @@
                 envía nada y la conversación queda marcada.
               </p>
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn primary" type="button" data-agentes-wa="guardar-seguimiento" ${agentesOcupado === "wa-seguimiento" ? "disabled" : ""}>
-                  ${agentesOcupado === "wa-seguimiento" ? "Guardando…" : "Guardar"}
+                <button class="btn primary" type="button" data-agentes-wa="guardar-seguimiento" ${panelAgentes.ocupado === "wa-seguimiento" ? "disabled" : ""}>
+                  ${panelAgentes.ocupado === "wa-seguimiento" ? "Guardando…" : "Guardar"}
                 </button>
-                <button class="btn" type="button" data-agentes-wa="ver-seguimiento" ${agentesOcupado === "wa-seguimiento-ver" ? "disabled" : ""}>
-                  ${agentesOcupado === "wa-seguimiento-ver" ? "Mirando…" : "¿A quién le tocaría ahora?"}
+                <button class="btn" type="button" data-agentes-wa="ver-seguimiento" ${panelAgentes.ocupado === "wa-seguimiento-ver" ? "disabled" : ""}>
+                  ${panelAgentes.ocupado === "wa-seguimiento-ver" ? "Mirando…" : "¿A quién le tocaría ahora?"}
                 </button>
               </div>
             </div>
-            ${agentesWaSeguimientoLista === null
+            ${panelAgentes.waSeguimientoLista === null
               ? ""
-              : agentesWaSeguimientoLista.length
+              : panelAgentes.waSeguimientoLista.length
                 ? `<div class="table-wrap">
                     <table>
                       <thead><tr><th>Conversación</th><th>Etapa</th><th class="right">Callado</th><th class="right">Ya enviados</th></tr></thead>
                       <tbody>
-                        ${agentesWaSeguimientoLista
+                        ${panelAgentes.waSeguimientoLista
                           .map((f) => `<tr>
                             <td>${escapeHtml(f.nombre || `+${f.wa_id}`)}</td>
                             <td><span class="badge">${escapeHtml(f.etapa || "")}</span></td>
@@ -36581,15 +36591,15 @@
       }
 
       function agentesWaConocimientoHtml() {
-        if (agentesWaError || !agentesWaConocimiento) return "";
+        if (panelAgentes.waError || !panelAgentes.waConocimiento) return "";
         // Si el tipo filtrado se queda sin piezas —porque se borró la última— el filtro se suelta
         // solo: una tabla vacía sin explicación parecería que se perdió el conocimiento.
-        if (agentesWaFiltroTipo && !agentesWaConocimiento.some((f) => f.tipo === agentesWaFiltroTipo)) {
-          agentesWaFiltroTipo = "";
+        if (panelAgentes.waFiltroTipo && !panelAgentes.waConocimiento.some((f) => f.tipo === panelAgentes.waFiltroTipo)) {
+          panelAgentes.waFiltroTipo = "";
         }
-        const conocimiento = agentesWaFiltroTipo
-          ? agentesWaConocimiento.filter((fila) => fila.tipo === agentesWaFiltroTipo)
-          : agentesWaConocimiento;
+        const conocimiento = panelAgentes.waFiltroTipo
+          ? panelAgentes.waConocimiento.filter((fila) => fila.tipo === panelAgentes.waFiltroTipo)
+          : panelAgentes.waConocimiento;
         return `
           <div class="panel">
             <div class="panel-head">
@@ -36615,8 +36625,8 @@
                 <textarea class="agenda-area" id="waNuevoContenido"></textarea>
               </label>
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn primary" type="button" data-agentes-wa="añadir-conocimiento" ${agentesOcupado === "wa-nuevo" ? "disabled" : ""}>
-                  ${agentesOcupado === "wa-nuevo" ? "Añadiendo…" : "Añadir"}
+                <button class="btn primary" type="button" data-agentes-wa="añadir-conocimiento" ${panelAgentes.ocupado === "wa-nuevo" ? "disabled" : ""}>
+                  ${panelAgentes.ocupado === "wa-nuevo" ? "Añadiendo…" : "Añadir"}
                 </button>
               </div>
             </div>
@@ -36626,10 +36636,10 @@
                   <tr>
                     <th>
                       <select class="agenda-select agentes-wa-filtro" data-agentes-wa-tipo aria-label="Filtrar por tipo">
-                        <option value="">Tipo · todos (${fmtNumber(agentesWaConocimiento.length)})</option>
+                        <option value="">Tipo · todos (${fmtNumber(panelAgentes.waConocimiento.length)})</option>
                         ${AGENTES_WA_TIPOS.map(([valor, etiqueta]) => {
-                          const n = agentesWaConocimiento.filter((f) => f.tipo === valor).length;
-                          return n ? `<option value="${valor}" ${agentesWaFiltroTipo === valor ? "selected" : ""}>${etiqueta} (${fmtNumber(n)})</option>` : "";
+                          const n = panelAgentes.waConocimiento.filter((f) => f.tipo === valor).length;
+                          return n ? `<option value="${valor}" ${panelAgentes.waFiltroTipo === valor ? "selected" : ""}>${etiqueta} (${fmtNumber(n)})</option>` : "";
                         }).join("")}
                       </select>
                     </th>
@@ -36652,7 +36662,7 @@
                           </td>
                         </tr>`)
                       .join("")
-                    : `<tr><td colspan="5"><p class="empty">${agentesWaConocimiento.length
+                    : `<tr><td colspan="5"><p class="empty">${panelAgentes.waConocimiento.length
                         ? "Ninguna pieza de ese tipo."
                         : "Sin conocimiento cargado: el asistente dirá que no sabe y dejará la consulta al equipo."}</p></td></tr>`}
                 </tbody>
@@ -36681,11 +36691,11 @@
       // Las que el filtro tuvo que corregir o frenar van primero: es donde suele estar lo que
       // hay que arreglar, y así la primera pantalla es la que más enseña.
       function agentesWaColaHtml() {
-        if (agentesWaColaError) {
-          return `<div class="empty"><p>${escapeHtml(agentesWaColaError)}</p></div>`;
+        if (panelAgentes.waColaError) {
+          return `<div class="empty"><p>${escapeHtml(panelAgentes.waColaError)}</p></div>`;
         }
-        if (agentesWaCola === null) return `<div class="empty"><p>Leyendo las conversaciones…</p></div>`;
-        if (!agentesWaCola.length) {
+        if (panelAgentes.waCola === null) return `<div class="empty"><p>Leyendo las conversaciones…</p></div>`;
+        if (!panelAgentes.waCola.length) {
           return `<div class="empty">
                     <p>No queda ninguna respuesta por mirar.</p>
                     <p class="small">Aquí van apareciendo las que el asistente va dando. Vuelve después de unas conversaciones.</p>
@@ -36694,12 +36704,12 @@
         return `
           <div class="agentes-cola">
             <p class="small muted agentes-cola-rotulo">
-              ${fmtNumber(agentesWaCola.length)} ${agentesWaCola.length === 1 ? "respuesta sin mirar" : "respuestas sin mirar"}.
+              ${fmtNumber(panelAgentes.waCola.length)} ${panelAgentes.waCola.length === 1 ? "respuesta sin mirar" : "respuestas sin mirar"}.
               Las que el filtro tuvo que corregir o frenar salen primero.
             </p>
-            ${agentesWaCola
+            ${panelAgentes.waCola
               .map((fila) => {
-                const corrigiendo = agentesWaCorrigiendo === fila.mensaje;
+                const corrigiendo = panelAgentes.waCorrigiendo === fila.mensaje;
                 return `
                   <div class="agentes-cola-item${corrigiendo ? " abierta" : ""}">
                     <div class="agentes-cola-top">
@@ -36714,24 +36724,24 @@
                         <div class="agenda-form" style="grid-template-columns:minmax(0,1fr);padding:0">
                           <label class="agenda-field">
                             <span>Lo que debía contestar</span>
-                            <textarea class="agenda-area" data-wa-cola-pulida>${escapeHtml(agentesWaCorreccion.pulida)}</textarea>
+                            <textarea class="agenda-area" data-wa-cola-pulida>${escapeHtml(panelAgentes.waCorreccion.pulida)}</textarea>
                           </label>
                           <label class="agenda-field">
                             <span>La regla detrás · es lo que de verdad enseña</span>
-                            <input class="agenda-input" type="text" data-wa-cola-criterio value="${escapeHtml(agentesWaCorreccion.criterio)}" placeholder="Ej.: al negocio del cliente se le dice «tu marca», nunca «tu sello»" />
+                            <input class="agenda-input" type="text" data-wa-cola-criterio value="${escapeHtml(panelAgentes.waCorreccion.criterio)}" placeholder="Ej.: al negocio del cliente se le dice «tu marca», nunca «tu sello»" />
                           </label>
                           <div class="agenda-acciones" style="padding:0">
-                            <button class="btn primary" type="button" data-agentes-wa="cola-guardar" data-id="${fila.mensaje}" ${agentesOcupado === `cola:${fila.mensaje}` ? "disabled" : ""}>
-                              ${agentesOcupado === `cola:${fila.mensaje}` ? "Guardando…" : "Guardar la corrección"}
+                            <button class="btn primary" type="button" data-agentes-wa="cola-guardar" data-id="${fila.mensaje}" ${panelAgentes.ocupado === `cola:${fila.mensaje}` ? "disabled" : ""}>
+                              ${panelAgentes.ocupado === `cola:${fila.mensaje}` ? "Guardando…" : "Guardar la corrección"}
                             </button>
                             <button class="btn" type="button" data-agentes-wa="cola-cancelar">Cancelar</button>
                           </div>
                         </div>`
                       : `
                         <div class="agentes-cola-botones">
-                          <button class="btn" type="button" data-agentes-wa="cola-aprobar" data-id="${fila.mensaje}" ${agentesOcupado ? "disabled" : ""}>Está bien</button>
-                          <button class="btn primary" type="button" data-agentes-wa="cola-corregir" data-id="${fila.mensaje}" ${agentesOcupado ? "disabled" : ""}>Corregir</button>
-                          <button class="btn" type="button" data-agentes-wa="cola-descartar" data-id="${fila.mensaje}" ${agentesOcupado ? "disabled" : ""}>No aplica</button>
+                          <button class="btn" type="button" data-agentes-wa="cola-aprobar" data-id="${fila.mensaje}" ${panelAgentes.ocupado ? "disabled" : ""}>Está bien</button>
+                          <button class="btn primary" type="button" data-agentes-wa="cola-corregir" data-id="${fila.mensaje}" ${panelAgentes.ocupado ? "disabled" : ""}>Corregir</button>
+                          <button class="btn" type="button" data-agentes-wa="cola-descartar" data-id="${fila.mensaje}" ${panelAgentes.ocupado ? "disabled" : ""}>No aplica</button>
                         </div>`}
                   </div>`;
               })
@@ -36741,8 +36751,8 @@
       }
 
       function agentesWaCriterioHtml() {
-        if (agentesWaError || !agentesWaCriterio) return "";
-        const activos = agentesWaCriterio.filter((fila) => fila.activo).length;
+        if (panelAgentes.waError || !panelAgentes.waCriterio) return "";
+        const activos = panelAgentes.waCriterio.filter((fila) => fila.activo).length;
         return `
           <div class="panel">
             <div class="panel-head">
@@ -36760,8 +36770,8 @@
                 frena igual: eso se añade al conocimiento, no aquí.
               </p>
             </div>
-            ${agentesWaCriterioError
-              ? `<div class="empty"><p>${escapeHtml(agentesWaCriterioError)}</p>
+            ${panelAgentes.waCriterioError
+              ? `<div class="empty"><p>${escapeHtml(panelAgentes.waCriterioError)}</p>
                   <p class="small">Mientras no se pueda leer la tabla, el asistente responde como antes: con sus instrucciones y su conocimiento.</p></div>`
               : `
             ${agentesWaColaHtml()}
@@ -36785,15 +36795,15 @@
                 <input class="agenda-input" type="text" id="waCriterioRegla" placeholder="Ej.: nunca da cifras; invita a una llamada para cotizar según la inversión" />
               </label>
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn primary" type="button" data-agentes-wa="añadir-criterio" ${agentesOcupado === "wa-criterio-nuevo" ? "disabled" : ""}>
-                  ${agentesOcupado === "wa-criterio-nuevo" ? "Añadiendo…" : "Añadir el ejemplo"}
+                <button class="btn primary" type="button" data-agentes-wa="añadir-criterio" ${panelAgentes.ocupado === "wa-criterio-nuevo" ? "disabled" : ""}>
+                  ${panelAgentes.ocupado === "wa-criterio-nuevo" ? "Añadiendo…" : "Añadir el ejemplo"}
                 </button>
               </div>
             </div>
             </details>
-            ${agentesWaCriterio.length
+            ${panelAgentes.waCriterio.length
               ? `<div class="agentes-criterio-lista">
-                  ${agentesWaCriterio
+                  ${panelAgentes.waCriterio
                     .map((fila, i) => `
                       <div class="agentes-criterio-item${fila.activo ? "" : " apagado"}">
                         <div class="agentes-criterio-top">
@@ -36836,9 +36846,9 @@
       // Es el escalón entre «apagado para todos» y «abierto a todos», y el que permite repartir
       // el número a gente avisada sin exponerlo. Lo comprueba el servidor, no el modelo.
       function agentesWaPermitidosHtml() {
-        if (agentesWaError || !agentesWaConfig) return "";
-        const lista = Array.isArray(agentesWaConfig.numeros_permitidos)
-          ? agentesWaConfig.numeros_permitidos
+        if (panelAgentes.waError || !panelAgentes.waConfig) return "";
+        const lista = Array.isArray(panelAgentes.waConfig.numeros_permitidos)
+          ? panelAgentes.waConfig.numeros_permitidos
           : [];
         return `
           <div class="panel">
@@ -36860,8 +36870,8 @@
                 <textarea class="agenda-area" id="waPermitidos" placeholder="51987654321">${escapeHtml(agendaTexto(lista))}</textarea>
               </label>
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn primary" type="button" data-agentes-wa="guardar-permitidos" ${agentesOcupado === "wa-permitidos" ? "disabled" : ""}>
-                  ${agentesOcupado === "wa-permitidos" ? "Guardando…" : "Guardar la lista"}
+                <button class="btn primary" type="button" data-agentes-wa="guardar-permitidos" ${panelAgentes.ocupado === "wa-permitidos" ? "disabled" : ""}>
+                  ${panelAgentes.ocupado === "wa-permitidos" ? "Guardando…" : "Guardar la lista"}
                 </button>
                 ${lista.length ? `<span class="small muted">Vaciarla vuelve a abrirlo a todos.</span>` : ""}
               </div>
@@ -36871,7 +36881,7 @@
       }
 
       function agentesWaPruebaHtml() {
-        if (agentesWaError || !agentesWaEstandares) return "";
+        if (panelAgentes.waError || !panelAgentes.waEstandares) return "";
         return `
           <div class="panel">
             <div class="panel-head">
@@ -36884,37 +36894,37 @@
             <div class="agenda-form" style="grid-template-columns:minmax(0,1fr)">
               <label class="agenda-field">
                 <span>Mensaje de un cliente</span>
-                <textarea class="agenda-area" id="waPruebaMensaje" placeholder="Hola, ¿cuánto cobran por manejar mis redes?">${escapeHtml(agentesWaPruebaMensaje)}</textarea>
+                <textarea class="agenda-area" id="waPruebaMensaje" placeholder="Hola, ¿cuánto cobran por manejar mis redes?">${escapeHtml(panelAgentes.waPruebaMensaje)}</textarea>
               </label>
-              ${Number(agentesWaConfig?.tope_respuestas ?? 0)
+              ${Number(panelAgentes.waConfig?.tope_respuestas ?? 0)
                 ? `<label class="agenda-field">
                      <span>Como si ya hubiera contestado… veces</span>
-                     <input class="agenda-input" type="number" min="0" max="50" step="1" id="waPruebaRespuestas" value="${fmtNumber(agentesWaPruebaRespuestas)}" />
-                     <span class="small muted">Con ${fmtNumber(Number(agentesWaConfig.tope_respuestas))} o más, se prueba lo que diría cuando ya solo le toca cerrar la reunión.</span>
+                     <input class="agenda-input" type="number" min="0" max="50" step="1" id="waPruebaRespuestas" value="${fmtNumber(panelAgentes.waPruebaRespuestas)}" />
+                     <span class="small muted">Con ${fmtNumber(Number(panelAgentes.waConfig.tope_respuestas))} o más, se prueba lo que diría cuando ya solo le toca cerrar la reunión.</span>
                    </label>`
                 : ""}
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn" type="button" data-agentes-wa="probar" ${agentesOcupado === "wa-probar" ? "disabled" : ""}>
-                  ${agentesOcupado === "wa-probar" ? "Probando…" : "Ver qué responderías"}
+                <button class="btn" type="button" data-agentes-wa="probar" ${panelAgentes.ocupado === "wa-probar" ? "disabled" : ""}>
+                  ${panelAgentes.ocupado === "wa-probar" ? "Probando…" : "Ver qué responderías"}
                 </button>
               </div>
             </div>
-            ${agentesWaPrueba
+            ${panelAgentes.waPrueba
               ? `
                 <div class="agenda-form" style="grid-template-columns:minmax(0,1fr);padding-top:0">
                   <div>
-                    ${agendaBadgeVeredicto(agentesWaPrueba.veredicto)}
-                    ${agentesWaPrueba.transferido ? `<span class="badge amber">Pasa la conversación al equipo</span>` : ""}
-                    ${agentesWaPrueba.reservo ? `<span class="badge sky">Habría reservado: ${escapeHtml(agentesWaPrueba.reservo.etiqueta || "")}</span>` : ""}
+                    ${agendaBadgeVeredicto(panelAgentes.waPrueba.veredicto)}
+                    ${panelAgentes.waPrueba.transferido ? `<span class="badge amber">Pasa la conversación al equipo</span>` : ""}
+                    ${panelAgentes.waPrueba.reservo ? `<span class="badge sky">Habría reservado: ${escapeHtml(panelAgentes.waPrueba.reservo.etiqueta || "")}</span>` : ""}
                   </div>
                   <p class="small muted" style="margin:0">Lo que se enviaría:</p>
-                  <div class="agenda-msg asistente" style="max-width:100%">${escapeHtml(agentesWaPrueba.texto || "(no redactó nada)")}</div>
-                  ${agentesWaPrueba.borrador && agentesWaPrueba.borrador.trim() !== (agentesWaPrueba.texto || "").trim()
+                  <div class="agenda-msg asistente" style="max-width:100%">${escapeHtml(panelAgentes.waPrueba.texto || "(no redactó nada)")}</div>
+                  ${panelAgentes.waPrueba.borrador && panelAgentes.waPrueba.borrador.trim() !== (panelAgentes.waPrueba.texto || "").trim()
                     ? `<p class="small muted" style="margin:0">El primer borrador decía:</p>
-                       <div class="agenda-msg" style="max-width:100%;opacity:.7">${escapeHtml(agentesWaPrueba.borrador)}</div>`
+                       <div class="agenda-msg" style="max-width:100%;opacity:.7">${escapeHtml(panelAgentes.waPrueba.borrador)}</div>`
                     : ""}
-                  ${(agentesWaPrueba.observaciones || []).length
-                    ? `<ul class="agenda-obs">${agentesWaPrueba.observaciones.map((obs) => `<li>${escapeHtml(obs)}</li>`).join("")}</ul>`
+                  ${(panelAgentes.waPrueba.observaciones || []).length
+                    ? `<ul class="agenda-obs">${panelAgentes.waPrueba.observaciones.map((obs) => `<li>${escapeHtml(obs)}</li>`).join("")}</ul>`
                     : `<p class="small muted">El filtro no encontró nada que corregir.</p>`}
                 </div>`
               : ""}
@@ -36929,14 +36939,14 @@
         const hora = (cuando) =>
           new Date(cuando).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit", hour12: false });
 
-        if (agentesWaRegistroError) {
-          return `<div class="panel"><p class="empty">${escapeHtml(agentesWaRegistroError)}</p></div>`;
+        if (panelAgentes.waRegistroError) {
+          return `<div class="panel"><p class="empty">${escapeHtml(panelAgentes.waRegistroError)}</p></div>`;
         }
-        if (!agentesWaRegistro) {
+        if (!panelAgentes.waRegistro) {
           return `<div class="panel"><p class="empty">Leyendo el registro…</p></div>`;
         }
 
-        const { conversaciones, wa, eventos, sueltos } = agentesWaRegistro;
+        const { conversaciones, wa, eventos, sueltos } = panelAgentes.waRegistro;
         let ultimoDia = "";
         const filas = eventos
           .map((evento) => {
@@ -37017,7 +37027,7 @@
       }
 
       function agentesWaRevisionesHtml() {
-        if (agentesWaError || !agentesWaRevisiones) return "";
+        if (panelAgentes.waError || !panelAgentes.waRevisiones) return "";
         return `
           <div class="panel">
             <div class="panel-head">
@@ -37028,8 +37038,8 @@
               <table>
                 <thead><tr><th>Cuándo</th><th>Número</th><th>Veredicto</th><th>Observaciones</th><th>Enviado</th></tr></thead>
                 <tbody>
-                  ${agentesWaRevisiones.length
-                    ? agentesWaRevisiones
+                  ${panelAgentes.waRevisiones.length
+                    ? panelAgentes.waRevisiones
                       .map((fila) => `
                         <tr>
                           <td>${escapeHtml(fmtDateTime(fila.creado_at))}</td>
@@ -37131,7 +37141,7 @@
       }
 
       function agentesHerramientasHtml() {
-        const datos = agentesHerramientasDe(agentesAbierto);
+        const datos = agentesHerramientasDe(panelAgentes.abierto);
         if (!datos) {
           return `
             <div class="panel">
@@ -37180,7 +37190,7 @@
       // guardados ahora mismo, no un texto fijo: si se cambia el tope del día en la Agenda, aquí
       // cambia también.
       function agentesPermisosHtml() {
-        if (agentesAbierto !== AGENTES_WA) {
+        if (panelAgentes.abierto !== AGENTES_WA) {
           return `
             <div class="panel">
               <div class="panel-head"><strong>Permisos</strong></div>
@@ -37191,10 +37201,10 @@
             </div>
           `;
         }
-        if (agentesWaError || !agentesWaEstandares) return "";
-        const e = agentesWaEstandares;
+        if (panelAgentes.waError || !panelAgentes.waEstandares) return "";
+        const e = panelAgentes.waEstandares;
         const descuento = Number(e.limites?.descuento_max_pct ?? 0);
-        const encendido = agentesWaConfig?.bot_activo !== false;
+        const encendido = panelAgentes.waConfig?.bot_activo !== false;
         const puede = [
           "Leer y escribir en las conversaciones y los mensajes de su propio WhatsApp.",
           "Crear una cita y su evento en el calendario de Google, con enlace de Meet, después de que la persona confirme.",
@@ -37294,14 +37304,14 @@
       }
 
       function agentesFichaHtml() {
-        if (agentesFichaError) {
-          return `<div class="panel"><div class="empty"><p>${escapeHtml(agentesFichaError)}</p></div></div>`;
+        if (panelAgentes.fichaError) {
+          return `<div class="panel"><div class="empty"><p>${escapeHtml(panelAgentes.fichaError)}</p></div></div>`;
         }
-        if (!agentesFicha) {
-          return `<div class="panel"><div class="empty"><p>${agentesFichaCargando ? "Abriendo la ficha…" : "Sin datos todavía."}</p></div></div>`;
+        if (!panelAgentes.ficha) {
+          return `<div class="panel"><div class="empty"><p>${panelAgentes.fichaCargando ? "Abriendo la ficha…" : "Sin datos todavía."}</p></div></div>`;
         }
-        const fila = agentesFila(agentesAbierto);
-        const agente = agentesFicha.agente || null;
+        const fila = agentesFila(panelAgentes.abierto);
+        const agente = panelAgentes.ficha.agente || null;
         if (!agente) {
           return `<div class="panel"><div class="empty">
                     <p>Esta clave gasta pero no está en el catálogo, así que no se le puede configurar nada.</p>
@@ -37310,7 +37320,7 @@
         }
         // Las reglas del asistente de WhatsApp solo salen en su ficha: son sus tablas, no las de
         // todos los agentes.
-        const esWa = agentesAbierto === AGENTES_WA;
+        const esWa = panelAgentes.abierto === AGENTES_WA;
         const secciones = [
           ["ag-identidad", "Identidad", "Quién es, dónde corre y con qué modelo",
             `${esWa ? agentesWaCanalHtml() : ""}${agentesFichaCabeceraHtml(fila, agente)}${esWa ? agentesWaModelosHtml() : ""}`,
@@ -37330,8 +37340,8 @@
           ["ag-envios", "Envíos a segmentos", "Las tandas que salen por su número, y quién aprobó cada mensaje",
             esWa ? agentesWaTandasHtml() : "", esWa ? "Configurable" : ""],
           ["ag-etiquetas", "Actualización de etiquetas", "La segmentación del día: dónde va cada lead hoy",
-            agentesAbierto === "prospeccion" ? agentesCrmEtiquetasHtml() : "",
-            agentesAbierto === "prospeccion" ? "Configurable" : ""],
+            panelAgentes.abierto === "prospeccion" ? agentesCrmEtiquetasHtml() : "",
+            panelAgentes.abierto === "prospeccion" ? "Configurable" : ""],
           ["ag-registro", "Registro", "Lo que ya hizo: gasto, llamadas y lo que frenó el filtro",
             `${esWa ? `${agentesWaMedidasHtml()}${agentesWaRegistroHtml()}` : ""}${agentesGastoFichaHtml(fila)}${esWa ? agentesWaRevisionesHtml() : ""}`,
             "Solo informativo"],
@@ -37359,31 +37369,31 @@
       // ── El módulo ────────────────────────────────────────────────────────
       function agentesModule() {
         agentesCargar();
-        if (agentesAbierto) agentesCargarFicha();
-        if (agentesAbierto === AGENTES_WA) {
+        if (panelAgentes.abierto) agentesCargarFicha();
+        if (panelAgentes.abierto === AGENTES_WA) {
           agentesWaCargar();
-          agentesWaRegistroCargar(agentesWaRegistroWa);
+          agentesWaRegistroCargar(panelAgentes.waRegistroWa);
         }
 
-        const datos = agentesPanel;
-        const dias = Number(datos?.dias || agentesDias);
-        const enFicha = Boolean(agentesAbierto);
+        const datos = panelAgentes.panel;
+        const dias = Number(datos?.dias || panelAgentes.dias);
+        const enFicha = Boolean(panelAgentes.abierto);
         const resumen = enFicha
-          ? `${agentesNombre(agentesAbierto)} · últimos ${dias} días`
-          : agentesError
+          ? `${agentesNombre(panelAgentes.abierto)} · últimos ${dias} días`
+          : panelAgentes.error
             ? "No se pudo leer el tablero"
-            : agentesCargando && !datos
+            : panelAgentes.cargando && !datos
               ? "Leyendo el registro…"
               : datos
                 ? `${fmtNumber((datos.agentes || []).length)} ${(datos.agentes || []).length === 1 ? "agente" : "agentes"} · ${fmtNumber(Number(datos.total?.llamadas || 0))} ${Number(datos.total?.llamadas) === 1 ? "llamada al modelo" : "llamadas al modelo"} · ${agentesUsd(datos.total?.costo)}`
                 : "Sin datos todavía";
 
-        const cuerpo = agentesError
-          ? `<div class="panel"><div class="empty"><p>${escapeHtml(agentesError)}</p></div></div>`
+        const cuerpo = panelAgentes.error
+          ? `<div class="panel"><div class="empty"><p>${escapeHtml(panelAgentes.error)}</p></div></div>`
           : enFicha
             ? agentesFichaHtml()
             : !datos
-              ? `<div class="panel"><div class="empty"><p>${agentesCargando ? "Leyendo el registro de uso…" : "Sin datos todavía."}</p></div></div>`
+              ? `<div class="panel"><div class="empty"><p>${panelAgentes.cargando ? "Leyendo el registro de uso…" : "Sin datos todavía."}</p></div></div>`
               : `
                   ${agentesResumenHtml(datos)}
                   ${agentesAltaHtml()}
@@ -37396,26 +37406,26 @@
           <section class="module clients-module">
             <div class="panel clients-bar">
               <div class="clients-bar-head">
-                <h1 class="clients-title">${enFicha ? escapeHtml(agentesNombre(agentesAbierto)) : "Agentes IA"}</h1>
+                <h1 class="clients-title">${enFicha ? escapeHtml(agentesNombre(panelAgentes.abierto)) : "Agentes IA"}</h1>
                 <p class="clients-sub">${escapeHtml(resumen)}</p>
               </div>
               ${enFicha ? `<button class="btn compacto" type="button" data-agentes-volver>Volver a los agentes</button>` : ""}
               ${!enFicha
-                ? `<button class="btn compacto" type="button" data-agentes-alta-abrir>${agentesNuevoAgente ? "Cerrar el alta" : "Registrar agente"}</button>`
+                ? `<button class="btn compacto" type="button" data-agentes-alta-abrir>${panelAgentes.nuevoAgente ? "Cerrar el alta" : "Registrar agente"}</button>`
                 : ""}
               <label class="gasto-mes">
                 <span class="small">Periodo</span>
-                <select data-agentes-dias aria-label="Periodo del registro" ${agentesCargando ? "disabled" : ""}>
+                <select data-agentes-dias aria-label="Periodo del registro" ${panelAgentes.cargando ? "disabled" : ""}>
                   ${AGENTES_PERIODOS.map(
-                    (opcion) => `<option value="${opcion}" ${opcion === agentesDias ? "selected" : ""}>Últimos ${opcion} días</option>`
+                    (opcion) => `<option value="${opcion}" ${opcion === panelAgentes.dias ? "selected" : ""}>Últimos ${opcion} días</option>`
                   ).join("")}
                 </select>
               </label>
-              <button class="btn compacto" type="button" data-agentes-recargar ${agentesCargando ? "disabled" : ""}>
-                ${agentesError ? "Reintentar" : "Actualizar"}
+              <button class="btn compacto" type="button" data-agentes-recargar ${panelAgentes.cargando ? "disabled" : ""}>
+                ${panelAgentes.error ? "Reintentar" : "Actualizar"}
               </button>
             </div>
-            ${agentesAviso ? `<div class="panel"><p class="agenda-estado">${escapeHtml(agentesAviso)}</p></div>` : ""}
+            ${panelAgentes.aviso ? `<div class="panel"><p class="agenda-estado">${escapeHtml(panelAgentes.aviso)}</p></div>` : ""}
             ${cuerpo}
           </section>
         `);
@@ -37427,17 +37437,17 @@
         document.querySelector("[data-agentes-dias]")?.addEventListener("change", (evento) => {
           const elegido = Number(evento.target.value);
           if (!AGENTES_PERIODOS.includes(elegido)) return;
-          agentesDias = elegido;
+          panelAgentes.dias = elegido;
           agentesCargar(true);
-          if (agentesAbierto) agentesCargarFicha(true);
+          if (panelAgentes.abierto) agentesCargarFicha(true);
         });
 
         document.querySelector("[data-agentes-recargar]")?.addEventListener("click", () => {
           agentesCargar(true);
-          if (agentesAbierto) agentesCargarFicha(true);
-          if (agentesAbierto === AGENTES_WA) {
+          if (panelAgentes.abierto) agentesCargarFicha(true);
+          if (panelAgentes.abierto === AGENTES_WA) {
             agentesWaCargar(true);
-            agentesWaRegistroCargar(agentesWaRegistroWa, true);
+            agentesWaRegistroCargar(panelAgentes.waRegistroWa, true);
           }
         });
 
@@ -37446,20 +37456,20 @@
         document.querySelectorAll("[data-agentes-abrir]").forEach((boton) => {
           boton.addEventListener("click", (evento) => {
             evento.stopPropagation();
-            agentesAbierto = boton.dataset.agentesAbrir;
-            agentesBorrando = "";
-            agentesFicha = null;
-            agentesFichaError = "";
-            agentesFichaPedida = "";
-            agentesAviso = "";
-            agentesWaPedido = "";
-            agentesWaError = "";
-            agentesWaPrueba = null;
-            agentesWaRegistro = null;
-            agentesWaRegistroWa = "";
-            agentesWaRegistroPedido = "";
-            agentesWaRegistroError = "";
-            agentesWaCanal = null;
+            panelAgentes.abierto = boton.dataset.agentesAbrir;
+            panelAgentes.borrando = "";
+            panelAgentes.ficha = null;
+            panelAgentes.fichaError = "";
+            panelAgentes.fichaPedida = "";
+            panelAgentes.aviso = "";
+            panelAgentes.waPedido = "";
+            panelAgentes.waError = "";
+            panelAgentes.waPrueba = null;
+            panelAgentes.waRegistro = null;
+            panelAgentes.waRegistroWa = "";
+            panelAgentes.waRegistroPedido = "";
+            panelAgentes.waRegistroError = "";
+            panelAgentes.waCanal = null;
             render();
           });
         });
@@ -37469,17 +37479,17 @@
         document.querySelectorAll("[data-agentes-encender]").forEach((boton) => {
           boton.addEventListener("click", async (evento) => {
             evento.stopPropagation();
-            if (agentesOcupado) return;
+            if (panelAgentes.ocupado) return;
             const clave = boton.dataset.agentesEncender;
             const encender = boton.dataset.valor === "on";
             const client = ensureSharedPendingClient();
             if (!client) {
-              agentesAviso = motivoSinLibreria() || "Sin conexión con Supabase.";
+              panelAgentes.aviso = motivoSinLibreria() || "Sin conexión con Supabase.";
               render();
               return;
             }
-            agentesOcupado = `encender:${clave}`;
-            agentesAviso = "";
+            panelAgentes.ocupado = `encender:${clave}`;
+            panelAgentes.aviso = "";
             render();
             try {
               const { error } = await client.rpc("lr_suite_agente_encender", {
@@ -37487,14 +37497,14 @@
                 p_activo: encender
               });
               if (error) throw error;
-              agentesAviso = encender
+              panelAgentes.aviso = encender
                 ? `${agentesNombre(clave)} encendido.`
                 : `${agentesNombre(clave)} apagado: deja de correr aunque lo llamen.`;
-              agentesOcupado = "";
+              panelAgentes.ocupado = "";
               await agentesCargar(true);
             } catch (error) {
-              agentesOcupado = "";
-              agentesAviso = `No se pudo cambiar el interruptor: ${error?.message || error}`;
+              panelAgentes.ocupado = "";
+              panelAgentes.aviso = `No se pudo cambiar el interruptor: ${error?.message || error}`;
               render();
             }
           });
@@ -37503,7 +37513,7 @@
         // El filtro de la tabla de conocimiento. Repinta en vez de esconder filas porque la tabla
         // se dibuja desde el estado: esconderlas las dejaría cargadas y el contador mentiría.
         document.querySelector("[data-agentes-wa-tipo]")?.addEventListener("change", (evento) => {
-          agentesWaFiltroTipo = evento.target.value;
+          panelAgentes.waFiltroTipo = evento.target.value;
           render();
         });
 
@@ -37523,10 +37533,10 @@
           });
         }
 
-        if (agentesIrA) {
-          const destino = document.getElementById(agentesIrA);
+        if (panelAgentes.irA) {
+          const destino = document.getElementById(panelAgentes.irA);
           if (destino) {
-            agentesIrA = "";
+            panelAgentes.irA = "";
             destino.scrollIntoView({ behavior: "smooth", block: "start" });
           }
         }
@@ -37539,22 +37549,22 @@
         });
 
         document.querySelector("[data-agentes-volver]")?.addEventListener("click", () => {
-          agentesAbierto = "";
-          agentesBorrando = "";
-          agentesFicha = null;
-          agentesAviso = "";
+          panelAgentes.abierto = "";
+          panelAgentes.borrando = "";
+          panelAgentes.ficha = null;
+          panelAgentes.aviso = "";
           render();
         });
 
         document.querySelector("[data-agentes-alta-abrir]")?.addEventListener("click", () => {
-          agentesNuevoAgente = !agentesNuevoAgente;
-          agentesAviso = "";
+          panelAgentes.nuevoAgente = !panelAgentes.nuevoAgente;
+          panelAgentes.aviso = "";
           render();
         });
 
         document.querySelector("[data-agentes-cancelar-alta]")?.addEventListener("click", () => {
-          agentesNuevoAgente = false;
-          agentesAltaSugerida = {};
+          panelAgentes.nuevoAgente = false;
+          panelAgentes.altaSugerida = {};
           render();
         });
 
@@ -37562,7 +37572,7 @@
           const valor = (campo) => document.querySelector(`[data-agentes-alta="${campo}"]`)?.value.trim() || "";
           const clave = valor("clave").toLowerCase();
           if (!clave || !valor("nombre")) {
-            agentesAviso = "El agente necesita clave y nombre.";
+            panelAgentes.aviso = "El agente necesita clave y nombre.";
             render();
             return;
           }
@@ -37581,8 +37591,8 @@
               }),
             "Agente añadido al catálogo."
           ).then(() => {
-            agentesNuevoAgente = false;
-            agentesAltaSugerida = {};
+            panelAgentes.nuevoAgente = false;
+            panelAgentes.altaSugerida = {};
             render();
           });
         });
@@ -37590,11 +37600,11 @@
         // El marco se guarda solo, sin arrastrar el resto de la ficha: así se puede escribir sin
         // miedo a pisar lo que otro dejó en los demás campos.
         document.querySelector("[data-agentes-guardar-marco]")?.addEventListener("click", () => {
-          const agente = agentesFicha?.agente;
+          const agente = panelAgentes.ficha?.agente;
           if (!agente) return;
           const marco = document.querySelector("[data-agentes-marco]")?.value.trim() || "";
           if (marco.length > 8000) {
-            agentesAviso = `El marco son ${fmtNumber(marco.length)} caracteres y el tope es 8.000. Lo largo va mejor como documento.`;
+            panelAgentes.aviso = `El marco son ${fmtNumber(marco.length)} caracteres y el tope es 8.000. Lo largo va mejor como documento.`;
             render();
             return;
           }
@@ -37603,7 +37613,7 @@
             (client) =>
               client.rpc("lr_suite_agente_guardar", {
                 p_datos: {
-                  clave: agentesAbierto,
+                  clave: panelAgentes.abierto,
                   nombre: agente.nombre,
                   rol: agente.rol || "",
                   donde: agente.donde || "",
@@ -37622,7 +37632,7 @@
         document.querySelector("[data-agentes-guardar-ficha]")?.addEventListener("click", () => {
           const valor = (campo) => document.querySelector(`[data-agentes-campo="${campo}"]`)?.value.trim() || "";
           if (!valor("nombre")) {
-            agentesAviso = "El agente necesita un nombre.";
+            panelAgentes.aviso = "El agente necesita un nombre.";
             render();
             return;
           }
@@ -37631,7 +37641,7 @@
             (client) =>
               client.rpc("lr_suite_agente_guardar", {
                 p_datos: {
-                  clave: agentesAbierto,
+                  clave: panelAgentes.abierto,
                   nombre: valor("nombre"),
                   rol: valor("rol"),
                   donde: valor("donde"),
@@ -37639,7 +37649,7 @@
                   modelo: valor("modelo"),
                   notas: valor("notas"),
                   activo: valor("activo") !== "no",
-                  orden: Number(agentesFicha?.agente?.orden || 100)
+                  orden: Number(panelAgentes.ficha?.agente?.orden || 100)
                 }
               }),
             "Ficha guardada."
@@ -37649,18 +37659,18 @@
         // Eliminar va en dos toques: el primero cambia la fila por la advertencia y el segundo
         // borra. Al salir de la ficha —o al abrir otra— la confirmación se olvida sola.
         document.querySelector("[data-agentes-borrar]")?.addEventListener("click", () => {
-          agentesBorrando = agentesAbierto;
-          agentesAviso = "";
+          panelAgentes.borrando = panelAgentes.abierto;
+          panelAgentes.aviso = "";
           render();
         });
 
         document.querySelector("[data-agentes-borrar-no]")?.addEventListener("click", () => {
-          agentesBorrando = "";
+          panelAgentes.borrando = "";
           render();
         });
 
         document.querySelector("[data-agentes-borrar-si]")?.addEventListener("click", () => {
-          agentesBorrar(agentesAbierto);
+          agentesBorrar(panelAgentes.abierto);
         });
 
         // Subir un documento es leerlo aquí y dejar su texto en la caja: nada sale del navegador
@@ -37740,27 +37750,27 @@
           const url = valor("url");
           const contenido = valor("contenido");
           if (!titulo) {
-            agentesAviso = "Ponle un título: es lo que ve el agente para saber qué está leyendo.";
+            panelAgentes.aviso = "Ponle un título: es lo que ve el agente para saber qué está leyendo.";
             render();
             return;
           }
           if (tipo === "enlace" && !url) {
-            agentesAviso = "Un enlace necesita su URL.";
+            panelAgentes.aviso = "Un enlace necesita su URL.";
             render();
             return;
           }
           if (tipo === "prompt" && !contenido) {
-            agentesAviso = "Un prompt necesita texto.";
+            panelAgentes.aviso = "Un prompt necesita texto.";
             render();
             return;
           }
           if (tipo === "documento" && !contenido && !url) {
-            agentesAviso = "Sube el archivo, pega el texto, o deja al menos su enlace.";
+            panelAgentes.aviso = "Sube el archivo, pega el texto, o deja al menos su enlace.";
             render();
             return;
           }
           if (contenido.length > 20000) {
-            agentesAviso = `Son ${fmtNumber(contenido.length)} caracteres y el tope es 20.000. Pártelo en dos documentos.`;
+            panelAgentes.aviso = `Son ${fmtNumber(contenido.length)} caracteres y el tope es 20.000. Pártelo en dos documentos.`;
             render();
             return;
           }
@@ -37769,7 +37779,7 @@
             (client) =>
               client.rpc("lr_suite_agente_recurso_op", {
                 p_accion: "crear",
-                p_datos: { agente: agentesAbierto, tipo, titulo, url, contenido }
+                p_datos: { agente: panelAgentes.abierto, tipo, titulo, url, contenido }
               }),
             "Cargado. Entra en la próxima llamada del agente."
           );
@@ -37796,7 +37806,7 @@
               datos.url = campo("url");
               datos.contenido = campo("contenido");
               if (!datos.titulo) {
-                agentesAviso = "El recurso necesita un título.";
+                panelAgentes.aviso = "El recurso necesita un título.";
                 render();
                 return;
               }
