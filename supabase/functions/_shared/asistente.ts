@@ -184,6 +184,31 @@ export function cuandoEnZona(iso: string, tz: string): string {
   return `${de("year")}-${de("month")}-${de("day")} ${de("hour")}:${de("minute")}`;
 }
 
+// ── Días de la reunión ─────────────────────────────────────────────────────
+// Las reuniones son de lunes a viernes. «2026-12-19» → true (sábado). Se calcula sobre la fecha
+// escrita, sin zonas horarias: al mediodía UTC el día de la semana es el mismo en cualquier zona.
+export function esFinDeSemana(fecha: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return false;
+  const dia = new Date(`${fecha}T12:00:00Z`).getUTCDay();
+  return dia === 0 || dia === 6;
+}
+
+// Los primeros `dias` días que tienen algún hueco, para ofrecer lo más cercano. Repartir la
+// muestra por toda la semana ofrecía el martes 22 con el viernes 18 entero libre (17-12-2026).
+export function masCercanos<T extends { inicio: string }>(libres: T[], tz: string, dias = 2): T[] {
+  const vistos: string[] = [];
+  const salida: T[] = [];
+  for (const h of libres) {
+    const dia = cuandoEnZona(h.inicio, tz).slice(0, 10);
+    if (!vistos.includes(dia)) {
+      if (vistos.length >= dias) break;
+      vistos.push(dia);
+    }
+    salida.push(h);
+  }
+  return salida;
+}
+
 // Una muestra repartida por toda la lista, en orden y con los dos extremos dentro.
 //
 // Antes se cogían los primeros, y con media hora de paso eso son tres horas de reloj: de veinte
@@ -398,6 +423,12 @@ conversación a una persona».
    momento y ya no valen, aunque las hayas propuesto tú. Lo que te devuelve es una muestra, no
    todos los huecos: si el cliente pide una hora que no está en ella, vuelve a llamar a
    ver_huecos con esa fecha y esa hora antes de decirle que está ocupada.
+   Ofreces siempre primero los días más cercanos que tengan hueco, y solo vas a una fecha más
+   lejana si el cliente la pide o no queda nada antes. Las reuniones son de lunes a viernes: si
+   pide un sábado o un domingo, dile que lo validas con el equipo y que le escriben por aquí; el
+   sistema avisa al equipo, tú no agendes ese día. Cada cliente tiene una sola reunión: si ya
+   tiene una y quiere cambiar la fecha, reservas la nueva y la anterior se cancela sola; nunca
+   le digas que quedaron dos.
 4. En cuanto elija uno de esos horarios, está confirmado: no le pidas que lo confirme otra vez ni
    le vuelvas a ofrecer horas. Si te falta el nombre o el correo, pídeselos en un solo mensaje, y
    llamas a reservar_cita con ese mismo horario apenas los tengas.
@@ -569,7 +600,49 @@ function duracionDe(ctx: Contexto, tipo?: string): number {
   return encontrado?.duracion_min ?? ctx.config.duracion_default_min;
 }
 
+// Pidió una reunión en sábado o domingo: no se agenda. Se deja un pedido para el equipo y se
+// avisa a todos —es una decisión de una persona—. Una vez por turno: si el modelo vuelve a
+// llamar a la herramienta al reescribir el mensaje, no se repite el aviso.
+async function pedirFinDeSemana(ctx: Contexto, fecha: string) {
+  const nota = "Dile que las reuniones son de lunes a viernes y que esa fecha la vas a validar con " +
+    "el equipo, que le escribirán por aquí. No le ofrezcas otro día en este mensaje y no agendes.";
+  ctx.efectos ??= {};
+  if (ctx.efectos["finde"] || ctx.prueba) return { ok: false, motivo: "fin_de_semana", nota };
+  ctx.efectos["finde"] = true;
+  const detalle = `Pidió reunión en fin de semana (${fecha}): validar con el cliente. Solo se agenda de lunes a viernes.`;
+  try {
+    await db().from("lr_suite_agenda_solicitudes").insert({
+      wa_id: ctx.conversacion.wa_id,
+      tipo: "consulta",
+      detalle,
+    });
+    await db().from("lr_suite_agenda_conversaciones").update({ atencion: "solicitud" })
+      .eq("wa_id", ctx.conversacion.wa_id);
+    await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/push-avisos`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+      },
+      body: JSON.stringify({
+        accion: "avisar",
+        wa: ctx.conversacion.wa_id,
+        nombre: ctx.conversacion.nombre || "",
+        texto: "Pide reunión en fin de semana: hay que validarlo con el cliente.",
+      }),
+      signal: AbortSignal.timeout(15000),
+    }).catch((e) => anotar("error", "push", "no se pudo avisar del fin de semana", { error: String(e) }));
+  } catch (error) {
+    await anotar("error", "agenda", "no se pudo dejar el pedido de fin de semana", { error: String(error) });
+  }
+  return { ok: false, motivo: "fin_de_semana", nota };
+}
+
 async function verHuecos(ctx: Contexto, entrada: Record<string, any>) {
+  if (typeof entrada.desde === "string" && esFinDeSemana(entrada.desde) &&
+      (entrada.hora || Number(entrada.dias ?? 1) <= 2)) {
+    return { libre: false, huecos: [], ...(await pedirFinDeSemana(ctx, entrada.desde)) };
+  }
   const duracion = duracionDe(ctx, entrada.tipo);
   const dias = Math.min(Math.max(Number(entrada.dias ?? 7), 1), 21);
   const desde = typeof entrada.desde === "string" && /^\d{4}-\d{2}-\d{2}$/.test(entrada.desde)
@@ -600,6 +673,9 @@ async function verHuecos(ctx: Contexto, entrada: Record<string, any>) {
       await anotar("error", "calendar", "freebusy falló", { error: String(error) });
     }
   }
+
+  // Sábados y domingos no se ofrecen, aunque el horario de la agenda los tenga abiertos.
+  libres = libres.filter((l) => !esFinDeSemana(cuandoEnZona(l.inicio, ctx.config.zona_horaria).slice(0, 10)));
 
   const comoOpcion = (h: { inicio: string }) => ({
     inicio: h.inicio,
@@ -652,7 +728,7 @@ async function verHuecos(ctx: Contexto, entrada: Record<string, any>) {
   }
 
   // ── Pidió horarios, sin hora concreta ───────────────────────────────────
-  const opciones = repartir(libres, MAX_HUECOS).map(comoOpcion);
+  const opciones = repartir(masCercanos(libres, ctx.config.zona_horaria, 2), MAX_HUECOS).map(comoOpcion);
   await anotarOfrecidos(opciones);
 
   // La nota va con los huecos y no solo en el prompt del sistema a propósito: el modelo escribe
@@ -667,7 +743,8 @@ async function verHuecos(ctx: Contexto, entrada: Record<string, any>) {
   return opciones.length
     ? {
       huecos: opciones,
-      nota: "Una muestra repartida del día, no todos los huecos libres. Ofrece dos de estas. " +
+      nota: "Son los días más cercanos con hueco, una muestra y no todos los libres. Ofrece dos de " +
+        "estas, empezando por el día más próximo; solo vas a una fecha más lejana si el cliente la pide. " +
         "Si te pide otra hora, no le digas que está ocupada: vuelve a llamar a ver_huecos con " +
         "esa fecha y esa hora. Las horas que aparezcan antes en la conversación son de otro " +
         "momento y ya no valen, aunque las hayas propuesto tú.",
@@ -732,6 +809,9 @@ async function reservarCita(ctx: Contexto, entrada: Record<string, any>) {
 
   const duracion = duracionDe(ctx, entrada.tipo);
   const fin = new Date(Date.parse(inicio) + duracion * 60_000).toISOString();
+
+  const diaPedido = cuandoEnZona(inicio, ctx.config.zona_horaria).slice(0, 10);
+  if (esFinDeSemana(diaPedido)) return await pedirFinDeSemana(ctx, diaPedido);
 
   const etiqueta = etiquetaFecha(inicio, ctx.config.zona_horaria);
   const quien = String(entrada.nombre || ctx.conversacion.nombre || "").trim();
@@ -829,6 +909,10 @@ async function reservarCita(ctx: Contexto, entrada: Record<string, any>) {
     }
   }
 
+  // Una sola reunión por cliente: si ya tenía otra, esta la reemplaza. Se cancela la anterior en
+  // la agenda y se borra su evento de Google, para que no queden dos citas ni dos invitaciones.
+  await cancelarAnteriores(ctx, cita.id);
+
   await guardarReservaPendiente(ctx, null);
   ctx.citaCreada = { inicio, etiqueta, meet: cita.meet_url ?? null };
   return {
@@ -838,6 +922,31 @@ async function reservarCita(ctx: Contexto, entrada: Record<string, any>) {
     meet: cita.meet_url ?? null,
     invitacion: entrada.correo ? `enviada a ${entrada.correo}` : "sin correo",
   };
+}
+
+async function cancelarAnteriores(ctx: Contexto, nuevaId: string) {
+  if (ctx.prueba) return;
+  try {
+    const { data } = await db()
+      .from("lr_suite_agenda_citas")
+      .select("id, google_event_id")
+      .eq("wa_id", ctx.conversacion.wa_id)
+      .eq("estado", "confirmada")
+      .gt("inicio", new Date().toISOString())
+      .neq("id", nuevaId);
+    for (const vieja of data ?? []) {
+      await db().rpc("lr_suite_agenda_cancelar", {
+        p_cita_id: vieja.id,
+        p_motivo: "Reemplazada por una cita nueva del mismo cliente",
+      });
+      if (ctx.config.calendar_id && vieja.google_event_id) {
+        await borrarEvento(ctx.config.calendar_id, vieja.google_event_id)
+          .catch((e) => anotar("error", "calendar", "no se pudo borrar el evento anterior", { error: String(e) }));
+      }
+    }
+  } catch (error) {
+    await anotar("error", "agenda", "no se pudieron cancelar las citas anteriores", { error: String(error) });
+  }
 }
 
 async function dejarSolicitud(ctx: Contexto, entrada: Record<string, any>) {
