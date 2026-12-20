@@ -18608,7 +18608,7 @@
       // El ritmo diario de cada cuenta en el mes anterior, para poder decir si el de ahora subió.
       function gastoRitmoPrevio(modelo) {
         const previo = modelo.meses.find((mes) => mes < modelo.mes);
-        const informe = previo ? gastoDatos?.informes?.[previo] : null;
+        const informe = previo ? panelGasto.datos?.informes?.[previo] : null;
         if (!informe) return null;
         const dias = gastoDiasCubiertos(informe);
         const ritmos = new Map();
@@ -19055,10 +19055,10 @@
         const countTone = summary.late ? "late" : summary.warn ? "warn" : summary.total ? "" : "none";
         const headline = !puedeVerGasto
           ? "No tienes acceso a Alertas de Gasto"
-          : !gastoCargado && !gastoError
+          : !panelGasto.cargado && !panelGasto.error
             ? "Leyendo las alertas de gasto…"
-            : gastoError
-              ? gastoError
+            : panelGasto.error
+              ? panelGasto.error
               : !modelo.informe
                 ? "Todavía no hay informe cargado"
                 : summary.total
@@ -19072,7 +19072,7 @@
                   : `Todo en ritmo en ${gastoMesEtiqueta(modelo.mes)}`;
         const vacio = !puedeVerGasto
           ? "Pide acceso al módulo para ver estos avisos."
-          : !gastoCargado && !gastoError
+          : !panelGasto.cargado && !panelGasto.error
             ? "Leyendo las alertas de gasto…"
             : !modelo.informe
               ? "Sube el informe de Google Ads en Alertas de Gasto para que haya qué avisar."
@@ -24823,7 +24823,7 @@
         // 4 Copias en Drive. Todo sale de lo que el panel ya tiene cargado: las cuentas por marca de
         // Alertas de Gasto, la sincronización de Anuncios, el catálogo de repos y las carpetas.
         ensureGastoCargado();
-        const gasto = gastoCargado ? gastoModeloVigente() : null;
+        const gasto = panelGasto.cargado ? gastoModeloVigente() : null;
         const informeHasta = gasto?.informe?.hasta || "";
         const informeViejo = informeHasta && (Date.now() - new Date(`${informeHasta}T23:59:59`).getTime()) / 3600000 > 72;
 
@@ -24843,7 +24843,7 @@
           const googleCuentas = cuentasDe("google");
           const metaCuentas = cuentasDe("meta");
           const apiNodo = (nombre, cuentas, extra, atrasado) => {
-            if (!gastoCargado) return { nombre, estado: "gris", hijos: [], detalle: "Leyendo…" };
+            if (!panelGasto.cargado) return { nombre, estado: "gris", hijos: [], detalle: "Leyendo…" };
             if (!cuentas.length && !extra) return { nombre, estado: "gris", hijos: [], detalle: "Sin cuenta asignada a la marca" };
             const detalle = [
               cuentas.length ? `${cuentas.length} ${cuentas.length === 1 ? "cuenta" : "cuentas"}` : "",
@@ -25220,20 +25220,27 @@
       // los presupuestos que el otro usuario acababa de cargar.
       const GASTO_REFRESCO = 60000;
 
-      let gastoDatos = null;
-      let gastoCargado = false;
-      let gastoCargadoAt = 0;
-      let gastoCargando = false;
-      let gastoVisibilidadLista = false;
-      // Ya se pidió la lectura al menos una vez. Sin esto, una lectura que falla se volvería a pedir en
-      // cada redibujado, porque el redibujado es lo que la dispara.
-      let gastoIntentado = false;
-      let gastoGuardando = false;
-      let gastoError = "";
-      let gastoMensaje = "";
-      // Mes elegido en el selector. Vacío = el más reciente, que es lo que se mira casi siempre; se
-      // elige otro para revisar un mes cerrado o para dejar cargado el presupuesto del que viene.
-      let gastoMes = "";
+      const panelGasto = {
+        datos: null,
+        cargado: false,
+        cargadoAt: 0,
+        cargando: false,
+        visibilidadLista: false,
+        // Ya se pidió la lectura al menos una vez. Sin esto, una lectura que falla se volvería a pedir en
+        // cada redibujado, porque el redibujado es lo que la dispara.
+        intentado: false,
+        guardando: false,
+        error: "",
+        mensaje: "",
+        // Mes elegido en el selector. Vacío = el más reciente, que es lo que se mira casi siempre; se
+        // elige otro para revisar un mes cerrado o para dejar cargado el presupuesto del que viene.
+        mes: "",
+        canalAbierto: false,
+        // El detalle por cuenta ya no es una vista: es el formulario donde se escribe el presupuesto
+        // del mes y se empareja cada cuenta con su marca. Vive plegado debajo del pacing, que es lo
+        // único que se mira a diario.
+        cuentasAbierto: false,
+      };
 
       function gastoNormalizar(payload) {
         const fuente = payload && typeof payload === "object" ? payload : {};
@@ -25243,12 +25250,12 @@
       }
 
       async function loadGastoAlertas(force = false) {
-        if (gastoCargando) return;
-        if (gastoCargado && !force) return;
+        if (panelGasto.cargando) return;
+        if (panelGasto.cargado && !force) return;
         const client = ensureSharedPendingClient();
         if (!client || !getSuiteAccessSession()) return;
-        gastoIntentado = true;
-        gastoCargando = true;
+        panelGasto.intentado = true;
+        panelGasto.cargando = true;
         try {
           const { data, error } = await client
             .from(PRIVATE_DATA_TABLE)
@@ -25257,15 +25264,15 @@
             .maybeSingle();
           if (error) {
             console.warn("No se pudieron cargar las alertas de gasto:", error.message);
-            gastoError = "No se pudieron leer los presupuestos desde Supabase. Recarga la página.";
+            panelGasto.error = "No se pudieron leer los presupuestos desde Supabase. Recarga la página.";
           } else {
-            gastoDatos = gastoNormalizar(data?.payload);
-            gastoCargado = true;
-            gastoCargadoAt = Date.now();
-            gastoError = "";
+            panelGasto.datos = gastoNormalizar(data?.payload);
+            panelGasto.cargado = true;
+            panelGasto.cargadoAt = Date.now();
+            panelGasto.error = "";
           }
         } finally {
-          gastoCargando = false;
+          panelGasto.cargando = false;
           rerenderGasto();
         }
       }
@@ -25282,14 +25289,14 @@
       // buenos minutos, porque los presupuestos los cargan dos personas y la pestaña puede llevar
       // horas abierta mostrando cifras muertas.
       function ensureGastoCargado() {
-        if (gastoCargando || gastoGuardando) return;
-        if (!gastoIntentado) {
+        if (panelGasto.cargando || panelGasto.guardando) return;
+        if (!panelGasto.intentado) {
           loadGastoAlertas();
           return;
         }
         // Un redibujado no relee nada por sí solo: solo el paso del tiempo. Una lectura que falló
         // tampoco se reintenta sola, que es para lo que estaba `gastoIntentado`.
-        if (!gastoCargado || Date.now() - gastoCargadoAt < GASTO_REFRESCO || gastoEditando()) return;
+        if (!panelGasto.cargado || Date.now() - panelGasto.cargadoAt < GASTO_REFRESCO || gastoEditando()) return;
         loadGastoAlertas(true);
       }
 
@@ -25312,11 +25319,11 @@
       // `siguiente` es solo para que la cifra aparezca ya escrita mientras la base responde; lo que
       // queda es lo que devuelve la función, con lo que el otro haya cargado mientras tanto.
       async function gastoPatch(funcion, args, siguiente, mensaje = "") {
-        const anterior = gastoDatos;
-        gastoDatos = siguiente;
-        gastoError = "";
-        gastoMensaje = mensaje;
-        gastoGuardando = true;
+        const anterior = panelGasto.datos;
+        panelGasto.datos = siguiente;
+        panelGasto.error = "";
+        panelGasto.mensaje = mensaje;
+        panelGasto.guardando = true;
         rerenderGasto();
 
         const client = ensureSharedPendingClient();
@@ -25329,20 +25336,20 @@
           codigo = error?.code || "";
           guardado = data;
         }
-        gastoGuardando = false;
+        panelGasto.guardando = false;
         if (fallo) {
           console.warn("No se pudo guardar el gasto:", fallo);
-          gastoDatos = anterior;
-          gastoMensaje = "";
-          gastoError =
+          panelGasto.datos = anterior;
+          panelGasto.mensaje = "";
+          panelGasto.error =
             codigo === "PGRST202"
               ? "Falta instalar src/modules/alertas-gasto/BBDD/presupuestos-concurrentes.sql en Supabase: el cambio no se guardó."
               : "No se pudo guardar el cambio en Supabase. Quedó como estaba.";
           rerenderGasto();
           return false;
         }
-        gastoDatos = gastoNormalizar(guardado);
-        gastoCargadoAt = Date.now();
+        panelGasto.datos = gastoNormalizar(guardado);
+        panelGasto.cargadoAt = Date.now();
         rerenderGasto();
         return true;
       }
@@ -25441,7 +25448,7 @@
       // Inventarles una ficha de tablero para que aparecieran habría sacado tarjetas falsas, con un
       // repositorio que no existe, en el módulo de Clientes.
       function gastoMarcasDisponibles() {
-        const propias = Object.values(gastoDatos?.cuentas || {})
+        const propias = Object.values(panelGasto.datos?.cuentas || {})
           .map((cuenta) => (typeof cuenta?.marca === "string" ? cuenta.marca.trim() : ""))
           .filter(Boolean);
         return [...new Set([...clientesProyectos.map((project) => project.cliente), ...propias])].sort(
@@ -25471,7 +25478,7 @@
       }
 
       function gastoMarcaDe(cuenta) {
-        const guardada = gastoDatos?.cuentas?.[cuenta.id];
+        const guardada = panelGasto.datos?.cuentas?.[cuenta.id];
         if (guardada && typeof guardada.marca === "string") return guardada.marca;
         return gastoMarcaSugerida(cuenta.nombre);
       }
@@ -25485,7 +25492,7 @@
       }
 
       function gastoPresupuesto(cuenta, mes) {
-        return Number(gastoDatos?.cuentas?.[cuenta.id]?.presupuestos?.[mes]) || 0;
+        return Number(panelGasto.datos?.cuentas?.[cuenta.id]?.presupuestos?.[mes]) || 0;
       }
 
       // El semáforo, en un solo sitio: lo usan la fila de cada cuenta y el pacing por marca, y así
@@ -25552,7 +25559,7 @@
       // presupuesto antes de que llegue el gasto: un mes sin informe no existía en esta pantalla, así
       // que no había dónde escribirlo hasta que el informe entraba, ya empezado el mes.
       function gastoMesesDisponibles() {
-        const datos = gastoNormalizar(gastoDatos);
+        const datos = gastoNormalizar(panelGasto.datos);
         const meses = new Set(Object.keys(datos.informes));
         Object.values(datos.cuentas).forEach((cuenta) => {
           Object.keys(cuenta?.presupuestos || {}).forEach((mes) => meses.add(mes));
@@ -25567,17 +25574,17 @@
       // El modelo del informe más reciente, sin mirar el selector: la campana y Conexiones hablan
       // siempre del último gasto conocido, no del mes que alguien esté revisando en la pantalla.
       function gastoModeloVigente() {
-        return gastoModelo(Object.keys(gastoDatos?.informes || {}).sort().reverse()[0] || "");
+        return gastoModelo(Object.keys(panelGasto.datos?.informes || {}).sort().reverse()[0] || "");
       }
 
       function gastoModelo(mesPedido) {
-        const informes = gastoDatos?.informes || {};
+        const informes = panelGasto.datos?.informes || {};
         const meses = gastoMesesDisponibles();
         // Manda el selector. Sin elección, el último mes con informe y no el último de la lista: la
         // lista lleva el mes en curso y el siguiente, que casi siempre están vacíos, y abrir ahí
         // escondería el pacing, que es a lo que se entra.
         const conInforme = Object.keys(informes).sort().reverse()[0] || "";
-        const mes = mesPedido || (meses.includes(gastoMes) ? gastoMes : conInforme || meses[0] || "");
+        const mes = mesPedido || (meses.includes(panelGasto.mes) ? panelGasto.mes : conInforme || meses[0] || "");
         const informe = mes ? informes[mes] : null;
         // Un mes sin informe todavía se puede presupuestar: las cuentas son las del informe más
         // reciente, que es la lista de cuentas que hay, y las columnas de gasto no se dibujan.
@@ -25833,8 +25840,8 @@
       // viene. Un mes sin informe lo dice en su propia opción, para que el blanco de las columnas de
       // gasto no se lea como "esta cuenta no gastó nada".
       function gastoMesSelectHtml(modelo) {
-        if (!gastoCargado || modelo.meses.length < 2) return "";
-        const informes = gastoDatos?.informes || {};
+        if (!panelGasto.cargado || modelo.meses.length < 2) return "";
+        const informes = panelGasto.datos?.informes || {};
         return `
           <label class="gasto-mes">
             <span class="small">Mes</span>
@@ -25859,7 +25866,7 @@
         const vejez = gastoInformeVejez(gastoModeloVigente());
         return `
           <div class="gasto-module">
-            ${gastoError ? `<div class="financial-notice error" role="alert">${escapeHtml(gastoError)}</div>` : ""}
+            ${panelGasto.error ? `<div class="financial-notice error" role="alert">${escapeHtml(panelGasto.error)}</div>` : ""}
             ${
               vejez
                 ? `<div class="gasto-vejez ${vejez.tono}" role="status"><strong>${escapeHtml(vejez.titulo)}</strong><span>${escapeHtml(vejez.texto)}</span></div>`
@@ -25891,11 +25898,11 @@
       }
 
       function gastoVacioHtml() {
-        if (gastoCargando || (!gastoCargado && !gastoError)) {
+        if (panelGasto.cargando || (!panelGasto.cargado && !panelGasto.error)) {
           return `<div class="panel"><div class="empty">Leyendo los presupuestos…</div></div>`;
         }
         // La lectura falló: el aviso de arriba ya lo dice y el instructivo no ayudaría.
-        if (!gastoCargado) return "";
+        if (!panelGasto.cargado) return "";
         return `
           <div class="panel">
             <div class="gasto-ayuda">
@@ -26145,7 +26152,6 @@
       //
       // Solo entran las cuentas con presupuesto, igual que el consumido y el desvío de gastoResumen:
       // contra una cuenta sin presupuesto no hay línea ideal que comparar.
-      let gastoCanalAbierto = false;
 
       function gastoPacingCanal(label, resumen, dias, diasMes, moneda) {
         const presupuesto = resumen.presupuesto;
@@ -26191,7 +26197,7 @@
         if (!canales.length) return "";
         const total = modelo.totales;
         return `
-          <details class="panel gasto-canal" data-gasto-canal ${gastoCanalAbierto ? "open" : ""}>
+          <details class="panel gasto-canal" data-gasto-canal ${panelGasto.canalAbierto ? "open" : ""}>
             <summary>
               <span><strong>Pacing de gasto por canal y día</strong></span>
               <span class="small">
@@ -26317,10 +26323,6 @@
         return `<svg class="gasto-canal-chart" viewBox="0 0 ${ancho} ${alto}" role="img" aria-label="${escapeHtml(resumen)}">${base}${meta}${corte}${ideal}${real}${proy}${puntos}${fechas}</svg>`;
       }
 
-      // El detalle por cuenta ya no es una vista: es el formulario donde se escribe el presupuesto
-      // del mes y se empareja cada cuenta con su marca. Vive plegado debajo del pacing, que es lo
-      // único que se mira a diario.
-      let gastoCuentasAbierto = false;
 
       function gastoCuentasHtml(modelo) {
         const cuentas = modelo.filas.length;
@@ -26340,13 +26342,13 @@
           .join(" · ");
         // El «Guardado» de cada presupuesto vive acá, que es donde se escribe: la barra de arriba
         // ya no existe y sin esto nadie sabría si el cambio llegó a Supabase.
-        const estado = gastoCargando
+        const estado = panelGasto.cargando
           ? "Leyendo los presupuestos…"
-          : gastoGuardando
+          : panelGasto.guardando
             ? "Guardando…"
-            : gastoMensaje || "";
+            : panelGasto.mensaje || "";
         return `
-          <details class="panel gasto-cuentas" data-gasto-cuentas ${gastoCuentasAbierto || !modelo.informe ? "open" : ""}>
+          <details class="panel gasto-cuentas" data-gasto-cuentas ${panelGasto.cuentasAbierto || !modelo.informe ? "open" : ""}>
             <summary>
               <span><strong>Asignar presupuestos por cuenta</strong></span>
               <span class="small">${cuentas} ${cuentas === 1 ? "cuenta" : "cuentas"}${pendiente ? ` · ${pendiente}` : " · todas asignadas"}</span>
@@ -26625,7 +26627,7 @@
         if (!modelo.mes || !id) return;
         const numero = Number(String(valor).replace(",", "."));
         const monto = Number.isFinite(numero) && numero > 0 ? Math.round(numero * 100) / 100 : 0;
-        const base = gastoNormalizar(gastoDatos);
+        const base = gastoNormalizar(panelGasto.datos);
         const cuenta = base.cuentas[id] || {};
         const presupuestos = { ...(cuenta.presupuestos || {}) };
         if (monto) presupuestos[modelo.mes] = monto;
@@ -26640,7 +26642,7 @@
 
       function gastoGuardarMarca(id, valor) {
         if (!id) return;
-        const base = gastoNormalizar(gastoDatos);
+        const base = gastoNormalizar(panelGasto.datos);
         const cuenta = base.cuentas[id] || {};
         const marca = String(valor || "");
         gastoPatch(
@@ -26684,20 +26686,20 @@
           });
         });
         document.querySelector("[data-gasto-mes]")?.addEventListener("change", (event) => {
-          gastoMes = event.target.value;
+          panelGasto.mes = event.target.value;
           // Un mes recién elegido no arrastra el «Guardado» del anterior, que ya no viene a cuento.
-          gastoMensaje = "";
+          panelGasto.mensaje = "";
           redraw();
         });
         // El bloque de cuentas se recuerda abierto o cerrado mientras dure la pantalla: quien está
         // escribiendo los presupuestos del mes no quiere volver a abrirlo en cada guardado.
         document.querySelector("[data-gasto-cuentas]")?.addEventListener("toggle", (event) => {
-          gastoCuentasAbierto = event.target.open;
+          panelGasto.cuentasAbierto = event.target.open;
         });
         // Lo mismo con el pacing por canal: quien lo abre para mirar las curvas no quiere volver a
         // abrirlo cada vez que guarda un presupuesto o cambia de mes.
         document.querySelector("[data-gasto-canal]")?.addEventListener("toggle", (event) => {
-          gastoCanalAbierto = event.target.open;
+          panelGasto.canalAbierto = event.target.open;
         });
         // El gráfico de cada marca se dibuja la primera vez que se abre y no antes: con catorce
         // marcas, dibujar de entrada todas las curvas de todas sería llenar la pantalla de SVG que
@@ -26727,8 +26729,8 @@
         // Volver a la pestaña después de un rato es justo cuando la copia de este navegador puede
         // estar vieja: se relee antes de que nadie escriba sobre cifras muertas. Se registra una sola
         // vez, y `ensureGastoCargado` decide si de verdad toca releer.
-        if (!gastoVisibilidadLista) {
-          gastoVisibilidadLista = true;
+        if (!panelGasto.visibilidadLista) {
+          panelGasto.visibilidadLista = true;
           document.addEventListener("visibilitychange", () => {
             if (document.visibilityState !== "visible") return;
             if (state.active !== "gasto") return;
