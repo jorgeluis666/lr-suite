@@ -29124,7 +29124,29 @@
         plantillas: [],
         generacion: 0
       };
-      let acrmLeadsEspera = null;
+      const panelAcrm = {
+        leadsEspera: null,
+        cotArchivoPara: "",
+        fichaAuto: false,
+        avisosTimer: null,
+        avisosMirando: false,
+        // Avisos con la Suite cerrada.
+        //
+        // El aviso de arriba lo dispara esta misma página preguntando cada minuto, así que con la
+        // pestaña cerrada no hay quien pregunte. Esto registra el service worker de la raíz y lo
+        // suscribe al servidor de push del navegador: a partir de ahí es Google quien entrega el
+        // aviso, y basta con que Chrome esté corriendo. Los dos conviven: con la Suite delante
+        // manda el de la página, que además abre la conversación.
+        pushEscuchando: false,
+        // Encender el interruptor y renovar al abrir la Suite pueden coincidir, y dos suscripciones
+        // a la vez le piden dos direcciones distintas al navegador: la primera queda muerta y cada
+        // lead sale a buscarla para nada. La segunda llamada se cuelga de la primera.
+        pushEnCurso: null,
+        // Con la bandeja abierta y la pestaña a la vista, una vez cada 30 s se pregunta por UNA sola
+        // cifra —el último movimiento de todas— y solo si cambió se vuelve a leer la lista. Así una
+        // conversación que acaba de escribir sube sola al primer lugar sin gastar egress de más.
+        waVigia: null,
+      };
 
       const ACRM_LEADS_FILTROS = [
         ["todos", "Todos"],
@@ -29575,7 +29597,6 @@
 
       // ── Archivo de la cotización: en cada fila de la tabla y en la ficha ──
       const acrmCotArchivoEsPdf = (q) => /\.pdf(\?|$)/i.test(String(q?.archivoUrl || ""));
-      let acrmCotArchivoPara = "";
 
       function acrmCotArchivoFilaHtml(q) {
         const id = escapeHtml(q.id);
@@ -29628,7 +29649,7 @@
       }
 
       function acrmCotArchivoPedir(id) {
-        acrmCotArchivoPara = id;
+        panelAcrm.cotArchivoPara = id;
         document.getElementById("acrmCotArchivoFila")?.click();
       }
 
@@ -30375,9 +30396,8 @@
       // que se elija se recuerda en este navegador.
       const ACRM_FICHA_AUTO_CLAVE = "lr-acrm-ficha-estados-auto";
       const ACRM_FICHA_AUTO_CAMPOS = new Set(["etapa", "estado_cotizacion"]);
-      let acrmFichaAuto = false;
       try {
-        acrmFichaAuto = window.localStorage.getItem(ACRM_FICHA_AUTO_CLAVE) === "1";
+        panelAcrm.fichaAuto = window.localStorage.getItem(ACRM_FICHA_AUTO_CLAVE) === "1";
       } catch {}
       const acrmFichaAutomatica = (p) => p?.nombre === "proponer_cambio" && ACRM_FICHA_AUTO_CAMPOS.has(p?.datos?.campo);
       const acrmFichas = new Map();
@@ -30424,10 +30444,10 @@
         return `
           <div class="acrm-lead-agente">
             <p class="label">Agente de la ficha</p>
-            <p class="small muted">Lee este lead y su hilo y propone cómo dejar la ficha al día. ${acrmFichaAuto
+            <p class="small muted">Lee este lead y su hilo y propone cómo dejar la ficha al día. ${panelAcrm.fichaAuto
               ? "Los cambios de etapa y de estado de la cotización se aplican solos; lo demás espera tu aprobación."
               : "Nada se aplica sin tu aprobación."}</p>
-            <label class="acrm-ficha-auto" title="Etapa del lead y estado de la cotización: los dos datos que solo ordenan el embudo"><input type="checkbox" data-ficha-auto ${acrmFichaAuto ? "checked" : ""}><span>Aplicar solo los cambios de estado que proponga</span></label>
+            <label class="acrm-ficha-auto" title="Etapa del lead y estado de la cotización: los dos datos que solo ordenan el embudo"><input type="checkbox" data-ficha-auto ${panelAcrm.fichaAuto ? "checked" : ""}><span>Aplicar solo los cambios de estado que proponga</span></label>
             <div class="acrm-ficha-chat" id="acrmFichaChat">${vista}${chat.ocupado ? `<div class="acrm-ficha-aviso">Revisando la ficha…</div>` : ""}</div>
             <div class="acrm-ficha-botones">
               ${chat.vista.length ? "" : acrmIco("chispa", "Armar los hitos hasta la reunión", `data-ficha-revisar ${chat.ocupado ? "disabled" : ""}`, "primario")}
@@ -30469,7 +30489,7 @@
           chat.propuestas.push(...propuestas);
           chat.vista.push({ rol: "agente", texto: respuesta || (propuestas.length ? "" : "Sin cambios que proponer."), propuestas: propuestas.map((p) => p.id) });
           if (buscadas) chat.vista.push({ rol: "aviso", texto: `Buscó en la web ${buscadas === 1 ? "una vez" : `${buscadas} veces`}.` });
-          if (acrmFichaAuto) automaticas = propuestas.filter(acrmFichaAutomatica);
+          if (panelAcrm.fichaAuto) automaticas = propuestas.filter(acrmFichaAutomatica);
         } catch (error) {
           chat.vista.push({ rol: "aviso", error: true, texto: `El agente no pudo responder: ${error.message || error}` });
         } finally {
@@ -31345,12 +31365,12 @@
           await acrmLeadAbrir(lead.captura);
         });
         cajon.querySelector("[data-ficha-auto]")?.addEventListener("change", (event) => {
-          acrmFichaAuto = event.target.checked;
+          panelAcrm.fichaAuto = event.target.checked;
           try {
-            window.localStorage.setItem(ACRM_FICHA_AUTO_CLAVE, acrmFichaAuto ? "1" : "0");
+            window.localStorage.setItem(ACRM_FICHA_AUTO_CLAVE, panelAcrm.fichaAuto ? "1" : "0");
           } catch {}
           acrmLeadAviso(
-            acrmFichaAuto
+            panelAcrm.fichaAuto
               ? "El agente aplicará solo los cambios de etapa y de estado de la cotización."
               : "Los cambios de estado vuelven a necesitar tu aprobación."
           );
@@ -31796,8 +31816,6 @@
       const ACRM_AVISOS_CLAVE = "lr-suite-acrm-avisos";
       const ACRM_AVISOS_MARCA = "lr-suite-acrm-avisos-marca";
       const ACRM_AVISOS_MS = 60000;
-      let acrmAvisosTimer = null;
-      let acrmAvisosMirando = false;
 
       function acrmAvisosEncendidos() {
         try {
@@ -31832,13 +31850,13 @@
       }
 
       async function acrmAvisosRevisar() {
-        if (acrmAvisosMirando) return;
+        if (panelAcrm.avisosMirando) return;
         if (!acrmAvisosEncendidos()) return;
         if (!("Notification" in window) || Notification.permission !== "granted") return;
         if (!getSuiteAccessSession()) return;
         const client = ensureSharedPendingClient();
         if (!client) return;
-        acrmAvisosMirando = true;
+        panelAcrm.avisosMirando = true;
         try {
           const desde = acrmAvisosMarca();
           // Primera vuelta: se anota el momento y no se avisa de lo que ya estaba.
@@ -31862,7 +31880,7 @@
         } catch (error) {
           console.warn("No se pudo revisar si llegaron mensajes nuevos.", error);
         } finally {
-          acrmAvisosMirando = false;
+          panelAcrm.avisosMirando = false;
         }
       }
 
@@ -31916,14 +31934,6 @@
         void acrmWaCargar().then(() => acrmWaAbrirChat(wa));
       }
 
-      // Avisos con la Suite cerrada.
-      //
-      // El aviso de arriba lo dispara esta misma página preguntando cada minuto, así que con la
-      // pestaña cerrada no hay quien pregunte. Esto registra el service worker de la raíz y lo
-      // suscribe al servidor de push del navegador: a partir de ahí es Google quien entrega el
-      // aviso, y basta con que Chrome esté corriendo. Los dos conviven: con la Suite delante
-      // manda el de la página, que además abre la conversación.
-      let acrmPushEscuchando = false;
 
       function acrmPushClaveABytes(base64) {
         const base = base64.replace(/-/g, "+").replace(/_/g, "/");
@@ -31945,16 +31955,12 @@
         return "serviceWorker" in navigator && "PushManager" in window;
       }
 
-      // Encender el interruptor y renovar al abrir la Suite pueden coincidir, y dos suscripciones
-      // a la vez le piden dos direcciones distintas al navegador: la primera queda muerta y cada
-      // lead sale a buscarla para nada. La segunda llamada se cuelga de la primera.
-      let acrmPushEnCurso = null;
 
       function acrmPushSuscribir() {
-        if (!acrmPushEnCurso) {
-          acrmPushEnCurso = acrmPushSuscribirAhora().finally(() => { acrmPushEnCurso = null; });
+        if (!panelAcrm.pushEnCurso) {
+          panelAcrm.pushEnCurso = acrmPushSuscribirAhora().finally(() => { panelAcrm.pushEnCurso = null; });
         }
-        return acrmPushEnCurso;
+        return panelAcrm.pushEnCurso;
       }
 
       async function acrmPushSuscribirAhora() {
@@ -32010,8 +32016,8 @@
       // El service worker no puede tocar la Suite: cuando alguien pulsa el aviso, avisa a la
       // página y es ella la que abre la conversación.
       function acrmPushEscuchar() {
-        if (acrmPushEscuchando || !("serviceWorker" in navigator)) return;
-        acrmPushEscuchando = true;
+        if (panelAcrm.pushEscuchando || !("serviceWorker" in navigator)) return;
+        panelAcrm.pushEscuchando = true;
         navigator.serviceWorker.addEventListener("message", (evento) => {
           if (evento.data?.lr !== "aviso") return;
           acrmAvisosIr(evento.data.wa || "");
@@ -32027,8 +32033,8 @@
         void acrmPushSuscribir().catch((error) => {
           console.warn("No se pudo renovar el aviso con la Suite cerrada.", error);
         });
-        if (acrmAvisosTimer) return;
-        acrmAvisosTimer = window.setInterval(() => { void acrmAvisosRevisar(); }, ACRM_AVISOS_MS);
+        if (panelAcrm.avisosTimer) return;
+        panelAcrm.avisosTimer = window.setInterval(() => { void acrmAvisosRevisar(); }, ACRM_AVISOS_MS);
         // Al volver a la pestaña se revisa en el acto, sin esperar al siguiente minuto.
         document.addEventListener("visibilitychange", () => {
           if (!document.hidden) void acrmAvisosRevisar();
@@ -32716,13 +32722,9 @@
         acrmWaVigilar();
       }
 
-      // Con la bandeja abierta y la pestaña a la vista, una vez cada 30 s se pregunta por UNA sola
-      // cifra —el último movimiento de todas— y solo si cambió se vuelve a leer la lista. Así una
-      // conversación que acaba de escribir sube sola al primer lugar sin gastar egress de más.
-      let acrmWaVigia = null;
       function acrmWaVigilar() {
-        if (acrmWaVigia) return;
-        acrmWaVigia = window.setInterval(async () => {
+        if (panelAcrm.waVigia) return;
+        panelAcrm.waVigia = window.setInterval(async () => {
           if (!acrmWa.abierto || document.hidden || acrmWa.cargando) return;
           const client = ensureSharedPendingClient();
           if (!client) return;
@@ -32882,7 +32884,7 @@
         document.getElementById("acrmSeguimientoVolver").onclick = () => acrmSeguimientoCambiarVista(false);
         document.getElementById("acrmCotArchivoFila").onchange = (event) => {
           const archivo = event.target.files[0];
-          const q = quotes.find((item) => item.id === acrmCotArchivoPara);
+          const q = quotes.find((item) => item.id === panelAcrm.cotArchivoPara);
           event.target.value = "";
           if (archivo && q) void acrmCotArchivoSubirPara(q, archivo);
         };
@@ -32918,8 +32920,8 @@
         document.getElementById("acrmLeadsBuscar")?.addEventListener("input", (event) => {
           acrmLeads.busqueda = event.target.value;
           acrmSeguimientoCambiarVista(false, false);
-          window.clearTimeout(acrmLeadsEspera);
-          acrmLeadsEspera = window.setTimeout(() => acrmLeadsCargar(), 350);
+          window.clearTimeout(panelAcrm.leadsEspera);
+          panelAcrm.leadsEspera = window.setTimeout(() => acrmLeadsCargar(), 350);
         });
         document.getElementById("quoteImportButton")?.addEventListener("click", () => document.getElementById("quoteImportInput")?.click());
         document.getElementById("quoteImportInput")?.addEventListener("change", (event) => {
