@@ -31,6 +31,8 @@ devuelve `false` para que una instalación a medias quede cerrada y no abierta.
 - `BBDD/80-pedir-nombre.sql` — pedir el nombre del cliente al empezar (dos columnas en `lr_suite_agenda_config`, apagado por defecto).
 - `BBDD/90-descuento-combo.sql` — descuento por llevar varios modelos. **No va en el instalador**: se corre solo sobre el proyecto del Agente,
   después de 180, 200, 240, 260 y 340 de su repo, que crean las tablas y la función que reemplaza.
+- `BBDD/100-audios-de-temas.sql` — nota de voz por tema. **No va en el instalador**: se corre solo sobre el proyecto del Agente,
+  después de 180 y 330 de su repo.
 - `BBDD/99-comprobar.sql` — revienta si la instalación quedó a medias. No es opcional: el editor
   SQL de Supabase ejecuta solo lo seleccionado y contesta «Success» igual.
 
