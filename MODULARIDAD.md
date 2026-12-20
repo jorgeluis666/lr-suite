@@ -898,3 +898,28 @@ comentario que no es suyo. Ahora, un bloque que lleve un rótulo **se queda dond
 
 Las dos salieron de mirar el resultado, no de pensarlo antes. Por eso conviene leer siempre el objeto
 que queda.
+
+### El ACRM, en un objeto: la agrupación más barata abre la extracción más grande
+
+Quinta agrupación: `sincro` (8), `tablero` (2), `panelAgentes` (41), `panelGasto` (12) y ahora
+**`panelAcrm` (8)**. Solo **24 usos**, la más barata de las cinco. Y lo que abre es el trozo más
+grande que queda en el `index.html`: **2.879 líneas**.
+
+**Medido antes y después**, que es lo que convierte esto en un hecho y no en una intención: los que se
+congelarían pasan de **3 a 0**.
+
+```sh
+node herramientas/cerrar-grupo.cjs '^acrm'   # SE CONGELARÍAN: 3  ->  0
+```
+
+**Tres de los ocho no guardan datos, y eso cambia lo que está en juego.** Son un temporizador
+(`avisosTimer`), una suscripción de push a medio hacer (`pushEnCurso`) y el vigía de la bandeja
+(`waVigia`). Congelar una de esas no enseña cifras viejas: deja un temporizador huérfano corriendo, o
+le pide al navegador una segunda suscripción que deja muerta la primera —y entonces cada lead sale a
+buscar una dirección que ya no existe—. El propio comentario del código lo advertía desde antes.
+
+Por eso esos tres llevaban comentarios largos explicando por qué existen. Viajan con su campo, y hay
+una prueba que lo ata: si se quedaran atrás, explicarían una variable que ya no está ahí.
+
+**Dónde queda el proyecto.** Seis módulos fuera y cinco objetos de estado. El `index.html` pasó de
+~37.900 a ~36.100 líneas, y la única pieza grande que sigue dentro es el ACRM, ahora ya desbloqueado.
