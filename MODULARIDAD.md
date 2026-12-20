@@ -866,3 +866,35 @@ El ACRM es el doble de grande que lo que acaba de salir, y lo bloquean **solo tr
 `acrmLeadsEspera`, `acrmCotArchivoPara` y `acrmFichaAuto`. Tres líneas de trabajo para abrir 2.887.
 El gasto pide agrupar doce, y son doce que piden un objeto a gritos: `gastoDatos`, `gastoCargado`,
 `gastoCargando`, `gastoError`, `gastoMes`…
+
+### El pacing de gasto, en un objeto — y el agrupador se vuelve herramienta
+
+Cuarta vez que se agrupa estado: `sincro` (8), `tablero` (2), `panelAgentes` (41) y ahora
+`panelGasto` (**12**). A la cuarta, el transformador pasa a ser del repositorio:
+**`herramientas/agrupar-estado.cjs`**.
+
+```sh
+node herramientas/agrupar-estado.cjs gasto panelGasto --probar
+```
+
+Comprueba con el AST todo lo que un renombrado a secas rompería —formas abreviadas, claves de
+objeto, propiedades ajenas, locales que tapen, menciones dentro de textos— y **se niega a seguir** si
+lo encuentra. También si algún valor inicial no es literal, porque juntarlos los sube a todos y uno
+que nombrara algo de más abajo reventaría al subir.
+
+El gasto fue el caso más limpio de los cuatro: **0** de todo lo anterior, 64 usos y nada más.
+
+**Dos cosas que la herramienta aprendió al escribirse, cada una con su prueba:**
+
+**La sangría.** El bloque se pone donde estaba la primera declaración, y esa línea *ya tiene* su
+sangría: volver a ponérsela deja el objeto con doce espacios. Pasó con `tablero` en la quinta tanda y
+**volvió a pasar aquí**, así que ahora la herramienta lo comprueba antes de terminar y se niega si
+está torcida.
+
+**Los rótulos de sección.** El comentario de cada variable viaja con su campo —si se queda atrás,
+explica una variable que ya no está ahí—. Pero `// ── Pacing de gasto por canal y día ──` describe el
+código que viene, no la variable. Llevárselo deja la sección sin título y mete en el objeto un
+comentario que no es suyo. Ahora, un bloque que lleve un rótulo **se queda donde está**.
+
+Las dos salieron de mirar el resultado, no de pensarlo antes. Por eso conviene leer siempre el objeto
+que queda.
