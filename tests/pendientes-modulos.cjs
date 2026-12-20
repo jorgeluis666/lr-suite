@@ -1,11 +1,11 @@
-// Las tandas de Pendientes que ya salieron del index.html.
+// Las tandas que ya salieron del index.html.
 //
 // Por qué existe: cada módulo exporta un objeto y el index.html lo desestructura con los mismos
 // nombres. Si los dos lados se desincronizan —alguien renombra en un sitio, o añade una función y
 // olvida exportarla— no hay error al cargar: el nombre queda en undefined y revienta el día que
 // alguien abra el tablero. Esto los ata.
 //
-// Está escrito para la lista, no para un módulo: la tercera tanda solo tiene que añadirse abajo y
+// Está escrito para la lista, no para un módulo: una tanda nueva solo tiene que añadirse abajo y
 // hereda las seis comprobaciones. Sustituye a tests/pendientes-subtareas.cjs, que solo miraba la
 // primera. Ver MODULARIDAD.md.
 
@@ -18,6 +18,8 @@ const raiz = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8');
 
 // Cada tanda: el archivo, el nombre global y lo que recibe inyectado (vacío si no recibe nada).
+// La carpeta es la de src/modules; por omisión, lista-pendientes. Los del ACRM viven en
+// prospeccion, que es donde están sus nueve vecinos.
 const TANDAS = [
   {archivo: 'subtareas.js', global: 'LRPendientesSubtareas', inyecta: ['findPendingTaskById', 'taskTimer']},
   {archivo: 'formato.js', global: 'LRPendientesFormato', inyecta: []},
@@ -53,6 +55,13 @@ const TANDAS = [
       'AGENTES_WA_TRASPASO', 'AGENTES_WA_TIPOS', 'agendaBadgeVeredicto',
       'AGENTES_HERRAMIENTAS'
     ]},
+  {archivo: 'acrm-whatsapp.js', global: 'LRACRMWhatsApp', carpeta: 'prospeccion',
+    inyecta: [
+      'ACRM_WA_VENTANA', 'agendaLlamar', 'ACRM_WA_EMOJIS', 'ACRM_WA_CLASE_TEXTO',
+      'ACRM_WA_ICONO_EMOJI', 'ACRM_WA_ICONO_CLIP', 'ACRM_WA_VISTOS', 'acrmLeads',
+      'motivoSinLibreria', 'agendaDesdeAhora', 'agendaHora', 'acrmAvisosEncendidos', 'preguntar',
+      'acrmAvisosCambiar', 'ACRM_WA_ADJUNTO_MAX', 'panelAcrm'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían
@@ -69,7 +78,8 @@ const NO_SE_MUDA = ['tasks', 'completedTasks', 'taskTimer', 'state', 'quotes', '
 require(path.join(raiz, 'src/modules/lista-pendientes/agente-catalogo.js'));
 
 for (const tanda of TANDAS) {
-  const ruta = path.join(raiz, 'src/modules/lista-pendientes', tanda.archivo);
+  const carpeta = tanda.carpeta || 'lista-pendientes';
+  const ruta = path.join(raiz, 'src/modules', carpeta, tanda.archivo);
   const modulo = fs.readFileSync(ruta, 'utf8');
   const api = require(ruta);
   const exporta = Object.keys(api).filter((n) => n !== 'configurar');
@@ -88,7 +98,7 @@ for (const tanda of TANDAS) {
   });
 
   test(`${tanda.archivo}: el index.html lo carga antes de usarlo`, () => {
-    const etiqueta = html.indexOf(`src/modules/lista-pendientes/${tanda.archivo}`);
+    const etiqueta = html.indexOf(`src/modules/${carpeta}/${tanda.archivo}`);
     const uso = html.indexOf(`window.${tanda.global}`);
     assert.notStrictEqual(etiqueta, -1, 'Falta la etiqueta <script>: todo sería undefined');
     assert.ok(etiqueta < uso, 'El módulo se usa antes de cargarse');
@@ -170,7 +180,7 @@ test('agente-nucleo.js se carga después de agente-catalogo.js', () => {
 // blanco. Esto lo ata por el otro lado, que es el que no se puede olvidar.
 for (const tanda of TANDAS) {
   test(`${tanda.archivo}: el index recupera todo lo que sigue nombrando`, () => {
-    const api = require(path.join(raiz, 'src/modules/lista-pendientes', tanda.archivo));
+    const api = require(path.join(raiz, 'src/modules', tanda.carpeta || 'lista-pendientes', tanda.archivo));
     const exporta = Object.keys(api).filter((n) => n !== 'configurar');
     const m = html.match(new RegExp(`const \\{([^{}]*)\\} = window\\.${tanda.global};`));
     assert.ok(m, `El index.html ya no desestructura window.${tanda.global}`);

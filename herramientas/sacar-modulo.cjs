@@ -1,6 +1,10 @@
 // Saca del index.html el grupo que cerró herramientas/cerrar-grupo.cjs y lo deja en un módulo.
 //
-//   node herramientas/sacar-modulo.cjs <archivo.js> <GlobalDelModulo>
+//   node herramientas/sacar-modulo.cjs <archivo.js> <GlobalDelModulo> [carpeta]
+//
+// La carpeta es la de src/modules donde vive el módulo; por omisión, lista-pendientes. Cada familia
+// tiene la suya y su manera de llamar al global: los del ACRM están en prospeccion y se llaman
+// LRACRM<Algo>. Conviene mirar un vecino antes de elegir el nombre.
 //
 // Lee herramientas/cerrado.json. Mueve los cuerpos TAL CUAL, sin tocar una sola línea: si editar lo
 // movido pareciera necesario, casi siempre es que se está moviendo la pieza equivocada.
@@ -27,8 +31,13 @@ const path = require('node:path');
 const raiz = path.join(__dirname, '..');
 const archivo = process.argv[2];
 const global = process.argv[3];
+const carpeta = process.argv[4] || 'lista-pendientes';
 if (!archivo || !global) {
-  console.error('  node herramientas/sacar-modulo.cjs <archivo.js> <GlobalDelModulo>');
+  console.error('  node herramientas/sacar-modulo.cjs <archivo.js> <GlobalDelModulo> [carpeta]');
+  process.exit(1);
+}
+if (!fs.existsSync(path.join(raiz, 'src/modules', carpeta))) {
+  console.error(`  no existe src/modules/${carpeta}`);
   process.exit(1);
 }
 
@@ -118,11 +127,11 @@ const pie = `
 })(typeof window === 'undefined' ? globalThis : window);
 `;
 
-const destino = path.join(raiz, 'src/modules/lista-pendientes', archivo);
+const destino = path.join(raiz, 'src/modules', carpeta, archivo);
 fs.writeFileSync(destino, cabecera + '\n' + cuerpo + '\n' + pie, 'utf8');
 fs.writeFileSync(path.join(raiz, 'herramientas', 'cuerpos.json'), JSON.stringify(cuerpos, null, 1));
 
 console.log('  movidas:', cuerpos.length, 'declaraciones');
 console.log('  index.html:', lineas.length, '->', ini + 1 + out.split('\n').length + (lineas.length - fin), 'líneas');
-console.log('  escrito  :', 'src/modules/lista-pendientes/' + archivo, '| exporta', cuerpos.length + 1, '| recibe', INYECTA.length);
+console.log('  escrito  :', 'src/modules/' + carpeta + '/' + archivo, '| exporta', cuerpos.length + 1, '| recibe', INYECTA.length);
 console.log('  falta a mano: la etiqueta <script>, la desestructuración, configurar() y la entrada en TANDAS');

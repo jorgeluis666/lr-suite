@@ -923,3 +923,40 @@ una prueba que lo ata: si se quedaran atrás, explicarían una variable que ya n
 
 **Dónde queda el proyecto.** Seis módulos fuera y cinco objetos de estado. El `index.html` pasó de
 ~37.900 a ~36.100 líneas, y la única pieza grande que sigue dentro es el ACRM, ahora ya desbloqueado.
+
+### La bandeja de WhatsApp del CRM: partir por donde el código ya estaba partido
+
+41 declaraciones y 918 líneas a `src/modules/prospeccion/acrm-whatsapp.js`. La lista de
+conversaciones, el chat, los adjuntos, las notas, los vistos y los envíos masivos.
+
+**Por qué solo WhatsApp y no el ACRM entero.** El número grande decía 2.879 líneas, y la tentación
+era partirlo en dos mitades. Medirlo dijo otra cosa:
+
+| trozo | decl | líneas | inyecta | proporción | expulsadas |
+|---|---|---|---|---|---|
+| ACRM entero | 134 | 2.879 | 56 | 51 | 12 |
+| **solo WhatsApp** | 41 | **918** | **16** | **57** | **0** |
+| solo cotizaciones | 14 | 318 | 11 | 29 | 1 |
+| solo leads | 18 | 524 | **41** | **13** | 6 |
+
+Lo que arrastraba la proporción del conjunto era **la parte de leads**: 524 líneas por 41
+inyecciones, la peor cifra del proyecto. Está genuinamente enredada con el marco y **no debe salir**.
+WhatsApp, en cambio, sale con mejor proporción que el ACRM entero y con **cero declaraciones
+expulsadas**: un bloque que no toca el marco por ningún lado.
+
+La lección: **partir por la mitad habría sido peor que partir por donde el código ya estaba
+partido**. Y eso solo se ve midiendo los trozos por separado, no el conjunto.
+
+**Dos estilos en la casa, y uno es inmune al tercer corte.** Los cinco módulos de Pendientes se
+recuperan por desestructuración —`const {x} = window.LRModulo`— y por eso ningún sitio de llamada
+cambia. Los nueve del ACRM se llaman directo: `window.LRACRMLeads.x(...)`, 54 veces. Este módulo se
+cableó con el primer estilo, porque son 22 sitios de llamada que así no se tocan.
+
+Pero conviene saber esto: **el estilo del ACRM no tiene el problema del tercer corte**. Leer
+`window.LRACRMWhatsApp.x` cada vez lee el objeto vivo, así que un «let» reasignado nunca se congela.
+La desestructuración es una foto; el acceso directo, no. Aquí da igual —el grupo no se lleva ningún
+«let» vivo—, pero para una tanda futura puede ser la diferencia entre poder sacar algo y no poder.
+
+**La guarda de huérfanos ya no es solo de Pendientes.** `tests/pendientes-modulos.cjs` heredaba sus
+seis comprobaciones a cualquier tanda de su lista, pero tenía la carpeta fija. Ahora cada entrada dice
+la suya, y este módulo entra con los otros cinco.
