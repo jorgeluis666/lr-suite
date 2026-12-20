@@ -48,12 +48,18 @@ const html = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8');
 // Lo que ya salió: lo declara un módulo Y ya no lo declara el index. Los muñones de las inyecciones
 // de otro módulo («let findPendingTaskById = () => …») llevan el mismo nombre y no cuentan: creerlos
 // costó el fallo del 17 de diciembre.
-const carpeta = path.join(raiz, 'src', 'modules', 'lista-pendientes');
+// Todas las familias, no solo Pendientes: los del ACRM viven en prospeccion, los de cobranzas en la
+// suya. Mirar una sola carpeta hacía contar como inyección algo que ya es un global.
+const modulos = path.join(raiz, 'src', 'modules');
 const yaFuera = new Set();
-for (const f of fs.readdirSync(carpeta).filter((x) => x.endsWith('.js'))) {
-  const t = fs.readFileSync(path.join(carpeta, f), 'utf8');
-  for (const m of t.matchAll(/^  (?:async )?(?:function|const|let|var) (\w+)/gm)) {
-    if (!new RegExp(`^ {6}(?:async )?(?:function|const|let|var) ${m[1]}\\b`, 'm').test(html)) yaFuera.add(m[1]);
+for (const d of fs.readdirSync(modulos)) {
+  const carpeta = path.join(modulos, d);
+  if (!fs.statSync(carpeta).isDirectory()) continue;
+  for (const f of fs.readdirSync(carpeta).filter((x) => x.endsWith('.js'))) {
+    const t = fs.readFileSync(path.join(carpeta, f), 'utf8');
+    for (const m of t.matchAll(/^  (?:async )?(?:function|const|let|var) (\w+)/gm)) {
+      if (!new RegExp(`^ {6}(?:async )?(?:function|const|let|var) ${m[1]}\\b`, 'm').test(html)) yaFuera.add(m[1]);
+    }
   }
 }
 
