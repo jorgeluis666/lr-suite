@@ -79,6 +79,13 @@ begin
     v_faltan := v_faltan || 'la columna modulos_activos de lr_suite_agenda_config (producto/BBDD/50-modulos.sql)';
   end if;
 
+  -- Pedir el nombre del cliente (80-pedir-nombre.sql): sin las dos columnas el panel no puede guardar el interruptor.
+  if (select count(*) from information_schema.columns
+       where table_schema = 'public' and table_name = 'lr_suite_agenda_config'
+         and column_name in ('pedir_nombre', 'pregunta_nombre')) < 2 then
+    v_faltan := v_faltan || 'las columnas pedir_nombre y pregunta_nombre de lr_suite_agenda_config (producto/BBDD/80-pedir-nombre.sql)';
+  end if;
+
   -- Los temas propios (60-temas.sql). Sin la tabla el panel no guarda ningún tema; sin el trigger, el tope
   -- de 5 temas y las longitudes de cada palabra y de cada regla solo existirían en el navegador.
   if to_regclass('public.lr_agente_temas') is null then

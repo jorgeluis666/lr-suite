@@ -2605,7 +2605,32 @@ commit;
 
 
 -- ═══════════════════════════════════════════════════════════════════════════
--- Paso 12  (99-comprobar.sql)
+-- Paso 12  (80-pedir-nombre.sql)
+-- ═══════════════════════════════════════════════════════════════════════════
+-- 350 · Pedir el nombre del cliente al empezar — se puede repetir sin problema.
+-- Agrega dos columnas a lr_suite_agenda_config:
+--   · pedir_nombre: con true, la primera respuesta de una conversación nueva es solo la pregunta del nombre.
+--     Apagado por defecto: nada cambia para ningún negocio hasta que lo enciendan.
+--   · pregunta_nombre: cómo lo pregunta el negocio (opcional, hasta 200 caracteres). Vacío = frase genérica.
+-- Correr en el proyecto del Agente (dnoifkzzmclwlrgthojn), no en lr-suite-pendientes.
+
+begin;
+
+alter table public.lr_suite_agenda_config
+  add column if not exists pedir_nombre boolean not null default false;
+alter table public.lr_suite_agenda_config
+  add column if not exists pregunta_nombre text;
+alter table public.lr_suite_agenda_config
+  drop constraint if exists lr_suite_agenda_config_pregunta_nombre_check;
+alter table public.lr_suite_agenda_config
+  add constraint lr_suite_agenda_config_pregunta_nombre_check
+  check (pregunta_nombre is null or length(pregunta_nombre) <= 200);
+
+commit;
+
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Paso 13  (99-comprobar.sql)
 -- ═══════════════════════════════════════════════════════════════════════════
 -- La comprobación de que la instalación quedó entera. Se ejecuta al final, y existe por una razón
 -- concreta: **el editor SQL de Supabase ejecuta solo lo que está seleccionado.** Si alguien pega un
@@ -2686,6 +2711,13 @@ begin
      where table_schema = 'public' and table_name = 'lr_suite_agenda_config' and column_name = 'modulos_activos'
   ) then
     v_faltan := v_faltan || 'la columna modulos_activos de lr_suite_agenda_config (producto/BBDD/50-modulos.sql)';
+  end if;
+
+  -- Pedir el nombre del cliente (80-pedir-nombre.sql): sin las dos columnas el panel no puede guardar el interruptor.
+  if (select count(*) from information_schema.columns
+       where table_schema = 'public' and table_name = 'lr_suite_agenda_config'
+         and column_name in ('pedir_nombre', 'pregunta_nombre')) < 2 then
+    v_faltan := v_faltan || 'las columnas pedir_nombre y pregunta_nombre de lr_suite_agenda_config (producto/BBDD/80-pedir-nombre.sql)';
   end if;
 
   -- Los temas propios (60-temas.sql). Sin la tabla el panel no guarda ningún tema; sin el trigger, el tope

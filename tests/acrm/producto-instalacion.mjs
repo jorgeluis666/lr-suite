@@ -39,11 +39,11 @@ await db.exec(`CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_ro
 CREATE SCHEMA auth;CREATE TABLE auth.users(id uuid PRIMARY KEY, email text, email_confirmed_at timestamptz);
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;`);
 
-// Si algo del paquete falla —incluido el Paso 12, que revienta si la instalación quedó a medias—,
+// Si algo del paquete falla —incluido el Paso 13, que revienta si la instalación quedó a medias—,
 // esto lanza y la prueba se cae con el motivo dentro.
 await db.exec(enDisco);
 
-// ── 3. Y lo que el Paso 12 promete, comprobado desde fuera ──────────────────
+// ── 3. Y lo que el Paso 13 promete, comprobado desde fuera ──────────────────
 // Repetirlo aquí no es redundante: el Paso 8 podría estar mal escrito y pasar siempre. Esto mira
 // la base directamente, sin pasar por él.
 const una = async (sql) => (await db.query(sql)).rows[0];

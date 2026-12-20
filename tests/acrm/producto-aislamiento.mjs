@@ -68,6 +68,7 @@ await db.exec(readFileSync(aqui('../../producto/BBDD/30-planes.sql'), 'utf8'));
 await db.exec(readFileSync(aqui('../../producto/BBDD/40-motor.sql'), 'utf8'));
 await db.exec(readFileSync(aqui('../../producto/BBDD/50-modulos.sql'), 'utf8'));
 await db.exec(readFileSync(aqui('../../producto/BBDD/60-temas.sql'), 'utf8'));
+await db.exec(readFileSync(aqui('../../producto/BBDD/80-pedir-nombre.sql'), 'utf8'));
 
 // La comprobación de instalación, corrida aquí para que su cuenta de políticas no sea un número
 // que alguien calculó de cabeza: si no cuadra con lo que estos archivos crean de verdad, la prueba
