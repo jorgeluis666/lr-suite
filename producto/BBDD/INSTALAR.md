@@ -8,7 +8,7 @@ cabecera de `00-portero.sql`.
 **Pega `INSTALAR-TODO.sql` entero en el editor SQL y córrelo sin nada seleccionado.** Lleva los
 pasos de abajo en orden, incluido el último, que revienta si algo quedó a medias.
 
-Doce pegadas son doce oportunidades de dejarse media selección; una sola es una.
+Trece pegadas son trece oportunidades de dejarse media selección; una sola es una.
 
 Ese archivo está generado: si cambias alguno de los `.sql`, vuelve a correr `node
 armar-instalacion.mjs` desde esta carpeta. No hace falta acordarse —
@@ -94,7 +94,11 @@ proyecto que ya tiene el esquema se puede correr solo.
 sus palabras de activación y de 1 a 10 reglas «Siempre / Nunca»). Un trigger pone el tope y las longitudes, para que
 valgan también para quien escriba sin pasar por el panel. Es idempotente.
 
-**12. `99-comprobar.sql`** — revienta si falta algo. **No te saltes este paso.**
+**12. `80-pedir-nombre.sql`** — dos columnas en `lr_suite_agenda_config`: `pedir_nombre` (apagada por defecto: con ella en
+true, la primera respuesta de una conversación nueva es solo la pregunta del nombre) y `pregunta_nombre` (cómo lo
+pregunta el negocio, hasta 200 letras). Es idempotente.
+
+**13. `99-comprobar.sql`** — revienta si falta algo. **No te saltes este paso.**
 
 ## Por qué el último paso no es opcional
 
