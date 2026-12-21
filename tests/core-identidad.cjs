@@ -97,6 +97,24 @@ test('el estado se queda en la aplicación, no en el módulo', () => {
     'el módulo no arranca con una lista de usuarios propia');
 });
 
+test('si falta el archivo que trae la lista, la identidad contesta vacío en vez de reventar', () => {
+  // Lo que pide el blindaje: que falte un archivo rompa su pestaña, no la Suite entera. Si
+  // acceso/sesion.js no está, el index desestructura un panelSuite indefinido y no se lo pasa, así
+  // que el módulo se queda con el hueco vacío. Antes, con el accesor, esto reventaba al llamar.
+  //
+  // Esta prueba nació de una mordida que se escapó: quitarle el «|| []» al adaptador no lo cazaba
+  // nadie, y es justo la línea que sostiene esto.
+  identidad.configurar({getSuiteAccessSession: () => 'ana@limaretail.com',
+    SUITE_SUPERADMIN_KEYS: []});
+  assert.doesNotThrow(() => identidad.currentSuiteUserName(), 'no debe reventar sin la lista');
+  assert.equal(identidad.hasSuiteAccess(), false, 'sin lista, nadie tiene acceso');
+  assert.equal(identidad.currentSuiteUserIsSuperadmin(), false);
+  // Y lo mismo si alguien pasa el objeto pero todavía sin el campo.
+  identidad.configurar({...base(), panelSuite: {}});
+  assert.doesNotThrow(() => identidad.currentSuiteUserName(), 'no debe reventar sin el campo users');
+  assert.equal(identidad.hasSuiteAccess(), false);
+});
+
 test('la identidad contesta con la lista que tenga la aplicación en ese momento', () => {
   const panelSuite = {users: [{key: 'ana@limaretail.com', name: 'Ana'}]};
   identidad.configurar({...base(), panelSuite});
