@@ -109,6 +109,10 @@ const TANDAS = [
       'quoteContactsDone','quoteCerrada','QUOTE_CONTACT_OFFSETS','leadsVisibles','tablero','acrmAvisosIr',
       'funcionLlamar','acrmAgenteEnlaces'
     ]},
+  {archivo: 'pantalla.js', global: 'LRKeywordsPantalla', carpeta: 'analisis-palabras-clave',
+    inyecta: [
+      'PRIVATE_DATA_TABLE', 'getSuiteAccessSession', 'rerenderKeywords', 'keywordsModule'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían
