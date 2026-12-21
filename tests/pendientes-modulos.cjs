@@ -90,6 +90,15 @@ const TANDAS = [
       'readStoredJson', 'CLIENTES_ABIERTAS_KEY', 'CLIENTES_MAP_STALE_HOURS',
       'ensureGastoCargado', 'panelGasto'
     ]},
+  {archivo: 'panel.js', global: 'LRAutomation', carpeta: 'control-automatizacion',
+    inyecta: [
+      'panelAutomation', 'suiteUserForEmail', 'AUTOMATION_DEFAULT_COMPONENTS',
+      'AUTOMATION_HEALTH', 'AUTOMATION_MESSAGE_MS', 'AUTOMATION_THRESHOLDS',
+      'AUTOMATION_STAGES', 'modules', 'metric',
+      'AUTOMATION_SOURCES', 'AUTOMATION_RUN_STATUS', 'AUTOMATION_HISTORY',
+      'AUTOMATION_CADENCE', 'AUTOMATION_FINANCIAL_TABS', 'AUTOMATION_DISCOVERY',
+      'ensureAutomationLoaded'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían

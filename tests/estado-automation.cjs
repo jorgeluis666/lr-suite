@@ -15,6 +15,12 @@ const path = require('node:path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
+// La pantalla salió a su módulo y se llevó automationLoad y automationRerun. Lo que se comprueba es lo
+// mismo; solo hay que mirar los dos archivos.
+const modulo = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules',
+  'control-automatizacion', 'panel.js'), 'utf8');
+const ambos = html + modulo;
+
 const CAMPOS = ['status', 'statusAt', 'pollTimer', 'pollStartedAt', 'selected', 'prefs'];
 
 function objeto() {
@@ -97,11 +103,25 @@ test('automationLoad y automationRerun siguen siendo suyos', () => {
   // ni los meta dentro del objeto nuevo pensando que ordena algo.
   const o = objeto();
   for (const n of ['automationLoad', 'automationRerun']) {
-    assert.ok(new RegExp(`^ {6}const ${n} = \\{`, 'm').test(html),
-      `${n} dejó de ser un const de nivel superior`);
-    const reasigna = html.split('\n').filter((l) => new RegExp(`^ {6}${n}\\s*=[^=]`).test(l));
-    assert.deepStrictEqual(reasigna, [], `Alguien reasigna ${n} entero`);
+    // Viajaron al módulo con la pantalla y el index los recupera por desestructuración. Que eso sea
+    // seguro depende de una cosa, y se ve en el propio index:
+    //
+    //     Object.assign(automationLoad, { started: false, checkedAt: 0, ... });
+    //
+    // Los MUTA, no los reasigna. La foto copia la referencia, así que los dos lados ven el mismo
+    // objeto. Un «automationLoad = {...}» dejaría al index con el objeto viejo, en silencio.
+    assert.ok(new RegExp(`^  const ${n} = \\{`, 'm').test(modulo),
+      `${n} dejó de ser un const de nivel superior en el módulo`);
+    const reasigna = ambos.split('\n')
+      .filter((l) => new RegExp(`(?<![.\\w$])${n}\\s*=[^=]`).test(l))
+      .filter((l) => !/^\s*(?:\/\/|const |let |var )/.test(l));
+    assert.deepStrictEqual(reasigna, [],
+      `Alguien reasigna ${n} entero: la copia del index se queda con el objeto viejo`);
+    assert.ok(new RegExp(`Object\\.assign\\(${n}`).test(ambos),
+      `Ya nadie muta ${n} con Object.assign: si ahora se reemplaza, el index no lo verá`);
   }
+  assert.ok(/^        automationToolbar, automationSectionHtml, automationLoad,$/m.test(html),
+    'El index dejó de recuperar automationLoad del módulo');
   assert.ok(!/^\s*(?:load|rerun):/m.test(o),
     'automationLoad o automationRerun acabaron dentro de panelAutomation');
 });
