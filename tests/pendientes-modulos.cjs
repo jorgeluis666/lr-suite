@@ -119,6 +119,13 @@ const TANDAS = [
       'acrmLeadsPintar', 'cargaDiferida', 'spreadsheetRowsFromText', 'normalizeXlsHeader',
       'cargarUnaVez'
     ]},
+  {archivo: 'sesion.js', global: 'LRAcceso', carpeta: 'acceso',
+    inyecta: [
+      'freeLocalStorageSpace', 'agendarVolcadoDeSesion', 'modules', 'getStoredModuleOrder',
+      'saveModuleOrder', 'writeStoredJson', 'readStoredJson', 'migrateDiegoCredentialsOnce',
+      'LEGACY_AUTH_KEYS', 'motivoSinLibreria', 'suiteNotificationsHtml',
+      'wireSuiteNotificationControls', 'bootSuite'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían

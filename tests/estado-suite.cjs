@@ -15,7 +15,22 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+// El acceso entero se fue a src/modules/acceso/sesion.js en la vigesimoséptima tanda, y panelSuite
+// con él. Las pruebas de abajo están escritas contra la sangría del index, así que el módulo se pega
+// RE-SANGRADO de dos espacios a seis y ninguna cambia de idea. Del módulo se recorta el andamiaje
+// —los muñones y configurar()—: un muñón de inyección no es estado.
+//
+// Lo que sigue en el index y estas pruebas miran ahí: signOutSuite, recoverSharedSession y
+// registrarCierreDeSesion, que son del marco, más los homónimos de CSS y las claves de la hoja.
+const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const modulo = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules', 'acceso', 'sesion.js'), 'utf8');
+const iConf = modulo.indexOf('function configurar(deps) {');
+assert.ok(iConf > 0, 'el módulo ya no tiene configurar(): revisa este recorte');
+// Con «\r?\n»: git entrega CRLF en Windows y LF en Linux, y dar por hecho uno hace que la prueba
+// pase en el CI y falle en casa, o al revés.
+const mCuerpo = /\r?\n {2}\}\r?\n/.exec(modulo.slice(iConf));
+assert.ok(mCuerpo, 'no encuentro el cierre de configurar(): revisa este recorte');
+const html = indexHtml + modulo.slice(iConf + mCuerpo.index).replace(/^ {2}/gm, ' '.repeat(6));
 
 const CAMPOS = ['users', 'accessSession', 'authStorageError', 'authVolcadoPendiente', 'authVolcando',
   'clockSkewSeconds', 'sessionSavedAtLogin', 'sessionAtFailure', 'lastRefreshError', 'cerrarSesion',
@@ -105,9 +120,12 @@ test('las funciones que se quedan en el index siguen tocando el objeto', () => {
   // que ninguna otra prueba se enterara.
   for (const [fn, campo] of [['signOutSuite', 'accessSession'], ['recoverSharedSession', 'lastRefreshError'],
                              ['registrarCierreDeSesion', 'cerrarSesion']]) {
-    const i = html.indexOf(`function ${fn}(`);
+    // En el index A SECAS, no en el concatenado: estas tres se quedan aquí a propósito y lo que la
+    // prueba vigila es justamente eso. Contra el concatenado no distinguiría «sigue en el index» de
+    // «se fue al módulo», que es la diferencia que importa.
+    const i = indexHtml.indexOf(`function ${fn}(`);
     assert.ok(i > 0, `ya no existe ${fn}()`);
-    const cuerpo = html.slice(i, html.indexOf('\n      }', i));
+    const cuerpo = indexHtml.slice(i, indexHtml.indexOf('\n      }', i));
     assert.ok(cuerpo.includes(`panelSuite.${campo}`),
       `${fn}() dejó de tocar panelSuite.${campo}: revisa si le devolvieron un «let» suelto`);
   }

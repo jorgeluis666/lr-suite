@@ -1890,3 +1890,107 @@ comparación escribe, la diferencia la pone el método.
 101 líneas del index dejaron de estar tal cual. Repartidas: **70** solo cambian de nombre, **11** son
 las declaraciones que desaparecen, **19** son comentarios que se fueron con su campo al objeto —y por
 eso cambian de sangría— y **1** es el comentario reescrito a mano. Nada más se movió.
+
+### El acceso sale del index: el módulo más céntrico
+
+Vigesimoséptima tanda. 62 declaraciones y 542 líneas a `src/modules/acceso/sesion.js`, por trece
+inyecciones: **proporción 42**. El index baja de 27.434 a **26.793 líneas**, 641 menos.
+
+Es el núcleo: quién entra, con qué sesión de Supabase, qué puede ver y en qué orden. La diferencia con
+las veintiséis tandas anteriores no es el tamaño, es **a cuánta gente le hace falta**. El index
+recupera 38 de los 63 nombres que exporta, y **veinte de esos 38 no los usa**: se los pasa a los
+`configurar()` de otros diez módulos —Finanzas, Anuncios, Keywords, Automatización, Agenda, Gasto,
+Cotizaciones, el ACRM, la identidad y el cliente compartido—, que necesitan saber quién mira y si
+puede.
+
+La agrupación de la tanda anterior fue lo que lo hizo posible: con los once `let` sueltos, esto no
+salía.
+
+### La semilla que se llevaba el almacenamiento de toda la casa
+
+| semilla | decl | líneas | inyecta | proporción | veredicto |
+|---|---|---|---|---|---|
+| `^(suite\|SUITE)` | 30 | 182 | 9 | 20 | deja fuera medio módulo |
+| **`uite\|SUITE\|RawCookie`** | **62** | **542** | **13** | **42** | **la elegida** |
+| `…\|StoredJson` | 64 | 553 | 12 | 46 | se lleva el almacenamiento de la casa |
+| `…\|esion\|Sesion` | 63 | 560 | 14 | 40 | se lleva `registrarCierreDeSesion` |
+
+`writeStoredJson` y `readStoredJson` tienen **23 usos desde doce sitios**, casi todos de Pendientes:
+`loadTaskState`, `saveSharedPendingState`, `applySharedPendingRow`. Guardar un JSON en el navegador no
+es cosa del acceso. `writeRawCookie` y `readRawCookie` sí entraron, porque solo los llaman las tres
+funciones de cookie de esta misma familia. **Segunda vez que la mejor proporción es la respuesta
+equivocada**, y la diferencia la sigue decidiendo quién llama a cada ayudante, no ninguna herramienta.
+
+La cuarta semilla se lleva `registrarCierreDeSesion`, que es del marco. Echar a la persona de la
+aplicación entera no puede estar en un módulo; eso fue lo que motivó montar el registro.
+
+### El primer ciclo del proyecto
+
+Seis nombres que el módulo usa y no recibe. Cinco vienen de otros módulos:
+
+    LRFormato    escapeHtml, normalizeText
+    LRIdentidad  suitePersonKey, currentSuiteUserKey
+    LRSupabase   ensureSharedPendingClient
+
+La segunda línea es un **ciclo**: este módulo usa `src/core/identidad.js`, y a `identidad.js` el index
+le inyecta `panelSuite` y `getSuiteAccessSession`, que son de aquí. No se muerde la cola porque las dos
+direcciones van por caminos distintos —una por inyección, la otra por el ámbito léxico compartido— y
+porque nadie llama a nadie hasta que el index ha terminado de enchufar las dos cosas.
+
+Funciona, pero es el primer ciclo que aparece y conviene no fingir que no está: quien quiera separar
+estos dos archivos tiene que romperlo antes, y la forma natural es que `identidad.js` deje de pedir el
+estado y lo reciba ya resuelto.
+
+### Los huecos que llevaban veintiséis tandas acumulándose
+
+Al borrar una declaración, `sacar-modulo.cjs` se llevaba la línea pero dejaba **la línea en blanco de
+encima y la de debajo**. Cada extracción dejaba un vacío de dos o más donde había código, y nadie lo
+miró nunca. El index había acumulado **90 rachas de tres o más líneas en blanco, 781 líneas, con una
+racha de 40 seguidas**.
+
+No rompe nada. Hace el archivo más difícil de leer, que es exactamente lo que estas extracciones
+vienen a arreglar. Arreglado en la herramienta: tras borrar cada pieza deja como mucho dos líneas en
+blanco, que es lo que separa dos funciones en este archivo.
+
+La extracción se **rehízo entera** con la herramienta ya arreglada, en vez de parchear el index a
+mano: así lo que queda es exactamente lo que produce la herramienta y se puede volver a producir. Las
+rachas bajaron de 90 a 88, y el index cayó 641 líneas en vez de 583.
+
+Las 781 viejas siguen ahí: limpiarlas es una pasada aparte y no tiene que ir mezclada con un refactor.
+
+### Cuando un bloque de pruebas queda partido en dos archivos
+
+Siete pruebas tuvieron que adaptarse, y dos de ellas enseñan algo que no había salido antes: **lo que
+recortaban dejó de estar en un solo sitio**.
+
+`tests/sesion-volcar.cjs` recortaba «desde `SUITE_AUTH_COOKIE_CHUNK` hasta `writeStoredJson`», que en
+el index eran dos extremos contiguos. Ahora las cookies y `suiteAuthStorage` están en el módulo y
+`volcarSesionGuardada` con sus oyentes se queda en el index. Recorta una mitad de cada archivo, que es
+lo que hay.
+
+`tests/pendientes/arranque-visible.mjs` buscaba `arrancarSuite` y el disparo contra `DOMContentLoaded`
+en el mismo trozo. `arrancarSuite()` se fue al módulo y el disparo se queda en el index, que es quien
+sabe cuándo arrancar. Buscar las dos en el concatenado habría pasado **sin que ninguna de las dos
+estuviera donde toca**, y eso es peor que fallar.
+
+La regla que sale de aquí: cuando una prueba comprueba que dos piezas casan y las piezas se separan,
+hay que separar la prueba también. Concatenarlo todo es cómodo y deja de comprobar lo que comprobaba.
+
+Por lo mismo, en `tests/estado-suite.cjs` la prueba de que `signOutSuite`, `recoverSharedSession` y
+`registrarCierreDeSesion` siguen tocando el objeto mira **el index a secas**, no el concatenado: esas
+tres se quedan a propósito y lo que vigila es justamente eso.
+
+### Comprobado
+
+- **518 pruebas, 0 fallos** en los seis pasos del CI en local.
+- **17 de 17 mordidas**, entre ellas quitar el disparo del `DOMContentLoaded`, volver a declarar
+  `arrancarSuite` en el index, llevarse `writeStoredJson` al módulo y dejar de recuperar uno de los
+  veinte nombres que solo viajan a los `configurar()` ajenos.
+- **Las 62 piezas idénticas carácter a carácter** a como estaban en el index, re-sangradas y nada más.
+  542 líneas, las mismas que midió la herramienta.
+- **85 llamadas** contra `0d552c6` y contra la rama, en el **mismo puerto**: **85 idénticas, 0
+  diferencias**. El guion es el mismo por los dos lados y llega a cada función por el camino que ese
+  lado tiene —en la rama, 25 de los 63 nombres solo existen dentro del módulo porque el index no los
+  usa—. Lo que se compara es la función, no el camino.
+- En el navegador: consola sin errores y la portada del login dibujada, que la pinta `suiteGate` desde
+  el módulo.

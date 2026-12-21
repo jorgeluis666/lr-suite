@@ -66,8 +66,11 @@ test('el estado se queda en la aplicación, no en el módulo', () => {
   // La lista y la sesión dejaron de ser «let» sueltos en la vigesimosexta tanda y son campos de
   // panelSuite; lo que esta prueba vigila no es cómo se llaman, es que el dueño siga siendo la
   // aplicación. Ver tests/estado-suite.cjs y MODULARIDAD.md.
-  assert.ok(/^\s{8}users: DEFAULT_SUITE_USERS/m.test(html), 'la lista de usuarios sigue en el index.html');
-  assert.ok(/^\s{8}accessSession: "",/m.test(html), 'la sesión sigue en el index.html');
+  // El acceso salió a src/modules/acceso/sesion.js en la vigesimoséptima; lo que esta prueba vigila
+  // no es en qué archivo está, es que el dueño NO sea src/core/identidad.js, que es quien lo pide.
+  const acceso = fs.readFileSync('src/modules/acceso/sesion.js', 'utf8');
+  assert.ok(/^ {4}users: DEFAULT_SUITE_USERS/m.test(acceso), 'la lista de usuarios se perdió');
+  assert.ok(/^ {4}accessSession: "",/m.test(acceso), 'la sesión se perdió');
   assert.ok(/^\s{6}let sharedPendingClient =/m.test(html), 'el cliente sigue en el index.html');
   const fuente = fs.readFileSync('src/core/identidad.js', 'utf8');
   assert.equal(/^\s{2}let suiteUsers =/m.test(fuente), false, 'el módulo no guarda su propia lista');
