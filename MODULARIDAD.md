@@ -988,3 +988,41 @@ avisaría.
 (`data-agenda-vista`), e `id="agendaFuente"` es el id de un `<select>`. Ninguno es la variable. Hay
 una prueba para los tres, porque es exactamente lo que pasó con `tasks` en la quinta tanda —y allí
 costó descubrirlo—.
+
+### La agenda sale: la mejor proporción, y el punto ciego que mordió
+
+41 declaraciones y 1.028 líneas a `src/modules/agenda/pantalla.js`. El calendario, los chats del
+asistente de WhatsApp, el panel de estándares y el alta. **95 líneas por inyección**: la mejor
+proporción de todas las extracciones. El `index.html` baja de 35.200 a 34.266 líneas.
+
+Tres `agenda*` se quedaron, y la tercera enseña algo:
+
+| se queda | por qué |
+|---|---|
+| `agendaModule` | es el marco de la pantalla |
+| `agendaRerender` | repinta: lee `state.active`, que es del marco |
+| `agendarVolcadoDeSesion` | **no es la agenda**: es «agendar» un volcado de la sesión |
+
+La herramienta expulsó la tercera sola, al ver que nada del grupo la nombra. Un prefijo no es una
+familia, y conviene que quien decide el grupo no se fíe del prefijo.
+
+**El punto ciego, que estaba documentado y esta vez mordió.** `cerrar-grupo.cjs` dijo «el index
+recupera 11», y eran **15**. El grafo va de declaración a lo que esa declaración nombra, así que no ve
+una sentencia suelta de nivel superior. Y el `configurar()` de los módulos vecinos es justo eso: el
+index les pasa nombres como **propiedad abreviada**, el nombre solo en su línea con una coma.
+
+Cuatro se escapaban por ahí:
+
+- `agentes-pantalla.js` recibe `agendaTexto` y `agendaBadgeVeredicto`
+- `acrm-whatsapp.js` recibe `agendaHora` y `agendaDesdeAhora`
+
+Un módulo al que le llega `undefined` **no se queja al cargar**: se queja el día que dibuja. Arreglado
+en los dos sitios —la herramienta y la guarda de huérfanos, que solo buscaba llamadas `nombre(`—. Con
+la guarda ampliada aparecieron dos que yo ya había dado por buenos.
+
+**Y una pieza del lenguaje que conviene tener clara.** Los módulos usan `escapeHtml` sin recibirlo y
+sin que exista `window.escapeHtml`. No es un descuido: un `const` de nivel superior en un **script
+clásico** vive en el ámbito léxico global, que **todos los archivos comparten**. Por eso
+`typeof escapeHtml` es `function` desde cualquier módulo aunque no cuelgue de `window`, y por eso no
+cuenta como inyección. Node no tiene ese ámbito compartido, así que una prueba que importe un módulo
+tiene que ponérselo a mano.

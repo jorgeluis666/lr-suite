@@ -9,29 +9,36 @@
 //   · dice que las cuatro frases de la identidad son obligatorias, y nombra qué pasa sin ellas;
 //   · dice que el alta no crea usuarios, que es la pregunta que todo el mundo va a hacer.
 //
-// La función vive dentro del index.html, que no se puede importar, así que se extrae del archivo.
-// Si la extracción falla, la prueba falla: vale más eso que pasar sin haber mirado nada.
+// La función salió del index.html a src/modules/agenda/pantalla.js, así que ya se puede importar en vez
+// de recortarla del archivo por marcadores. Las dos constantes siguen en el index, que es quien se las
+// pasa al módulo, así que de ahí se leen.
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
 const html = readFileSync('../../index.html', 'utf8');
 
-const desde = html.indexOf('const AGENDA_ALTA_CAMPOS = [');
-const hasta = html.indexOf('function agendaModule()');
-assert.ok(desde > 0, 'se encuentra AGENDA_ALTA_CAMPOS en index.html');
-assert.ok(hasta > desde, 'y agendaVistaAltaHtml está antes de agendaModule');
-const bloque = html.slice(desde, hasta);
-assert.match(bloque, /function agendaVistaAltaHtml\(\)/, 'el trozo extraído trae la función');
+// Las dos constantes, tal cual las tiene el index.
+const leerConst = (nombre) => {
+  const m = html.match(new RegExp('^ {6}const ' + nombre + ' = \\[[^]*?^ {6}\\];', 'm'));
+  assert.ok(m, 'se encuentra ' + nombre + ' en index.html');
+  return new Function(m[0] + '; return ' + nombre + ';')();
+};
+const AGENDA_ALTA_CAMPOS = leerConst("AGENDA_ALTA_CAMPOS");
+const AGENDA_ALTA_IDENTIDAD = leerConst("AGENDA_ALTA_IDENTIDAD");
 
+// En el navegador el módulo coge escapeHtml del ámbito léxico global: un «const» de nivel superior en
+// un script clásico lo comparten todos los archivos, aunque no quede colgado de window. Node no tiene
+// eso, así que aquí se pone a mano; es lo mismo que el navegador le da.
 const escapeHtml = (t) => String(t ?? '').replace(/[&<>"']/g, (c) =>
-  ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+  ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
+globalThis.escapeHtml = escapeHtml;
 
-// El trozo declara las constantes y las dos funciones. La agenda guarda su estado en un objeto,
-// igual que en el index, así que lo que se inyecta es ese objeto: alta y altaHecha son suyos.
-const hacer = new Function('escapeHtml', 'panelAgenda',
-  bloque + '\nreturn {agendaVistaAltaHtml, AGENDA_ALTA_IDENTIDAD, AGENDA_ALTA_CAMPOS};');
+// Y el módulo de verdad, con lo que necesita para dibujar el alta.
+const api = (await import('../../src/modules/agenda/pantalla.js')).default
+  ?? require('../../src/modules/agenda/pantalla.js');
+api.configurar({panelAgenda: {alta: null, altaHecha: null}, AGENDA_ALTA_CAMPOS, AGENDA_ALTA_IDENTIDAD});
+const {agendaVistaAltaHtml} = api;
 
-const {agendaVistaAltaHtml, AGENDA_ALTA_IDENTIDAD} = hacer(escapeHtml, {alta: null, altaHecha: null});
 const formulario = agendaVistaAltaHtml();
 
 // ── El token ───────────────────────────────────────────────────────────────
@@ -65,7 +72,9 @@ assert.match(formulario, /se le pregunta a Meta/i, 'dice que se comprueba contra
 assert.match(formulario, /no se guarda nada/i, 'y que si no sirve no se guarda a medias');
 
 // ── Y lo que el alta no hace ───────────────────────────────────────────────
-const hecho = hacer(escapeHtml, {alta: null, altaHecha: {clave: 'clinica-sur', numero: '+51 999 000 777'}})
+api.configurar({panelAgenda: {alta: null, altaHecha: {clave: 'clinica-sur', numero: '+51 999 000 777'}},
+  AGENDA_ALTA_CAMPOS, AGENDA_ALTA_IDENTIDAD});
+const hecho = api
   .agendaVistaAltaHtml();
 assert.match(hecho, /clinica-sur/, 'al terminar nombra al cliente creado');
 assert.match(hecho, /\+51 999 000 777/, 'y el número con el que Meta lo reconoce');

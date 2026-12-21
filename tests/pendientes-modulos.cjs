@@ -62,6 +62,12 @@ const TANDAS = [
       'motivoSinLibreria', 'agendaDesdeAhora', 'agendaHora', 'acrmAvisosEncendidos', 'preguntar',
       'acrmAvisosCambiar', 'ACRM_WA_ADJUNTO_MAX', 'panelAcrm'
     ]},
+  {archivo: 'pantalla.js', global: 'LRAgenda', carpeta: 'agenda',
+    inyecta: [
+      'panelAgenda', 'getSuiteAccessSession', 'AGENDA_VENTANA_MS', 'AGENDA_DIAS_SEMANA',
+      'AGENDA_ALTA_CAMPOS', 'AGENDA_ALTA_IDENTIDAD', 'agendaModule', 'cargarAgendaResumen',
+      'cargarAgendaChat', 'cargarAgendaConfig'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían
@@ -187,8 +193,16 @@ for (const tanda of TANDAS) {
     const recupera = new Set(m[1].split(',').map((x) => x.trim()).filter(Boolean));
     // El index sin el bloque de la desestructuración, que si no se cuenta a sí mismo.
     const resto = html.replace(m[0], '');
-    const huerfanos = exporta.filter((n) => !recupera.has(n)
-      && new RegExp(`(?<![\\w.$])${n}\\s*\\(`).test(resto));
+    // Dos formas de nombrarlo, y la segunda costó un susto de verdad. La primera es una llamada:
+    // «agendaHora(x)». La segunda es pasárselo a OTRO módulo como propiedad abreviada, que es lo que
+    // hace el index en los configurar() de sus vecinos: el nombre solo, en su línea, con una coma.
+    //
+    // Al sacar la agenda, agentes-pantalla seguía recibiendo agendaTexto y agendaBadgeVeredicto, que
+    // acababan de mudarse al módulo nuevo, y esto no lo vio porque solo buscaba llamadas. Un módulo al
+    // que le llega «undefined» no se queja al cargar: se queja el día que dibuja.
+    const llamada = (n) => new RegExp("(?<![\\w.$])" + n + "\\s*\\(").test(resto);
+    const pasadoAOtro = (n) => new RegExp("^\\s*" + n + ",\\s*$", "m").test(resto);
+    const huerfanos = exporta.filter((n) => !recupera.has(n) && (llamada(n) || pasadoAOtro(n)));
     assert.deepStrictEqual(huerfanos, [],
       `El index.html llama a estos y no los recupera de ${tanda.global}, así que son ReferenceError en cuanto se usen: ${huerfanos.join(', ')}`);
   });
