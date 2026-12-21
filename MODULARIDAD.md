@@ -2881,3 +2881,73 @@ Está en una lista `PERDONADOS` dentro de la guarda, con su razón escrita, y **
 si una entrada de esa lista ya no existe**. Así, cuando alguien lo arregle, se ve obligado a borrar su
 línea en vez de dejarla mintiendo para siempre, que es exactamente lo que le pasó a la cabecera de
 `supabase.js` durante dos tandas.
+
+## Tanda 39: el gemelo, y una guarda que había dejado de vigilar su propia intención
+
+El segundo y último accesor de los que sobraban: `leerUsuarios: () => panelSuite.users`, que el
+índice le inyectaba a `identidad.js`. Mismo mecanismo que la tanda anterior, mismo motivo para que
+sobrara —`panelSuite` es un objeto que declara `acceso/sesion.js` con `const` y no reasigna nadie—,
+y un detalle que lo confirma: **los siete sitios que reescriben la lista cambian el campo, no el
+objeto.** Cuatro en el `index.html` y tres en `sesion.js`:
+
+```js
+panelSuite.users = mergeSuiteUsers(panelSuite.users, [ … ]);   // index.html
+panelSuite.users = lista;                                       // sesion.js
+```
+
+La cabecera de `identidad.js` decía «suiteUsers lo reescriben siete sitios» desde que el archivo
+salió. El recuento dio exactamente siete. **Cuando un comentario viejo resiste la medición, es que
+se escribió mirando el código y no de memoria**; los de `supabase.js`, que decían veinte sitios de un
+código que ya no estaba, no la resistieron.
+
+### El adaptador se queda, y por qué eso no es incoherente
+
+`identidad.js` no lee la lista directamente: construye
+
+```js
+const suiteUsers = {
+  find: (f) => (panelSuite.users || []).find(f),
+  some: (f) => (panelSuite.users || []).some(f),
+};
+```
+
+El adaptador existe para que el cuerpo que salió del índice siga escribiendo `suiteUsers.find(...)`
+igual que cuando era un array, **no para leer la lista**. Lo único que cambió es de dónde la saca.
+Cambiar las cinco llamadas del cuerpo a `panelSuite.users.find(...)` sería tocar el cuerpo movido,
+que es justo lo que no se hace en estas extracciones.
+
+### Dos cosas que no estaban en el plan
+
+**El hueco debe estar vacío.** Lo escribí primero como `let panelSuite = {users: []};`, con la
+tolerancia dentro. Eso parece una lista propia del módulo, que es exactamente lo que estas
+extracciones evitan. Ahora es `let panelSuite = {};`, el mismo patrón de todos los que reciben por
+referencia, y la tolerancia vive en el `|| []` del adaptador.
+
+**Y una guarda que llevaba una tanda sin vigilar nada.** La prueba «el estado se queda en la
+aplicación» comprobaba que `identidad.js` NO declarase ningún `panelSuite`:
+
+```js
+assert.equal(/^\s{2}const panelSuite =/m.test(fuente), false, 'el módulo no guarda su propio estado');
+```
+
+Al recibir el objeto, el módulo pasa a declarar el hueco. Con ese regex la prueba **seguía pasando**,
+pero por un detalle sintáctico —`let` frente a `const`—, no porque su intención siguiera siendo
+cierta. Es el mismo defecto que la guarda de cobertura de la tanda 34, que nació perdonando a todo el
+mundo: *una prueba que pasa por la forma y no por el fondo no está vigilando*. Reescrita, ahora exige
+que el hueco esté vacío, que es lo que de verdad distingue recibir el estado de tenerlo.
+
+### La mordida que se escapó
+
+Seis mordidas; cinco cazadas a la primera. La que se escapó fue quitarle el `|| []` al adaptador: no
+lo cazaba ninguna prueba. Y es la línea que sostiene el blindaje de la tanda 34 — si `sesion.js` no
+está, el índice no le pasa `panelSuite`, el módulo se queda con el hueco vacío y
+`panelSuite.users.find` reventaría la identidad entera.
+
+Con el accesor viejo también reventaba, así que no es una regresión, pero sí una mejora que nadie
+defendía. Prueba nueva: sin la lista, la identidad contesta vacío y no tira. Seis de seis.
+
+### Dónde queda esto
+
+`PERDONADOS`, la lista de excepciones de la guarda de accesores, **se queda vacía**: cero accesores
+que sobran en todo el índice. La propia guarda obligó a borrar la entrada en cuanto se arregló, que
+es para lo que se escribió así.
