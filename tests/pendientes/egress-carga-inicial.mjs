@@ -67,10 +67,12 @@ function montarHistorial(marcaInicial) {
   };
   const contexto = {
     String, Array, JSON, Number, console,
-    // Las ocho de la sincronización van juntas en un objeto. Ver MODULARIDAD.md.
+    // Las diecinueve de la sincronización van juntas en un objeto. Ver MODULARIDAD.md.
     sincro: {disponible: true, canal: null, listo: false, suscrito: false, estado: 'ok', error: '',
-      reconexionTimer: null, validacionTimer: null},
-    sharedPendingClient: cliente,
+      reconexionTimer: null, validacionTimer: null, cliente, aplicando: false, guardando: false,
+      guardadoPendiente: false, reintentoTimer: null, ultimaComprobacion: 0, copiaIntentada: false,
+      salud: {checkedAt: 0, lastReadAt: 0, lastWriteAt: 0, readOk: false, storageOk: false, writeOk: false},
+      bajando: false, bajarOtraVez: false, ultimoEstado: 0},
     SHARED_PENDING_HISTORY_TABLE: 'lr_suite_pending_history',
     SHARED_PENDING_APP_ID: 'lr-suite-pending',
     COMPLETED_STORAGE_KEY: 'completadas',

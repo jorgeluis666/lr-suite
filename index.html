@@ -12177,15 +12177,26 @@
       let assignmentSyncChannel = null;
       let presenceSyncChannel = null;
       let applyingPresenceSync = false;
-      let sharedPendingClient = null;
       let sharedPendingInitializing = false;
-            // El estado de la sincronización, en un objeto y no en ocho variables sueltas.
+      // El estado de la sincronización con la base compartida, en un objeto y no en diecinueve
+      // variables sueltas.
       //
-      // Por qué: a estas ocho las escriben los dos lados. signOutSuite pone disponible en false y
-      // deja el canal en null; el código de sincronización de Pendientes las escribe también. Mientras
-      // fueran «let» sueltos, nada que las tocara podía salir del index.html: una copia inyectada se
-      // quedaría congelada en el valor que tenía al arrancar. Como objeto viajan por referencia, igual
-      // que ya hace taskTimer con el módulo de subtareas. Ver MODULARIDAD.md.
+      // Por qué: lo escriben los dos lados, así que mientras fueran «let» sueltos nada que los tocara
+      // podía salir del index.html. Una copia inyectada se quedaría congelada en el valor que tenía al
+      // arrancar, y eso no falla: enseña datos viejos. Como objeto viajan por referencia, igual que ya
+      // hace taskTimer con el módulo de subtareas. Ver MODULARIDAD.md.
+      //
+      // Los ocho primeros campos entraron por signOutSuite, que ponía «disponible» en false y dejaba el
+      // canal en null mientras el código de sincronización los escribía también. Los once de abajo son
+      // el resto del mismo estado, y entraron catorce tandas después, cuando tocó sacar la
+      // sincronización entera: el index los lee y las funciones que los escriben se van al módulo.
+      //
+      // Lo que NO está aquí, a propósito: sharedPendingInitializing, sharedPendingSaveTimer,
+      // sharedPendingRemoteDirty, sharedLiveRetryDelay y sharedPendingResumeListenersReady son privados
+      // de funciones que se van enteras al módulo —nadie de fuera los lee, así que allí dentro irán de
+      // «let» y bien están—, y sharedSessionRecovery con su contador son el candado de reentrada de
+      // recoverSharedSession, que es la sesión de Supabase y no esta base. Un objeto de estado no es
+      // un cajón de todo lo que empieza por el mismo prefijo.
       //
       // No lleva estado del tablero: tasks y completedTasks son otra cosa y van aparte.
       const sincro = {
@@ -12197,35 +12208,36 @@
         validacionTimer: null,       // antes sharedPendingValidationTimer
         error: "",                   // antes sharedPendingError
         estado: "local",             // antes sharedPendingStatus
+        cliente: null,               // antes sharedPendingClient
+        aplicando: false,            // antes sharedPendingApplying
+        guardando: false,            // antes sharedPendingSaveInFlight
+        guardadoPendiente: false,    // antes sharedPendingSavePending
+        reintentoTimer: null,        // antes sharedPendingRetryTimer
+        // Cuándo salió bien la última consulta de updated_at. Sirve para no repetirla cada cinco
+        // segundos mientras se está en otro módulo.
+        ultimaComprobacion: 0,       // antes lastSharedPendingCheckAt
+        salud: {                     // antes sharedPendingHealth
+          checkedAt: 0,
+          lastReadAt: 0,
+          lastWriteAt: 0,
+          readOk: false,
+          storageOk: false,
+          writeOk: false,
+        },
+        copiaIntentada: false,       // antes sharedBackupRecoveryTried
+        bajando: false,              // antes sharedPendingPullInFlight
+        bajarOtraVez: false,         // antes sharedPendingPullAgain
+        ultimoEstado: 0,             // antes lastSharedStateAt
       };
-      let sharedPendingApplying = false;
       let sharedPendingSaveTimer = null;
-      let sharedPendingSaveInFlight = false;
-      let sharedPendingSavePending = false;
-      let sharedPendingRetryTimer = null;
       // Llegó un aviso de cambio con la pestaña oculta y no se consultó nada: hay algo que mirar
       // al volver. Lo pone el aviso «changed» y lo limpia el listener de reanudación.
       let sharedPendingRemoteDirty = false;
-      // Cuándo salió bien la última consulta de updated_at. Sirve para no repetirla cada cinco
-      // segundos mientras se está en otro módulo.
-      let lastSharedPendingCheckAt = 0;
       let pendingConnectivityListenersReady = false;
-      let sharedPendingHealth = {
-        checkedAt: 0,
-        lastReadAt: 0,
-        lastWriteAt: 0,
-        readOk: false,
-        storageOk: false,
-        writeOk: false
-      };
       let sharedLiveRetryDelay = 1000;
       let sharedPendingResumeListenersReady = false;
-      let sharedBackupRecoveryTried = false;
-      let sharedPendingPullInFlight = false;
-      let sharedPendingPullAgain = false;
       // updated_at de la ultima version de la fila compartida que este navegador ya tiene fusionada.
       let lastSeenRemoteStamp = 0;
-      let lastSharedStateAt = 0;
       let pendingStateVersion = 0;
       let liveActivityMessage = "";
       let liveActivityTimer = null;
@@ -13904,8 +13916,8 @@
         SUITE_SUPERADMIN_KEYS,
       });
       window.LRSupabase.configurar({
-        leerCliente: () => sharedPendingClient,
-        guardarCliente: (cliente) => { sharedPendingClient = cliente; },
+        leerCliente: () => sincro.cliente,
+        guardarCliente: (cliente) => { sincro.cliente = cliente; },
         suiteAuthStorage,
         compactLocalPendingBackups,
       });
@@ -14216,7 +14228,7 @@
       }
 
       function touchTaskStateVersion(options = {}) {
-        if (options.version === false || sharedPendingApplying) {
+        if (options.version === false || sincro.aplicando) {
           persistTaskStateVersion();
           return;
         }
@@ -14226,7 +14238,7 @@
 
       function saveTaskState(options = {}) {
         // Cada pendiente que cambio en este navegador desde la ultima fusion recibe su marca de edicion.
-        if (!sharedPendingApplying) stampLocallyEditedTasks();
+        if (!sincro.aplicando) stampLocallyEditedTasks();
         pruneTaskTombstones();
         touchTaskStateVersion(options);
         writeStoredJson(TASKS_STORAGE_KEY, tablero.tareas);
@@ -14376,8 +14388,8 @@
 
 
       function updateSharedPendingHealth(patch = {}) {
-        sharedPendingHealth = {
-          ...sharedPendingHealth,
+        sincro.salud = {
+          ...sincro.salud,
           checkedAt: Date.now(),
           ...patch
         };
@@ -14407,7 +14419,7 @@
       }
 
       async function ensureSharedPendingConnection() {
-        if (sincro.disponible && sharedPendingClient) return true;
+        if (sincro.disponible && sincro.cliente) return true;
 
         const motivo = motivoSinLibreria();
         if (motivo) {
@@ -14422,11 +14434,11 @@
           while (sharedPendingInitializing && Date.now() - startedAt < 10000) {
             await new Promise((resolve) => window.setTimeout(resolve, 200));
           }
-          if (sincro.disponible && sharedPendingClient) return true;
+          if (sincro.disponible && sincro.cliente) return true;
         }
 
         await initSharedPendingDb();
-        return Boolean(sincro.disponible && sharedPendingClient);
+        return Boolean(sincro.disponible && sincro.cliente);
       }
 
       // Datos comerciales privados (cotizaciones): viven en Supabase y solo se leen con sesion.
@@ -14747,7 +14759,7 @@
         // locales. Sin el finally, cualquier error aquí dentro —el navegador lleno era el caso
         // real— la dejaba trabada: la pestaña seguía diciendo «BBDD verificada» y lo que el usuario
         // escribía ya no salía de su navegador.
-        sharedPendingApplying = true;
+        sincro.aplicando = true;
         let normalizedStartDates = false;
         try {
           if (JSON.stringify(tablero.tareas) !== JSON.stringify(row.tasks || [])) {
@@ -14776,7 +14788,7 @@
           // resto de la carga inicial sigue adelante.
           return false;
         } finally {
-          sharedPendingApplying = false;
+          sincro.aplicando = false;
         }
         if (normalizedStartDates) queueSharedPendingSave();
         if (hasActiveTaskTimers()) ensureTaskTimerInterval();
@@ -14795,11 +14807,11 @@
         const incomingVersion = Number(payload.stateVersion ?? payload.updatedAt ?? 0);
         mergeTaskTombstones(payload.tombstonesById, payload.taskTimer?.tombstonesById);
         const isNewer = !pendingStateVersion || incomingVersion >= pendingStateVersion;
-        lastSharedStateAt = Math.max(lastSharedStateAt, incomingVersion || Number(payload.updatedAt || 0));
+        sincro.ultimoEstado = Math.max(sincro.ultimoEstado, incomingVersion || Number(payload.updatedAt || 0));
         const previousTasksSignature = JSON.stringify([tablero.tareas, tablero.completadas]);
         const previousTimerUiSignature = taskTimerUiSignature();
         // Mismo blindaje que en applySharedPendingRow, por la misma razón.
-        sharedPendingApplying = true;
+        sincro.aplicando = true;
         let normalizedStartDates = false;
         try {
           if (JSON.stringify(tablero.tareas) !== JSON.stringify(payload.tasks || [])) {
@@ -14819,7 +14831,7 @@
           }
           ensureTaskIds();
           normalizedStartDates = ensureTaskStartDates();
-          pendingStateVersion = normalizedStartDates ? Date.now() : Math.max(pendingStateVersion, lastSharedStateAt);
+          pendingStateVersion = normalizedStartDates ? Date.now() : Math.max(pendingStateVersion, sincro.ultimoEstado);
           persistTaskStateVersion();
           writeStoredJson(TASKS_STORAGE_KEY, tablero.tareas);
           writeStoredJson(COMPLETED_STORAGE_KEY, tablero.completadas);
@@ -14829,7 +14841,7 @@
           sincro.error = "No se pudo aplicar la copia remota: " + (error?.message || error);
           return false;
         } finally {
-          sharedPendingApplying = false;
+          sincro.aplicando = false;
         }
         if (normalizedStartDates) queueSharedPendingSave();
         const hasTaskChanges = previousTasksSignature !== JSON.stringify([tablero.tareas, tablero.completadas]);
@@ -14874,7 +14886,7 @@
       }
 
       function publishSharedTimerState() {
-        if (!sincro.canal || !sincro.suscrito || sharedPendingApplying) return;
+        if (!sincro.canal || !sincro.suscrito || sincro.aplicando) return;
         sincro.canal.send({
           event: "timer",
           payload: sharedTimerPayload(),
@@ -15016,17 +15028,17 @@
 
 
       async function pullSharedPendingState() {
-        if (!sincro.disponible || !sharedPendingClient) return;
-        if (sharedPendingPullInFlight) {
+        if (!sincro.disponible || !sincro.cliente) return;
+        if (sincro.bajando) {
           // Llego otro aviso durante la lectura: se lee de nuevo al terminar para no quedarse con
           // la version de antes de ese cambio.
-          sharedPendingPullAgain = true;
+          sincro.bajarOtraVez = true;
           return;
         }
-        sharedPendingPullInFlight = true;
-        sharedPendingPullAgain = false;
+        sincro.bajando = true;
+        sincro.bajarOtraVez = false;
         try {
-          const { data, error } = await sharedPendingClient
+          const { data, error } = await sincro.cliente
             .from(SHARED_PENDING_TABLE)
             .select("tasks,completed_tasks,task_timer,actor_name,state_version,updated_at")
             .eq("app_id", SHARED_PENDING_APP_ID)
@@ -15047,14 +15059,14 @@
             lastSeenRemoteStamp = sharedRowStamp(data);
           }
         } finally {
-          sharedPendingPullInFlight = false;
-          if (sharedPendingPullAgain) pullSharedPendingState();
+          sincro.bajando = false;
+          if (sincro.bajarOtraVez) pullSharedPendingState();
         }
       }
 
       // Consulta barata: solo updated_at (unos bytes). Si la fila no cambio, no se baja nada mas.
       async function readSharedPendingStamp() {
-        const { data, error } = await sharedPendingClient
+        const { data, error } = await sincro.cliente
           .from(SHARED_PENDING_TABLE)
           .select("updated_at")
           .eq("app_id", SHARED_PENDING_APP_ID)
@@ -15141,13 +15153,13 @@
       }
 
       async function checkSharedPendingRemote() {
-        if (!sincro.disponible || !sharedPendingClient) return;
+        if (!sincro.disponible || !sincro.cliente) return;
         const { stamp, error } = await readSharedPendingStamp();
         if (error) {
           updateSharedPendingHealth({ readOk: false });
           return;
         }
-        lastSharedPendingCheckAt = Date.now();
+        sincro.ultimaComprobacion = Date.now();
         updateSharedPendingHealth({ readOk: true, lastReadAt: Date.now() });
         if (stamp && stamp !== lastSeenRemoteStamp) await pullSharedPendingState();
       }
@@ -15192,7 +15204,7 @@
       }
 
       async function saveSharedPendingState() {
-        if (!sincro.disponible || !sharedPendingClient || sharedPendingApplying) return;
+        if (!sincro.disponible || !sincro.cliente || sincro.aplicando) return;
         sincro.error = "";
         let nextTaskTimer = taskTimer;
         // Antes de escribir hay que fusionar lo que el otro usuario haya guardado. Primero se consulta
@@ -15201,7 +15213,7 @@
         let data = null;
         let readError = stampError || null;
         if (!readError && (!remoteStamp || remoteStamp !== lastSeenRemoteStamp)) {
-          const result = await sharedPendingClient
+          const result = await sincro.cliente
             .from(SHARED_PENDING_TABLE)
             .select("tasks,completed_tasks,task_timer")
             .eq("app_id", SHARED_PENDING_APP_ID)
@@ -15237,7 +15249,7 @@
           writeStoredJson(TIMER_STORAGE_KEY, taskTimer);
         }
         const payload = sharedPendingPayload({ taskTimer: nextTaskTimer });
-        const { error } = await sharedPendingClient
+        const { error } = await sincro.cliente
           .from(SHARED_PENDING_TABLE)
           .upsert(payload, { onConflict: "app_id" });
         if (error) {
@@ -15268,47 +15280,47 @@
       }
 
       async function flushSharedPendingSave() {
-        if (sharedPendingApplying) {
-          sharedPendingSavePending = true;
-          sharedPendingRetryTimer = window.setTimeout(flushSharedPendingSave, 500);
+        if (sincro.aplicando) {
+          sincro.guardadoPendiente = true;
+          sincro.reintentoTimer = window.setTimeout(flushSharedPendingSave, 500);
           updatePendingSyncStatusDom();
           return;
         }
-        if (sharedPendingSaveInFlight) {
-          sharedPendingSavePending = true;
+        if (sincro.guardando) {
+          sincro.guardadoPendiente = true;
           updatePendingSyncStatusDom();
           return;
         }
 
-        sharedPendingSaveInFlight = true;
-        window.clearTimeout(sharedPendingRetryTimer);
-        sharedPendingRetryTimer = null;
+        sincro.guardando = true;
+        window.clearTimeout(sincro.reintentoTimer);
+        sincro.reintentoTimer = null;
         updatePendingSyncStatusDom();
 
         try {
           const connected = await ensureSharedPendingConnection();
           if (!connected) {
-            sharedPendingSavePending = true;
-            sharedPendingRetryTimer = window.setTimeout(flushSharedPendingSave, 3000);
+            sincro.guardadoPendiente = true;
+            sincro.reintentoTimer = window.setTimeout(flushSharedPendingSave, 3000);
             updatePendingSyncStatusDom();
             return;
           }
 
-          sharedPendingSavePending = false;
+          sincro.guardadoPendiente = false;
           await saveSharedPendingState();
 
           if (sincro.error) {
-            sharedPendingSavePending = true;
-            sharedPendingRetryTimer = window.setTimeout(flushSharedPendingSave, 3000);
+            sincro.guardadoPendiente = true;
+            sincro.reintentoTimer = window.setTimeout(flushSharedPendingSave, 3000);
             updatePendingSyncStatusDom();
             return;
           }
 
           renderTasksIfActive();
         } finally {
-          sharedPendingSaveInFlight = false;
-          if (sharedPendingSavePending && !sharedPendingRetryTimer) {
-            sharedPendingRetryTimer = window.setTimeout(flushSharedPendingSave, 300);
+          sincro.guardando = false;
+          if (sincro.guardadoPendiente && !sincro.reintentoTimer) {
+            sincro.reintentoTimer = window.setTimeout(flushSharedPendingSave, 300);
           }
           updatePendingSyncStatusDom();
         }
@@ -15317,8 +15329,8 @@
       // Los respaldos los escribe la BBDD, no el navegador (ver saveSharedPendingState). Aqui solo
       // se leen, cuando el tablero local se quedo vacio y hay que rearmarlo.
       async function recoverSharedPendingBackups() {
-        if (!sincro.disponible || !sharedPendingClient) return false;
-        const { data, error } = await sharedPendingClient
+        if (!sincro.disponible || !sincro.cliente) return false;
+        const { data, error } = await sincro.cliente
           .from(SHARED_PENDING_BACKUP_TABLE)
           .select("tasks,completed_tasks,task_timer,state_version")
           .eq("app_id", SHARED_PENDING_APP_ID)
@@ -15347,7 +15359,7 @@
       }
 
       async function validateSharedPendingState({ force = false } = {}) {
-        if (sharedPendingApplying || !getSuiteAccessSession()) return;
+        if (sincro.aplicando || !getSuiteAccessSession()) return;
         const connected = await ensureSharedPendingConnection();
         if (!connected) {
           updateSharedPendingHealth({ readOk: false, storageOk: false, writeOk: false });
@@ -15355,8 +15367,8 @@
         }
         // Leer los respaldos baja hasta 40 copias completas del tablero: se intenta una sola vez por
         // sesion, no en cada revision.
-        if (!tablero.tareas.length && !sharedBackupRecoveryTried) {
-          sharedBackupRecoveryTried = true;
+        if (!tablero.tareas.length && !sincro.copiaIntentada) {
+          sincro.copiaIntentada = true;
           const recovered = await recoverSharedPendingBackups();
           if (recovered) {
             pendingStateVersion = Date.now();
@@ -15376,7 +15388,7 @@
           !force &&
           state.active !== "tasks" &&
           sincro.suscrito &&
-          Date.now() - lastSharedPendingCheckAt < 180000
+          Date.now() - sincro.ultimaComprobacion < 180000
         ) {
           return;
         }
@@ -15398,7 +15410,7 @@
           console.warn("Sin conexión con Supabase: la tarea queda cerrada en el estado compartido, sin copia en el historial.");
           return false;
         }
-        const { error } = await sharedPendingClient
+        const { error } = await sincro.cliente
           .from(SHARED_PENDING_HISTORY_TABLE)
           .insert({
             app_id: SHARED_PENDING_APP_ID,
@@ -15423,7 +15435,7 @@
       // acumula lo hace más pesado, y se paga en egress todos los días aunque no haya cambiado
       // nada. Ahora la primera vez se trae todo paginando, y de ahí en adelante solo lo nuevo.
       async function loadArchivedCompletedTasks() {
-        if (!sincro.disponible || !sharedPendingClient) return;
+        if (!sincro.disponible || !sincro.cliente) return;
         let marca = "";
         try {
           marca = String(window.localStorage.getItem(HISTORY_WATERMARK_KEY) || "");
@@ -15434,7 +15446,7 @@
         const filas = [];
         const porPagina = 1000;
         for (let pagina = 0; pagina < 50; pagina += 1) {
-          let consulta = sharedPendingClient
+          let consulta = sincro.cliente
             .from(SHARED_PENDING_HISTORY_TABLE)
             .select("payload,archived_at")
             .eq("app_id", SHARED_PENDING_APP_ID);
@@ -15478,11 +15490,11 @@
       // ademas se mandaba el tablero completo por Realtime en cada cambio (y la fila entera llegaba otra
       // vez por postgres_changes): eso agoto la cuota de trafico de salida del plan de Supabase.
       function queueSharedPendingSave() {
-        if (sharedPendingApplying) return;
-        sharedPendingSavePending = true;
+        if (sincro.aplicando) return;
+        sincro.guardadoPendiente = true;
         window.clearTimeout(sharedPendingSaveTimer);
-        window.clearTimeout(sharedPendingRetryTimer);
-        sharedPendingRetryTimer = null;
+        window.clearTimeout(sincro.reintentoTimer);
+        sincro.reintentoTimer = null;
         sharedPendingSaveTimer = window.setTimeout(flushSharedPendingSave, 250);
         updatePendingSyncStatusDom();
       }
@@ -15715,25 +15727,25 @@
             detail: sincro.error || "Supabase no esta aceptando escrituras. Revisa cuota, limite o politicas."
           };
         }
-        if (sharedPendingSaveInFlight || sharedPendingSavePending) {
+        if (sincro.guardando || sincro.guardadoPendiente) {
           return {
             tone: "busy",
             label: "Sincronizando BBDD",
             detail: "Guardando la copia visible de este navegador en Supabase."
           };
         }
-        if (sincro.disponible && sharedPendingClient) {
-          if (sharedPendingHealth.readOk && sharedPendingHealth.writeOk && sharedPendingHealth.storageOk) {
+        if (sincro.disponible && sincro.cliente) {
+          if (sincro.salud.readOk && sincro.salud.writeOk && sincro.salud.storageOk) {
             return {
               tone: "ok",
               label: "BBDD verificada",
-              detail: `Lectura OK · Guardado OK · Espacio OK · Ultima prueba ${pendingHealthTime(sharedPendingHealth.lastWriteAt)} · ${tablero.tareas.length} pendientes · Lista ${pendingTasksDigest()}.`
+              detail: `Lectura OK · Guardado OK · Espacio OK · Ultima prueba ${pendingHealthTime(sincro.salud.lastWriteAt)} · ${tablero.tareas.length} pendientes · Lista ${pendingTasksDigest()}.`
             };
           }
           return {
             tone: "warn",
             label: "BBDD conectada",
-            detail: `Conectada, esperando confirmar guardado y espacio. Ultima lectura ${pendingHealthTime(sharedPendingHealth.lastReadAt)}.`
+            detail: `Conectada, esperando confirmar guardado y espacio. Ultima lectura ${pendingHealthTime(sincro.salud.lastReadAt)}.`
           };
         }
         if (sincro.estado === "missing") {
@@ -15764,7 +15776,7 @@
         const description = `${status.label}: ${status.detail}`;
         return `<div class="pending-top-actions" role="group" aria-label="Herramientas de Pendientes">
           <button class="pending-icon agent" type="button" data-agente-abrir title="Agente IA" aria-label="Abrir Agente IA">${icons.chat}</button>
-          <button class="pending-icon" type="button" data-force-pending-sync data-sync-icon title="Sincronizar BBDD" aria-label="Sincronizar BBDD" ${sharedPendingSaveInFlight ? "disabled" : ""}>${icons.refresh}</button>
+          <button class="pending-icon" type="button" data-force-pending-sync data-sync-icon title="Sincronizar BBDD" aria-label="Sincronizar BBDD" ${sincro.guardando ? "disabled" : ""}>${icons.refresh}</button>
           <details class="pending-status-menu">
             <summary class="pending-icon ${status.tone}" id="pendingSyncTopLabel" title="${escapeHtml(description)}" aria-label="${escapeHtml(description)}">${pendingStatusIcon(status.tone)}</summary>
             <p class="pending-status-popover" id="pendingSyncToolbarDetail" role="status">${escapeHtml(description)}</p>
@@ -15810,17 +15822,17 @@
         }
         if (message) message.textContent = status.detail;
         buttons.forEach((button) => {
-          button.disabled = sharedPendingSaveInFlight;
-          const actionLabel = sharedPendingSaveInFlight ? "Sincronizando..." : "Sincronizar BBDD";
+          button.disabled = sincro.guardando;
+          const actionLabel = sincro.guardando ? "Sincronizando..." : "Sincronizar BBDD";
           button.title = actionLabel;
           button.setAttribute("aria-label", actionLabel);
-          button.setAttribute("aria-busy", String(sharedPendingSaveInFlight));
+          button.setAttribute("aria-busy", String(sincro.guardando));
           if (!button.hasAttribute("data-sync-icon")) button.textContent = actionLabel;
         });
       }
 
       async function forcePendingSync() {
-        sharedPendingSavePending = true;
+        sincro.guardadoPendiente = true;
         showLiveActivity("Sincronizando pendientes con la BBDD...");
         await flushSharedPendingSave();
         if (sincro.disponible && !sincro.error) {
@@ -17238,7 +17250,7 @@
         if (!record.id || !record.completedAt || !await ensureSharedPendingConnection()) {
           throw new Error("No se pudo conectar para buscar el respaldo completo. Intenta de nuevo.");
         }
-        const { data, error } = await sharedPendingClient
+        const { data, error } = await sincro.cliente
           .from(SHARED_PENDING_BACKUP_TABLE)
           .select("tasks")
           .eq("app_id", SHARED_PENDING_APP_ID)

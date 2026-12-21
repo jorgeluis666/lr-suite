@@ -2,7 +2,7 @@
 // Pendientes se congelaba sin avisar.
 //
 // El mecanismo era este: mergePendingPresence escribía con localStorage.setItem a pelo, y se la
-// llama desde applySharedPendingRow entre `sharedPendingApplying = true` y `= false`. Si la
+// llama desde applySharedPendingRow entre `sincro.aplicando = true` y `= false`. Si la
 // escritura lanzaba QuotaExceededError, la bandera se quedaba en true y a partir de ahí nada
 // subía a Supabase, mientras la etiqueta seguía diciendo «BBDD verificada».
 //
@@ -143,12 +143,12 @@ assert.equal(fallo, null, 'con el navegador lleno, guardar la presencia no puede
 // Y la bandera que congelaba todo: se comprueba sobre el código real, porque reconstruir
 // applySharedPendingRow entero aquí pediría medio index.html.
 const aplicar = extraer('applySharedPendingRow');
-assert.match(aplicar, /finally\s*\{\s*\n?\s*sharedPendingApplying = false;/,
+assert.match(aplicar, /finally\s*\{\s*\n?\s*sincro\.aplicando = false;/,
   'applySharedPendingRow tiene que devolver la bandera a false en un finally');
-assert.doesNotMatch(aplicar.replace(/finally\s*\{[\s\S]*?\}/g, ''), /sharedPendingApplying = false;/,
+assert.doesNotMatch(aplicar.replace(/finally\s*\{[\s\S]*?\}/g, ''), /sincro\.aplicando = false;/,
   'no puede quedar ninguna asignación suelta fuera del finally');
 const vivo = extraer('applySharedLivePayload');
-assert.match(vivo, /finally\s*\{\s*\n?\s*sharedPendingApplying = false;/,
+assert.match(vivo, /finally\s*\{\s*\n?\s*sincro\.aplicando = false;/,
   'applySharedLivePayload igual');
 
 // Las tres escrituras que el lote 6 vino a proteger.

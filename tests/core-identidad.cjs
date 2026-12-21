@@ -60,8 +60,8 @@ test('el código ya no está también en el index.html', () => {
 
 test('el estado se queda en la aplicación, no en el módulo', () => {
   // Es la decisión de diseño de esta extracción: la lista la reescriben siete sitios del arranque y
-  // sharedPendingClient lo leen veinte del código de sincronización. Si algún día el módulo se
-  // quedara con una copia, habría dos fuentes de verdad y este test es el que debe avisar.
+  // el cliente de Supabase lo leen veinte sitios del código de sincronización. Si algún día el
+  // módulo se quedara con una copia, habría dos fuentes de verdad y este test es el que debe avisar.
   //
   // La lista y la sesión dejaron de ser «let» sueltos en la vigesimosexta tanda y son campos de
   // panelSuite; lo que esta prueba vigila no es cómo se llaman, es que el dueño siga siendo la
@@ -71,7 +71,9 @@ test('el estado se queda en la aplicación, no en el módulo', () => {
   const acceso = fs.readFileSync('src/modules/acceso/sesion.js', 'utf8');
   assert.ok(/^ {4}users: DEFAULT_SUITE_USERS/m.test(acceso), 'la lista de usuarios se perdió');
   assert.ok(/^ {4}accessSession: "",/m.test(acceso), 'la sesión se perdió');
-  assert.ok(/^\s{6}let sharedPendingClient =/m.test(html), 'el cliente sigue en el index.html');
+  // El cliente pasó a ser sincro.cliente en la vigesimoctava tanda, con el resto del estado de la
+  // sincronización. Sigue siendo del index, que es lo que aquí importa.
+  assert.ok(/^ {8}cliente: null,/m.test(html), 'el cliente sigue en el index.html');
   const fuente = fs.readFileSync('src/core/identidad.js', 'utf8');
   assert.equal(/^\s{2}let suiteUsers =/m.test(fuente), false, 'el módulo no guarda su propia lista');
   assert.equal(/^\s{2}const panelSuite =/m.test(fuente), false, 'el módulo no guarda su propio estado');

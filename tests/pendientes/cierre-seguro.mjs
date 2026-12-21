@@ -33,7 +33,7 @@ function setup(){
  mergeCompletedTaskHistory:(...lists)=>lists.flat(),saveTimerState:()=>{},saveTaskState:x=>saves.push(x),tasksModule:()=>{},archiveCompletedTask:async()=>true,
  completedTaskKey:r=>r.completedRecordId,tumbaDeCompletada:r=>`completed:${r.completedRecordId}`,nextTaskStamp:()=>999,topTaskManualOrder:()=>0,
  localMonthKey:x=>String(x).slice(0,7),refreshPendingSurfaces:()=>{},ensureSharedPendingConnection:async()=>true,
- sharedPendingClient:{from(table){queries.push(['from',table]);return this;},select(x){queries.push(['select',x]);return this;},eq(...a){queries.push(['eq',...a]);return this;},contains(...a){queries.push(['contains',...a]);return this;},lte(...a){queries.push(['lte',...a]);return this;},order(...a){queries.push(['order',...a]);return this;},async limit(n){queries.push(['limit',n]);return {data:[{tasks:[clone(original)]}],error:null};}}
+ sincro:{cliente:{from(table){queries.push(['from',table]);return this;},select(x){queries.push(['select',x]);return this;},eq(...a){queries.push(['eq',...a]);return this;},contains(...a){queries.push(['contains',...a]);return this;},lte(...a){queries.push(['lte',...a]);return this;},order(...a){queries.push(['order',...a]);return this;},async limit(n){queries.push(['limit',n]);return {data:[{tasks:[clone(original)]}],error:null};}}}
  };
  vm.createContext(c);
 
