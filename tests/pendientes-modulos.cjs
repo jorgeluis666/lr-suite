@@ -176,7 +176,8 @@ for (const tanda of TANDAS) {
   function desestructurados() {
     // Sin llaves dentro: si no, el match empieza en el primer «const {» del archivo y se traga
     // medio index.html.
-    const m = html.match(new RegExp(`const \\{([^{}]*)\\} = window\\.${tanda.global};`));
+    // Acepta la desestructuración con red y sin ella: la forma cambió, lo que dice no.
+    const m = html.match(new RegExp(`const \\{([^{}]*)\\} = window\\.${tanda.global}(?: \\|\\| \\{\\})?;`));
     assert.ok(m, `El index.html ya no desestructura window.${tanda.global}`);
     // Sin los comentarios, por lo mismo que abajo: dentro de una desestructuración son legales.
     return m[1].replace(/\/\/[^\r\n]*/g, '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -213,7 +214,7 @@ for (const tanda of TANDAS) {
     }
     assert.strictEqual(typeof api.configurar, 'function', 'El módulo ya no acepta configurar()');
     for (const dep of tanda.inyecta) {
-      assert.ok(new RegExp(`window\\.${tanda.global}\\.configurar\\(\\{[^]*?${dep},`).test(html),
+      assert.ok(new RegExp(`window\\.${tanda.global}\\??\\.configurar\\??\\.?\\(\\{[^]*?${dep},`).test(html),
         `El index.html ya no inyecta ${dep}: el módulo trabajaría a ciegas`);
     }
   });
@@ -227,7 +228,8 @@ for (const tanda of TANDAS) {
   test(`${tanda.archivo}: lo que recibe ya está declarado cuando se le llama`, () => {
     if (!tanda.inyecta.length) return;
     const lineas = html.split('\n');
-    const llamada = lineas.findIndex((l) => l.includes(`window.${tanda.global}.configurar({`));
+    // Acepta la llamada con red y sin ella, por lo mismo.
+    const llamada = lineas.findIndex((l) => new RegExp(`window\\.${tanda.global}\\??\\.configurar\\??\\.?\\(\\{`).test(l));
     assert.ok(llamada >= 0, `No encuentro la llamada a configurar de ${tanda.global}`);
     const tarde = [];
     for (const dep of tanda.inyecta) {
@@ -253,7 +255,8 @@ for (const tanda of TANDAS) {
     //
     // Un módulo que no recibe nada no tiene llamada, y eso está bien.
     if (!tanda.inyecta.length) return;
-    const m = html.match(new RegExp(`window\\.${tanda.global}\\.configurar\\(\\{([^]*?)\\}\\);`));
+    // Acepta la llamada con red y sin ella, por lo mismo.
+    const m = html.match(new RegExp(`window\\.${tanda.global}\\??\\.configurar\\??\\.?\\(\\{([^]*?)\\}\\);`));
     assert.ok(m, `No encuentro la llamada a configurar de ${tanda.global}`);
     // Los comentarios de dentro de la llamada se quitan antes de partir por comas: si no, el
     // comentario se pega al nombre que va debajo y la guarda dice que las dos listas no casan
@@ -306,7 +309,8 @@ for (const tanda of TANDAS) {
   test(`${tanda.archivo}: el index recupera todo lo que sigue nombrando`, () => {
     const api = require(path.join(raiz, 'src/modules', tanda.carpeta || 'lista-pendientes', tanda.archivo));
     const exporta = Object.keys(api).filter((n) => n !== 'configurar');
-    const m = html.match(new RegExp(`const \\{([^{}]*)\\} = window\\.${tanda.global};`));
+    // Acepta la desestructuración con red y sin ella: la forma cambió, lo que dice no.
+    const m = html.match(new RegExp(`const \\{([^{}]*)\\} = window\\.${tanda.global}(?: \\|\\| \\{\\})?;`));
     assert.ok(m, `El index.html ya no desestructura window.${tanda.global}`);
     // Quitando los comentarios: dentro de una desestructuración son JavaScript legal, y la del
     // ACRM lleva dos explicando por qué recupera acrmAvisosInstalar. Sin esto, cada trozo entre
