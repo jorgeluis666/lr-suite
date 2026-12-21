@@ -37,7 +37,8 @@ const c = vm.createContext({
   document: d, window: dom.window, acrmLeads, panelQuotes: {lista: quotes, investments: {}}, cargaDiferida,
   quoteCerrada: (q) => ['Aprobado', 'Perdido'].includes(q.estado),
   fmtNumber: (n) => new Intl.NumberFormat('es-PE').format(n),
-  leadsVisibles: () => true, acrmSeguimientoPintar: () => {}, acrmLeadsEnlazar: () => {}
+  leadsVisibles: () => true, acrmSeguimientoPintar: () => {}, acrmLeadsEnlazar: () => {},
+  acrmWaFichaRepintar: () => {}
 });
 c.window.LRACRMLeads = {};
 vm.runInContext(source('acrmLeadsPintar'), c);

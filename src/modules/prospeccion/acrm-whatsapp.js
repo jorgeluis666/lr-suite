@@ -36,6 +36,8 @@
   let acrmAvisosCambiar = () => {};
   let ACRM_WA_ADJUNTO_MAX = [];
   let panelAcrm = () => {};
+  let acrmLeadNivelHtml = () => "";
+  let acrmLeadAbrirDesdeFuera = () => {};
 
   function configurar(deps) {
     if (deps.ACRM_WA_VENTANA !== undefined) ACRM_WA_VENTANA = deps.ACRM_WA_VENTANA;
@@ -54,6 +56,8 @@
     if (deps.acrmAvisosCambiar !== undefined) acrmAvisosCambiar = deps.acrmAvisosCambiar;
     if (deps.ACRM_WA_ADJUNTO_MAX !== undefined) ACRM_WA_ADJUNTO_MAX = deps.ACRM_WA_ADJUNTO_MAX;
     if (deps.panelAcrm !== undefined) panelAcrm = deps.panelAcrm;
+    if (deps.acrmLeadNivelHtml !== undefined) acrmLeadNivelHtml = deps.acrmLeadNivelHtml;
+    if (deps.acrmLeadAbrirDesdeFuera !== undefined) acrmLeadAbrirDesdeFuera = deps.acrmLeadAbrirDesdeFuera;
   }
 
   // ── Agente Lima Retail: lo que entró por WhatsApp ────────────────────────
@@ -93,7 +97,11 @@
     emoji: false,
     // Lo que está escrito en la caja. Hace falta guardarlo porque la bandeja se repinta
     // entera: abrir el selector de emoji o elegir un archivo borraría el texto a medias.
-    borrador: ""
+    borrador: "",
+    // La ficha del lead de la conversación abierta: su etapa, su contactabilidad y quién lo tiene.
+    // Se busca por el número cada vez que se abre la conversación; lead null es que ese número no
+    // tiene lead en el CRM.
+    ficha: { wa: "", lead: null, cargando: false, error: "" }
   };
 
   function acrmWaVentana() {
@@ -326,9 +334,92 @@
     acrmWa.adjunto = null;
     acrmWa.emoji = false;
     acrmWaPintar();
+    void acrmWaFichaCargar(wa);
     acrmWa.mensajes = (await window.LRACRMLeads.chatWhatsapp(client, wa)) || [];
     acrmWaPintar();
     await acrmWaMediaFirmar();
+  }
+
+  // ── La ficha del lead dentro de la bandeja ──────────────────────────────
+  // Desde la bandeja no se llegaba a la ficha: el panel lateral solo se abría desde la tabla de
+  // leads, que la bandeja tapa. Aquí va lo que hace falta para decidir sin salir del chat —etapa,
+  // contactabilidad, quién lo tiene y su próxima acción— y un botón que abre la ficha completa, la
+  // misma de la tabla, encima de la conversación.
+  async function acrmWaFichaCargar(wa) {
+    const client = ensureSharedPendingClient();
+    if (!client || !wa || !window.LRACRMLeads?.porWhatsapp) return;
+    // Releer la misma conversación no borra lo que ya se ve mientras llega la respuesta.
+    if (acrmWa.ficha.wa !== wa) acrmWa.ficha = { wa, lead: null, cargando: true, error: "" };
+    else acrmWa.ficha.cargando = true;
+    acrmWaFichaRepintar();
+    let lead = null;
+    let error = "";
+    try {
+      lead = await window.LRACRMLeads.porWhatsapp(client, wa);
+    } catch (e) {
+      error = String(e?.message || e);
+    }
+    // Si mientras tanto se abrió otra conversación, esta respuesta ya no es de nadie.
+    if (acrmWa.ficha.wa !== wa) return;
+    acrmWa.ficha = { wa, lead, cargando: false, error };
+    acrmWaFichaRepintar();
+  }
+
+  // El lead de la tabla manda sobre el leído al abrir el chat: si la ficha completa cambió algo
+  // (la etapa, quién lo tiene), la tabla se relee y la franja lo enseña sin volver a pedirlo.
+  function acrmWaFichaLead() {
+    const leido = acrmWa.ficha.wa === acrmWa.wa ? acrmWa.ficha.lead : null;
+    if (!leido) return null;
+    return acrmLeads.lista?.find((l) => l.captura === leido.captura) || leido;
+  }
+
+  function acrmWaFichaFecha(valor) {
+    const fecha = new Date(valor || "");
+    if (Number.isNaN(fecha.getTime())) return "";
+    return fecha.toLocaleString("es-PE", { timeZone: "America/Lima", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function acrmWaFichaHtml() {
+    const ficha = acrmWa.ficha;
+    if (ficha.wa !== acrmWa.wa) return "";
+    const lead = acrmWaFichaLead();
+    if (!lead) {
+      const texto = ficha.cargando
+        ? "Buscando la ficha del lead…"
+        : ficha.error
+          ? `No se pudo leer la ficha del lead: ${ficha.error}`
+          : "Este número todavía no tiene ficha en el CRM.";
+      return `<span class="small ${ficha.error ? "err" : "muted"}">${escapeHtml(texto)}</span>`;
+    }
+    const etapas = window.LRACRMLeads?.ETAPA_TEXTO || {};
+    const canales = window.LRACRMLeads?.CANALES || {};
+    const vencida = lead.proxima && new Date(lead.proxima.vence_en) < new Date();
+    const dato = (rotulo, valor, clase = "") => `<span class="acrm-wa-ficha-dato ${clase}"><span>${escapeHtml(rotulo)}</span><strong>${escapeHtml(valor)}</strong></span>`;
+    return `
+      <div class="acrm-wa-ficha-datos">
+        ${dato("Origen", canales[lead.canal] || lead.canal || "—")}
+        ${dato("Etapa", etapas[lead.etapa] || lead.etapa || "—")}
+        ${dato("Contactado por", lead.contactadoPor ? acrmWaQuien(lead.contactadoPor) : "Nadie todavía")}
+        ${dato(vencida ? "Acción vencida" : "Próxima acción", lead.proxima ? `${lead.proxima.accion} · ${acrmWaFichaFecha(lead.proxima.vence_en)}` : "Ninguna", vencida ? "vencida" : "")}
+      </div>
+      <div class="acrm-wa-ficha-nivel" title="Nivel actual de contactabilidad">${acrmLeadNivelHtml(lead)}</div>
+      <button class="btn compacto" type="button" data-acrm-wa-ficha-abrir="${escapeHtml(lead.captura)}" title="Abrir la ficha completa del lead: datos, hitos, agente y cotización">Ver ficha</button>
+    `;
+  }
+
+  function acrmWaFichaEnlazar(raiz) {
+    raiz?.querySelector("[data-acrm-wa-ficha-abrir]")?.addEventListener("click", (evento) => {
+      void acrmLeadAbrirDesdeFuera(evento.currentTarget.dataset.acrmWaFichaAbrir);
+    });
+  }
+
+  // Solo la franja: repintar la bandeja entera movería el hilo y se llevaría lo que está escrito.
+  function acrmWaFichaRepintar() {
+    if (!acrmWa.abierto) return;
+    const caja = document.querySelector("#acrmWaPanel [data-acrm-wa-ficha]");
+    if (!caja) return;
+    caja.innerHTML = acrmWaFichaHtml();
+    acrmWaFichaEnlazar(caja);
   }
 
   // ── Los adjuntos del hilo ────────────────────────────────────────────────
@@ -533,6 +624,7 @@
           </button>
         </div>
       </div>
+      <div class="acrm-wa-ficha" data-acrm-wa-ficha>${acrmWaFichaHtml()}</div>
       ${acrmWaNotaHtml(chat)}
       <div class="agenda-mensajes">
         ${acrmWa.mensajes === null
@@ -710,6 +802,7 @@
 
     const repinta = (cambio) => { cambio(); acrmWaPintar(); };
     acrmWaListaEnlazar(caja);
+    acrmWaFichaEnlazar(caja.querySelector("[data-acrm-wa-ficha]"));
     caja.querySelectorAll("[data-acrm-wa-carpeta]").forEach((boton) => {
       boton.addEventListener("click", () => repinta(() => { acrmWa.carpeta = boton.dataset.acrmWaCarpeta; }));
     });
@@ -1052,7 +1145,7 @@
     else window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  const api = {configurar, acrmWa, acrmWaVentana, acrmWaRestan, acrmWaPlantillasCargar, acrmWaEnviarHtml, acrmWaPrevio, acrmWaSinResponder, acrmWaVistosLeer, acrmWaVistosGuardar, acrmWaMarcarVisto, acrmWaNueva, acrmWaCerrada, acrmWaNombre, acrmWaQuien, acrmWaCargar, acrmWaAbrirChat, acrmWaMediaFirmar, acrmWaMediaFirmarDe, acrmWaPeso, acrmWaMediaHtml, acrmWaTextoMsg, acrmWaVisibles, acrmWaCarpetasHtml, acrmWaListaHtml, acrmWaSeleccionados, acrmWaMasivaHtml, acrmWaAccionesHtml, acrmWaNotaHtml, acrmWaChatHtml, acrmWaPanelHtml, acrmWaListaRepintar, acrmWaMasiva, acrmWaListaEnlazar, acrmWaPintar, acrmWaAdjuntoQuitar, acrmWaClaseDeArchivo, acrmWaAdjuntoElegir, acrmWaBase64, acrmWaAbrir, acrmWaVigilar, acrmWaArriba};
+  const api = {configurar, acrmWa, acrmWaVentana, acrmWaRestan, acrmWaPlantillasCargar, acrmWaEnviarHtml, acrmWaPrevio, acrmWaSinResponder, acrmWaVistosLeer, acrmWaVistosGuardar, acrmWaMarcarVisto, acrmWaNueva, acrmWaCerrada, acrmWaNombre, acrmWaQuien, acrmWaCargar, acrmWaAbrirChat, acrmWaMediaFirmar, acrmWaMediaFirmarDe, acrmWaPeso, acrmWaMediaHtml, acrmWaTextoMsg, acrmWaVisibles, acrmWaCarpetasHtml, acrmWaListaHtml, acrmWaSeleccionados, acrmWaMasivaHtml, acrmWaAccionesHtml, acrmWaNotaHtml, acrmWaFichaCargar, acrmWaFichaLead, acrmWaFichaHtml, acrmWaFichaRepintar, acrmWaChatHtml, acrmWaPanelHtml, acrmWaListaRepintar, acrmWaMasiva, acrmWaListaEnlazar, acrmWaPintar, acrmWaAdjuntoQuitar, acrmWaClaseDeArchivo, acrmWaAdjuntoElegir, acrmWaBase64, acrmWaAbrir, acrmWaVigilar, acrmWaArriba};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LRACRMWhatsApp = api;

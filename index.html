@@ -89,11 +89,11 @@
     <script src="./src/modules/prospeccion/acrm-cotizaciones.js?v=2"></script>
     <script src="./src/modules/prospeccion/cotizaciones.js?v=1"></script>
     <script src="./src/modules/acceso/sesion.js?v=1"></script>
-    <script src="./src/modules/prospeccion/acrm-leads.js?v=14"></script>
+    <script src="./src/modules/prospeccion/acrm-leads.js?v=15"></script>
     <script src="./src/modules/prospeccion/acrm-rubros.js?v=1"></script>
     <link rel="stylesheet" href="./src/modules/prospeccion/acrm-rubros.css?v=1" />
     <script src="./src/modules/prospeccion/acrm-mensajes.js?v=14"></script>
-    <script src="./src/modules/prospeccion/acrm-whatsapp.js?v=1"></script>
+    <script src="./src/modules/prospeccion/acrm-whatsapp.js?v=2"></script>
     <script src="./src/modules/agenda/pantalla.js?v=1"></script>
     <link rel="stylesheet" href="./src/modules/prospeccion/acrm-mensajes.css?v=12" />
     <script src="./src/modules/prospeccion/acrm-resegmentar.js?v=1"></script>
@@ -101,7 +101,7 @@
     <link rel="stylesheet" href="./src/modules/prospeccion/acrm-tandas.css?v=8" />
     <script src="./src/modules/prospeccion/acrm-ficha.js?v=2"></script>
     <script src="./src/modules/prospeccion/acrm-plantillas.js?v=1"></script>
-    <script src="./src/modules/prospeccion/pantalla.js?v=1"></script>
+    <script src="./src/modules/prospeccion/pantalla.js?v=2"></script>
     <link rel="stylesheet" href="./src/modules/prospeccion/acrm-panel.css?v=9">
     <link rel="stylesheet" href="./src/modules/prospeccion/investigacion-integrada.css?v=4">
     
@@ -2552,6 +2552,16 @@
       .acrm-wa-punto { width: 7px; height: 7px; border-radius: 50%; background: #2563eb; flex: 0 0 auto; }
       .acrm-wa-chat { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; min-width: 0; }
       .acrm-wa-cabeza { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+      .acrm-wa-ficha { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: #f8fafc; font-size: 13px; }
+      .acrm-wa-ficha:empty { display: none; }
+      .acrm-wa-ficha-datos { display: flex; flex-wrap: wrap; gap: 6px 18px; flex: 1 1 320px; min-width: 0; }
+      .acrm-wa-ficha-dato { display: flex; flex-direction: column; min-width: 0; }
+      .acrm-wa-ficha-dato > span { color: var(--muted); font-size: 11px; }
+      .acrm-wa-ficha-dato > strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+      .acrm-wa-ficha-dato.vencida > strong { color: #b91c1c; }
+      .acrm-wa-ficha-nivel { flex: 0 0 auto; }
+      /* Los puntos de la cotización son botones en la tabla; aquí solo se leen. */
+      .acrm-wa-ficha-nivel .quote-contact-dot { pointer-events: none; }
       .acrm-wa-nota { padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: 13px; }
       .acrm-wa-nota summary { cursor: pointer; color: var(--muted); }
       .acrm-wa-nota textarea { width: 100%; margin-top: 8px; resize: vertical; font: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; box-sizing: border-box; }
@@ -11202,6 +11212,7 @@
         acrmWaAbrir,
         acrmWaAbrirChat,
         acrmWaCargar,
+        acrmWaFichaRepintar,
         acrmWaMediaFirmarDe,
         acrmWaMediaHtml,
         acrmWaPintar,
@@ -11289,6 +11300,7 @@
         acrmCotNuevaCambiar, acrmCotArchivoFilaHtml, acrmCotMotivoHtml, acrmCotPerdidaPedir,
         acrmPerdidasKpiPintar, acrmCotArchivoAbrir, acrmCotArchivoPedir, acrmLeads, acrmBotEstadoHtml,
         acrmLeadFilaHtml, ACRM_LEADS_TAMANOS, acrmLeadCajonHtml, acrmLeadAviso, acrmLeadAbrir,
+        acrmLeadNivelHtml,
         acrmLeadOperar, ACRM_DATOS, ACRM_LEADS_TAMANO_CLAVE, acrmPlantillaGuardar,
         ACRM_PLANTILLA_CAJAS, acrmPlantillaBorrar, acrmCotArchivoSubirPara, ACRM_FICHA_AUTO_CLAVE,
         acrmFichaEnviar, acrmFichaAplicar, acrmFicha, acrmFichaAplicarTodas, ACRM_LEADS_FILTROS,
@@ -22819,6 +22831,8 @@
         document.querySelectorAll("[data-acrm-cotizaciones-n]").forEach((n) => (n.textContent = cargaDiferida.quotes ? ` · ${panelQuotes.lista.length}` : ""));
         acrmSeguimientoPintar();
         acrmLeadsEnlazar();
+        // Lo que se cambia en la ficha abierta desde la bandeja se ve también en su franja.
+        acrmWaFichaRepintar();
       }
 
 
@@ -23499,6 +23513,8 @@
       // Aquí abajo y no arriba: nueve de los dieciséis nombres que recibe son constantes, y esta es
       // la última. Un «const» no se iza, así que llamar a configurar() antes de esta línea lanza
       // «Cannot access ... before initialization» y mata el script en línea entero.
+      // Los dos últimos son la franja con la ficha del lead en la cabecera del chat: el mismo dibujo
+      // de contactabilidad que la ficha, y la puerta para abrirla entera desde la bandeja.
       window.LRACRMWhatsApp.configurar({
         ACRM_WA_VENTANA,
         agendaLlamar,
@@ -23516,6 +23532,8 @@
         acrmAvisosCambiar,
         ACRM_WA_ADJUNTO_MAX,
         panelAcrm,
+        acrmLeadNivelHtml,
+        acrmLeadAbrirDesdeFuera,
       });
 
 

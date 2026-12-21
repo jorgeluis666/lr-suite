@@ -236,6 +236,24 @@ async function uno(client,captura){
  return uno;
 }
 
+// El lead de una conversación de WhatsApp, para enseñar su ficha desde la bandeja. Primero el que
+// entró por WhatsApp (su clave lleva el número: wa:<número del negocio>:<cliente>) y, si no hay,
+// el que tiene ese teléfono escrito en su ficha —un lead de LinkedIn al que se le sacó el número—.
+// null si ese número no tiene lead en el CRM.
+async function porWhatsapp(client,wa){
+ const numero=waDe(wa);
+ if(!numero)return null;
+ const r=await client.from('lr_acrm_capturas').select('clave').like('clave',`wa:%:${numero}`).limit(1);
+ if(r.error)throw fallo(r.error);
+ let clave=r.data?.[0]?.clave||'';
+ if(!clave){
+  // La columna teléfono es de 20261114110000: sin ella, este número simplemente no tiene lead.
+  const t=await client.from('lr_acrm_capturas').select('clave').eq('telefono',numero).limit(1);
+  clave=t.error?'':t.data?.[0]?.clave||'';
+ }
+ return clave?uno(client,clave):null;
+}
+
 // Quién se queda con el lead, el mismo dato que el selector de la tabla.
 async function guardarContactadoPor(client,l,usuario){
  const r=await client.rpc('lr_acrm_contactado_por',{p_captura:l.captura,p_usuario:usuario||null,p_anterior:l.contactadoPor||null});
@@ -649,5 +667,5 @@ async function equipo(client){
  return r.data||[];
 }
 
-window.LRACRMLeads={buscarParaCotizar,pagina,resumen,conteos,uno,detalle,hilo,cambiarEtapa,guardarDatos,prospectosDeTexto,crearProspecto,importarProspectos,hojaEstado,hojaSincronizar,guardarContactadoPor,devolverSinTocar,sePuedeDevolver,registrarContacto,programar,completarAccion,reprogramar,contactar,colaLinkedin,registrarEnvioLinkedin,equipo,crearHito,editarHito,cumplirHito,CANALES_HITO,botEstado,botControl,botTablero,BOT_FASE,esLeadWhatsapp,perfilLinkedin,waDe,claveWhatsapp,chatWhatsapp,etapasPosibles,telefonoDe,linkedinDe,ETAPAS,ETAPA_TEXTO,CANALES,POR_PAGINA};
+window.LRACRMLeads={buscarParaCotizar,pagina,resumen,conteos,uno,porWhatsapp,detalle,hilo,cambiarEtapa,guardarDatos,prospectosDeTexto,crearProspecto,importarProspectos,hojaEstado,hojaSincronizar,guardarContactadoPor,devolverSinTocar,sePuedeDevolver,registrarContacto,programar,completarAccion,reprogramar,contactar,colaLinkedin,registrarEnvioLinkedin,equipo,crearHito,editarHito,cumplirHito,CANALES_HITO,botEstado,botControl,botTablero,BOT_FASE,esLeadWhatsapp,perfilLinkedin,waDe,claveWhatsapp,chatWhatsapp,etapasPosibles,telefonoDe,linkedinDe,ETAPAS,ETAPA_TEXTO,CANALES,POR_PAGINA};
 })();

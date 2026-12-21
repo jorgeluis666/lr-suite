@@ -756,6 +756,14 @@
     return `<button class="acrm-devolver" type="button" data-lead-devolver title="${escapeHtml(rotulo)}">${ACRM_ICONOS.deshacer}<span>Volver a «Sin tocar»</span></button>`;
   }
 
+  // El nivel de contactabilidad de un lead: los ocho contactos de su cotización si la tiene y, si
+  // no, los pasos del embudo. Lo enseñan la ficha y la bandeja de WhatsApp, con el mismo dibujo.
+  function acrmLeadNivelHtml(lead) {
+    if (!lead) return "";
+    const quote = acrmLeadCotizacion(lead);
+    return quote ? quoteContactabilityCell(quote) : acrmEtapaPuntosHtml(lead.etapa);
+  }
+
   function acrmLeadCajonHtml() {
     const lead = acrmLeads.lista.find((item) => item.captura === acrmLeads.abierto);
     if (!lead) return "";
@@ -791,7 +799,7 @@
             <button class="drawer-close" type="button" data-lead-cerrar aria-label="Cerrar perfil">×</button>
           </div>
           <div class="acrm-lead-nivel" title="Nivel actual de contactabilidad">
-            ${quote ? quoteContactabilityCell(quote) : acrmEtapaPuntosHtml(lead.etapa)}
+            ${acrmLeadNivelHtml(lead)}
           </div>
           ${acrmLeadDevolverHtml(lead)}
         </header>
@@ -2355,7 +2363,7 @@
     return { ok: false, motivo: "Esa herramienta no existe." };
   }
 
-  const api = {configurar, ACRM_LEADS_TAMANOS, ACRM_LEADS_TAMANO_CLAVE, acrmLeadsPorPaginaGuardada, acrmLeads, ACRM_LEADS_FILTROS, acrmImportadoHtml, acrmMiembroNombre, acrmCompartidoHtml, acrmContactadoPorHtml, acrmOrigenHtml, acrmFechaHora, acrmLeadAviso, acrmLeadsAviso, acrmLeadProximaHtml, acrmEtapaPuntosHtml, acrmLeadFilaHtml, ACRM_DATOS, acrmDatoHtml, acrmWebHtml, acrmSeguimiento, acrmSeguimientoCambiarVista, acrmMensajesCambiarVista, acrmCotNueva, ACRM_COT_ORIGENES_LEAD, acrmCotNuevaMensaje, acrmCotNuevaHtml, acrmCotNuevaCambiar, acrmCotLeadPintar, acrmCotArchivoElegir, acrmCotNuevaEnlazar, acrmCotArchivoEsPdf, acrmCotArchivoFilaHtml, acrmCotArchivoAbrir, acrmCotArchivoSubirPara, acrmCotArchivoPedir, acrmSeguimientoCargar, acrmCotMotivoHtml, acrmPerdidasKpiPintar, acrmCotPerdidaPedir, acrmBotEstadoHtml, acrmLeadDevolverHtml, acrmLeadCajonHtml, ACRM_SVG, ACRM_ICONOS, acrmIco, acrmIcoEnlace, acrmBotFaseHtml, acrmChatHtml, acrmChatMensajes, acrmLeadWhatsappHtml, ACRM_CANAL_HITO, acrmLeadFormularioFuera, ACRM_PLANTILLA_CAJAS, acrmPlantillaOpcionesHtml, acrmPlantillasFilaHtml, acrmPlantillasRefrescar, acrmPlantillasCargar, acrmPlantillaGuardar, acrmPlantillaBorrar, acrmHitoFormHtml, acrmLeadHitosHtml, acrmLeadCotizacionHtml, acrmLeadSeguimientoHtml, acrmLeadNuevaCotizacionHtml, ACRM_FICHA_AUTO_CLAVE, ACRM_FICHA_AUTO_CAMPOS, acrmFichaAutomatica, acrmFichas, acrmFicha, acrmNegritas, acrmFichaContexto, acrmFichaPropuestaHtml, acrmFichaAgenteHtml, acrmFichaEnviar, acrmFichaAplicar, acrmFichaAplicarTodas, acrmLeadsCargar, acrmLeadTomar, acrmLeadAbrir, acrmLeadOperar, acrmMetasPintar, ACRM_AVISOS_CLAVE, ACRM_AVISOS_MARCA, ACRM_AVISOS_MS, acrmAvisosEncendidos, acrmAvisosGuardar, acrmAvisosMarca, acrmAvisosMarcar, acrmAvisosRevisar, acrmAvisosMostrar, acrmPushClaveABytes, acrmPushB64, acrmPushPosible, acrmPushSuscribir, acrmPushSuscribirAhora, acrmPushQuitar, acrmPushEscuchar, acrmAvisosInstalar, acrmAvisosCambiar, ACRM_AGENTE_MAX_ACCIONES, ACRM_AGENTE_CANALES, ACRM_AGENTE_ETAPAS, acrmAgenteFoto, acrmAgenteFecha, acrmAgenteInstante, acrmAgenteColaborador, acrmAgenteAccion, acrmAgenteInforme, acrmAgenteEtiqueta, acrmAgenteEjecutar};
+  const api = {configurar, acrmLeadNivelHtml, ACRM_LEADS_TAMANOS, ACRM_LEADS_TAMANO_CLAVE, acrmLeadsPorPaginaGuardada, acrmLeads, ACRM_LEADS_FILTROS, acrmImportadoHtml, acrmMiembroNombre, acrmCompartidoHtml, acrmContactadoPorHtml, acrmOrigenHtml, acrmFechaHora, acrmLeadAviso, acrmLeadsAviso, acrmLeadProximaHtml, acrmEtapaPuntosHtml, acrmLeadFilaHtml, ACRM_DATOS, acrmDatoHtml, acrmWebHtml, acrmSeguimiento, acrmSeguimientoCambiarVista, acrmMensajesCambiarVista, acrmCotNueva, ACRM_COT_ORIGENES_LEAD, acrmCotNuevaMensaje, acrmCotNuevaHtml, acrmCotNuevaCambiar, acrmCotLeadPintar, acrmCotArchivoElegir, acrmCotNuevaEnlazar, acrmCotArchivoEsPdf, acrmCotArchivoFilaHtml, acrmCotArchivoAbrir, acrmCotArchivoSubirPara, acrmCotArchivoPedir, acrmSeguimientoCargar, acrmCotMotivoHtml, acrmPerdidasKpiPintar, acrmCotPerdidaPedir, acrmBotEstadoHtml, acrmLeadDevolverHtml, acrmLeadCajonHtml, ACRM_SVG, ACRM_ICONOS, acrmIco, acrmIcoEnlace, acrmBotFaseHtml, acrmChatHtml, acrmChatMensajes, acrmLeadWhatsappHtml, ACRM_CANAL_HITO, acrmLeadFormularioFuera, ACRM_PLANTILLA_CAJAS, acrmPlantillaOpcionesHtml, acrmPlantillasFilaHtml, acrmPlantillasRefrescar, acrmPlantillasCargar, acrmPlantillaGuardar, acrmPlantillaBorrar, acrmHitoFormHtml, acrmLeadHitosHtml, acrmLeadCotizacionHtml, acrmLeadSeguimientoHtml, acrmLeadNuevaCotizacionHtml, ACRM_FICHA_AUTO_CLAVE, ACRM_FICHA_AUTO_CAMPOS, acrmFichaAutomatica, acrmFichas, acrmFicha, acrmNegritas, acrmFichaContexto, acrmFichaPropuestaHtml, acrmFichaAgenteHtml, acrmFichaEnviar, acrmFichaAplicar, acrmFichaAplicarTodas, acrmLeadsCargar, acrmLeadTomar, acrmLeadAbrir, acrmLeadOperar, acrmMetasPintar, ACRM_AVISOS_CLAVE, ACRM_AVISOS_MARCA, ACRM_AVISOS_MS, acrmAvisosEncendidos, acrmAvisosGuardar, acrmAvisosMarca, acrmAvisosMarcar, acrmAvisosRevisar, acrmAvisosMostrar, acrmPushClaveABytes, acrmPushB64, acrmPushPosible, acrmPushSuscribir, acrmPushSuscribirAhora, acrmPushQuitar, acrmPushEscuchar, acrmAvisosInstalar, acrmAvisosCambiar, ACRM_AGENTE_MAX_ACCIONES, ACRM_AGENTE_CANALES, ACRM_AGENTE_ETAPAS, acrmAgenteFoto, acrmAgenteFecha, acrmAgenteInstante, acrmAgenteColaborador, acrmAgenteAccion, acrmAgenteInforme, acrmAgenteEtiqueta, acrmAgenteEjecutar};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LRACRMPantalla = api;

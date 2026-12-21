@@ -97,6 +97,25 @@ assert.deepEqual(plano(pBot.ops), [
 ]);
 const sinEnvios = lector({lr_acrm_embudo: () => ({data: embudo[0]}), lr_acrm_capturas: () => ({data: []})});
 assert.equal((await api.uno(sinEnvios, embudo[0].captura)).atendidoPorBot, false, 'recibir un mensaje no acredita que el bot haya contestado');
+
+// La bandeja de WhatsApp busca el lead de cada conversación por su número: primero el que entró
+// por WhatsApp (el número va en la clave) y, si no hay, el que lo tiene escrito en su ficha.
+const porNumero = (capturas) => lector({
+  lr_acrm_embudo: () => ({data: embudo[0]}),
+  lr_acrm_capturas: (p) => {
+    if (p.ops.some(([op]) => op === 'like')) return {data: capturas.like};
+    if (p.ops.some(([op, col]) => op === 'eq' && col === 'telefono')) return {data: capturas.telefono};
+    return {data: []};
+  }
+});
+pedidos.length = 0;
+assert.equal((await api.porWhatsapp(porNumero({like: [{clave: embudo[0].captura}], telefono: []}), '51987654321')).captura, embudo[0].captura,
+  'la conversación encuentra su lead por la clave de WhatsApp');
+assert.deepEqual(plano(pedidos[0].ops.find(([op]) => op === 'like')), ['like', 'clave', 'wa:%:51987654321'], 'cualquier número del negocio');
+assert.equal((await api.porWhatsapp(porNumero({like: [], telefono: [{clave: embudo[0].captura}]}), '987654321')).captura, embudo[0].captura,
+  'sin clave de WhatsApp, por el teléfono escrito en la ficha, completado con el 51');
+assert.equal(await api.porWhatsapp(porNumero({like: [], telefono: []}), '51987654321'), null, 'un número sin lead no inventa ficha');
+assert.equal(await api.porWhatsapp(porNumero({like: [], telefono: []}), 'abc'), null, 'sin número, nada');
 // Quién importó: solo se pregunta por los perfiles de LinkedIn de la página, y cada usuario sale una
 // vez aunque el mismo perfil esté repetido en su carga.
 assert.deepEqual(plano(op(pImportes, 'in')[0]), ['in', 'linkedin_url', ['https://www.linkedin.com/in/x']]);
