@@ -138,6 +138,12 @@ console.log('  se inyectan:', faltan.size, '| proporción:', faltan.size ? (L / 
 console.log('  el index recupera:', recupera.size);
 console.log('  SE CONGELARÍAN:', congelan.length, congelan.length ? '<- NO se puede sacar así: agrúpalos en un objeto primero' : '');
 for (const d of congelan.slice(0, 12)) console.log('    -', d);
+if (expulsadas.length) {
+  console.log('  ── a quién echaron los cortes 1 y 2, y por quién ──');
+  // En el orden en que salieron: la primera salió por algo de fuera, y las de debajo pueden haber
+  // salido por ella, en cadena. Mirar solo la última lleva a cambiar la semilla por el sitio que no es.
+  for (const [d, por] of expulsadas) console.log(`    ${d.padEnd(34)} <- ${por}`);
+}
 
 console.log('\n  ── lo que se lleva ──');
 for (const d of [...grupo].sort((a, b) => lineasDe(b) - lineasDe(a))) {

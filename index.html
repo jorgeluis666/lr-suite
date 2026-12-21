@@ -11980,6 +11980,7 @@
       const tablero = {
         tareas: [],      // antes tasks
         completadas: [], // antes completedTasks
+        version: 0,      // antes pendingStateVersion
       };
 
       const activeModuleStorageKey = "lr-suite-active-module";
@@ -12228,6 +12229,8 @@
         bajando: false,              // antes sharedPendingPullInFlight
         bajarOtraVez: false,         // antes sharedPendingPullAgain
         ultimoEstado: 0,             // antes lastSharedStateAt
+        // updated_at de la ultima version de la fila compartida que este navegador ya tiene fusionada.
+        ultimoVistoRemoto: 0,        // antes lastSeenRemoteStamp
       };
       let sharedPendingSaveTimer = null;
       // Llegó un aviso de cambio con la pestaña oculta y no se consultó nada: hay algo que mirar
@@ -12236,9 +12239,6 @@
       let pendingConnectivityListenersReady = false;
       let sharedLiveRetryDelay = 1000;
       let sharedPendingResumeListenersReady = false;
-      // updated_at de la ultima version de la fila compartida que este navegador ya tiene fusionada.
-      let lastSeenRemoteStamp = 0;
-      let pendingStateVersion = 0;
       let liveActivityMessage = "";
       let liveActivityTimer = null;
 
@@ -13627,7 +13627,7 @@
           completedTasks: tablero.completadas,
           createdAt: new Date().toISOString(),
           reason,
-          stateVersion: pendingStateVersion || Date.now(),
+          stateVersion: tablero.version || Date.now(),
           tasks: tablero.tareas,
           taskTimer,
           tombstonesById: taskTombstones()
@@ -14223,8 +14223,8 @@
       }
 
       function persistTaskStateVersion() {
-        if (!pendingStateVersion) return;
-        writeStoredValue(TASK_STATE_VERSION_STORAGE_KEY, String(pendingStateVersion));
+        if (!tablero.version) return;
+        writeStoredValue(TASK_STATE_VERSION_STORAGE_KEY, String(tablero.version));
       }
 
       function touchTaskStateVersion(options = {}) {
@@ -14232,7 +14232,7 @@
           persistTaskStateVersion();
           return;
         }
-        pendingStateVersion = Date.now();
+        tablero.version = Date.now();
         persistTaskStateVersion();
       }
 
@@ -14255,7 +14255,7 @@
           actorName: currentSuiteUserName(),
           completedTasks: tablero.completadas,
           sourceId: pendingSyncSourceId,
-          stateVersion: pendingStateVersion || 0,
+          stateVersion: tablero.version || 0,
           taskTimer,
           tombstonesById: taskTombstones(),
           tasks: tablero.tareas,
@@ -14351,8 +14351,8 @@
         if (!Array.isArray(payload.tasks) || !Array.isArray(payload.completedTasks)) return;
         const incomingVersion = Number(payload.stateVersion ?? payload.updatedAt ?? 0);
         mergeTaskTombstones(payload.tombstonesById, payload.taskTimer?.tombstonesById);
-        const isNewer = !pendingStateVersion || incomingVersion >= pendingStateVersion;
-        pendingStateVersion = Math.max(pendingStateVersion, incomingVersion || 0);
+        const isNewer = !tablero.version || incomingVersion >= tablero.version;
+        tablero.version = Math.max(tablero.version, incomingVersion || 0);
         persistTaskStateVersion();
         tablero.tareas = mergePendingTaskLists(tablero.tareas, payload.tasks);
         rememberTaskFieldSignatures();
@@ -14366,7 +14366,7 @@
         ensureTaskIds();
         const normalizedStartDates = ensureTaskStartDates();
         if (normalizedStartDates) {
-          pendingStateVersion = Date.now();
+          tablero.version = Date.now();
           saveTaskState();
           return;
         }
@@ -14741,7 +14741,7 @@
           // columna; quien entre después verá a los demás con el siguiente latido.
           presence: {},
           source_id: pendingSyncSourceId,
-          state_version: pendingStateVersion || 0,
+          state_version: tablero.version || 0,
           task_timer: overrides.taskTimer || taskTimer,
           tasks: tablero.tareas,
           updated_at: new Date().toISOString()
@@ -14754,7 +14754,7 @@
         const previousTasksSignature = JSON.stringify([tablero.tareas, tablero.completadas]);
         const incomingVersion = Number(row.state_version ?? (row.updated_at ? new Date(row.updated_at).getTime() : 0));
         mergeTaskTombstones(row.task_timer?.tombstonesById);
-        const isNewer = !pendingStateVersion || incomingVersion >= pendingStateVersion;
+        const isNewer = !tablero.version || incomingVersion >= tablero.version;
         // Mientras esta bandera esté en true no se sube nada a Supabase ni se marcan las ediciones
         // locales. Sin el finally, cualquier error aquí dentro —el navegador lleno era el caso
         // real— la dejaba trabada: la pestaña seguía diciendo «BBDD verificada» y lo que el usuario
@@ -14776,7 +14776,7 @@
           }
           ensureTaskIds();
           normalizedStartDates = ensureTaskStartDates();
-          pendingStateVersion = normalizedStartDates ? Date.now() : Math.max(pendingStateVersion, incomingVersion || 0);
+          tablero.version = normalizedStartDates ? Date.now() : Math.max(tablero.version, incomingVersion || 0);
           persistTaskStateVersion();
           writeStoredJson(TASKS_STORAGE_KEY, tablero.tareas);
           writeStoredJson(COMPLETED_STORAGE_KEY, tablero.completadas);
@@ -14806,7 +14806,7 @@
         if (!Array.isArray(payload.tasks) || !Array.isArray(payload.completedTasks)) return;
         const incomingVersion = Number(payload.stateVersion ?? payload.updatedAt ?? 0);
         mergeTaskTombstones(payload.tombstonesById, payload.taskTimer?.tombstonesById);
-        const isNewer = !pendingStateVersion || incomingVersion >= pendingStateVersion;
+        const isNewer = !tablero.version || incomingVersion >= tablero.version;
         sincro.ultimoEstado = Math.max(sincro.ultimoEstado, incomingVersion || Number(payload.updatedAt || 0));
         const previousTasksSignature = JSON.stringify([tablero.tareas, tablero.completadas]);
         const previousTimerUiSignature = taskTimerUiSignature();
@@ -14831,7 +14831,7 @@
           }
           ensureTaskIds();
           normalizedStartDates = ensureTaskStartDates();
-          pendingStateVersion = normalizedStartDates ? Date.now() : Math.max(pendingStateVersion, sincro.ultimoEstado);
+          tablero.version = normalizedStartDates ? Date.now() : Math.max(tablero.version, sincro.ultimoEstado);
           persistTaskStateVersion();
           writeStoredJson(TASKS_STORAGE_KEY, tablero.tareas);
           writeStoredJson(COMPLETED_STORAGE_KEY, tablero.completadas);
@@ -15056,7 +15056,7 @@
           // fila que falló quedaba dada por vista y no se reintentaba hasta el siguiente cambio
           // ajeno.
           if (applySharedPendingRow({ ...data, source_id: "shared-pull" }) !== false) {
-            lastSeenRemoteStamp = sharedRowStamp(data);
+            sincro.ultimoVistoRemoto = sharedRowStamp(data);
           }
         } finally {
           sincro.bajando = false;
@@ -15161,7 +15161,7 @@
         }
         sincro.ultimaComprobacion = Date.now();
         updateSharedPendingHealth({ readOk: true, lastReadAt: Date.now() });
-        if (stamp && stamp !== lastSeenRemoteStamp) await pullSharedPendingState();
+        if (stamp && stamp !== sincro.ultimoVistoRemoto) await pullSharedPendingState();
       }
 
       // Aviso liviano "hay cambios en la BBDD" despues de cada guardado. El evento "state" lleva el
@@ -15173,7 +15173,7 @@
           event: "changed",
           payload: {
             sourceId: pendingSyncSourceId,
-            stateVersion: pendingStateVersion || 0
+            stateVersion: tablero.version || 0
           },
           type: "broadcast"
         });
@@ -15212,7 +15212,7 @@
         const { stamp: remoteStamp, error: stampError } = await readSharedPendingStamp();
         let data = null;
         let readError = stampError || null;
-        if (!readError && (!remoteStamp || remoteStamp !== lastSeenRemoteStamp)) {
+        if (!readError && (!remoteStamp || remoteStamp !== sincro.ultimoVistoRemoto)) {
           const result = await sincro.cliente
             .from(SHARED_PENDING_TABLE)
             .select("tasks,completed_tasks,task_timer")
@@ -15265,7 +15265,7 @@
         }
         sincro.error = "";
         sincro.estado = "shared";
-        lastSeenRemoteStamp = sharedRowStamp(payload);
+        sincro.ultimoVistoRemoto = sharedRowStamp(payload);
         publishSharedChangedPing();
         updateSharedPendingHealth({
           lastWriteAt: Date.now(),
@@ -15371,7 +15371,7 @@
           sincro.copiaIntentada = true;
           const recovered = await recoverSharedPendingBackups();
           if (recovered) {
-            pendingStateVersion = Date.now();
+            tablero.version = Date.now();
             saveTaskState({ reason: "recuperacion-automatica" });
             renderTasksIfActive();
             return;
@@ -15572,7 +15572,7 @@
         try {
           if (data) {
             if (applySharedPendingRow({ ...data, source_id: "shared-load" }) !== false) {
-              lastSeenRemoteStamp = sharedRowStamp(data);
+              sincro.ultimoVistoRemoto = sharedRowStamp(data);
             }
           } else {
             await saveSharedPendingState();
@@ -16589,7 +16589,7 @@
         const savedTasks = readStoredJson(TASKS_STORAGE_KEY, null);
         const savedCompleted = readStoredJson(COMPLETED_STORAGE_KEY, null);
         const savedTimer = readStoredJson(TIMER_STORAGE_KEY, null);
-        pendingStateVersion =
+        tablero.version =
           Number(readStoredJson(TASK_STATE_VERSION_STORAGE_KEY, 0) || 0) || 0;
 
         if (Array.isArray(savedTasks)) tablero.tareas = savedTasks;
@@ -16601,7 +16601,7 @@
 
         ensureTaskIds();
         const normalizedStartDates = ensureTaskStartDates();
-        if (normalizedStartDates) pendingStateVersion = Date.now();
+        if (normalizedStartDates) tablero.version = Date.now();
         recoverLocalPendingBackups();
         migrateCompletedFromTasks();
         // Lo cargado de este navegador es el punto de partida: no cuenta como edicion nueva.
