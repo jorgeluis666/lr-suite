@@ -9,7 +9,22 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+// La pantalla se fue a src/modules/analisis-palabras-clave/pantalla.js en la vigesimotercera tanda, y
+// el objeto con ella. Las ocho pruebas de abajo siguen escritas contra la sangría del index (seis
+// espacios), así que el módulo se pega RE-SANGRADO de dos a seis y ninguna cambia de idea.
+//
+// Del módulo se recorta el ANDAMIAJE —los muñones y configurar()—, y no por limpieza: entre los
+// muñones hay un «let keywordsModule = () => {}», que re-sangrado casa igual que un «let keywords…»
+// de nivel superior del index. La prueba de «ninguno volvió a declararse suelto» lo contaría como
+// estado suelto otra vez, y fallaría por un falso positivo. Un muñón de inyección no es estado.
+const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const modulo = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'modules', 'analisis-palabras-clave', 'pantalla.js'), 'utf8');
+const iConf = modulo.indexOf('function configurar(deps) {');
+assert.ok(iConf > 0, 'el módulo ya no tiene configurar(): revisa este recorte');
+const iCuerpo = modulo.indexOf('\n  }\n', iConf);
+assert.ok(iCuerpo > 0, 'no encuentro el cierre de configurar(): revisa este recorte');
+const html = indexHtml + modulo.slice(iCuerpo).replace(/^ {2}/gm, ' '.repeat(6));
 
 test('panelKeywords existe con sus seis campos', () => {
   const m = html.match(/^ {6}const panelKeywords = \{\r?\n([^]*?)^ {6}\};/m);

@@ -10,7 +10,10 @@ const html = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8')
   // Y el panel de pérdidas y ganancias salió a su módulo. Las funciones que esta prueba extrae por
   // nombre siguen siendo las mismas; solo cambió el archivo donde viven.
   + fs.readFileSync(
-    path.join(__dirname, '../../src/modules/estado-perdidas-ganancias/financial-panel.js'), 'utf8');
+    path.join(__dirname, '../../src/modules/estado-perdidas-ganancias/financial-panel.js'), 'utf8')
+  // Y la pantalla de palabras clave salió en la vigesimotercera: refreshKeywordsFromDrive vive ahí.
+  + fs.readFileSync(
+    path.join(__dirname, '../../src/modules/analisis-palabras-clave/pantalla.js'), 'utf8');
 const names = ['buildFinancialModel', 'parseSheetCsv', 'sheetTable', 'sheetDate', 'sheetNumber', 'sheetMonthNumber', 'financialSourceStatus', 'financialMonthlyModel', 'financialSelectedPeriod', 'financialPeriod', 'groupSalesByService',
   'financialIndicatorBuckets', 'financialIndicatorRows', 'commercialTemplateSegments', 'commercialRows',
   'dayKeyFrom', 'dayCount', 'parseDayKey', 'localDayKey', 'localMonthKey', 'sumarDias', 'monthLabelFor',
@@ -235,7 +238,11 @@ test('campaign-only month remains selectable without sales, quotes or account sp
   assert.equal(m.googleConversions['2026-11'].value,12);
 });
 test('financial refresh targets the agency even when another keyword brand is selected', async () => {
-  const source=html.match(/      async function refreshKeywordsFromDrive\([^]*?^      }/m)[0];
+  // La sangría se captura y se exige igual en el cierre, como arriba: seis espacios dentro del
+  // index y dos dentro del módulo, que es donde vive esta función desde la vigesimotercera.
+  const match=html.match(/^( *)async function refreshKeywordsFromDrive\([^]*?^\1}/m);
+  assert.ok(match, 'no se encontró refreshKeywordsFromDrive');
+  const source=match[0];
   const seen=[];
   const context=vm.createContext({keywordReport:()=>null,keywordsMarcaEstado:id=>({id}),keywordsMarcaAgencia:()=>({id:'lima-retail'}),keywordsMarcaActiva:()=>({id:'another-client'}),keywordsBrandState:id=>{seen.push(id);return {load:{syncing:false}};}});
   vm.runInContext(source,context);
