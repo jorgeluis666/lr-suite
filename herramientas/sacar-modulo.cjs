@@ -101,11 +101,30 @@ for (let i = 1; i < piezas.length; i += 1) {
 const cuerpos = piezas.map((p) => ({n: p.n, texto: src.slice(p.a, p.b)}));
 
 // 3. Borrar de abajo arriba.
+//
+// Y con el hueco: una declaración que se va suele dejar la línea en blanco de encima Y la de debajo,
+// así que cada extracción deja un vacío de dos o más donde había código. Nadie lo vio en veintiséis
+// tandas y el index llegó a acumular 90 rachas de tres o más líneas en blanco —781 líneas, una racha
+// de 40 seguidas—. No rompe nada; hace el archivo más difícil de leer, que es justo lo que estas
+// extracciones vienen a arreglar. Tras borrar cada pieza se dejan como mucho dos líneas en blanco
+// seguidas, que es lo que separa dos funciones en este archivo.
 let out = src;
 for (const p of [...piezas].reverse()) {
   let b = p.b;
   while (b < out.length && out[b] !== '\n') b += 1;
-  out = out.slice(0, p.a) + out.slice(b + 1);
+  const antes = out.slice(0, p.a);
+  const despues = out.slice(b + 1);
+  // Cuántas líneas en blanco quedan pegadas a cada lado del hueco.
+  const vaciasAntes = /(?:[^\S\r\n]*\r?\n)*$/.exec(antes)[0];
+  const vaciasDespues = /^(?:[^\S\r\n]*\r?\n)*/.exec(despues)[0];
+  const nl = antes.includes('\r\n') || despues.includes('\r\n') ? '\r\n' : '\n';
+  const cuantas = (s) => (s.match(/\r?\n/g) || []).length;
+  if (cuantas(vaciasAntes) + cuantas(vaciasDespues) > 2) {
+    out = antes.slice(0, antes.length - vaciasAntes.length) + nl + nl
+      + despues.slice(vaciasDespues.length);
+  } else {
+    out = antes + despues;
+  }
 }
 
 fs.writeFileSync(path.join(raiz, 'index.html'),
