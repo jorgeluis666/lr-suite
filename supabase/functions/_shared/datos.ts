@@ -469,8 +469,15 @@ export async function anotarDelEquipoEnAcrm(
 async function leerPrimerContacto(waId: string): Promise<string | null> {
   const tel = waId.replace(/\D/g, "");
   if (!tel) return null;
-  const destino = await db().from("lr_acrm_tanda_destinos").select("captura").eq("telefono", tel)
-    .eq("estado", "enviado").order("enviado_en", { ascending: false }).limit(1).maybeSingle();
+  // El número de WhatsApp es el de toda la agencia: solo cuenta lo que salió de la tanda del primer
+  // contacto del demo (la de la configuración) y hace poco. A quien le escribimos por otra campaña,
+  // o hace meses, se le atiende como a cualquiera.
+  const config = await db().from("lr_acrm_primer_contacto_config").select("tanda").maybeSingle();
+  if (config.error || !config.data?.tanda) return null;
+  const desde = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
+  const destino = await db().from("lr_acrm_tanda_destinos").select("captura").eq("tanda", config.data.tanda)
+    .eq("telefono", tel).eq("estado", "enviado").gte("enviado_en", desde)
+    .order("enviado_en", { ascending: false }).limit(1).maybeSingle();
   if (destino.error || !destino.data?.captura) return null;
   const mensaje = await db().from("lr_acrm_mensajes").select("texto").eq("captura", destino.data.captura)
     .eq("direccion", "enviado").eq("origen", "agente").order("enviado_en", { ascending: true }).limit(1).maybeSingle();

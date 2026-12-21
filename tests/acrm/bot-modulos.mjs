@@ -184,13 +184,14 @@ console.log('PASS el bot por módulos: con los cuatro el prompt sigue entero, ap
   const tablas = {
     lr_acrm_capturas: {anuncio_id: null, consulta: 'demo'},
     lr_acrm_embudo: {etapa: 'contactado'},
+    lr_acrm_primer_contacto_config: {tanda: 'tanda-pk'},
     lr_acrm_tanda_destinos: {captura: 'web:abc'},
     lr_acrm_mensajes: {texto: 'Hola Max, te escribe el asistente de Agencia Lima Retail.'},
   };
   const consultas = [];
   const guardada = globalThis.__db.from; // db() guarda el cliente: se cambia su from, no el objeto
   globalThis.__db.from = (t) => {
-    const c = {select: () => c, eq: (k, v) => { consultas.push([t, k, v]); return c; }, order: () => c, limit: () => c,
+    const c = {select: () => c, eq: (k, v) => { consultas.push([t, k, v]); return c; }, order: () => c, limit: () => c, gte: () => c,
       maybeSingle: async () => ({data: tablas[t] ?? null, error: null})};
     return c;
   };
@@ -198,6 +199,8 @@ console.log('PASS el bot por módulos: con los cuatro el prompt sigue entero, ap
   assert.equal(lead.primerContacto, tablas.lr_acrm_mensajes.texto, 'el lead lleva el texto de la plantilla');
   assert.ok(consultas.some(([t, k, v]) => t === 'lr_acrm_tanda_destinos' && k === 'telefono' && v === '51941421992'),
     'busca el destino por el teléfono');
+  assert.ok(consultas.some(([t, k, v]) => t === 'lr_acrm_tanda_destinos' && k === 'tanda' && v === 'tanda-pk'),
+    'solo cuenta la tanda del primer contacto del demo');
   assert.ok(consultas.some(([t, k, v]) => t === 'lr_acrm_mensajes' && k === 'captura' && v === 'web:abc'),
     'lee el hilo de la ficha del destino, no de la ficha de WhatsApp');
   tablas.lr_acrm_tanda_destinos = null;
