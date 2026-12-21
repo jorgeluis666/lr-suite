@@ -165,3 +165,42 @@ assert.deepEqual(await D.leerReglasModulos(cliente), sinReglas(),
   'si la tabla no existe o la lectura falla, el bot sigue sin reglas de módulo: no se cae');
 
 console.log('PASS el bot por módulos: con los cuatro el prompt sigue entero, apagar uno quita solo su texto, las reglas entran solo en su módulo y la seguridad no depende de ninguno.');
+
+// ── Primer contacto: quien responde a nuestra plantilla no llega sin contexto ──
+{
+  const plantilla = 'Hola Max, te escribe el asistente de Agencia Lima Retail. Vimos que te registraste.';
+  const conPlantilla = A.promptSistema(ctx({lead: {anuncio: null, consulta: 'demo', etapa: 'contactado', primerContacto: plantilla}}));
+  assert.ok(conPlantilla.includes('# Esta persona responde a un mensaje nuestro'), 'si escribimos primero, el prompt lo dice');
+  assert.ok(conPlantilla.includes(plantilla), 'el prompt lleva el texto que recibió');
+  assert.ok(conPlantilla.includes('qué le pareció el demo'), 'el objetivo es preguntar por el demo');
+  assert.ok(!A.promptSistema(ctx()).includes('# Esta persona responde a un mensaje nuestro'), 'sin primer contacto no hay bloque');
+  const deAnuncio = A.promptSistema(ctx({lead: {anuncio: 'A1', consulta: 'precios', etapa: 'nuevo', primerContacto: plantilla}}));
+  assert.ok(deAnuncio.includes('# Este contacto llegó por un anuncio') && !deAnuncio.includes('# Esta persona responde a un mensaje nuestro'),
+    'el lead de anuncio sigue con su propio bloque');
+}
+
+// leerLead encuentra la plantilla aunque el hilo esté en otra ficha que la de WhatsApp.
+{
+  const tablas = {
+    lr_acrm_capturas: {anuncio_id: null, consulta: 'demo'},
+    lr_acrm_embudo: {etapa: 'contactado'},
+    lr_acrm_tanda_destinos: {captura: 'web:abc'},
+    lr_acrm_mensajes: {texto: 'Hola Max, te escribe el asistente de Agencia Lima Retail.'},
+  };
+  const consultas = [];
+  const guardada = globalThis.__db.from; // db() guarda el cliente: se cambia su from, no el objeto
+  globalThis.__db.from = (t) => {
+    const c = {select: () => c, eq: (k, v) => { consultas.push([t, k, v]); return c; }, order: () => c, limit: () => c,
+      maybeSingle: async () => ({data: tablas[t] ?? null, error: null})};
+    return c;
+  };
+  const lead = await D.leerLead(cliente, '51941421992');
+  assert.equal(lead.primerContacto, tablas.lr_acrm_mensajes.texto, 'el lead lleva el texto de la plantilla');
+  assert.ok(consultas.some(([t, k, v]) => t === 'lr_acrm_tanda_destinos' && k === 'telefono' && v === '51941421992'),
+    'busca el destino por el teléfono');
+  assert.ok(consultas.some(([t, k, v]) => t === 'lr_acrm_mensajes' && k === 'captura' && v === 'web:abc'),
+    'lee el hilo de la ficha del destino, no de la ficha de WhatsApp');
+  tablas.lr_acrm_tanda_destinos = null;
+  assert.equal((await D.leerLead(cliente, '51941421992')).primerContacto, null, 'sin destino enviado no hay primer contacto');
+  globalThis.__db.from = guardada;
+}

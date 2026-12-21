@@ -102,7 +102,7 @@ export type Contexto = {
   // solicitudes de verdad. Probar los estándares no puede agendar reuniones.
   prueba?: boolean;
   // Lo que el ACRM sabe de este contacto: si llegó por un anuncio, es un lead de venta.
-  lead?: { anuncio: string | null; consulta: string; etapa: string } | null;
+  lead?: { anuncio: string | null; consulta: string; etapa: string; primerContacto?: string | null } | null;
   // El bot pasó la conversación a una persona en este turno: calla y responde la frase fija.
   transferido?: boolean;
 };
@@ -111,6 +111,18 @@ export type Contexto = {
 // asistente lo atiende igual, pero con un objetivo: la reunión de diagnóstico.
 function bloqueLead(ctx: Contexto): string {
   const lead = ctx.lead;
+  // Nosotros escribimos primero (plantilla del primer contacto tras el demo). Lo que responda la
+  // persona, aunque sea un «Hola», contesta a ese mensaje: no es alguien que llega sin contexto.
+  if (lead?.primerContacto && !lead.anuncio) {
+    return `
+# Esta persona responde a un mensaje nuestro
+Le escribimos nosotros primero, después de que probara el tablero de demostración. Este fue el mensaje
+que recibió: «${lead.primerContacto.slice(0, 800)}».
+Tu objetivo es retomarlo: saluda por su nombre si lo sabes, pregúntale qué le pareció el demo y ofrécele
+las dos salidas del mensaje —que le cuentes cómo armar el suyo con sus propios datos, o agendar una reunión
+corta—. Si responde solo con un saludo, no preguntes «¿en qué te puedo ayudar?»: recuérdale en una frase
+por qué le escribes y hazle esa pregunta. Cuando quiera la reunión, propón horarios. No des precios.`;
+  }
   if (!lead?.anuncio) return "";
   return `
 # Este contacto llegó por un anuncio

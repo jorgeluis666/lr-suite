@@ -461,10 +461,26 @@ export async function anotarDelEquipoEnAcrm(
 
 // Lo que el ACRM sabe del contacto, si es un lead. Sin la migración del ACRM o sin captura,
 // null: el asistente atiende como siempre.
+// Si el primer mensaje fue nuestro —la plantilla del primer contacto—, el asistente tiene que saberlo.
+// Ese texto vive en el hilo del ACRM y no en el historial de la Agenda, y sin él contesta «¿en qué te
+// puedo ayudar?» a quien acaba de recibir una pregunta nuestra. Se busca por el teléfono del destino y
+// no por la clave de WhatsApp: el hilo suele estar en la ficha que vino del formulario web, y la
+// respuesta de la persona abre otra ficha distinta (wa:…).
+async function leerPrimerContacto(waId: string): Promise<string | null> {
+  const tel = waId.replace(/\D/g, "");
+  if (!tel) return null;
+  const destino = await db().from("lr_acrm_tanda_destinos").select("captura").eq("telefono", tel)
+    .eq("estado", "enviado").order("enviado_en", { ascending: false }).limit(1).maybeSingle();
+  if (destino.error || !destino.data?.captura) return null;
+  const mensaje = await db().from("lr_acrm_mensajes").select("texto").eq("captura", destino.data.captura)
+    .eq("direccion", "enviado").eq("origen", "agente").order("enviado_en", { ascending: true }).limit(1).maybeSingle();
+  return mensaje.error ? null : (mensaje.data?.texto ?? null);
+}
+
 export async function leerLead(
   cliente: Cliente,
   waId: string,
-): Promise<{ anuncio: string | null; consulta: string; etapa: string } | null> {
+): Promise<{ anuncio: string | null; consulta: string; etapa: string; primerContacto?: string | null } | null> {
   try {
     const clave = claveAcrm(cliente, waId);
     const [captura, embudo] = await Promise.all([
@@ -472,7 +488,12 @@ export async function leerLead(
       db().from("lr_acrm_embudo").select("etapa").eq("captura", clave).maybeSingle(),
     ]);
     if (captura.error || !captura.data) return null;
-    return { anuncio: captura.data.anuncio_id ?? null, consulta: captura.data.consulta ?? "", etapa: embudo.data?.etapa ?? "nuevo" };
+    return {
+      anuncio: captura.data.anuncio_id ?? null,
+      consulta: captura.data.consulta ?? "",
+      etapa: embudo.data?.etapa ?? "nuevo",
+      primerContacto: await leerPrimerContacto(waId),
+    };
   } catch {
     return null;
   }
