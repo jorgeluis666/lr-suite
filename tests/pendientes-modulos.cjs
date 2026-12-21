@@ -126,12 +126,25 @@ const TANDAS = [
       'LEGACY_AUTH_KEYS', 'motivoSinLibreria', 'suiteNotificationsHtml',
       'wireSuiteNotificationControls', 'bootSuite'
     ]},
+  {archivo: 'sincronizacion.js', global: 'LRPendientesSincronizacion',
+    inyecta: [
+      'sincro', 'tablero', 'taskTimer', 'pendingSyncSourceId', 'alAbrirLaBaseCompartida',
+      'TASKS_STORAGE_KEY', 'COMPLETED_STORAGE_KEY', 'writeStoredJson', 'mergePendingTaskLists',
+      'mergeCompletedTaskHistory', 'rememberTaskFieldSignatures', 'updatePendingSyncStatusDom',
+      'motivoSinLibreria', 'currentPendingPresenceEntry', 'writePendingPresence',
+      'publishPresenceSync', 'applySharedPendingRow', 'applySharedLivePayload',
+      'applySharedTimerPayload', 'applyPresenceSyncPayload', 'applyAssignmentNotificationPayload',
+      'flushSharedPendingSave', 'loadSharedPendingDb', 'recoverSharedSession'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían
 // de verse desde dentro y el tablero mostraría datos congelados.
 const NO_SE_MUDA = ['tasks', 'completedTasks', 'taskTimer', 'state', 'quotes', 'suiteUsers',
-  'sharedPendingAvailable', 'sharedLiveChannel', 'sharedLiveReady', 'sharedLiveSubscribed'];
+  // Los objetos de estado del index. Antes esta lista nombraba sharedPendingAvailable,
+  // sharedLiveChannel, sharedLiveReady y sharedLiveSubscribed, que la vigesimoctava tanda metió
+  // dentro de «sincro»: desde entonces vigilaba nombres muertos, que es no vigilar nada.
+  'sincro', 'tablero'];
 
 // Lo que un módulo necesita YA CARGADO, no al llamarlo.
 //
@@ -230,14 +243,24 @@ for (const tanda of TANDAS) {
     if (!tanda.inyecta.length) return;
     const m = html.match(new RegExp(`window\\.${tanda.global}\\.configurar\\(\\{([^]*?)\\}\\);`));
     assert.ok(m, `No encuentro la llamada a configurar de ${tanda.global}`);
-    const pasa = m[1].split(",").map((x) => x.trim()).filter(Boolean).sort();
+    // Los comentarios de dentro de la llamada se quitan antes de partir por comas: si no, el
+    // comentario se pega al nombre que va debajo y la guarda dice que las dos listas no casan
+    // cuando lo que pasa es que una explica algo. Treinta y un módulos no llevaban ninguno;
+    // sincronizacion.js sí, porque siete de sus dependencias piden explicación.
+    const pasa = m[1].replace(/^[^\S\r\n]*\/\/.*$/gm, '').split(",")
+      .map((x) => x.trim()).filter(Boolean).sort();
     const dice = [...tanda.inyecta].sort();
     assert.deepStrictEqual(pasa, dice,
       `El configurar() de ${tanda.global} y la lista de esta guarda no dicen lo mismo`);
   });
 
   test(`${tanda.archivo}: no se trajo estado que la Suite reescribe`, () => {
-    const mudados = NO_SE_MUDA.filter((n) => new RegExp(`^  (?:const|let|var) ${n} = (?!\\{\\};)`, 'm').test(modulo));
+    const mudados = NO_SE_MUDA.filter((n) => {
+      if (!new RegExp(`^  (?:const|let|var) ${n} = `, 'm').test(modulo)) return false;
+      // Lo declara. Si además lo recibe, es un muñón —de cualquier forma, vacía o con sus campos a
+      // cero— y está bien. Si no lo recibe, se trajo el estado que el index reescribe.
+      return !new RegExp(`deps\\.${n}\\b`).test(modulo);
+    });
     assert.deepStrictEqual(mudados, [], `Estado mudado al módulo: ${mudados}`);
   });
 
@@ -346,3 +369,65 @@ test('ningún módulo extraído pinta donde el espacio en blanco se ve', () => {
     + 'sacar-modulo.cjs se lo mete dentro del valor. Pon el contenido en la misma línea que las '
     + 'etiquetas, como los otros treinta: ' + culpables.join(', '));
 });
+
+test('ningún módulo se quedó con el marcador de la herramienta', () => {
+  // sacar-modulo.cjs escribe «RELLENA AQUÍ» dentro del IIFE para que nadie publique un módulo sin
+  // explicar qué es ni dónde se cortó. Se quita al escribir la cabecera de verdad, pero hasta hoy
+  // nada lo vigilaba: en la vigesimonovena tanda sobrevivió a la extracción y lo pilló de rebote el
+  // comparador de piezas, no una prueba.
+  const culpables = [];
+  for (const tanda of TANDAS) {
+    const ruta = path.join(__dirname, '..', 'src', 'modules', tanda.carpeta || 'lista-pendientes',
+      tanda.archivo);
+    if (!fs.existsSync(ruta)) continue;
+    if (/RELLENA AQU/.test(fs.readFileSync(ruta, 'utf8'))) culpables.push(tanda.archivo);
+  }
+  assert.deepStrictEqual(culpables, [],
+    'Un módulo salió con el marcador de sacar-modulo.cjs dentro. Escribe la cabecera de verdad '
+    + '(qué es el módulo, qué no se trajo y por qué, qué espera encontrar ya cargado) y quita el '
+    + 'marcador: ' + culpables.join(', '));
+});
+
+for (const tanda of TANDAS) {
+  if (!tanda.inyecta.length) continue;
+  const carpeta = tanda.carpeta || 'lista-pendientes';
+  const modulo = fs.readFileSync(path.join(raiz, 'src', 'modules', carpeta, tanda.archivo), 'utf8');
+
+  test(`${tanda.archivo}: configurar() acepta todo lo que el index le pasa`, () => {
+    // El index puede pasar un nombre que configurar() no recoge, y no falla nada: el módulo se queda
+    // con el muñón —un objeto vacío, una función que no hace nada— y enseña vacío para siempre. La
+    // guarda de arriba compara la llamada con la lista de «inyecta»; esta compara la lista con lo que
+    // el módulo recoge de verdad.
+    const faltan = tanda.inyecta.filter(
+      (n) => !new RegExp(`if \\(deps\\.${n}(?: !== undefined)?\\)`).test(modulo));
+    assert.deepStrictEqual(faltan, [],
+      `${tanda.archivo} no recoge en configurar() lo que el index le pasa: ${faltan}`);
+  });
+}
+
+for (const tanda of TANDAS) {
+  const carpeta = tanda.carpeta || 'lista-pendientes';
+  const modulo = fs.readFileSync(path.join(raiz, 'src', 'modules', carpeta, tanda.archivo), 'utf8');
+
+  test(`${tanda.archivo}: no exporta ningún «let» que él mismo reasigna`, () => {
+    // Exportar un «let» reasignable es el corte 3 de cerrar-grupo.cjs visto desde dentro: el index
+    // hace «const {x} = window.LRModulo», que es una FOTO del valor de ese momento. El módulo
+    // reasigna su «let» y el index sigue mirando el valor de arranque. No falla nada: enseña viejo.
+    //
+    // Los muñones de configurar() no cuentan: se reasignan una vez al arrancar y nadie los exporta.
+    const api = modulo.match(/const api = \{([^]*?)\};/);
+    if (!api) return;
+    const exporta = new Set(api[1].split(',').map((s) => s.trim()).filter(Boolean));
+    const malos = [];
+    for (const m of modulo.matchAll(/^  let (\w+)\b/gm)) {
+      const n = m[1];
+      if (!exporta.has(n)) continue;
+      // ¿Lo reasigna el propio módulo fuera de configurar()? Una asignación a secas, no «.campo =».
+      const reasigna = new RegExp(`^(?!    if \\(deps\\.)\\s*${n} = `, 'm').test(modulo);
+      if (reasigna) malos.push(n);
+    }
+    assert.deepStrictEqual(malos, [],
+      `${tanda.archivo} exporta un «let» que reasigna: el index se queda con una foto del valor de `
+      + `arranque y no se entera de nada. Quítalo del api o guárdalo en un objeto: ${malos}`);
+  });
+}
