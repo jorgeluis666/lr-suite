@@ -18,6 +18,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+// Y las cotizaciones, que desde la vigesimoquinta tienen su propio módulo al lado.
+const cotizaciones = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules', 'prospeccion',
+  'cotizaciones.js'), 'utf8');
 const modulo = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules', 'prospeccion',
   'pantalla.js'), 'utf8');
 
@@ -58,12 +61,13 @@ test('ninguna volvió a declararse suelta', () => {
 test('las funciones y las constantes del ACRM siguen fuera del objeto', () => {
   // Comparten prefijo y no son estado: las funciones son el código, y las ACRM_* son valores de
   // arranque que no cambian. El agrupador solo mira «let», pero conviene que quede atado.
-    // acrmLeadCotizacion se quedó en el index —lee panelAcrm y repinta—; las otras dos se fueron a
-    // prospeccion/pantalla.js. Vale cualquiera de los dos sitios: lo que se ata es que sigan siendo
-    // funciones de nivel superior y no campos del objeto.
+    // acrmOrigenHtml y acrmEtapaPuntosHtml se fueron a prospeccion/pantalla.js, y acrmLeadCotizacion
+    // a prospeccion/cotizaciones.js en la vigesimoquinta: no lee panelAcrm, solo panelQuotes.lista,
+    // así que su casa es la de las cotizaciones. Vale cualquiera de los tres sitios: lo que se ata es
+    // que sigan siendo funciones de nivel superior y no campos del objeto.
   for (const f of ['acrmLeadCotizacion', 'acrmOrigenHtml', 'acrmEtapaPuntosHtml']) {
     assert.ok(new RegExp(`^ {6}(?:async )?function ${f}\\b`, 'm').test(html)
-      || new RegExp(`^ {2}(?:async )?function ${f}\\b`, 'm').test(modulo),
+      || new RegExp(`^ {2}(?:async )?function ${f}\\b`, 'm').test(modulo + cotizaciones),
       `${f} dejó de ser una función de nivel superior`);
   }
     // Se cuentan en los dos archivos: todas menos las siete ACRM_WA_*, que son de acrm-whatsapp.js,
