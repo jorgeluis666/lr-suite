@@ -15,6 +15,12 @@ const path = require('node:path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
+// El panel salió a su módulo y se llevó parte de lo que esta guarda vigila. Lo que se comprueba es lo
+// mismo; solo hay que mirar los dos archivos.
+const modulo = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules',
+  'estado-perdidas-ganancias', 'financial-panel.js'), 'utf8');
+const ambos = html + modulo;
+
 const CAMPOS = ['payload', 'nexus', 'nexusStatus', 'sources', 'loaded', 'syncing', 'error',
   'modelCache', 'notice'];
 
@@ -50,8 +56,11 @@ test('ninguna volvió a declararse suelta', () => {
 test('las funciones financial* siguen fuera del objeto', () => {
   // Comparten prefijo con las variables y no tienen nada que ver: son el código, no el estado.
   for (const f of ['financialModel', 'financialPeriod', 'financialSyncPanel', 'financialNotices']) {
-    assert.ok(new RegExp(`^ {6}(?:async )?function ${f}\\b`, 'm').test(html),
-      `${f} dejó de ser una función de nivel superior`);
+    // Seis espacios si está en el index, dos si está dentro del IIFE del módulo.
+    const enElIndex = new RegExp(`^ {6}(?:async )?function ${f}\\b`, 'm').test(html);
+    const enElModulo = new RegExp(`^  (?:async )?function ${f}\\b`, 'm').test(modulo);
+    assert.ok(enElIndex || enElModulo,
+      `${f} dejó de ser una función de nivel superior, ni en el index ni en el módulo`);
   }
 });
 
@@ -59,7 +68,9 @@ test('no se tocó LRFinancialSources, que solo se parece', () => {
   // «financialSources» es la variable y pasó a ser panelFinancial.sources. «LRFinancialSources» es
   // el módulo de src/modules, y un renombrado por texto se lo habría llevado por delante.
   // Se usa sin «window.» delante, porque una propiedad de window es una variable global.
-  const usos = (html.match(/(?<![.\w])LRFinancialSources\.\w+\(/g) || []).length;
+  // Los cuatro usos siguen estando; uno viajó al módulo con la función que lo hace. Se cuentan los dos
+  // archivos a la vez, porque lo que importa es que no se perdiera ninguno por el camino.
+  const usos = (ambos.match(/(?<![.\w])LRFinancialSources\.\w+\(/g) || []).length;
   assert.strictEqual(usos, 4,
     `LRFinancialSources se usa ${usos} veces y eran 4: el renombrado se lo llevó por delante`);
   assert.ok(/LRFinancialSources\.overlay\(platforms, year, panelFinancial\.nexus/.test(html),

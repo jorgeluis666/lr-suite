@@ -6,7 +6,11 @@ const path = require('node:path');
 const html = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8')
   // El núcleo salió del index.html a src/core/; ver MODULARIDAD.md.
   + fs.readdirSync(path.join(__dirname, '../../src/core'))
-    .map((f) => fs.readFileSync(path.join(__dirname, '../../src/core', f), 'utf8')).join('\n');
+    .map((f) => fs.readFileSync(path.join(__dirname, '../../src/core', f), 'utf8')).join('\n')
+  // Y el panel de pérdidas y ganancias salió a su módulo. Las funciones que esta prueba extrae por
+  // nombre siguen siendo las mismas; solo cambió el archivo donde viven.
+  + fs.readFileSync(
+    path.join(__dirname, '../../src/modules/estado-perdidas-ganancias/financial-panel.js'), 'utf8');
 const names = ['buildFinancialModel', 'parseSheetCsv', 'sheetTable', 'sheetDate', 'sheetNumber', 'sheetMonthNumber', 'financialSourceStatus', 'financialMonthlyModel', 'financialSelectedPeriod', 'financialPeriod', 'groupSalesByService',
   'financialIndicatorBuckets', 'financialIndicatorRows', 'commercialTemplateSegments', 'commercialRows',
   'dayKeyFrom', 'dayCount', 'parseDayKey', 'localDayKey', 'localMonthKey', 'sumarDias', 'monthLabelFor',
