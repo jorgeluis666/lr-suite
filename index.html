@@ -24484,12 +24484,14 @@
       });
       const automationLoad = { started: false, loading: false, checkedAt: 0, error: "", missing: false, outdated: false };
       const automationRerun = { busy: {}, message: "", messageAt: 0, error: "" };
-      let automationStatus = null; // respuesta de lr_suite_automation_status
-      let automationStatusAt = 0; // Date.now() al recibirla: con esto avanza el reloj de Supabase
-      let automationPollTimer = 0;
-      let automationPollStartedAt = 0;
-      let automationSelected = "";
-      let automationPrefs = readAutomationPrefs();
+      const panelAutomation = {
+        status: null, // respuesta de lr_suite_automation_status
+        statusAt: 0, // Date.now() al recibirla: con esto avanza el reloj de Supabase
+        pollTimer: 0,
+        pollStartedAt: 0,
+        selected: "",
+        prefs: readAutomationPrefs(),
+      };
 
       function readAutomationPrefs() {
         const defaults = { threshold: 48, runs: "all" };
@@ -24506,27 +24508,27 @@
 
       function saveAutomationPrefs() {
         try {
-          localStorage.setItem(AUTOMATION_PREFS_KEY, JSON.stringify(automationPrefs));
+          localStorage.setItem(AUTOMATION_PREFS_KEY, JSON.stringify(panelAutomation.prefs));
         } catch {
           // Las preferencias siguen activas durante la sesión aunque el navegador no las guarde.
         }
       }
 
       function resetAutomationState() {
-        window.clearTimeout(automationPollTimer);
-        automationPollTimer = 0;
-        automationPollStartedAt = 0;
-        automationStatus = null;
-        automationStatusAt = 0;
-        automationSelected = "";
+        window.clearTimeout(panelAutomation.pollTimer);
+        panelAutomation.pollTimer = 0;
+        panelAutomation.pollStartedAt = 0;
+        panelAutomation.status = null;
+        panelAutomation.statusAt = 0;
+        panelAutomation.selected = "";
         Object.assign(automationLoad, { started: false, checkedAt: 0, error: "", missing: false, outdated: false });
         Object.assign(automationRerun, { busy: {}, message: "", messageAt: 0, error: "" });
       }
 
       // Reloj de Supabase: la hora que devolvió el RPC más lo transcurrido desde entonces. Sin RPC, el del equipo.
       function automationNow() {
-        const serverNow = Date.parse(automationStatus?.serverNow || "");
-        return Number.isFinite(serverNow) ? serverNow + (Date.now() - automationStatusAt) : Date.now();
+        const serverNow = Date.parse(panelAutomation.status?.serverNow || "");
+        return Number.isFinite(serverNow) ? serverNow + (Date.now() - panelAutomation.statusAt) : Date.now();
       }
 
       function automationTime(value) {
@@ -24612,13 +24614,13 @@
           }
           automationLoad.missing = false;
           if (data && Array.isArray(data.components)) {
-            automationStatus = data;
-            automationStatusAt = Date.now();
+            panelAutomation.status = data;
+            panelAutomation.statusAt = Date.now();
             automationLoad.outdated = false;
             automationLoad.error = "";
           } else {
             // La versión 1 del SQL devuelve "jobs" en lugar de "components".
-            automationStatus = null;
+            panelAutomation.status = null;
             automationLoad.outdated = Boolean(data && Array.isArray(data.jobs));
             automationLoad.error = automationLoad.outdated
               ? "El SQL instalado en Supabase es la versión anterior: vuelve a ejecutar src/modules/control-automatizacion/BBDD/control-automatizacion.sql para ver el estado real del proceso."
@@ -24653,24 +24655,24 @@
       }
 
       function automationQueuedRunIds() {
-        return (automationStatus?.components || []).flatMap((component) =>
+        return (panelAutomation.status?.components || []).flatMap((component) =>
           (component.runs || []).filter((run) => run.status === "en_cola" && !run.overdue).map((run) => run.id)
         );
       }
 
       // Mientras haya una re-ejecución en cola se relee el estado cada 15 s (~6 KB por lectura).
       function scheduleAutomationPoll() {
-        window.clearTimeout(automationPollTimer);
-        automationPollTimer = 0;
+        window.clearTimeout(panelAutomation.pollTimer);
+        panelAutomation.pollTimer = 0;
         const queued = automationQueuedRunIds();
         if (!queued.length || !getSuiteAccessSession()) {
-          automationPollStartedAt = 0;
+          panelAutomation.pollStartedAt = 0;
           return;
         }
-        if (!automationPollStartedAt) automationPollStartedAt = Date.now();
-        if (Date.now() - automationPollStartedAt > AUTOMATION_POLL_LIMIT_MS) return;
-        automationPollTimer = window.setTimeout(async () => {
-          automationPollTimer = 0;
+        if (!panelAutomation.pollStartedAt) panelAutomation.pollStartedAt = Date.now();
+        if (Date.now() - panelAutomation.pollStartedAt > AUTOMATION_POLL_LIMIT_MS) return;
+        panelAutomation.pollTimer = window.setTimeout(async () => {
+          panelAutomation.pollTimer = 0;
           await loadAutomationStatus();
           announceFinishedReruns(queued);
           rerenderAutomation();
@@ -24681,7 +24683,7 @@
       // Avisa cuando termina una re-ejecución que estaba en cola. Si fue Pérdidas y Ganancias, relee su fila
       // para que ese módulo muestre los datos nuevos.
       function announceFinishedReruns(previouslyQueued) {
-        (automationStatus?.components || []).forEach((component) => {
+        (panelAutomation.status?.components || []).forEach((component) => {
           (component.runs || []).forEach((run) => {
             if (!previouslyQueued.includes(run.id) || run.status === "en_cola") return;
             if (run.status === "ok") {
@@ -24716,7 +24718,7 @@
       }
 
       async function rerunAutomation(componentId) {
-        const component = automationStatus?.components?.find((item) => item.id === componentId && item.canRun);
+        const component = panelAutomation.status?.components?.find((item) => item.id === componentId && item.canRun);
         if (!component || automationRerun.busy[component.id]) return;
         const client = ensureSharedPendingClient();
         if (!client || !getSuiteAccessSession()) {
@@ -24802,13 +24804,13 @@
       }
 
       function automationComponents() {
-        return Array.isArray(automationStatus?.components)
-          ? automationStatus.components
+        return Array.isArray(panelAutomation.status?.components)
+          ? panelAutomation.status.components
           : AUTOMATION_DEFAULT_COMPONENTS.map((component) => ({ ...component, fallback: true }));
       }
 
       function automationView(component) {
-        const cron = component.cronJob ? automationStatus?.cron?.[component.cronJob] || null : null;
+        const cron = component.cronJob ? panelAutomation.status?.cron?.[component.cronJob] || null : null;
         const runs = [
           ...(Array.isArray(cron?.runs) ? cron.runs : []).map((run) => automationCronRun(run, component.cronJob)),
           ...(Array.isArray(component.runs) ? component.runs : []).map(automationLoggedRun)
@@ -24822,7 +24824,7 @@
             .map((file) => `${file.name}: ${file.status === "anterior" ? "no se pudo leer, se conserva la copia anterior" : "no se pudo leer"}`)
         ];
         const warnings = [];
-        if (component.status === "activo" && component.cronJob && automationStatus) {
+        if (component.status === "activo" && component.cronJob && panelAutomation.status) {
           if (cron?.error) warnings.push(`No se pudo leer pg_cron: ${cron.error}`);
           else if (!cron || cron.missing) warnings.push(`No existe el job «${component.cronJob}» en pg_cron: no se ejecuta solo.`);
           else if (cron.active === false) warnings.push(`El job «${component.cronJob}» está desactivado en pg_cron.`);
@@ -24832,7 +24834,7 @@
         if (lastStatus === "ok" && dataWarnings.length) lastStatus = "avisos";
         const lastOk = runs.find((run) => run.status === "ok" || run.status === "avisos") || null;
         const ageHours = Number.isFinite(component.ageHours)
-          ? component.ageHours + (Date.now() - automationStatusAt) / 3600000
+          ? component.ageHours + (Date.now() - panelAutomation.statusAt) / 3600000
           : lastOk
             ? automationHoursSince(lastOk.finishedAt || lastOk.startedAt)
             : null;
@@ -24842,7 +24844,7 @@
         else if (component.fallback) health = automationLoad.loading || !automationLoad.started ? "cargando" : "sin-datos";
         else if (warnings.length || lastStatus === "error" || lastStatus === "vencida") health = "error";
         else {
-          health = automationFreshness(ageHours, component.cadence, automationPrefs.threshold);
+          health = automationFreshness(ageHours, component.cadence, panelAutomation.prefs.threshold);
           if (health === "verde" && dataWarnings.length) health = "ambar";
         }
         return { ...component, cron, runs, lastRun, lastStatus, lastOk, data, dataWarnings, warnings, ageHours, health };
@@ -24886,7 +24888,7 @@
 
       function automationToolbar() {
         const busy = automationLoad.loading;
-        const checkedAt = automationTime(automationStatus?.serverNow) || automationLoad.checkedAt;
+        const checkedAt = automationTime(panelAutomation.status?.serverNow) || automationLoad.checkedAt;
         const text = busy
           ? "Revisando el proceso…"
           : automationRerun.message && Date.now() - automationRerun.messageAt < AUTOMATION_MESSAGE_MS
@@ -24894,7 +24896,7 @@
             : checkedAt
               ? `Revisado a las ${automationClockText(checkedAt)} · hora de Lima`
               : "";
-        const threshold = String(automationPrefs.threshold);
+        const threshold = String(panelAutomation.prefs.threshold);
         return `
           <div class="automation-toolbar">
             <button class="btn primary" type="button" data-automation-refresh ${busy ? "disabled" : ""}>
@@ -24951,7 +24953,7 @@
       }
 
       function automationMetrics(views) {
-        const loading = !automationStatus && (automationLoad.loading || !automationLoad.started);
+        const loading = !panelAutomation.status && (automationLoad.loading || !automationLoad.started);
         const stages = AUTOMATION_STAGES.map((stage) => ({
           stage,
           health: automationStageHealth(views.filter((view) => view.stage === stage.id))
@@ -24967,7 +24969,7 @@
         );
         const modules = views.filter((view) => view.stage === "modulo" && view.status === "activo" && view.ageHours !== null);
         const oldest = [...modules].sort((left, right) => right.ageHours - left.ageHours)[0];
-        const ready = Boolean(automationStatus);
+        const ready = Boolean(panelAutomation.status);
         return `
           <div class="metrics">
             ${metric(
@@ -25079,7 +25081,7 @@
             <span class="automation-sub">${escapeHtml(
               runnable.length
                 ? `«Ejecutar ahora» en ${runnable.length} ${runnable.length === 1 ? "carga" : "cargas"}`
-                : automationStatus
+                : panelAutomation.status
                   ? "Ninguna carga lo tiene todavía"
                   : "Disponible al instalar el SQL"
             )}</span>
@@ -25237,7 +25239,7 @@
 
       function automationExecutionsPanel(views) {
         const all = automationExecutions(views);
-        const onlyErrors = automationPrefs.runs === "errors";
+        const onlyErrors = panelAutomation.prefs.runs === "errors";
         const items = (onlyErrors ? all.filter(({ run }) => run.status === "error" || run.status === "vencida") : all).slice(0, 20);
         const stageTitle = (view) => AUTOMATION_STAGES.find((stage) => stage.id === view.stage)?.title || "";
         const body = items
@@ -25279,7 +25281,7 @@
                     </table>
                   </div>`
                 : `<p class="empty">${
-                    automationStatus ? (onlyErrors ? "Sin errores en las corridas recientes." : "Todavía no hay corridas registradas.") : "Se verán al instalar el SQL."
+                    panelAutomation.status ? (onlyErrors ? "Sin errores en las corridas recientes." : "Todavía no hay corridas registradas.") : "Se verán al instalar el SQL."
                   }</p>`
             }
           </div>
@@ -25356,7 +25358,7 @@
                       <tbody>${body}</tbody>
                     </table>
                   </div>`
-                : `<p class="empty">${automationStatus ? "Sin cargas manuales en el historial reciente." : "Se verán al instalar el SQL."}</p>`
+                : `<p class="empty">${panelAutomation.status ? "Sin cargas manuales en el historial reciente." : "Se verán al instalar el SQL."}</p>`
             }
           </div>
         `;
@@ -25382,13 +25384,13 @@
       function automationSectionHtml() {
         ensureAutomationLoaded();
         const views = automationComponents().map(automationView);
-        if (!views.some((view) => view.id === automationSelected)) automationSelected = automationDefaultSelection(views);
-        const selected = views.find((view) => view.id === automationSelected) || null;
+        if (!views.some((view) => view.id === panelAutomation.selected)) panelAutomation.selected = automationDefaultSelection(views);
+        const selected = views.find((view) => view.id === panelAutomation.selected) || null;
         return `
           <div class="automation-module">
             ${automationNotices(views)}
             ${automationMetrics(views)}
-            ${automationFlow(views, automationSelected)}
+            ${automationFlow(views, panelAutomation.selected)}
             ${automationDetailPanel(selected)}
             ${automationExecutionsPanel(views)}
             ${automationManualPanel(views)}
@@ -25407,7 +25409,7 @@
         document.querySelectorAll("[data-automation-pref]").forEach((select) => {
           select.addEventListener("change", () => {
             const key = select.dataset.automationPref;
-            automationPrefs[key] = key === "threshold" ? Number(select.value) : select.value;
+            panelAutomation.prefs[key] = key === "threshold" ? Number(select.value) : select.value;
             saveAutomationPrefs();
             redraw();
           });
@@ -25415,7 +25417,7 @@
         document.querySelectorAll("[data-automation-select]").forEach((button) => {
           button.addEventListener("click", () => {
             if (!button.dataset.automationSelect) return;
-            automationSelected = button.dataset.automationSelect;
+            panelAutomation.selected = button.dataset.automationSelect;
             redraw();
             const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
             document.getElementById("automation-detail")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
