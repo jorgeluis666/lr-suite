@@ -72,7 +72,19 @@ for (const st of sf.statements) {
   let lineaA = src.slice(0, a).split('\n').length;
   while (lineaA > 1 && /^\s*\/\//.test(src.split('\n')[lineaA - 2])) lineaA -= 1;
   a = src.split('\n').slice(0, lineaA - 1).join('\n').length + (lineaA > 1 ? 1 : 0);
-  piezas.push({n: nombre, a, b: st.end});
+  // El final del nodo de TypeScript NO incluye el comentario de cola, pero el borrado del paso 3 sí
+  // llega hasta el final de la línea. El comentario se iba del index y no llegaba al módulo: una
+  // pérdida silenciosa, y solo en las declaraciones de UNA línea —dentro de una función el comentario
+  // viaja con el cuerpo—. Se comió el «// id -> { model, meta, dataset, load }» de keywordsBrands en
+  // la vigesimotercera tanda, y lo cazó el comparador de cuerpos, no una prueba.
+  //
+  // Sin «$»: src conserva los «\r» porque lineas viene de split('\n'), y «$» no casa detrás de un
+  // «\r». Es el mismo tropiezo de CRLF de siempre; esta es la cuarta vez que muerde en este repo.
+  let b = st.end;
+  let finLinea = b;
+  while (finLinea < src.length && src[finLinea] !== '\n') finLinea += 1;
+  if (/^[^\S\r\n]*\/\//.test(src.slice(b, finLinea))) b = finLinea;
+  piezas.push({n: nombre, a, b});
 }
 
 const faltan = [...GRUPO].filter((n) => !piezas.some((p) => p.n === n));
