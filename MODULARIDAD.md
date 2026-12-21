@@ -1358,3 +1358,50 @@ pasó; hoy ha pagado otra vez.
 
 De paso, su analizador no quitaba comentarios al leer una desestructuración, y como la del ACRM lleva
 dos explicando ese mismo caso, cada trozo entre comas entraba como si fuera un nombre.
+
+### Keywords, en un objeto: el izado con dos patas, y dos trampas de herramienta
+
+Los seis `let keywords*` pasan a `panelKeywords`. 54 usos reescritos, 153 apariciones → 93, cero
+declaraciones sueltas, cero comentarios perdidos.
+
+Con el grupo cerrado: **52 declaraciones y 687 líneas por 8 inyecciones, proporción 86.** Es la mejor
+de todas las tandas, muy por encima del 63 del ACRM.
+
+**El izado, esta vez con dos patas.** El objeto va en el hueco de la primera declaración y ahí llama a
+`readKeywordsPrefs()`. Vale por dos razones, y hay que mantener las dos:
+
+1. `readKeywordsPrefs` es **`function` declarada**, así que se iza: da igual que esté 85 líneas más
+   abajo. Es el caso de automation.
+2. su cuerpo lee `KEYWORDS_PREFS_KEY`, que es un **`const` y no se iza**. Está por encima del objeto,
+   así que al llamarla ya existe.
+
+La segunda es nueva: hasta ahora bastaba mirar si la función se izaba. **No basta: hay que mirar
+también qué lee su cuerpo.** Si esa constante bajara, revienta al cargar igual que si la función
+dejara de izarse. La guarda ata las dos por separado, y las dos mordidas pasan.
+
+Y hay un `const keywordsBrands` **en medio del grupo**, como en clientes. Aquí no estorbó porque
+ningún valor inicial lo nombra, así que no hizo falta `--en`.
+
+#### Dos trampas, las dos cazadas al probar y no por la herramienta
+
+**Los dos prefijos.** `cerrar-grupo.cjs` pide el prefijo **con** `^`; `agrupar-estado.cjs` lo pide
+**sin** él y lo pone sola. Pasarle `^keywords` **no dio error**: el `^^keywords[A-Z]` casa igual, un
+segundo ancla no estorba. Pero el campo salía con una letra de menos:
+
+```
+keywordsModel -> panelKeywords.odel     (en vez de .model)
+keywordsStatus -> panelKeywords.tatus   (en vez de .status)
+```
+
+En los 54 sitios de golpe, y sin una queja. **Lo cazó `--probar`**, que es justo para esto. Ahora la
+herramienta acepta las dos formas, que es mejor que recordar cuál quiere cada una.
+
+**Los puntos del spread, otra vez.** La guarda comprueba que ningún valor inicial nombre el `const` de
+en medio, con un lookbehind que descarta el punto para no confundir `x.y` con el nombre suelto.
+`...keywordsBrands` lleva un punto justo delante, así que **pasaba**. Es el mismo tropiezo de la tanda
+de clientes, pero allí dio un falso positivo y aquí un **falso negativo**, que es peor: la mordida
+pasaba y la guarda callaba. Se quitan los `...` antes de mirar.
+
+Comprobado que las guardas hermanas no lo tienen: `estado-clientes.cjs` lo usa para reasignaciones —un
+spread nunca va seguido de `=`— y `estado-financial.cjs` para contar usos con punto detrás, donde
+quedarse corto hace fallar la cuenta en vez de callar.
