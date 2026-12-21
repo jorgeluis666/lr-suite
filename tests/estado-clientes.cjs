@@ -18,6 +18,12 @@ const path = require('node:path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
+// La pantalla salió a su módulo y se llevó clientesAbiertas. Lo que se comprueba es lo mismo; solo hay
+// que mirar los dos archivos. Una guarda que solo mira un archivo caduca en cuanto ese archivo se parte.
+const modulo = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules',
+  'clientes', 'pantalla.js'), 'utf8');
+const ambos = html + modulo;
+
 const CAMPOS = ['driveLinks', 'ingresos', 'archivadas', 'archivadasError', 'carpetas',
   'carpetasCargado', 'carpetasSync', 'carpetasError', 'vista'];
 
@@ -74,8 +80,12 @@ test('las funciones clientes* siguen fuera del objeto', () => {
   // Comparten prefijo con las variables y no tienen nada que ver: son el código, no el estado.
   const o = objeto();
   for (const f of ['clientesModule', 'clientesDriveUrl', 'clientesRepoUrl']) {
-    assert.ok(new RegExp(`^ {6}(?:async )?(?:function|const) ${f}\\b`, 'm').test(html),
-      `${f} dejó de ser una declaración de nivel superior`);
+    // clientesModule se quedó en el index —es el marco— y las otras dos se fueron con la pantalla.
+    // Seis espacios si está en el index, dos si está dentro del IIFE del módulo.
+    const enElIndex = new RegExp(`^ {6}(?:async )?(?:function|const) ${f}\\b`, 'm').test(html);
+    const enElModulo = new RegExp(`^  (?:async )?(?:function|const) ${f}\\b`, 'm').test(modulo);
+    assert.ok(enElIndex || enElModulo,
+      `${f} dejó de ser una declaración de nivel superior, ni en el index ni en el módulo`);
     assert.ok(!new RegExp(`^\\s*${f.replace(/^clientes/, '').replace(/^./, (c) => c.toLowerCase())}:`, 'm')
       .test(o), `${f} acabó dentro de panelClientes, y es código, no estado`);
   }
@@ -88,10 +98,21 @@ test('las vecinas que solo se parecen siguen intactas', () => {
   // Ese spread es justo lo que engaña a un «busca y reemplaza» hecho con prisa.
   assert.strictEqual((html.match(/clienteIngresoSeleccionado/g) || []).length, 4,
     'clienteIngresoSeleccionado (singular) cambió de cuenta: el renombrado se la llevó');
-  assert.strictEqual((html.match(/clientesAbiertas/g) || []).length, 6,
-    'clientesAbiertas cambió de cuenta, y no es del grupo');
+  // clientesAbiertas viajó al módulo con la pantalla y el index la recupera por desestructuración. Que
+  // eso sea seguro depende de una cosa: es un Set que se MUTA, nunca se reasigna. La foto copia la
+  // referencia, así que un .add() de un lado se ve del otro; un «clientesAbiertas = new Set()» la
+  // rompería en silencio. Se cuenta en los dos archivos y se ata que nadie la reasigne.
+  assert.ok(/^  const clientesAbiertas = new Set\(/m.test(modulo),
+    'clientesAbiertas dejó de declararse en el módulo, o dejó de ser const');
+  const reasignan = (html + modulo).split('\n')
+    .filter((l) => /(?<![.\w])clientesAbiertas\s*=[^=]/.test(l))
+    .filter((l) => !/^\s*(?:\/\/|const |let |var )/.test(l));
+  assert.deepStrictEqual(reasignan, [],
+    'Alguien reasigna clientesAbiertas entero: la copia del index se queda con el Set viejo');
   assert.ok(/\[\.\.\.clientesAbiertas\]/.test(html),
     'El spread de clientesAbiertas quedó tocado');
+  assert.ok(/^        clientesArbolPanelHtml, clientesProyectos, clientesAbiertas,$/m.test(html),
+    'El index dejó de recuperar clientesAbiertas del módulo');
   assert.ok(/\[\.\.\.panelClientes\.archivadas, marca\]/.test(html),
     'El spread de archivadas no se renombró, o se renombró mal');
   assert.ok(!/panelpanelClientes|panelClientesClientes/.test(html),
