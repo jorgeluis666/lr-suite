@@ -25,7 +25,7 @@ const ctx = vm.createContext({ document: dom.window.document, window: dom.window
   escapeHtml: v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
   QUOTE_SERVICES: ['Google Ads'], QUOTE_SERVICE_OTHER: 'Otro', localDayKey: () => '2026-12-12',
   ensureSharedPendingClient: () => ({}), getSuiteAccessSession: () => ({}), newQuoteDefaults: () => ({}),
-  quotes: [], acrmSeguimiento: {}, acrmLeadsPintar() {}, acrmLeadsCargar: async () => {}, avisoCotizaciones() {},
+  panelQuotes: {lista: [], investments: {}}, acrmSeguimiento: {}, acrmLeadsPintar() {}, acrmLeadsCargar: async () => {}, avisoCotizaciones() {},
   guardarCotizacion: async (q) => { guardadas.push(q); return true; } });
 dom.window.LRACRMLeads = { buscarParaCotizar: async () => [{ captura: 'li:x', nombre: 'Ana <b>', empresa: 'Acme', telefono: '51987', canal: 'linkedin' }],
   crearProspecto: async (_c, p) => ({ clave: 'ads:nuevo', ...p }), crearHito: async () => ({}) };

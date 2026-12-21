@@ -34,7 +34,7 @@ const d = dom.window.document;
 const quotes = [{id: 'a', estado: 'Enviado'}, {id: 'b', estado: 'Enviado'}, {id: 'c', estado: 'Aprobado'}, {id: 'd', estado: 'Perdido'}];
 const cargaDiferida = {quotes: false};
 const c = vm.createContext({
-  document: d, window: dom.window, acrmLeads, quotes, cargaDiferida,
+  document: d, window: dom.window, acrmLeads, panelQuotes: {lista: quotes, investments: {}}, cargaDiferida,
   quoteCerrada: (q) => ['Aprobado', 'Perdido'].includes(q.estado),
   fmtNumber: (n) => new Intl.NumberFormat('es-PE').format(n),
   leadsVisibles: () => true, acrmSeguimientoPintar: () => {}, acrmLeadsEnlazar: () => {}

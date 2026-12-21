@@ -11909,17 +11909,19 @@
         };
       }
 
-      // Las cotizaciones (clientes, contactos, telefonos y montos) no viven en este archivo, que es
-      // publico: se leen de lr_acrm_cotizaciones despues del login (src/modules/prospeccion/
-      // acrm-cotizaciones.js traduce la tabla al formato de siempre).
-      let quotes = [];
+      const panelQuotes = {
+        // Las cotizaciones (clientes, contactos, telefonos y montos) no viven en este archivo, que es
+        // publico: se leen de lr_acrm_cotizaciones despues del login (src/modules/prospeccion/
+        // acrm-cotizaciones.js traduce la tabla al formato de siempre).
+        lista: [],
+        investments: {},
+      };
 
       const QUOTE_INVESTMENT_STORAGE_KEY = "lr-suite-quote-investments-v1";
-      let quoteInvestments = {};
-      try { quoteInvestments = JSON.parse(localStorage.getItem(QUOTE_INVESTMENT_STORAGE_KEY) || "{}"); } catch { quoteInvestments = {}; }
+      try { panelQuotes.investments = JSON.parse(localStorage.getItem(QUOTE_INVESTMENT_STORAGE_KEY) || "{}"); } catch { panelQuotes.investments = {}; }
 
       function quoteInvestmentFor(monthKey) {
-        const value = quoteInvestments[monthKey] || {};
+        const value = panelQuotes.investments[monthKey] || {};
         return {
           googleAds: Math.max(0, Number(value.googleAds) || 0),
           metaAds: Math.max(0, Number(value.metaAds) || 0),
@@ -11954,12 +11956,12 @@
           return false;
         }
         const remota = data?.payload?.meses || {};
-        const fusion = fusionarInversiones(remota, quoteInvestments);
+        const fusion = fusionarInversiones(remota, panelQuotes.investments);
         // Se sube si se pidió (una edición) o si este navegador tenía meses que la base no: la primera
         // vez, lo que cada uno guardó en su navegador entra a la base en vez de perderse.
         const faltan = JSON.stringify(fusion) !== JSON.stringify(fusionarInversiones(remota));
-        quoteInvestments = fusion;
-        writeStoredJson(QUOTE_INVESTMENT_STORAGE_KEY, quoteInvestments);
+        panelQuotes.investments = fusion;
+        writeStoredJson(QUOTE_INVESTMENT_STORAGE_KEY, panelQuotes.investments);
         if (!subir && !faltan) return true;
         const { error: errorGuardar } = await client.from(PRIVATE_DATA_TABLE).upsert(
           { key: QUOTE_INVESTMENT_KEY, payload: { meses: fusion, actualizadoPor: currentSuiteUserName() }, updated_at: new Date().toISOString() },
@@ -11973,8 +11975,8 @@
       }
 
       function saveQuoteInvestment(monthKey, field, value) {
-        quoteInvestments[monthKey] = { ...quoteInvestmentFor(monthKey), [field]: Math.max(0, Number(value) || 0), editadoEn: Date.now() };
-        writeStoredJson(QUOTE_INVESTMENT_STORAGE_KEY, quoteInvestments);
+        panelQuotes.investments[monthKey] = { ...quoteInvestmentFor(monthKey), [field]: Math.max(0, Number(value) || 0), editadoEn: Date.now() };
+        writeStoredJson(QUOTE_INVESTMENT_STORAGE_KEY, panelQuotes.investments);
         sincronizarInversiones({ subir: true }).then((ok) => {
           if (!ok) avisoCotizaciones("La inversión quedó en este navegador, pero no se pudo guardar en la base.", true);
         });
@@ -13023,7 +13025,7 @@
           return { value: found ? total : null };
         };
         const quotesIn = (range, filter = () => true) =>
-          quotes.filter((quote) => filter(quote) && inRange(String(quote.fechaEnvio || "").slice(0, 10), range)).length;
+          panelQuotes.lista.filter((quote) => filter(quote) && inRange(String(quote.fechaEnvio || "").slice(0, 10), range)).length;
         // Leads Ads significa conversiones de las campañas de búsqueda de la agencia.
         // La fuente mensual nunca se reparte entre días/semanas ni se mezcla con el CRM.
         const leadsAds = buckets.map(bucket => ({
@@ -13036,7 +13038,7 @@
             if (bucket.start > localDayKey()) return {value:null};
             return {value:model.quoteRecords.filter(quote => inRange(quote.date, bucket)).length};
           }
-          const cell = bySegments(bucket, "cotizaciones", (range) => (quotes.length ? quotesIn(range) : null));
+          const cell = bySegments(bucket, "cotizaciones", (range) => (panelQuotes.lista.length ? quotesIn(range) : null));
           if (cell.value === null && grain === "mes") cell.value = model.months.find((month) => month.id === bucket.key)?.quotes ?? null;
           return cell;
         });
@@ -13443,7 +13445,7 @@
         const client = ensureSharedPendingClient();
         if (!client || !getSuiteAccessSession() || !window.LRACRMCotizaciones) return;
         try {
-          quotes = await window.LRACRMCotizaciones.cargar(client);
+          panelQuotes.lista = await window.LRACRMCotizaciones.cargar(client);
           cargaDiferida.quotes = true;
         } catch (error) {
           avisoCotizaciones(`No se pudieron leer las cotizaciones: ${error.message || error}`, true);
@@ -13499,7 +13501,7 @@
       }
 
       function exportQuotesXls() {
-        const rows = quotes
+        const rows = panelQuotes.lista
           .map((quote) => {
             const values = [
               quote.id,
@@ -13736,7 +13738,7 @@
       }
 
       function editQuoteEmail(quoteId) {
-        const quote = quotes.find((item) => item.id === quoteId);
+        const quote = panelQuotes.lista.find((item) => item.id === quoteId);
         if (!quote) return;
         const nextEmail = window.prompt("Editar mail de contacto", quote.emailContacto || "");
         if (nextEmail === null) return;
@@ -14843,7 +14845,7 @@
         adsResetViewState();
         panelClientes.ingresos = [];
         suiteAccessSession = "";
-        quotes = [];
+        panelQuotes.lista = [];
         window.LRACRMCotizaciones?.dejar();
         // Al volver a entrar hay que bajarlas de nuevo: si no, la sesión siguiente se quedaría con
         // la lista vacía creyendo que ya cargó.
@@ -15519,7 +15521,7 @@
         if (!client || !getSuiteAccessSession() || !window.LRACRMCotizaciones) return;
         // Si falla, cargarUnaVez lo vuelve a intentar la próxima vez que se abra.
         const [lista] = await Promise.all([window.LRACRMCotizaciones.cargar(client), sincronizarInversiones()]);
-        quotes = lista;
+        panelQuotes.lista = lista;
       }
 
       let clienteIngresoSeleccionado = '';
@@ -24078,7 +24080,7 @@
 
       function acrmLeadCotizacion(lead) {
         if (!lead) return null;
-        return quotes.find((quote) => quote.captura === lead.captura) || (lead.cotizacion ? quotes.find((quote) => quote.id === lead.cotizacion) : null) || null;
+        return panelQuotes.lista.find((quote) => quote.captura === lead.captura) || (lead.cotizacion ? panelQuotes.lista.find((quote) => quote.id === lead.cotizacion) : null) || null;
       }
 
 
@@ -24158,7 +24160,7 @@
             }
           }
           // Arriba de la lista de inmediato, sin esperar a la relectura; la lista la trae de la base.
-          if (!quotes.some((q) => q.id === id)) quotes.unshift(nueva);
+          if (!panelQuotes.lista.some((q) => q.id === id)) panelQuotes.lista.unshift(nueva);
           acrmCotNueva.reciente = id;
           acrmSeguimiento.filtro = "abiertas";
           acrmSeguimiento.busqueda = "";
@@ -24187,7 +24189,7 @@
         const texto = normalizeText(acrmSeguimiento.busqueda);
         const hoy = localDayKey();
         const siguiente = (q) => quoteCerrada(q) ? "" : quoteContactSchedule(q)[quoteContactsDone(q)] || "";
-        return quotes.filter((q) => {
+        return panelQuotes.lista.filter((q) => {
           if (acrmSeguimiento.filtro === "abiertas" && quoteCerrada(q)) return false;
           if (acrmSeguimiento.filtro === "cerradas" && !quoteCerrada(q)) return false;
           if (acrmSeguimiento.filtro === "perdidas" && quoteEstado(q) !== "Perdido") return false;
@@ -24201,7 +24203,7 @@
 
 
       function acrmPerdidasResumen() {
-        const perdidas = quotes.filter((q) => quoteEstado(q) === "Perdido");
+        const perdidas = panelQuotes.lista.filter((q) => quoteEstado(q) === "Perdido");
         const porMotivo = new Map();
         perdidas.forEach((q) => {
           const clave = q.motivoPerdida || "";
@@ -24240,14 +24242,14 @@
         });
         filas.querySelectorAll("[data-cot-perdida]").forEach((boton) => {
           boton.onclick = () => {
-            const q = quotes.find((item) => item.id === boton.dataset.cotPerdida);
+            const q = panelQuotes.lista.find((item) => item.id === boton.dataset.cotPerdida);
             if (q) void acrmCotPerdidaPedir(q);
           };
         });
         acrmPerdidasKpiPintar();
         filas.querySelectorAll("[data-cot-ver]").forEach((boton) => {
           boton.onclick = () => {
-            const q = quotes.find((item) => item.id === boton.dataset.cotVer);
+            const q = panelQuotes.lista.find((item) => item.id === boton.dataset.cotVer);
             if (q) void acrmCotArchivoAbrir(q);
           };
         });
@@ -24256,7 +24258,7 @@
         });
         // Las cotizaciones cerradas conservan su historial sin ofrecer nuevos contactos.
         filas.querySelectorAll("[data-quote-contact-dot]").forEach((boton) => {
-          const q = quotes.find((item) => item.id === boton.dataset.quoteContactDot);
+          const q = panelQuotes.lista.find((item) => item.id === boton.dataset.quoteContactDot);
           boton.disabled = quoteCerrada(q);
         });
       }
@@ -24267,7 +24269,7 @@
       function acrmLeadsKpisHtml() {
         const r = acrmLeads.resumen;
         const mes = localMonthKey();
-        const delMes = quotes.filter((quote) => quoteMonthKey(quote) === mes);
+        const delMes = panelQuotes.lista.filter((quote) => quoteMonthKey(quote) === mes);
         const monto = delMes.reduce((suma, quote) => suma + (Number(quote.montoCotizado) || 0), 0);
         const cifra = (valor) => (r ? fmtNumber(valor) : "—");
         const canal = (rotulo, valor) => `<span>${rotulo} <b>${cifra(valor)}</b></span>`;
@@ -24349,7 +24351,7 @@
         // ese panel. Solo cuando ya están cargadas: la hoja no se baja para enseñar una cifra.
         const seguimientoN = document.getElementById("acrmSeguimientoN");
         if (seguimientoN) {
-          const abiertas = cargaDiferida.quotes ? quotes.filter((quote) => !quoteCerrada(quote)).length : null;
+          const abiertas = cargaDiferida.quotes ? panelQuotes.lista.filter((quote) => !quoteCerrada(quote)).length : null;
           seguimientoN.hidden = abiertas === null;
           seguimientoN.textContent = abiertas === null ? "" : fmtNumber(abiertas);
           seguimientoN.title = abiertas === null ? "" : `${fmtNumber(abiertas)} cotizaciones en seguimiento`;
@@ -24375,7 +24377,7 @@
           const chat = cajon.querySelector("#acrmFichaChat");
           if (chat) chat.scrollTop = chat.scrollHeight;
         }
-        document.querySelectorAll("[data-acrm-cotizaciones-n]").forEach((n) => (n.textContent = cargaDiferida.quotes ? ` · ${quotes.length}` : ""));
+        document.querySelectorAll("[data-acrm-cotizaciones-n]").forEach((n) => (n.textContent = cargaDiferida.quotes ? ` · ${panelQuotes.lista.length}` : ""));
         acrmSeguimientoPintar();
         acrmLeadsEnlazar();
       }
@@ -24457,7 +24459,7 @@
         });
         raiz.querySelectorAll("[data-quote-service]").forEach((select) => {
           select.onchange = () => {
-            const quote = quotes.find((item) => item.id === select.dataset.quoteService);
+            const quote = panelQuotes.lista.find((item) => item.id === select.dataset.quoteService);
             if (!quote) return;
             quote.servicioEstandar = select.value;
             void guardarCotizacion(quote);
@@ -24465,7 +24467,7 @@
         });
         raiz.querySelectorAll("[data-quote-contact-dot]").forEach((boton) => {
           boton.onclick = () => {
-            const quote = quotes.find((item) => item.id === boton.dataset.quoteContactDot);
+            const quote = panelQuotes.lista.find((item) => item.id === boton.dataset.quoteContactDot);
             if (!quote) return;
             const index = Number(boton.dataset.index);
             const hechos = quoteContactsDone(quote) === index + 1 ? index : index + 1;
@@ -25216,7 +25218,7 @@
         document.getElementById("acrmSeguimientoVolver").onclick = () => acrmSeguimientoCambiarVista(false);
         document.getElementById("acrmCotArchivoFila").onchange = (event) => {
           const archivo = event.target.files[0];
-          const q = quotes.find((item) => item.id === panelAcrm.cotArchivoPara);
+          const q = panelQuotes.lista.find((item) => item.id === panelAcrm.cotArchivoPara);
           event.target.value = "";
           if (archivo && q) void acrmCotArchivoSubirPara(q, archivo);
         };
@@ -25654,9 +25656,9 @@
       // ese mismo teléfono son la misma persona. El emparejamiento vive en el módulo del ACRM, que
       // sí se puede probar; aquí solo se le pasan las cotizaciones, que son de este archivo.
       function acrmAgenteEnlaces() {
-        if (!Array.isArray(quotes) || !quotes.length) return [];
+        if (!Array.isArray(panelQuotes.lista) || !panelQuotes.lista.length) return [];
         try {
-          return window.LRACRM?.enlacesConCotizaciones?.(quotes) || [];
+          return window.LRACRM?.enlacesConCotizaciones?.(panelQuotes.lista) || [];
         } catch (error) {
           console.error("No se pudieron emparejar las cotizaciones con los leads:", error);
           return [];
