@@ -26,6 +26,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const sincronizacion = fs.readFileSync(
+  path.join(__dirname, '..', 'src/modules/lista-pendientes/sincronizacion.js'), 'utf8');
 
 // En su orden exacto. El orden importa poco para que funcione y mucho para leerlo: las ocho de la
 // primera tanda van primero y las once de la segunda detrás, así que el objeto se lee como la
@@ -134,13 +136,24 @@ test('quien guarda apunta lo último visto, y quien sondea lo mira', () => {
   // La razón de ser de «ultimoVistoRemoto»: saber qué versión de la fila compartida ya está
   // fusionada en este navegador, para no volver a bajarla. Si quien guarda deja de apuntarla, cada
   // sondeo se cree que hay algo nuevo y baja la fila entera: egress que se paga, y nada falla.
+  // Las dos se fueron al módulo en la tanda siguiente, así que se las busca allí y con dos espacios
+  // de sangría. El campo que leen sigue siendo del index: llega por configurar().
   const fn = (n) => {
-    const m = html.match(new RegExp(`^ {6}(?:async )?function ${n}\\([^]*?^ {6}\\}`, 'm'));
-    assert.ok(m, `No encuentro ${n}`);
+    const m = sincronizacion.match(new RegExp(`^ {2}(?:async )?function ${n}\\([^]*?^ {2}\\}`, 'm'));
+    assert.ok(m, `No encuentro ${n} en el módulo de sincronización`);
     return m[0];
   };
   assert.match(fn('saveSharedPendingState'), /sincro\.ultimoVistoRemoto\s*=/,
     'saveSharedPendingState ya no apunta la versión que acaba de escribir');
+  // Lo apuntan DOS funciones, no una: saveSharedPendingState tras escribir y pullSharedPendingState
+  // tras bajar la fila. Si se le olvida a la segunda, el siguiente sondeo vuelve a bajarla entera.
+  assert.match(fn('pullSharedPendingState'), /sincro\.ultimoVistoRemoto\s*=/,
+    'pullSharedPendingState ya no apunta el sello de la fila que acaba de bajar');
+  // Y lo miran dos: el sondeo corto y la comprobación remota de la carga.
   assert.match(fn('checkSharedPendingRemote'), /!==\s*sincro\.ultimoVistoRemoto/,
     'checkSharedPendingRemote ya no compara con lo último visto: bajaría la fila en cada sondeo');
+  // Y antes de escribir, quien guarda vuelve a mirarlo: si la fila cambió mientras tanto, hay que
+  // fusionar primero en vez de pisar lo que haya puesto la otra pestaña.
+  assert.match(fn('saveSharedPendingState'), /remoteStamp\s*!==\s*sincro\.ultimoVistoRemoto/,
+    'saveSharedPendingState ya no comprueba si la fila cambió mientras guardaba: pisaría lo de enfrente');
 });
