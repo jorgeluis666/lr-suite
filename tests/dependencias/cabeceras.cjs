@@ -117,7 +117,11 @@ function enLaCabecera(rel) {
   // Desde el PRINCIPIO de esa línea, no desde la palabra: cortando en la palabra, la primera
   // línea del trozo ya no empieza por «//» y el bucle de abajo sale en la primera vuelta,
   // dejando la lista vacía y acusando a todos los módulos de no escribir nada.
-  const lineas = src.slice(src.lastIndexOf('\n', i) + 1).split('\r\n');
+  // Se parte por /\r?\n/ y no por '\r\n': en disco estos archivos son CRLF, pero el CI corre en
+  // Linux y git entrega LF en el checkout, así que allí '\r\n' no parte nada, la cabecera queda
+  // como UNA sola línea y la guarda acusa a los diecinueve módulos de no escribir ninguna lista.
+  // Pasaba en local y fallaba en el CI, que es la peor forma de equivocarse.
+  const lineas = src.slice(src.lastIndexOf('\n', i) + 1).split(/\r?\n/);
   const fuera = new Set();
   let globalEntero = false;
   for (const l of lineas) {
