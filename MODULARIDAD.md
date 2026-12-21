@@ -2107,3 +2107,107 @@ espacios antes del comentario y yo escribí diez. **Tercera vez que una mordida 
 de guarda que no muerde**, y van tres causas distintas: una subcadena que casa de más, un recorte que
 muerde otra función y ahora unos espacios mal contados. Conviene mirar el fallo antes de creerse que
 la guarda está mal, porque la mordida es código nuevo sin revisar y la guarda lleva tandas pasando.
+
+### El agujero que deja agrupar por prefijo
+
+Vigesimonovena tanda, primera mitad. Dos «let» más entran en un objeto: `lastSeenRemoteStamp` a
+**`sincro.ultimoVistoRemoto`** y `pendingStateVersion` a **`tablero.version`**. La extracción de la
+sincronización pasa de **12 funciones expulsadas a 7** y de proporción **11 a 18**.
+
+No se buscaron: los destapó la extracción al negarse. Al ir a sacar el módulo, la herramienta echaba
+del grupo a doce funciones de la familia, y nueve de ellas salían por estas dos variables. Agrupar
+`shared` dejó fuera dos que eran del mismo estado **porque no se llaman `shared*`**.
+
+Ese es el fallo de método, y tiene nombre: **agrupé por prefijo, y el prefijo del nombre no es el
+asunto de la variable**. `lastSeenRemoteStamp` es el `updated_at` de la fila compartida que este
+navegador ya tiene fusionado —lo dice su propio comentario— y lo tocan cuatro funciones de la familia
+y ninguna de fuera. Era estado de la sincronización desde el primer día. Lo mismo valdría para
+cualquier variable del montón que alguien bautizara `remoteStamp` o `syncVersion`.
+
+La semilla sirve para *encontrar* candidatos, no para *decidir* el grupo. Lo que decide sigue siendo
+quién lee y quién escribe cada variable, y eso hay que mirarlo nombre a nombre.
+
+### Dos objetos, no uno
+
+Las dos variables son del mismo problema y van a objetos distintos:
+
+| variable | va a | por qué |
+|---|---|---|
+| `lastSeenRemoteStamp` | `sincro.ultimoVistoRemoto` | dice **qué he visto de fuera**: la tocan cuatro funciones de la sincronización y ninguna más |
+| `pendingStateVersion` | `tablero.version` | dice **por dónde voy yo**: de las diez que la tocan, seis son del tablero —`touchTaskStateVersion`, `loadTaskState`, `applyTaskSyncPayload`— |
+
+La distinción no es cosmética. Si la versión viviera en `sincro`, el módulo de sincronización se
+llevaría **la versión del contenido**, y el día que el tablero salga por su cuenta tendría que
+pedírsela prestada al transporte. Hay una prueba que lo vigila: `estado-tablero.cjs` comprueba que
+`version` **no** aparezca dentro de `sincro`, porque esa decisión se deshace sin querer con solo mover
+una línea de objeto.
+
+### Lo que la herramienta sabía y no decía
+
+`cerrar-grupo.cjs` guardaba desde la primera tanda, en una lista llamada `expulsadas`, **a quién
+echaban los cortes 1 y 2 y por culpa de quién**. No lo imprimía nunca. Con 39 declaraciones en la
+semilla, 27 en el grupo y 25 inyecciones, no hay forma de juzgar si el corte está bien puesto o parte
+la familia por la mitad: hace falta saber a quién echó.
+
+Ahora lo dice, y el diagnóstico salió de una lectura:
+
+    applySharedPendingRow       <- renderTasksIfActive (marco), pendingStateVersion (let vivo)
+    pullSharedPendingState      <- lastSeenRemoteStamp (let vivo)
+    publishSharedChangedPing    <- pendingStateVersion (let vivo)
+    saveSharedPendingState      <- lastSeenRemoteStamp (let vivo)
+
+Dos nombres repetidos nueve veces. Si la herramienta lo hubiera dicho en la tanda anterior, las dos
+variables habrían entrado entonces.
+
+Las siete que siguen fuera lo están **todas por el marco** —`renderTasksIfActive`,
+`renderPresenceFromSync`, `state`—, más `recoverSharedSession`, que es del marco por decisión tomada
+dos tandas atrás. Ningún «let» bloquea ya nada, y el corte quedó donde tiene que estar: lo que repinta
+la pantalla se queda, lo que habla con Supabase se va.
+
+### Dos mordidas que no cazó nadie
+
+Las guardas nuevas pillaron doce de las trece mordidas a la primera, y las dos que se escaparon eran
+**huecos de verdad**: nada comprobaba que `saveSharedPendingState` apuntara lo último visto ni que
+`touchTaskStateVersion` subiera la versión. Es lo mismo que la guarda vieja ya hacía con
+`signOutSuite` —«si deja de apagar la sincronización, cerrar sesión no la apaga»— y a los campos
+nuevos se les olvidó.
+
+Los dos fallos que esas pruebas ahora impiden no dan error por ninguna parte:
+
+- Si quien guarda deja de apuntar lo visto, **cada sondeo se cree que hay algo nuevo** y baja la fila
+  entera. Egress que se paga, y nada falla.
+- Si `touchTaskStateVersion` deja de subir la versión, el tablero de esta pestaña **parece viejo para
+  siempre** y lo que escriba se lo come la copia de enfrente, en silencio.
+
+Añadir una guarda por campo nuevo no basta: hay que añadir una por **razón de ser** del campo.
+
+### El instrumento, otra vez
+
+La primera comparación dijo que difieren siete líneas de dieciocho. Ninguna era del código:
+
+- `pendingSyncSourceId` lleva un `Math.random()` y cambia en cada carga.
+- `currentPendingBackup` pone la hora en `createdAt`.
+- Y la versión del estado la deja guardada `loadTaskState` **de la ejecución anterior en el mismo
+  origen**, que es mi propio guion contaminando la medición siguiente.
+
+Las tres normalizadas, las diecisiete líneas salieron idénticas. Es la segunda vez que el instrumento
+se mide a sí mismo —en la vigesimosexta fue la clave del `localStorage` donde guardaba los
+resultados—, y las dos veces el síntoma fue el mismo: diferencias que no se explican mirando el
+diff. **Cuando una comparación difiere en algo que el diff no toca, sospechar del instrumento antes
+que del código.**
+
+### Comprobado
+
+- **525 pruebas, 0 fallos** en los seis pasos del CI en local. Ninguna hubo que adaptarla: ninguna
+  nombraba las dos variables.
+- **13 de 13 mordidas**, con dos guardas nuevas escritas para las dos que se escaparon.
+- Las dos cuentas de la herramienta cuadran exactas: **6 = 5 usos + 1 declaración** y **24 = 23 + 1**.
+- **17 llamadas** contra `4a0fe32` y contra la rama, en el **mismo puerto**: **17 idénticas, 0
+  diferencias**, entre ellas los cuatro casos de `touchTaskStateVersion` y la carga que viaja por el
+  canal con tres versiones distintas.
+- En el navegador: consola sin errores, `sincro` con veinte campos y `tablero` con tres.
+
+Cuatro mordidas de la primera pasada dieron error en vez de resultado: el recorte del objeto acababa
+**antes** del `};`, así que al último campo le faltaba su salto de línea y una mordida contra él no
+casaba nunca. Son las cuatro primeras de la lista y las cuatro apuntaban al último campo, que era
+justo el recién llegado.
