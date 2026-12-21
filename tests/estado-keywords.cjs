@@ -22,8 +22,14 @@ const modulo = fs.readFileSync(
   path.join(__dirname, '..', 'src', 'modules', 'analisis-palabras-clave', 'pantalla.js'), 'utf8');
 const iConf = modulo.indexOf('function configurar(deps) {');
 assert.ok(iConf > 0, 'el módulo ya no tiene configurar(): revisa este recorte');
-const iCuerpo = modulo.indexOf('\n  }\n', iConf);
-assert.ok(iCuerpo > 0, 'no encuentro el cierre de configurar(): revisa este recorte');
+// Sin dar por hecho el final de línea. Buscaba el texto «\n  }\n» a pelo y eso era una trampa con
+// fecha: cuando se escribió, el módulo recién salido tenía el andamiaje en LF y los cuerpos copiados
+// en CRLF, así que casaba. Viniendo de un checkout, git lo entrega entero en CRLF en Windows —y en
+// LF en Linux—, de modo que esta prueba pasaba en el CI y reventaba en la máquina de casa, con el
+// archivo del repositorio intacto. Sexta mordida del CRLF.
+const mCuerpo = /\r?\n {2}\}\r?\n/.exec(modulo.slice(iConf));
+assert.ok(mCuerpo, 'no encuentro el cierre de configurar(): revisa este recorte');
+const iCuerpo = iConf + mCuerpo.index;
 const html = indexHtml + modulo.slice(iCuerpo).replace(/^ {2}/gm, ' '.repeat(6));
 
 test('panelKeywords existe con sus seis campos', () => {
