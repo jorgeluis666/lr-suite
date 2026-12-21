@@ -61,8 +61,10 @@ jobs:
         run: node --test tests/calendar/month-selectors.cjs
       # Va aquí y no en el primer paso porque lee los módulos con el AST de typescript, que es el
       # que acaba de instalar el paso de arriba. En tests/*.cjs se ejecutaría antes de que exista.
+      # Con comodín para que recoja también las guardas que se añadan luego, y no haya que acordarse
+      # de volver aquí: ya pasó una vez que una guarda nueva se quedó sin correr en el CI.
       - name: Las listas de dependencias siguen al día
-        run: node --test tests/dependencias/cabeceras.cjs
+        run: node --test tests/dependencias/*.cjs
       - name: Instalar lo que piden las pruebas de Cobranzas
         working-directory: tests/cobranzas
         run: npm ci

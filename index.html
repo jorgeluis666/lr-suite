@@ -13727,9 +13727,10 @@
         getSuiteAccessSession,
         SUITE_SUPERADMIN_KEYS,
       });
+      // «sincro» va por referencia, como a lista.js y sincronizacion.js: el módulo escribe
+      // sincro.cliente y aquí se ve, porque es el mismo objeto. Antes iban dos funciones puente.
       window.LRSupabase?.configurar?.({
-        leerCliente: () => sincro.cliente,
-        guardarCliente: (cliente) => { sincro.cliente = cliente; },
+        sincro,
         suiteAuthStorage,
         compactLocalPendingBackups,
       });

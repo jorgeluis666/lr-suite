@@ -2805,3 +2805,79 @@ equivocarse.
 
 Se arregló con «/\r?\n/», y a partir de ahora se comprueba antes de empujar: copiar el repo a otra
 carpeta, pasarlo entero a LF y correr allí la prueba. Son dos minutos y evita un CI rojo.
+
+## Tanda 38: dos funciones puente que sobraban desde hacía dos tandas
+
+El cliente de Supabase lo comparte toda la aplicación. Cuando `supabase.js` salió del índice, ese
+cliente era una variable suelta llamada `sharedPendingClient`, y para leerla y escribirla desde el
+módulo hacían falta dos funciones puente:
+
+```js
+window.LRSupabase.configurar({
+  leerCliente: () => sharedPendingClient,
+  guardarCliente: (cliente) => { sharedPendingClient = cliente; },
+  …
+});
+```
+
+El rodeo era necesario. Una variable suelta que el índice **reasigna** no se puede compartir: si el
+módulo se quedara una copia, seguiría viendo el valor del arranque mientras el índice ya tiene otro.
+
+### Por qué dejó de hacer falta, y nadie lo notó
+
+En la tanda siguiente esa variable pasó a ser `sincro.cliente`: un campo de un objeto que el índice
+declara con `const` y que nadie reasigna nunca. **Un campo de objeto sí se puede compartir.** Los dos
+lados miran el mismo objeto, y `sincro.cliente = creado` en el módulo se ve en el índice. Desde ese
+día los accesores no hacían nada que no hiciera la referencia, pero se quedaron.
+
+No era invisible: `lista.js` y `sincronizacion.js` reciben ese mismo `sincro` y leen `sincro.cliente`
+directamente en **quince sitios**. `supabase.js` era el único que daba el rodeo, para lo mismo.
+
+Y la cabecera del archivo llevaba dos tandas mintiendo. Decía que la variable «se queda en el
+index.html» y que «la leen veinte sitios del código de sincronización». Las dos cosas dejaron de ser
+verdad cuando la variable se convirtió en campo y el código de sincronización salió a su módulo.
+**Un comentario que explica una decisión envejece con la decisión, no con el archivo.**
+
+### La regla, que no es «los accesores son malos»
+
+| Lo que se comparte | Cómo | Por qué |
+| --- | --- | --- |
+| Variable suelta que alguien **reasigna** | Accesores | Compartirla no sirve: la copia se queda vieja |
+| Objeto que **nadie reasigna** | Por referencia | Los dos lados miran el mismo; mutar sus campos se ve |
+
+El índice tiene hoy **134 `const` de nivel superior y 24 `let`, de los que 21 se reasignan**. Esa es
+la frontera real: lo que vive en un `const` puede viajar por referencia; lo que vive en un `let`
+reasignado necesita accesor o no puede salir. Por eso `findPendingTaskById` sigue en el índice: lee
+`tasks`, que reescriben trece sitios.
+
+### La guarda, y el control que casi me engaña
+
+`tests/dependencias/accesores.cjs` lee el `<script>` del índice con el AST de typescript, busca las
+inyecciones con forma de accesor —`() => X.campo` y `(v) => { X.campo = v; }`— y falla si a `X` no le
+hace `X = …` nadie, porque entonces sobra. Con AST y no con una expresión regular porque esa forma
+aparece también dentro de comentarios y de cadenas: este mismo documento tiene varios ejemplos.
+
+Seis mordidas, seis cazadas. Pero la mordida que importaba era la séptima, la de control: un accesor
+**legítimo** no debe ser acusado, porque un falso positivo obliga a perdonar a mano algo que está
+bien, y así es como mueren las guardas. El primer control que escribí —`() => panelClientes.archivadas`—
+salió acusado, y estuve a punto de apuntarlo como fallo de la guarda. No lo era: **`panelClientes`
+también es un `const` que nadie reasigna**, así que ese accesor también sobraría. El control estaba
+mal elegido, no la guarda. Rehecho con `commercialData`, que sí se reasigna dos veces, la guarda lo
+perdona. Distingue.
+
+### El caso que queda, declarado en vez de escondido
+
+Queda un accesor de los que sobran: `leerUsuarios: () => panelSuite.users`, de `identidad.js`. Va
+aparte y no en esta tanda, porque no es el mismo cambio: ahí el accesor alimenta un adaptador
+
+```js
+const suiteUsers = { find: (f) => leerUsuarios().find(f), some: (f) => leerUsuarios().some(f) };
+```
+
+que existe para que el cuerpo salido del índice siga escribiendo `suiteUsers.find(...)` igual que
+cuando era un array. Pasarle `panelSuite` quitaría el accesor pero no el adaptador.
+
+Está en una lista `PERDONADOS` dentro de la guarda, con su razón escrita, y **la guarda falla también
+si una entrada de esa lista ya no existe**. Así, cuando alguien lo arregle, se ve obligado a borrar su
+línea en vez de dejarla mintiendo para siempre, que es exactamente lo que le pasó a la cabecera de
+`supabase.js` durante dos tandas.
