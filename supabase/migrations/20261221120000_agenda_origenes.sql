@@ -43,8 +43,9 @@ COMMENT ON TABLE public.lr_suite_agenda_origenes IS
 
 DO $politicas$
 BEGIN
-  IF to_regprocedure('public.is_lr_suite_pending_user()') IS NULL THEN
-    RAISE EXCEPTION 'Falta public.is_lr_suite_pending_user()';
+  IF to_regprocedure('public.is_lr_suite_pending_user()') IS NULL
+     OR to_regprocedure('public.lr_suite_tiene_modulo(text)') IS NULL THEN
+    RAISE EXCEPTION 'Faltan public.is_lr_suite_pending_user() o public.lr_suite_tiene_modulo(text)';
   END IF;
 
   ALTER TABLE public.lr_suite_agenda_origenes ENABLE ROW LEVEL SECURITY;
@@ -56,15 +57,20 @@ BEGIN
   DROP POLICY IF EXISTS "agenda actualiza" ON public.lr_suite_agenda_origenes;
   DROP POLICY IF EXISTS "agenda borra" ON public.lr_suite_agenda_origenes;
 
+  -- Además de la puerta de la Suite, el módulo «agenda»: quien no lo tiene no lee ni escribe estos guiones.
   CREATE POLICY "agenda lee" ON public.lr_suite_agenda_origenes
-    FOR SELECT TO authenticated USING (public.is_lr_suite_pending_user());
+    FOR SELECT TO authenticated
+    USING (public.is_lr_suite_pending_user() AND (SELECT public.lr_suite_tiene_modulo('agenda'::text)));
   CREATE POLICY "agenda inserta" ON public.lr_suite_agenda_origenes
-    FOR INSERT TO authenticated WITH CHECK (public.is_lr_suite_pending_user());
+    FOR INSERT TO authenticated
+    WITH CHECK (public.is_lr_suite_pending_user() AND (SELECT public.lr_suite_tiene_modulo('agenda'::text)));
   CREATE POLICY "agenda actualiza" ON public.lr_suite_agenda_origenes
-    FOR UPDATE TO authenticated USING (public.is_lr_suite_pending_user())
-    WITH CHECK (public.is_lr_suite_pending_user());
+    FOR UPDATE TO authenticated
+    USING (public.is_lr_suite_pending_user() AND (SELECT public.lr_suite_tiene_modulo('agenda'::text)))
+    WITH CHECK (public.is_lr_suite_pending_user() AND (SELECT public.lr_suite_tiene_modulo('agenda'::text)));
   CREATE POLICY "agenda borra" ON public.lr_suite_agenda_origenes
-    FOR DELETE TO authenticated USING (public.is_lr_suite_pending_user());
+    FOR DELETE TO authenticated
+    USING (public.is_lr_suite_pending_user() AND (SELECT public.lr_suite_tiene_modulo('agenda'::text)));
 END
 $politicas$;
 
