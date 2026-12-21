@@ -2081,8 +2081,6 @@
         content: "";
       }
 
-      
-
       /* Mismo margen interno que los demás paneles (18 px); la tabla va de borde a borde. */
       .financial-indicators .chart-head {
         flex-wrap: wrap;
@@ -7668,8 +7666,6 @@
         font-weight: 600;
       }
 
-
-
       /* Encabezado compacto de Agenda, sin tarjetas de estado y KPI separadas. */
       .agenda-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px}
       .agenda-header .clients-bar-head{margin-right:0;flex:none}
@@ -12088,13 +12084,6 @@
         };
       }
 
-
-
-
-
-
-
-
       // Los toques y lo facturado ya no se guardan en este navegador: vienen de la tabla, y una copia
       // local vieja los pisaría con lo de otro día.
 
@@ -12649,8 +12638,6 @@
         `;
       }
 
-
-
       function financialHeader(model) {
         return header(
           "Estado de Pérdidas y Ganancias",
@@ -12660,22 +12647,12 @@
         );
       }
 
-
-
-
-
-
-
       function financialSelectedPeriod(model) {
         if (state.financialMonth === "ytd") return "ytd";
         if (new RegExp(`^${model.year}-(0[1-9]|1[0-2])$`).test(state.financialMonth)) return state.financialMonth;
         const current = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Lima", year: "numeric", month: "2-digit" }).format(new Date());
         return current.startsWith(`${model.year}-`) ? current : model.months.at(-1)?.id || `${model.year}-01`;
       }
-
-
-
-
 
       function financialMonthView(model, period) {
         const { buckets, series } = financialDailySeries(model, period);
@@ -12690,8 +12667,6 @@
           <details class="financial-chart-data"><summary>Ver valores diarios</summary><div class="financial-daily-scroll" tabindex="0" role="region" aria-label="Valores del gráfico diario"><table class="financial-daily-table"><thead><tr><th scope="col">Día</th><th scope="col">${selected.label}${selected.money ? " ≈" : ""}</th></tr></thead><tbody>${buckets.map((bucket, index) => `<tr><th scope="row">${escapeHtml(bucket.title)}</th><td>${selected.cells[index].value === null ? "—" : selected.money ? `≈ ${fmtMoneyCents(selected.cells[index].value)}` : financialCount(selected.cells[index].value)}</td></tr>`).join("")}</tbody></table></div></details>
         </section>`;
       }
-
-
 
       function financialModule() {
         ensureFinancialLoaded();
@@ -12789,8 +12764,6 @@
       // Filas: inversión, leads, cotizaciones enviadas y ventas; columnas: semanas o meses.
       // Leads Ads: conversiones mensuales del modelo Google Search de la agencia.
       // Cotizaciones y ventas: tabla madre. Inversión: la misma del estado de resultados.
-
-
 
       // ── Plantilla de leads y cotizaciones ─────────────────────────────────────
       // Una fila por semana (lunes a domingo) recortada al mes, para que la suma por mes sea exacta.
@@ -13148,7 +13121,6 @@
         metric, compactMoney, financialIndicatorRows,
       });
 
-
       function financialIndicators(model, periodId) {
         const grain = state.financialGrain || (periodId === "ytd" ? "mes" : "semanas");
         const buckets = financialIndicatorBuckets(model, periodId, grain);
@@ -13219,62 +13191,12 @@
         `;
       }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
       // Pérdidas y Ganancias toma de estos informes la inversión mensual en Google Ads: también se repinta.
       function rerenderKeywords() {
         if (!hasSuiteAccess()) return;
         if (state.active === "keywords") keywordsModule();
         else if (state.active === "financial") financialModule();
       }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
       function keywordsModule() {
         const marca = keywordsMarcaActiva();
@@ -13338,40 +13260,11 @@
         wireKeywordsModule();
       }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
       // Cada edición del listado (servicio, estado, gastos, desglose, mail) se guarda sola, como una
       // fila de lr_acrm_cotizaciones, por la misma RPC que usan los botones del ACRM. Antes se subía
       // el bloque de las 22 y la última pestaña en guardar decidía por todas.
       // El ACRM es una sola página: la tabla maestra de leads con la ficha de cada uno.
       const leadsVisibles = () => state.active === "prospeccion";
-
-
-
-
-
-
-
-
 
       function spreadsheetRowsFromText(text) {
         const parsedHtml = new DOMParser().parseFromString(text, "text/html");
@@ -13394,11 +13287,6 @@
           .normalize("NFD")
           .replace(/[\u0300-\u036f]/g, "");
       }
-
-
-
-
-
 
       // Lo que usa la cola del ACRM (y su agente): abrir la ficha de un lead, en su cotización o en
       // el formulario para cotizarlo. La cotización ya no tiene pantalla propia: vive en la ficha.
@@ -13484,9 +13372,6 @@
         return changed;
       }
 
-
-
-
       function pruneTaskTombstones() {
         const tombstones = taskTombstones();
         const entries = Object.entries(tombstones)
@@ -13510,10 +13395,6 @@
         return retained;
       }
 
-
-
-
-
       // ── Marca de edicion por pendiente ──────────────────────────────────────
       // Antes la fusion decidia con la version global del tablero (Date.now() del ultimo cambio de cada
       // navegador): si Diego habia tocado cualquier cosa despues, o su reloj iba adelantado, el cambio de
@@ -13533,7 +13414,6 @@
         lastTaskStamp = Math.max(Date.now(), lastTaskStamp + 1, Number(previousStamp || 0) + 1);
         return lastTaskStamp;
       }
-
 
       // Campos propios del pendiente: se excluyen las subtareas (tienen su propia marca) y la marca.
       function taskFieldSignature(task) {
@@ -13867,15 +13747,6 @@
           publishSharedTimerState,
         });
 
-
-
-
-
-
-
-
-
-
       // Fecha corta en la hora de Lima para marcas de tiempo (timestamptz): fmtDate espera
       // "AAAA-MM-DD", y una marca de la noche se vería con la fecha del día siguiente.
       const fechaLimaFormato = new Intl.DateTimeFormat("es-PE", {
@@ -13890,12 +13761,6 @@
         const fecha = new Date(valor);
         return Number.isNaN(fecha.getTime()) ? "" : fechaLimaFormato.format(fecha);
       }
-
-
-
-
-
-
 
       function activeDailySecondsForUser(name, dayKey = localDayKey()) {
         return activeTimerEntries().reduce((sum, [id, entry]) => {
@@ -13935,7 +13800,6 @@
         );
       }
 
-
       // ── El control: cuánto cierra cada persona ─────────────────────────────────────────────
       // Dos cuentas por persona, no una: los pendientes que cierra y las tareas internas que
       // marca. Son trabajos distintos —cerrar un pendiente es terminar un encargo, marcar una
@@ -13956,9 +13820,6 @@
         return tablero.tareas.find((task, index) => taskId(task, index) === id) || null;
       }
 
-
-
-
       function localTaskIdForTimer(id, entry) {
         if (taskByTimerId(id)) return id;
         const fingerprint = taskTimerFingerprintFromEntry(entry);
@@ -13966,14 +13827,6 @@
         const index = tablero.tareas.findIndex((task) => taskTimerFingerprint(task) === fingerprint);
         return index >= 0 ? taskId(tablero.tareas[index], index) : id;
       }
-
-
-
-
-
-
-
-
 
       function canCurrentUserControlTask(id) {
         return !isTaskLockedByOtherUser(id);
@@ -14174,7 +14027,6 @@
         if (options.shared !== false) queueSharedPendingSave();
       }
 
-
       function taskSyncPayload() {
         pruneTaskTombstones();
         return {
@@ -14189,11 +14041,6 @@
         };
       }
 
-
-
-
-
-
       function tasksRenderSignature() {
         return JSON.stringify([
           tablero.tareas,
@@ -14207,7 +14054,6 @@
           state.completedHistoryView
         ]);
       }
-
 
       // Queda un redibujo a medias esperando a que la persona suelte el campo.
       let tasksRerenderPending = false;
@@ -14346,12 +14192,10 @@
         }
       }
 
-
       const ensureFinancialLoaded = () =>
         cargarUnaVez("financial", loadPrivateFinancial, () => {
           if (state.active === "financial") render();
         });
-
 
       let clienteIngresoSeleccionado = '';
 
@@ -14380,7 +14224,6 @@
         // proceso por el que le llegan los datos) y «Alertas de Gasto» (presupuesto asignado vs. gastado).
         vista: "clientes",
       };
-
 
       async function loadClientesPrivados() {
         const client = ensureSharedPendingClient();
@@ -14483,7 +14326,6 @@
         PRIVATE_DATA_TABLE, getSuiteAccessSession, rerenderKeywords, keywordsModule,
       });
 
-
       async function loadClientesCarpetas() {
         const client = ensureSharedPendingClient();
         if (!client || !getSuiteAccessSession()) return;
@@ -14526,7 +14368,6 @@
         if (state.active === "clientes") clientesModule();
       }
 
-
       // Pérdidas y Ganancias: hoja, informes Nexus y configuración privada en una lectura autenticada.
       async function loadPrivateFinancial() {
         const client = ensureSharedPendingClient();
@@ -14550,7 +14391,6 @@
         }
         if (state.active === "financial") render();
       }
-
 
       // Supabase descarga la hoja (RPC sync_lr_suite_financial) y devuelve la fila guardada. A la vez se
       // releen de Drive los informes de Google Ads, de donde sale la inversión mensual en esa plataforma.
@@ -15250,16 +15090,12 @@
         agenteAvisar("tasks", nextNotice.id, textoAvisoAsignacion(nextNotice));
       }
 
-
-
       function notifyTaskAssignment(task, id, assignedTo) {
         if (!assignedTo || isSameSuitePerson(assignedTo, currentSuiteUserName())) return;
         const notice = createAssignmentNotice(task, id, assignedTo);
         publishAssignmentNotification(notice);
         showLiveActivity(`Asignaste "${notice.taskTitle}" a ${assignedTo}.`);
       }
-
-
 
       // La campana avisa de una sola cosa: cómo va el gasto. Dos familias, las dos piden una
       // decisión el mismo día: el pacing de cada marca —si se va a pasar, si va justo o si va a
@@ -15276,12 +15112,6 @@
       // Por debajo de esto la subida es ruido: cuentas chicas donde un día raro mueve el promedio.
       const GASTO_NOTIF_SALTO_MINIMO = 5;
       const GASTO_NOTIF_ORDEN = { late: 0, warn: 1, "": 2 };
-
-
-
-
-
-
 
       // Ruedita del panel: los correos que reciben las alertas de gasto por correo (8:30 a. m.), las
       // mismas que dice esta campana. La lista vive en la tabla lr_suite_notificaciones de Supabase y
@@ -15409,7 +15239,6 @@
           <p class="notif-foot">Lo pueden cambiar las cuentas de la Suite.${changed}</p>
         `;
       }
-
 
       // Los mismos filtros del tablero (responsable, estado, prioridad, mes y pestaña), para que
       // la campana cuente lo mismo que se está viendo en el módulo.
@@ -15944,11 +15773,6 @@
         setupPendingConnectivityMonitor();
       }
 
-
-
-
-
-
       function finishTaskTimerDurationEdit(element, cancel = false) {
         if (element.dataset.timerEditing !== "true") return;
         const id = element.dataset.timerValue;
@@ -15973,8 +15797,6 @@
         }
         tasksModule();
       }
-
-
 
       function updateTaskTimerDom() {
         document.querySelectorAll("[data-timer-value]").forEach((element) => {
@@ -16008,9 +15830,6 @@
         // La tira de tiempo del agente se mueve al mismo ritmo que los cronómetros del tablero.
         if (agenteUI.abierto) agenteTiempoDom();
       }
-
-
-
 
       function toggleTaskTimer(id) {
         const existingEntry = activeTimerEntry(id);
@@ -16048,7 +15867,6 @@
         }
         updateTaskTimerDom();
       }
-
 
       function beginInlineTaskEdit(element) {
         const { task, index } = tareaDelCampo(element);
@@ -16118,7 +15936,6 @@
         element.replaceWith(select);
         select.focus();
       }
-
 
       // Una lista vacia no tiene donde poner la tarea. En vez de dejar la pestaña muerta, se
       // estrena con un pendiente que se llama como ella y la tarea entra ahi. Devuelve la clave
@@ -16208,7 +16025,6 @@
         button.replaceWith(select);
         select.focus();
       }
-
 
       function finishInlineSubtaskEdit(element) {
         if (element.contentEditable !== "true") return;
@@ -16301,7 +16117,6 @@
         select.focus();
       }
 
-
       function updatePendingTaskOwner(index, owner) {
         const task = tablero.tareas[index];
         if (!task || !owner || !canCurrentUserControlTask(taskId(task, index))) {
@@ -16363,7 +16178,6 @@
         tasksModule();
       }
 
-
       function finishRouteHeadingEdit(element) {
         if (element.contentEditable !== "true") return;
         const key = element.dataset.routeHeadingKey;
@@ -16380,7 +16194,6 @@
         }
         tasksModule();
       }
-
 
       function finishRouteResponsibleEdit(element) {
         if (element.contentEditable !== "true") return;
@@ -16429,7 +16242,6 @@
           if (state.notificationsOpen) updateSuiteNotificationsDom();
         }).catch((error) => console.warn("No se pudo actualizar el historial:", error));
       }
-
 
       // Devuelve si de verdad cerró: false cuando no hay tal pendiente, cuando ya se está cerrando
       // —dos clics seguidos en la papelera— o cuando algo falló por el camino.
@@ -16997,9 +16809,6 @@
         }
       }
 
-
-
-
       // Al ordenar a mano, el resto del tablero se queda donde el usuario lo esta
       // viendo. Sin esto, sacar un pendiente de una ruta podia dejarla con uno solo,
       // disolverla y arrastrar a su compañero a otro grupo.
@@ -17320,17 +17129,6 @@
         document.addEventListener("pointercancel", cancel);
       }
 
-
-
-
-
-
-
-
-
-
-
-
       // Controles con vida propia dentro de la fila: un pointerdown sobre ellos no
       // arranca el arrastre, para no robarle el clic al check, a las flechas, al
       // calendario ni al doble clic que edita el titulo o el responsable.
@@ -17466,8 +17264,6 @@
       // del hito y se suelta sobre otro de la MISMA lista. La fila de la tarea no se entera,
       // porque su arrastre ignora todo lo que haya dentro de `.task-subtask-checklist`.
       const CHECKLIST_DRAG_IGNORE_SELECTOR = 'button, input, select, textarea, label, a, [contenteditable="true"]';
-
-
 
       function beginChecklistPointerDrag(row, startEvent) {
         if (startEvent.button !== undefined && startEvent.button !== 0) return;
@@ -17921,12 +17717,6 @@
         return { task: null, index: -1, id: "" };
       }
 
-
-
-
-
-
-
       // ── Tarea interna compartida con otro tablero ──────────────────────────
       // El problema que resuelve: una tarea de un proyecto que hay que hacer hoy se volvia a
       // escribir a mano en el tablero del dia, y a partir de ahi eran dos tareas distintas que
@@ -17945,9 +17735,6 @@
       // Esta constante son solo las vistas fijas; las listas se leen vivas de pendingLists(),
       // que es lo que hace que una lista recien creada salga en el selector sin recargar.
       const SUBTASK_SYNC_BOARD_VIEWS = ["dia"];
-
-
-
 
       // La otra mitad de la pareja. Se busca por `syncId` en todo el tablero: asi sigue
       // funcionando aunque el pendiente cambie de nombre, de vista o de posicion.
@@ -18062,30 +17849,6 @@
         pendingBoardViewLabel, TASK_UPDATED_AT_INDEX, taskEditStamp, ofrecerDeshacer,
         restoreDeletedSubtask,
       });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
       // La pregunta de las de parar, para lo que NO se puede deshacer: lo que se va y no vuelve, o
       // lo que se lleva por delante el trabajo de otra persona. Todo lo demás no pregunta: se hace
@@ -18225,7 +17988,6 @@
         return cerrar;
       }
 
-
       function restoreDeletedSubtask(parentTaskId, subtask, index) {
         const { task } = findPendingTaskById(parentTaskId);
         if (!task) return;
@@ -18271,7 +18033,6 @@
         }
       }
 
-
       function getStoredCriticalRouteResponsibles() {
         try {
           const parsed = JSON.parse(localStorage.getItem(CRITICAL_ROUTE_RESPONSIBLES_STORAGE_KEY) || "{}");
@@ -18311,7 +18072,6 @@
         }
       }
 
-
       // Hubo un color de ruta guardado por el usuario, pero nunca llegó a guardarse: la clave no
       // se escribía en ningún sitio y la lectura corría antes de que existiera su constante, así
       // que siempre devolvía []. Quedan los colores por defecto, que es lo que se veía.
@@ -18327,7 +18087,6 @@
         saveTaskState({ reason: "color-tarea" });
         tasksModule();
       }
-
 
       const criticalRouteDefinitions = [
         {
@@ -18347,8 +18106,6 @@
           keywords: ["contacto", "lead", "leads", "presentacion", "servicio", "medicion", "excambiare", "grilla"]
         }
       ];
-
-
 
       function suggestedCriticalRoutes(visibleTasks) {
         const usedTasks = new Set();
@@ -18398,16 +18155,13 @@
         return map;
       }
 
-
       function criticalRouteHeading(route, routeIndex) {
         return criticalRouteHeadingOverrides[criticalRouteHeadingKey(routeIndex)] || defaultCriticalRouteHeading(route, routeIndex);
       }
 
-
       function responsibleSummaryForTasks(key, groupTasks) {
         return criticalRouteResponsibleOverrides[key] || defaultResponsibleSummaryForTasks(groupTasks);
       }
-
 
       // El alta de un pendiente, sin formulario de por medio: la usan el formulario del tablero y
       // el agente IA, para que un pendiente creado desde el chat nazca igual que uno escrito a
@@ -18461,40 +18215,6 @@
           </form>
         `;
       }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
       function pendingSubtasksContent(task, parentTaskId, owners, locked = false, controls = "") {
         const subtasks = pendingSubtasks(task);
@@ -18837,8 +18557,6 @@
         `
         };
       }
-
-
 
       function downloadCompletedTasksTable() {
         if (!tablero.completadas.length) {
@@ -19763,7 +19481,6 @@
           });
         });
 
-
         document.querySelectorAll("[data-force-unlock-task]").forEach((button) => {
           button.addEventListener("click", () => {
             const workerName = activeTimerWorkerName(button.dataset.forceUnlockTask);
@@ -20364,16 +20081,9 @@
         });
       }
 
-
       // ── Clientes ─────────────────────────────────────────────
       const CLIENTES_OWNER = "jorgeluis666";
       const CLIENTES_DOMINIO = "limaretail.com";
-
-
-
-
-
-
 
       // Mapa de sincronización: por cada marca, la cadena que recorre un dato desde su carpeta de
       // Drive hasta el dashboard. El color sale de lo que ya está cargado, sin pedir nada más: el
@@ -20383,16 +20093,6 @@
       const CLIENTES_MAP_STALE_HOURS = 30;
       // Tarjetas desplegadas en Conexiones: arrancan minimizadas y se recuerda cuáles abrió cada quien.
       const CLIENTES_ABIERTAS_KEY = "lr-suite-clientes-abiertas-v1";
-
-
-
-
-
-
-
-
-
-
 
       function clientesModule() {
         // Background catalog refreshes must not replace an open form.
@@ -20651,7 +20351,6 @@
         ensureGastoCargado, panelGasto,
       });
 
-
       async function loadGastoAlertas(force = false) {
         if (panelGasto.cargando) return;
         if (panelGasto.cargado && !force) return;
@@ -20680,7 +20379,6 @@
         }
       }
 
-
       // La lectura se pide al abrir la vista, igual que el Control de Automatización: quien no entra a
       // Alertas de Gasto no paga esa lectura. Y se repite si la copia de este navegador ya tiene sus
       // buenos minutos, porque los presupuestos los cargan dos personas y la pestaña puede llevar
@@ -20708,10 +20406,6 @@
         if (!state.notificationsConfig) updateSuiteNotificationsDom();
       }
 
-
-
-
-
       // Un informe atrasado no se puede presentar como el gasto de hoy. Hay dos formas de estarlo, y
       // la primera es la grave: que el último informe sea de un mes que ya cerró, con lo que todo lo
       // que diga la pantalla es del mes pasado. La segunda es que sea del mes en curso pero lleve
@@ -20721,15 +20415,6 @@
       // cambia también en scripts/correo/alertas-gasto.mjs.
       const GASTO_INFORME_HORAS = 72;
 
-
-
-
-
-
-
-
-
-
       // Una cuenta cuenta como archivada si la marca que tiene puesta (o la que se le deduce del
       // nombre) está en la lista de Clientes. Sin marca no hay forma de saberlo, y entonces no lo es:
       // más vale pedir un presupuesto de sobra que esconder una cuenta viva.
@@ -20738,26 +20423,13 @@
         return !!marca && panelClientes.archivadas.includes(marca);
       }
 
-
-
       // De peor a mejor, para que la marca que necesita una decisión hoy quede arriba.
       const GASTO_ORDEN_ESTADO = ["sobregirado", "se-pasa", "al-limite", "sin-gasto", "corto", "en-ritmo", "sin-presupuesto"];
-
 
       const GASTO_PLATAFORMAS = [
         { id: "google", label: "Google Ads", nota: "el presupuesto se asigna en la moneda de cada cuenta" },
         { id: "meta", label: "Meta Ads", nota: "el gasto llega por la conexión de Meta; el presupuesto se asigna acá" }
       ];
-
-
-
-
-
-
-
-
-
-
 
       // Pantalla propia desde que dejó de ser una pestaña de Clientes: misma barra que los demás
       // módulos, con el resumen del informe a la izquierda y el selector de mes y la subida a la
@@ -20803,16 +20475,6 @@
         wireGastoModule(gastoModule);
       }
 
-
-
-
-
-
-
-
-
-
-
       // ── Pacing de gasto por canal y día ───────────────────────────────────────
       // Desplegable debajo del pacing por marca: cada plataforma contra su línea ideal a lo largo de
       // los días del mes. La línea gris es el presupuesto repartido en partes iguales entre los días
@@ -20828,27 +20490,11 @@
       // Solo entran las cuentas con presupuesto, igual que el consumido y el desvío de gastoResumen:
       // contra una cuenta sin presupuesto no hay línea ideal que comparar.
 
-
-
-
-
-
-
-
-
-
-
-
       // El mismo desplegable en las dos tablas, la que tiene gasto y la que solo pide presupuesto.
       // La última opción abre el paso para escribir una marca que todavía no está en la lista; en
       // cuanto se guarda, aparece como una más para las demás cuentas. `data-gasto-marca-actual`
       // guarda lo que había, para poder volver atrás si se cancela.
       const GASTO_MARCA_NUEVA = "__nueva__";
-
-
-
-
-
 
       // `redraw` es cómo se vuelve a dibujar la pantalla que contiene las alertas.
       function wireGastoModule(redraw) {
@@ -21088,18 +20734,6 @@
         Object.assign(automationRerun, { busy: {}, message: "", messageAt: 0, error: "" });
       }
 
-
-
-
-
-
-
-
-
-
-
-
-
       async function loadAutomationStatus() {
         const client = ensureSharedPendingClient();
         if (!client || !getSuiteAccessSession()) {
@@ -21157,7 +20791,6 @@
         if (hasSuiteAccess() && state.active === "clientes" && panelClientes.vista === "automatizacion") clientesModule();
       }
 
-
       // Mientras haya una re-ejecución en cola se relee el estado cada 15 s (~6 KB por lectura).
       function scheduleAutomationPoll() {
         window.clearTimeout(panelAutomation.pollTimer);
@@ -21209,7 +20842,6 @@
         });
       }
 
-
       async function rerunAutomation(componentId) {
         const component = panelAutomation.status?.components?.find((item) => item.id === componentId && item.canRun);
         if (!component || automationRerun.busy[component.id]) return;
@@ -21238,35 +20870,6 @@
         rerenderAutomation();
         scheduleAutomationPoll();
       }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
       // `redraw` es cómo se vuelve a dibujar la pantalla que contiene el proceso.
       function wireAutomationModule(redraw) {
@@ -21354,12 +20957,6 @@
         if (state.active === "agenda" && panelAgenda.vista === "agenda" && !document.hidden && !panelAgenda.cargando && !panelAgenda.nuevaCita && !panelAgenda.moviendo && !document.activeElement?.matches("input, textarea, select")) void cargarAgendaResumen();
       }, 300000);
 
-
-
-
-
-
-
       function agendaRerender() {
         if (hasSuiteAccess() && state.active === "agenda") agendaModule();
       }
@@ -21382,7 +20979,6 @@
         if (!r.ok) throw new Error(salida?.error || `La función respondió ${r.status}`);
         return salida;
       }
-
 
       // Carga una librería del CDN solo cuando hace falta. El CSP de la página deja scripts de
       // cdnjs; se pide una vez y se recuerda la promesa para no bajarla dos veces.
@@ -21437,7 +21033,6 @@
 
         throw new Error("Formato no admitido. Usa .txt, .md, .csv, .docx o .pdf.");
       }
-
 
       async function cargarAgendaResumen() {
         const generacion = ++panelAgenda.generacion;
@@ -21500,41 +21095,11 @@
         agendaRerender();
       }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
       // La ventana de 24 horas de WhatsApp. Pasadas 24 horas desde el último mensaje del cliente,
       // Meta solo acepta plantillas aprobadas y nosotros enviamos texto libre: el envío falla con
       // un error suyo. Antes el botón se pulsaba igual y el fallo no se explicaba en ninguna
       // parte; ahora se avisa antes y, cerrada la ventana, no se deja pulsar.
       const AGENDA_VENTANA_MS = 24 * 60 * 60 * 1000;
-
-
-
-
 
       // ── Alta de un cliente ───────────────────────────────────────────────
       // Esta pantalla vive dentro del módulo Agenda, que ya está detrás de hasSuiteAccess(): solo
@@ -21569,8 +21134,6 @@
         agendaModule, cargarAgendaResumen, cargarAgendaChat,
         cargarAgendaConfig,
       });
-
-
 
       function agendaModule() {
         if (!panelAgenda.cargado && !panelAgenda.cargando) { agendaCalendarioConfigurar(); cargarAgendaResumen(); }
@@ -21633,9 +21196,6 @@
 
       }
 
-
-
-
       const panelAcrm = {
         leadsEspera: null,
         cotArchivoPara: "",
@@ -21659,28 +21219,6 @@
         // conversación que acaba de escribir sube sola al primer lugar sin gastar egress de más.
         waVigia: null,
       };
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
       async function acrmCotNuevaGuardar(form) {
         if (acrmCotNueva.guardando) return;
@@ -21758,12 +21296,6 @@
         }
       }
 
-
-
-
-
-
-
       function acrmSeguimientoLista() {
         const texto = normalizeText(acrmSeguimiento.busqueda);
         const hoy = localDayKey();
@@ -21780,7 +21312,6 @@
           (b.fechaEnvio || "").localeCompare(a.fechaEnvio || "") || String(a.id).localeCompare(String(b.id)));
       }
 
-
       function acrmPerdidasResumen() {
         const perdidas = panelQuotes.lista.filter((q) => quoteEstado(q) === "Perdido");
         const porMotivo = new Map();
@@ -21795,8 +21326,6 @@
           top: top ? { texto: window.LRACRMCotizaciones?.textoMotivo(top[0]) || top[0], n: top[1] } : null
         };
       }
-
-
 
       function acrmSeguimientoPintar() {
         const filas = document.getElementById("acrmSeguimientoFilas");
@@ -21865,30 +21394,9 @@
           <article class="metric-card"><p class="metric-label">Inversión del mes</p><p class="metric-value">${fmtMoneyCents(inv.googleAds + inv.metaAds + inv.plataformas)}</p><details class="acrm-inversion-menu"><summary>Editar inversión</summary><div class="acrm-inversion">${campo("googleAds", "Google")}${campo("metaAds", "Meta")}${campo("plataformas", "Plataformas")}</div></details></article>`;
       }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
       try {
         panelAcrm.fichaAuto = window.localStorage.getItem(ACRM_FICHA_AUTO_CLAVE) === "1";
       } catch {}
-
-
-
-
-
 
       function acrmLeadsPintar() {
         if (!leadsVisibles() || !window.LRACRMLeads) return;
@@ -21963,9 +21471,6 @@
         acrmWaFichaRepintar();
       }
 
-
-
-
       // Abrir la ficha de un lead desde fuera de la tabla (la cola del ACRM, el agente): si no está en
       // la página que se ve, se trae suelto y se pone arriba.
       async function acrmLeadAbrirDesdeFuera(captura, formulario = "") {
@@ -21990,7 +21495,6 @@
           acrmLeadsPintar();
         }
       }
-
 
       function acrmLeadsEnlazar() {
         const raiz = document.querySelector(".acrm-leads");
@@ -22521,8 +22025,6 @@
         cajon.querySelector("[data-ficha-todas]")?.addEventListener("click", () => acrmFichaAplicarTodas(lead.captura));
       }
 
-
-
       // Los emoji de la caja de respuesta. No es un selector completo a propósito: un teclado de
       // tres mil caracteres con buscador es una librería entera y aquí se escribe a clientes, no
       // se decora. Son los que de verdad se usan contestando, en el orden en que se usan.
@@ -22549,21 +22051,11 @@
       // caja de texto, y lo que se ofrece es lo que de verdad se puede enviar.
       const ACRM_WA_VENTANA = 24 * 60 * 60 * 1000;
 
-
-
-
-
-
-
       // Lo nuevo: una conversación cuyo último movimiento es posterior a la última vez que ESTE
       // navegador la abrió. Se guarda aquí y no en la base porque el «visto» es por persona y la
       // tabla no lo tiene; cuesta cero lecturas. La primera vez no hay nada visto, así que se toma
       // como línea de partida el día anterior: lo de hoy se ve como nuevo y el historial viejo no.
       const ACRM_WA_VISTOS = "lr-suite-acrm-wa-vistos";
-
-
-
-
 
       const ACRM_WA_CLASE_TEXTO = {
         imagen: "una imagen",
@@ -22573,16 +22065,6 @@
         documento: "un documento",
         otro: "un archivo"
       };
-
-
-
-
-
-
-
-
-
-
 
       // Clic en el aviso: trae la ventana al frente y deja la conversación abierta en la bandeja.
       function acrmAvisosIr(wa) {
@@ -22604,34 +22086,10 @@
         void acrmWaCargar().then(() => acrmWaAbrirChat(wa));
       }
 
-
-
-
-
-
-
-
-
-
-
       // Los avisos de la bandeja no dependen del módulo que esté en pantalla: mientras la Suite
       // esté abierta, un lead que escribe saca su aviso del sistema. Por eso arrancan con la base
       // compartida y no al abrir el ACRM.
       alAbrirBaseCompartida(() => acrmAvisosInstalar());
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
       // ── Elegir un archivo para enviar ────────────────────────────────────────
       // El tope de 4 MB es el del bucket y el de esta ida: el archivo viaja en base64 dentro del
@@ -22663,13 +22121,6 @@
         acrmLeadNivelHtml,
         acrmLeadAbrirDesdeFuera,
       });
-
-
-
-
-
-
-
 
       function acrmLeadsModule() {
         ensureQuotesLoaded();
@@ -22894,10 +22345,6 @@
       // una ayuda de trabajo, no un registro, y así no compite por el almacenamiento del
       // navegador ni viaja a Supabase.
 
-
-
-
-
       // El perfil del módulo abierto, o nada si ese módulo no tiene agente.
       function agentePerfil() {
         return AGENTE_PERFILES[state.active] || null;
@@ -22906,15 +22353,10 @@
       // El estado del agente que está a la vista. Se reapunta al cambiar de módulo.
       let agente = agenteEstado("tasks");
 
-
-
-
-
       function agenteMesTexto() {
         const opcion = taskMonthOptions().find(([id]) => id === state.taskMonth);
         return opcion ? opcion[2] : state.taskMonth;
       }
-
 
       function agenteResponsables() {
         return [
@@ -22923,11 +22365,6 @@
           )
         ];
       }
-
-
-
-
-
 
       // ── Lo que el agente ve del tablero ──────────────────────────────────────────────────
       // Texto plano, acotado: los pendientes del mes que está mirando la persona, los suyos
@@ -23001,13 +22438,6 @@
       // ── Las acciones ─────────────────────────────────────────────────────────────────────
       // Cada herramienta devuelve { ok, nota } o { ok:false, motivo }: la nota se le muestra a
       // la persona y el objeto entero vuelve al modelo como resultado.
-
-
-
-
-
-
-
 
       async function tasksAgenteEjecutarExtendido(nombre, entrada) {
         const texto = (campo) => String(entrada[campo] ?? "").trim();
@@ -23201,8 +22631,6 @@
         return null;
       }
 
-
-
       // ── El agente de Alertas de Gasto ────────────────────────────────────────────────────
       // Otro agente, no el mismo con otro sombrero: habla con su propia Edge Function
       // (gasto-agente), ve solo el informe del mes abierto y sus herramientas son las de este
@@ -23226,17 +22654,6 @@
         GASTO_AGENTE_MAX_CUENTAS, focusGastoMarca, createPendingTask,
       });
 
-
-
-
-
-
-
-
-
-
-
-
       // El eslabón que une los dos módulos: una cotización con teléfono y un lead de WhatsApp con
       // ese mismo teléfono son la misma persona. El emparejamiento vive en el módulo del ACRM, que
       // sí se puede probar; aquí solo se le pasan las cotizaciones, que son de este archivo.
@@ -23249,13 +22666,6 @@
           return [];
         }
       }
-
-
-
-
-
-
-
 
       // Va aquí, y no arriba con la desestructuración, porque acrmAgenteEnlaces es la última de las
       // 32 que recibe y se declara justo encima: un const no se iza.
@@ -23295,7 +22705,6 @@
           perfil.funcion
         );
       }
-
 
       async function agenteTurno() {
         agente.ocupado = true;
@@ -23388,12 +22797,6 @@
         agente.mensajes.push({ role: "user", content: mensaje });
         await agenteTurno();
       }
-
-
-
-
-
-
 
       function agentePropuestaHtml() {
         return `
@@ -23507,10 +22910,6 @@
         if (enviar) enviar.disabled = agente.ocupado;
       }
 
-
-
-
-
       // conApertura: false lo abre sin lanzar la pregunta inicial al modelo. Lo usan los avisos
       // automáticos, que abren el chat solos: cobrar una llamada a Claude cada vez que alguien
       // asigna un pendiente no tiene sentido, y además taparía el aviso con otra respuesta.
@@ -23526,31 +22925,8 @@
         if (apertura && !agente.mensajes.length && !agente.ocupado) void agenteEnviar(apertura);
       }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
       // Con el historial ya en memoria, el agente puede dar el resumen del día anterior.
       alAbrirBaseCompartida(() => agenteResumenDiarioInstalar());
-
 
       // Llevar a la persona al módulo del agente que la está esperando. No abre nada por su
       // cuenta: al dibujarse ese módulo, el aviso sin leer abre la tarjeta como siempre.
@@ -23788,10 +23164,6 @@
       // guardar una pieza repinta el módulo entero: si viviera en el <select>, el filtro se
       // perdería en cada guardado, justo cuando se está repasando un tipo pieza por pieza.
 
-
-
-
-
       async function agentesCargar(forzar = false) {
         if (panelAgentes.cargando) return;
         if (!forzar && panelAgentes.pedido === String(panelAgentes.dias)) return;
@@ -23820,7 +23192,6 @@
           if (state.active === "agentes") render();
         }
       }
-
 
       async function agentesCargarFicha(forzar = false) {
         if (!panelAgentes.abierto || panelAgentes.fichaCargando) return;
@@ -24029,9 +23400,6 @@
         if (state.active === "agentes") render();
       }
 
-
-
-
       async function agentesWaRegistroCargar(wa, forzar = false) {
         if (panelAgentes.abierto !== AGENTES_WA) return;
         const pedido = wa || "(lista)";
@@ -24127,7 +23495,6 @@
         if (state.active === "agentes") render();
       }
 
-
       // Las reglas no se guardan con agentesEscribir porque eso recarga la ficha del agente, y lo
       // que hay que volver a leer aquí son las reglas.
       async function agentesWaEscribir(marca, trabajo, hecho) {
@@ -24157,16 +23524,6 @@
           render();
         }
       }
-
-
-
-
-
-
-
-
-
-
 
       // ── La ficha de un agente ────────────────────────────────────────────
       // El marco de indicadores: con qué cifras trabaja y cuándo son una alarma. Va primero en la
@@ -24282,9 +23639,6 @@
           </div>
         `;
       }
-
-
-
 
       // Los botones de las reglas. Cada uno lee su formulario y escribe en su tabla; el aviso, el
       // botón ocupado y la relectura los pone agentesWaEscribir.
@@ -24813,21 +24167,6 @@
         }
       }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
       // ── Herramientas y permisos ──────────────────────────────────────────
       // Lo que cada agente puede hacer además de escribir, tal como está declarado en su código.
       // El de Pendientes se lee en vivo de su catálogo, que el navegador ya carga. Los demás viven
@@ -24899,12 +24238,6 @@
         agendaBadgeVeredicto,
         AGENTES_HERRAMIENTAS,
       });
-
-
-
-
-
-
 
       function agentesFichaHtml() {
         if (panelAgentes.fichaError) {
