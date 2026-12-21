@@ -6,18 +6,35 @@
   // —Pendientes, Agentes IA, ACRM y Alertas de gasto—, y por eso esta aqui y no dentro de ninguno
   // de ellos. Ver MODULARIDAD.md.
   //
-  // El estado NO se viene aqui: suiteUsers lo reescriben siete sitios durante el arranque y el
-  // alta de usuarios, y la sesion cambia al entrar y al salir. La aplicacion sigue siendo su duena
-  // y este modulo la consulta, asi que ninguna de sus ~75 lecturas cambio de forma.
+  // El estado NO se viene aqui: la lista de usuarios la reescriben SIETE sitios durante el arranque
+  // y el alta —cuatro en el index.html y tres en acceso/sesion.js—, y la sesion cambia al entrar y
+  // al salir. La aplicacion sigue siendo su duena y este modulo la consulta, asi que ninguna de sus
+  // ~75 lecturas cambio de forma.
   //
-  // getSuiteAccessSession tampoco se movio: son tres lineas que solo devuelven esa variable, y
-  // vienen inyectadas con su mismo nombre para que el cuerpo de arriba las llame como siempre.
-  let leerUsuarios = () => [];
+  // LA LISTA LLEGA DENTRO DE «panelSuite», POR REFERENCIA, Y NO POR UN ACCESOR
+  // Antes el index inyectaba «leerUsuarios: () => panelSuite.users», una funcion puente para leer
+  // algo que vive en otro sitio. Hacia falta cuando la lista era una variable suelta que el index
+  // reasignaba, porque entonces compartirla no sirve: la copia de aca se quedaria con el valor de
+  // arranque. Pero «panelSuite» es un objeto que declara acceso/sesion.js con «const» y que no
+  // reasigna nadie: los tres lados miran el mismo, y los siete sitios que hacen
+  // «panelSuite.users = …» cambian el CAMPO, no el objeto, asi que aqui se ven. Ver MODULARIDAD.md.
+  //
+  // De paso, si sesion.js no esta, antes esto reventaba al llamar —el index inyectaba un accesor
+  // sobre un «panelSuite» indefinido— y ahora se queda con la lista vacia de abajo, que es lo que
+  // pide el blindaje: que falte un archivo rompa su pestana, no la Suite entera.
+  //
+  // getSuiteAccessSession no se movio: son tres lineas que solo devuelven esa variable, y viene
+  // inyectada con su mismo nombre para que el cuerpo de arriba la llame como siempre. Esa SI es una
+  // variable suelta que el index reasigna al entrar y al salir, y por eso sigue siendo un accesor.
+  // Un hueco vacio, igual que el «let sincro = {}» de los modulos que reciben por referencia. No
+  // lleva «{users: []}» dentro a proposito: eso parece una lista propia, y aqui no hay ninguna. La
+  // tolerancia a que nadie configure la da el «|| []» del adaptador de mas abajo.
+  let panelSuite = {};
   let getSuiteAccessSession = () => '';
   let SUITE_SUPERADMIN_KEYS = [];
 
   function configurar(deps) {
-    leerUsuarios = deps.leerUsuarios;
+    if (deps.panelSuite !== undefined) panelSuite = deps.panelSuite;
     getSuiteAccessSession = deps.getSuiteAccessSession;
     SUITE_SUPERADMIN_KEYS = deps.SUITE_SUPERADMIN_KEYS;
   }
@@ -29,12 +46,20 @@
   // donde control.js se cuelga.
   const window = root;
 
-  // El cuerpo escribe «suiteUsers.find(...)» y «suiteUsers.some(...)», y nada mas: este puente da
+  // El cuerpo escribe «suiteUsers.find(...)» y «suiteUsers.some(...)», y nada mas: este adaptador da
   // esas dos sobre la lista de verdad, la que tenga la aplicacion en ese momento. Si algun dia el
   // cuerpo necesita otra, hay que anadirla aqui a proposito.
+  //
+  // El adaptador se queda aunque el accesor se haya ido: existe para que el cuerpo que salio del
+  // index siga escribiendo «suiteUsers.find(...)» igual que cuando era un array, no para leer la
+  // lista. Lo unico que cambio es de donde la saca. Cambiar las cinco llamadas del cuerpo a
+  // «panelSuite.users.find(...)» seria tocar el cuerpo movido, que es justo lo que no se hace.
+  //
+  // El «|| []» mantiene la tolerancia que ya habia: antes el valor por defecto era «() => []», asi
+  // que leer sin configurar devolvia vacio en vez de reventar. Sigue igual.
   const suiteUsers = {
-    find: (f) => leerUsuarios().find(f),
-    some: (f) => leerUsuarios().some(f),
+    find: (f) => (panelSuite.users || []).find(f),
+    some: (f) => (panelSuite.users || []).some(f),
   };
 
   const {normalizeText} = root.LRFormato

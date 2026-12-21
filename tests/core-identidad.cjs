@@ -30,11 +30,14 @@ function inyectados(global) {
     .map((x) => x.split(':')[0].replace(',', '').trim()).sort();
 }
 
-const base = {
-  leerUsuarios: () => [{key: 'ana@limaretail.com', name: 'Ana'}],
+// Es una función y no un objeto a propósito: «panelSuite» llega por referencia, así que si todas
+// las pruebas compartieran el mismo, la que le cambie la lista se la cambiaría a las demás. Cada
+// llamada da uno nuevo.
+const base = () => ({
+  panelSuite: {users: [{key: 'ana@limaretail.com', name: 'Ana'}]},
   getSuiteAccessSession: () => 'ana@limaretail.com',
   SUITE_SUPERADMIN_KEYS: ['jefe@limaretail.com'],
-};
+});
 
 test('exportan lo que el index.html desestructura', () => {
   assert.deepEqual(Object.keys(identidad).filter((n) => n !== 'configurar').sort(),
@@ -82,23 +85,40 @@ test('el estado se queda en la aplicación, no en el módulo', () => {
   assert.ok(/^ {8}cliente: null,/m.test(html), 'el cliente sigue en el index.html');
   const fuente = fs.readFileSync('src/core/identidad.js', 'utf8');
   assert.equal(/^\s{2}let suiteUsers =/m.test(fuente), false, 'el módulo no guarda su propia lista');
-  assert.equal(/^\s{2}const panelSuite =/m.test(fuente), false, 'el módulo no guarda su propio estado');
+  // En la trigesimonovena tanda el módulo dejó de recibir «leerUsuarios: () => panelSuite.users» y
+  // pasó a recibir el objeto. Así que ahora SÍ declara un «panelSuite», y buscar que no exista
+  // dejaría de vigilar nada: lo que importa es que sea un hueco vacío, el mismo «let X = {}» de
+  // todos los que reciben por referencia, y no un objeto con la lista dentro.
+  assert.equal(/^\s{2}const panelSuite =/m.test(fuente), false,
+    'el módulo no declara su propio panelSuite: lo recibe');
+  assert.ok(/^\s{2}let panelSuite = \{\};$/m.test(fuente),
+    'el hueco de panelSuite debe estar vacío; con algo dentro parecería estado propio del módulo');
+  assert.equal(/^\s{2}let panelSuite = \{\s*users/m.test(fuente), false,
+    'el módulo no arranca con una lista de usuarios propia');
 });
 
 test('la identidad contesta con la lista que tenga la aplicación en ese momento', () => {
-  let usuarios = [{key: 'ana@limaretail.com', name: 'Ana'}];
-  identidad.configurar({...base, leerUsuarios: () => usuarios});
+  const panelSuite = {users: [{key: 'ana@limaretail.com', name: 'Ana'}]};
+  identidad.configurar({...base(), panelSuite});
   assert.equal(identidad.currentSuiteUserName(), 'Ana');
-  // El arranque reescribe la lista; el módulo tiene que ver la nueva, no una copia vieja.
-  usuarios = [{key: 'ana@limaretail.com', name: 'Ana Pérez'}];
+  // El arranque reescribe la lista; el módulo tiene que ver la nueva, no una copia vieja. Se cambia
+  // el CAMPO y no el objeto, que es lo que hacen los siete sitios de verdad: cuatro en el index.html
+  // y tres en acceso/sesion.js, todos con «panelSuite.users = …».
+  panelSuite.users = [{key: 'ana@limaretail.com', name: 'Ana Pérez'}];
   assert.equal(identidad.currentSuiteUserName(), 'Ana Pérez');
+  // Y la vuelta: reasignar el OBJETO no se ve, porque el módulo se quedó con el de antes. Por eso
+  // la regla es mutar sus campos y no reasignarlo nunca.
+  const otro = {users: [{key: 'ana@limaretail.com', name: 'Otra Ana'}]};
+  assert.equal(identidad.currentSuiteUserName(), 'Ana Pérez',
+    'cambiar la variable por otro objeto no debe afectar al módulo: sigue mirando el que recibió');
+  assert.equal(otro.users[0].name, 'Otra Ana');
 });
 
 test('la identidad no firma con el nombre de otro', () => {
   // El bug que cuenta el comentario de la función: cualquier cosa con «jorge» dentro salía como
   // «Jorge Luis», así que el trabajo de otra persona quedaba firmado con ese nombre.
-  identidad.configurar({...base,
-    leerUsuarios: () => [{key: 'jorgeluis@limaretail.com', name: 'Jorge Luis'}],
+  identidad.configurar({...base(),
+    panelSuite: {users: [{key: 'jorgeluis@limaretail.com', name: 'Jorge Luis'}]},
     getSuiteAccessSession: () => 'jorgemendoza@limaretail.com'});
   assert.notEqual(identidad.currentSuiteUserName(), 'Jorge Luis');
   assert.equal(identidad.currentSuiteUserIsSuperadmin(), false);
@@ -106,7 +126,7 @@ test('la identidad no firma con el nombre de otro', () => {
 });
 
 test('la misma persona escrita de las tres maneras da la misma clave', () => {
-  identidad.configurar(base);
+  identidad.configurar(base());
   const porNombre = identidad.suitePersonKey('Ana');
   const porCorreo = identidad.suitePersonKey('ana@limaretail.com');
   assert.equal(porNombre, porCorreo);

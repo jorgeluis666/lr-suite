@@ -13722,8 +13722,11 @@
 
       registrarCierreDeSesion(() => signOutSuite());
 
+      // «panelSuite» va por referencia: el módulo lee panelSuite.users y ve lo que escriban los
+      // siete sitios que cambian ese campo. getSuiteAccessSession sigue siendo un accesor porque
+      // sí es una variable suelta que se reasigna al entrar y al salir.
       window.LRIdentidad?.configurar?.({
-        leerUsuarios: () => panelSuite.users,
+        panelSuite,
         getSuiteAccessSession,
         SUITE_SUPERADMIN_KEYS,
       });
