@@ -68,6 +68,16 @@ const TANDAS = [
       'AGENDA_ALTA_CAMPOS', 'AGENDA_ALTA_IDENTIDAD', 'agendaModule', 'cargarAgendaResumen',
       'cargarAgendaChat', 'cargarAgendaConfig'
     ]},
+  {archivo: 'gasto-panel.js', global: 'LRGasto', carpeta: 'alertas-gasto',
+    inyecta: [
+      'panelGasto', 'GASTO_NOTIF_SALTO', 'GASTO_NOTIF_SALTO_MINIMO',
+      'GASTO_NOTIF_SALTO_ALTO', 'GASTO_DIARIO_TECHO', 'currentSuiteUserCanAccessModule',
+      'GASTO_NOTIF_ORDEN', 'rerenderGasto', 'getSuiteAccessSession',
+      'GASTO_INFORME_HORAS', 'clientesProyectos', 'GASTO_TOLERANCIA',
+      'GASTO_SUBUSO', 'GASTO_PLATAFORMAS', 'gastoMarcaArchivada',
+      'GASTO_ORDEN_ESTADO', 'ensureGastoCargado', 'GASTO_MARCA_NUEVA',
+      'GASTO_AGENTE_MAX_CUENTAS', 'focusGastoMarca', 'createPendingTask'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían
@@ -151,6 +161,26 @@ for (const tanda of TANDAS) {
     }
     assert.deepStrictEqual(tarde, [],
       `Se le pasan nombres que todavía no existen, y eso mata el script entero: ${tarde.join('; ')}`);
+  });
+
+  test(`${tanda.archivo}: la llamada real y esta lista dicen lo mismo`, () => {
+    // La prueba de arriba comprueba la lista de «inyecta», no lo que el index pasa de verdad. Y tiene
+    // que dar por buenos los nombres que no se declaran en el script —escapeHtml y los suyos viven en
+    // el ámbito léxico global que comparten todos los archivos—, así que un nombre inventado se le
+    // colaba: añadir una dependencia al configurar() y olvidarse de declararla no lo veía nadie, y eso
+    // es un ReferenceError que mata el script entero al cargar.
+    //
+    // Esto lo ata por el otro lado: lo que la llamada pasa y lo que esta lista dice han de coincidir.
+    // Si no coinciden, o falta una declaración o la lista se quedó vieja; las dos cosas hay que verlas.
+    //
+    // Un módulo que no recibe nada no tiene llamada, y eso está bien.
+    if (!tanda.inyecta.length) return;
+    const m = html.match(new RegExp(`window\\.${tanda.global}\\.configurar\\(\\{([^]*?)\\}\\);`));
+    assert.ok(m, `No encuentro la llamada a configurar de ${tanda.global}`);
+    const pasa = m[1].split(",").map((x) => x.trim()).filter(Boolean).sort();
+    const dice = [...tanda.inyecta].sort();
+    assert.deepStrictEqual(pasa, dice,
+      `El configurar() de ${tanda.global} y la lista de esta guarda no dicen lo mismo`);
   });
 
   test(`${tanda.archivo}: no se trajo estado que la Suite reescribe`, () => {

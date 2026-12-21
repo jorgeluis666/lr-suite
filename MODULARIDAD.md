@@ -1026,3 +1026,28 @@ clásico** vive en el ámbito léxico global, que **todos los archivos comparten
 `typeof escapeHtml` es `function` desde cualquier módulo aunque no cuelgue de `window`, y por eso no
 cuenta como inyección. Node no tiene ese ámbito compartido, así que una prueba que importe un módulo
 tiene que ponérselo a mano.
+
+### El gasto sale: la mayor, y el segundo corte en acción
+
+65 declaraciones y **1.529 líneas** a `src/modules/alertas-gasto/gasto-panel.js`: el pacing por marca
+y por canal, los presupuestos, el informe del agente, las notificaciones de salto y el detalle de
+cuenta. **La extracción más grande del proyecto.** El `index.html` baja de 34.267 a 32.765 líneas.
+
+La hizo posible agrupar `panelGasto` en su día: doce variables que abrieron mil quinientas líneas.
+
+**Dos se quedaron, y la primera es el segundo corte de manual:**
+
+- **`gastoMarcaArchivada`** lee `clientesArchivadas`, un `let` que el index reasigna tres veces.
+  Saliendo con el módulo, la copia se congelaría y el panel creería que no hay ninguna marca
+  archivada. No fallaría nada: **enseñaría datos viejos**. Se queda fuera y se le pasa por
+  `configurar()`, para que cada llamada lea el valor de verdad.
+- **`gastoModule`** es el marco; llama a render.
+
+**La guarda cerró otro hueco, y esta vez lo buscó una mordida.** La comprobación de orden miraba la
+lista de `inyecta` de la propia guarda, no lo que el `configurar()` pasa de verdad; y tiene que dar
+por buenos los nombres que no se declaran en el script, porque `escapeHtml` y los suyos viven en el
+ámbito léxico global. Así que **añadir una dependencia y olvidarse de declararla no lo veía nadie**, y
+eso es un ReferenceError que mata el script entero al cargar.
+
+Ahora hay una prueba que ata que **la llamada real y la lista de la guarda digan lo mismo**. Si no
+coinciden, o falta una declaración o la lista se quedó vieja, y las dos cosas hay que verlas.
