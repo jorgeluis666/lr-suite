@@ -2794,3 +2794,14 @@ Las cuatro se cazaron comparando con algo medido aparte, nunca leyendo el códig
 - Mismo hash de lo que se pinta (1209486151) que en producción, 43 globales, consola limpia.
 - La cuenta generada coincide con la que `lista.js` y `sincronizacion.js` ya tenían escritas a mano
   (41 y 13), que es la mejor prueba de que el analizador mide lo que decía medir.
+
+### Y una quinta: la guarda pasaba en local y fallaba en el CI
+
+El sexto fallo del instrumento no se vio hasta empujar. La guarda partía la cabecera por «\r\n»
+porque en disco estos archivos son CRLF. El CI corre en Linux, y **git entrega LF en el checkout**:
+allí «\r\n» no parte nada, la cabecera queda como UNA sola línea y la guarda acusaba a los
+diecinueve módulos de no escribir ninguna lista. Verde en local, rojo en CI, que es la peor forma de
+equivocarse.
+
+Se arregló con «/\r?\n/», y a partir de ahora se comprueba antes de empujar: copiar el repo a otra
+carpeta, pasarlo entero a LF y correr allí la prueba. Son dos minutos y evita un CI rojo.
