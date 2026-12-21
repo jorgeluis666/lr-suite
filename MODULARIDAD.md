@@ -2691,3 +2691,106 @@ explicar cuál es, nunca subir el número.
 - **14 de 14 medidas iguales** en el navegador contra `e24e3a7` en el mismo puerto, con la de
   `body.innerHTML` explicada y vuelta a medir sin los scripts: mismo largo y mismo hash.
 - El índice pasa de **25.588 a 24.921 líneas**, y las líneas en blanco del 11% al 8,6%.
+
+### El acoplamiento que no se ve: el ámbito global léxico
+
+Treinta y dos tandas sacando módulos y ninguna métrica decía esto: **ningún módulo de la Suite es
+autónomo**. Diecinueve de los cuarenta y dos que el índice carga usan nombres que **no declaran y no
+reciben por `configurar()`** —281 en total—, y funcionan igualmente.
+
+El mecanismo, comprobado en producción:
+
+```
+normalizeText      libre = function    window.normalizeText      = undefined
+taskDateInputValue libre = function    window.taskDateInputValue = undefined
+localDayKey        libre = function    window.localDayKey        = undefined
+```
+
+El índice hace `const {normalizeText, escapeHtml, …} = window.LRFormato || {};` a nivel superior de
+su `<script>`. Un `const` de nivel superior **no se cuelga de `window`**, pero vive en el ámbito
+global léxico, que todos los scripts clásicos de la página comparten. La cadena de ámbitos del IIFE
+de cada módulo termina ahí, así que el módulo ve esos nombres sin que nadie se los pase.
+
+Por eso el acoplamiento es invisible por los dos lados: no hay `import`, no hay parámetro, y
+`window.loQueSea` da `undefined` aunque el nombre exista y funcione.
+
+### Por qué importa para el encargo
+
+Copiar `src/modules/lista-pendientes/formato.js` a otro proyecto y cargarlo **no da ningún error al
+cargar**. El archivo se evalúa, las funciones se declaran, el global aparece. El fallo llega después,
+al **llamar** a la función que usa uno de los 39 nombres que faltan, es decir cuando alguien abre esa
+pantalla. Un `ReferenceError` en producción, lejos del cambio que lo causó.
+
+Esa es la diferencia entre un módulo que *parece* portable y uno que lo es.
+
+Dos datos que lo confirman desde el otro lado:
+
+- `formato.js` llevaba escrito en su cabecera, literalmente, *«este módulo **no recibe nada**: no hay
+  `configurar()`, porque no hay nada que inyectar»*. Es verdad que no hay nada **que inyectar**, y es
+  falso que no necesite nada: usa 39 nombres de cinco módulos.
+- Los dos únicos módulos **sin una sola dependencia implícita** son `recovery.js` y `reset-page.js`,
+  y no es casualidad: son los dos que no viven en `index.html` sino en `recuperar.html`, una página
+  sin script gigante del que pescar nombres.
+
+### Esto no se descubrió aquí
+
+El mecanismo ya estaba escrito en tres archivos —`acceso/sesion.js`, `prospeccion/cotizaciones.js` y
+`control-automatizacion/panel.js`—, cada uno con su propia redacción, desde las tandas en que
+salieron. Lo que faltaba no era saberlo: era **tenerlo en los diecinueve** y que no envejeciera.
+
+Las tres notas antiguas decían además cosas que una lista generada no sabe, y se conservan:
+el **ciclo** entre `sesion.js` e `identidad.js` (el primero del proyecto), y por qué
+`grafo-modulos.cjs` no ve estas dependencias —solo registra declaraciones cuyo nombre es un
+identificador, y `const {a, b} = window.LRModulo` es un patrón—.
+
+### Tres clases de dependencia, y solo una se arregla sola
+
+Cada lista separa:
+
+1. **De otro módulo** (275 de 281): lo exporta un global `LR*`. Para llevarse el archivo hay que
+   llevarse ese otro.
+2. **Del índice** (6): `taskTimer` en `cronometro.js` —132 veces— y cinco `metricool*`. No los exporta
+   nadie: en otro proyecto hay que reimplementarlos.
+3. **Del navegador o del patrón UMD**: `module`, `require`, `CSS`, `Notification`… No son
+   dependencias y no se listan.
+
+### La guarda, y por qué vive en otra carpeta
+
+Una lista de dependencias que envejece es peor que no tenerla, porque alguien se la cree.
+`tests/dependencias/cabeceras.cjs` compara cada cabecera con lo que el AST encuentra hoy, **en los dos
+sentidos**: que no falte ninguna y que no sobre ninguna. El segundo sentido es el que se olvida: sin
+él una lista solo crece, y acaba mandando a llevarse módulos que ya no hacen falta.
+
+Vive en `tests/dependencias/` y no en `tests/` a propósito: necesita typescript, que se instala en el
+paso del CI de `tests/calendar`, **después** del primer `node --test tests/*.cjs`. En `tests/` se
+ejecutaría antes de que exista.
+
+### Cuatro veces se equivocó el instrumento, y una fue grave
+
+- **«De otros módulos: 0» en los 46 archivos.** El primer analizador solo entendía una forma de
+  exportar. Hay **cuatro formas de construir el objeto** —`const api = {...}` (25 módulos), literal
+  (14), UMD con `factory()` (2) y `Object.freeze({...})` (1)— por tres receptores (`root`, `window`,
+  `global`). MODULARIDAD decía «cuatro patrones» mezclando las dos dimensiones. *Un cero perfecto en
+  una columna es un fallo del instrumento, no un hallazgo.*
+- **Dependencias inventadas.** `errors` y `data` aparecían como cables y eran claves de
+  desestructuración (`const {errors: _errors} = x`). El detector contaba el nombre de la propiedad
+  como una lectura.
+- **Una marca que también estaba en la prosa.** La guarda cortaba por la primera aparición del texto
+  «DEPENDENCIAS IMPLÍCITAS», y dos cabeceras lo mencionan antes para remitir a la lista. Cortaba en
+  la frase y leía una lista vacía.
+- **`\s` incluye el salto de línea.** `/^\s*\/\/ DEP…/m` empezaba a casar en la línea **anterior**, el
+  índice caía antes del principio real, y el bucle rompía en la primera vuelta. Mismo síntoma que el
+  anterior y causa distinta: la guarda acusaba a los diecinueve módulos de no escribir nada.
+
+Las cuatro se cazaron comparando con algo medido aparte, nunca leyendo el código del instrumento.
+
+### Comprobado
+
+- **628 pruebas, 0 fallos** en los siete pasos del CI en local (510 + 1 + 5 + 16 + 94 + 2).
+- **6 de 6 mordidas**: borrar una dependencia, borrar la lista entera, dejar una que ya no se usa,
+  mentir en la cuenta, usar un nombre nuevo sin apuntarlo, sacar la lista fuera del IIFE.
+- **Cero líneas que no sean comentario** en todo el diff de `src/`: 319 puestas, 63 quitadas, ninguna
+  de código.
+- Mismo hash de lo que se pinta (1209486151) que en producción, 43 globales, consola limpia.
+- La cuenta generada coincide con la que `lista.js` y `sincronizacion.js` ya tenían escritas a mano
+  (41 y 13), que es la mejor prueba de que el analizador mide lo que decía medir.
