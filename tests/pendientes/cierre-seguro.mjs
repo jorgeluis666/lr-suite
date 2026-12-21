@@ -23,7 +23,7 @@ const clone=x=>JSON.parse(JSON.stringify(x));
 function setup(){
  const tombstones={},alerts=[],saves=[],queries=[];let serial=0;
  const c={console,Set,Date,JSON,Array,Number,String,Boolean,Math,
- tasks:[clone(original)],completedTasks:[],closingTaskIds:new Set(),restoringTaskKeys:new Set(),lastClosedTaskKey:'',collapsedSubtaskIds:new Set(),
+ tasks:[clone(original)],completedTasks:[],closingTaskIds:new Set(),restoringTaskKeys:new Set(),cierreTarea:{ultimaTarea:'',aviso:''},collapsedSubtaskIds:new Set(),
  taskTimer:{elapsedById:{'nexus-id':47},durationById:{},presetById:{},dailyById:{'nexus-id':{'2026-11-21':{jorge:47}}}},
  editingState:{},state:{},TASK_UPDATED_AT_INDEX:13,TASK_MANUAL_ORDER_INDEX:11,SHARED_PENDING_BACKUP_TABLE:'lr_suite_pending_backups',SHARED_PENDING_APP_ID:'lr-suite-pending',
  window:{confirm:()=>false,alert:m=>alerts.push(m)},
@@ -48,7 +48,7 @@ assert.equal(c.completeTask('nexus-id'),false);assert.deepEqual(clone(c.tasks),[
 c.closingTaskIds.delete('nexus-id');
 assert.equal(c.completeTask('nexus-id'),true);assert.equal(c.tasks.length,0);assert.equal(c.completedTasks.length,1);
 // La cuenta que antes decía el cuadro del navegador, ahora en el aviso que trae el «Deshacer».
-assert.match(c.pendingTaskFeedback,/Nexus/);assert.match(c.pendingTaskFeedback,/1 tarea interna, 1 sin completar/);assert.match(c.pendingTaskFeedback,/se terminó/);
+assert.match(c.cierreTarea.aviso,/Nexus/);assert.match(c.cierreTarea.aviso,/1 tarea interna, 1 sin completar/);assert.match(c.cierreTarea.aviso,/se terminó/);
 const record=c.completedTasks[0];assert.deepEqual(clone(record.taskSnapshot),original);assert.equal(record.totalSeconds,47);
 const key=record.completedRecordId;
 await Promise.all([c.restoreCompletedTask(key),c.restoreCompletedTask(key)]);
@@ -63,14 +63,14 @@ ctx=setup();c=ctx.c;c.tasks=[];c.completedTasks=[{id:'missing',title:'Nexus',com
 assert.equal(await c.restoreCompletedTask('old'),false);assert.equal(c.tasks.length,0);assert.equal(c.completedTasks.length,1);assert.equal(ctx.saves.length,0);assert.match(ctx.alerts[0],/no se restauró una copia vacía/);
 ctx=setup();c=ctx.c;assert.equal(c.deleteTask('de-otro-tablero'),false);assert.equal(c.tasks.length,1,'cerró un pendiente que no era el pedido');
 assert.equal(c.deleteTask('nexus-id'),true);assert.equal(c.completedTasks[0].action,'eliminada');assert.deepEqual(clone(c.completedTasks[0].taskSnapshot),original);
-assert.match(c.pendingTaskFeedback,/se eliminó/,'eliminar y terminar tienen que decirse distinto en el aviso');
+assert.match(c.cierreTarea.aviso,/se eliminó/,'eliminar y terminar tienen que decirse distinto en el aviso');
 assert.match(extract('openTaskBadgeSelect'),/completeTask\(idDeLaTarea\)/);
 console.log('PASS cierre seguro: doble cierre, la cuenta en el aviso, snapshot completo, deshacer sin duplicados, recuperación antigua por id y fallo sin pérdida.');
 
 // A stale Undo notice must explain a remote restore instead of failing silently.
-ctx=setup();c=ctx.c;c.lastClosedTaskKey='missing';
+ctx=setup();c=ctx.c;c.cierreTarea.ultimaTarea='missing';
 assert.equal(await c.restoreCompletedTask('missing'),false);
-assert.equal(c.lastClosedTaskKey,'');assert.match(c.pendingTaskFeedback,/ya no está en el historial/);
+assert.equal(c.cierreTarea.ultimaTarea,'');assert.match(c.cierreTarea.aviso,/ya no está en el historial/);
 
 // The module handles history/undo before closing list menus and redrawing buttons.
 class ClickTarget {
@@ -89,10 +89,10 @@ for(const [selector,button,expected] of [
  ['[data-open-completed-history]',{},'history'],
  ['[data-undo-completed-task]',{dataset:{undoCompletedTask:'archived-id'}},'undo:archived-id']
 ]){
- actions.length=0;clicks.openPendingListMenuId='open-list';
+ actions.length=0;clicks.dialogoListas={abierto:false,borradorNombre:'',borradorIds:new Set(),menuAbiertoId:'open-list',borrarArmadoId:''};
  const stopped=[];
  clicks.handleTaskModuleClick({target:new ClickTarget(button,selector),preventDefault:()=>stopped.push('default'),stopPropagation:()=>stopped.push('bubble'),stopImmediatePropagation:()=>stopped.push('immediate')});
- assert.equal(clicks.openPendingListMenuId,'');assert.deepEqual(actions,['menu-removed',expected]);
+ assert.equal(clicks.dialogoListas.menuAbiertoId,'');assert.deepEqual(actions,['menu-removed',expected]);
  assert.deepEqual(stopped,['default','bubble','immediate']);
 }
 console.log('PASS avisos: acciones delegadas antes del redibujo y respuesta explícita para Deshacer obsoleto.');

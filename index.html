@@ -16649,16 +16649,27 @@
 
       const closingTaskIds = new Set();
       const restoringTaskKeys = new Set();
-      let lastClosedTaskKey = "";
-      let pendingTaskFeedback = "";
+      // ── Qué tarea se acaba de cerrar, y qué avisar ───────────────────────────────
+      // Las dos eran «let» contiguos y las tocan las mismas tres funciones: moveTaskToCompleted y
+      // restoreCompletedTask escriben, pendingTaskNoticeHtml lee. lastClosedTaskKey no empieza por
+      // «pending» y por eso ninguna herramienta la veía con las demás, pero es del mismo asunto.
+      //
+      // closingTaskIds y restoringTaskKeys, aquí arriba, son del asunto también, pero son «const»
+      // que se mutan: nadie las reasigna nunca, así que no congelan a nadie al salir y meterlas
+      // sería ruido. Lo que decide quién entra no es de qué va la variable: es si reasignarla deja
+      // a alguien mirando el valor viejo.
+      const cierreTarea = {
+        ultimaTarea: "",        // antes lastClosedTaskKey
+        aviso: "",              // antes pendingTaskFeedback
+      };
 
       function pendingTaskNoticeHtml() {
-        const archived = tablero.completadas.find((record) => record.completedRecordId === lastClosedTaskKey && !taskTombstones()[tumbaDeCompletada(record)]);
-        if (!archived && !pendingTaskFeedback) return "";
-        const message = pendingTaskFeedback || `«${archived.title}» se archivó con todas sus tareas.`;
+        const archived = tablero.completadas.find((record) => record.completedRecordId === cierreTarea.ultimaTarea && !taskTombstones()[tumbaDeCompletada(record)]);
+        if (!archived && !cierreTarea.aviso) return "";
+        const message = cierreTarea.aviso || `«${archived.title}» se archivó con todas sus tareas.`;
         return `<div class="pending-undo-notice" role="status">
           <span>${escapeHtml(message)}</span>
-          ${archived ? `<button class="btn" type="button" data-undo-completed-task="${escapeHtml(lastClosedTaskKey)}">Deshacer</button>` : ""}
+          ${archived ? `<button class="btn" type="button" data-undo-completed-task="${escapeHtml(cierreTarea.ultimaTarea)}">Deshacer</button>` : ""}
           <button class="btn" type="button" data-open-completed-history>Ver terminados</button>
         </div>`;
       }
@@ -16746,14 +16757,14 @@
             title: task[0]
           };
           tablero.completadas = mergeCompletedTaskHistory(tablero.completadas, [completedRecord]);
-          lastClosedTaskKey = completedRecord.completedRecordId;
+          cierreTarea.ultimaTarea = completedRecord.completedRecordId;
           // La cuenta de tareas internas la decía el confirm() que había antes de cerrar. Cerrar ya
           // no pregunta —se deshace desde este mismo aviso, que a diferencia de un toast no
           // caduca—, así que la cuenta se dice aquí: es la única información que el cuadro del
           // navegador aportaba de verdad, y no se ve si la tarjeta está plegada.
           const internas = pendingSubtasks(task);
           const sinCompletar = internas.filter((item) => normalizeText(item.status) !== "completado").length;
-          pendingTaskFeedback =
+          cierreTarea.aviso =
             `«${task[0]}» se ${action === "eliminada" ? "eliminó" : "terminó"} con ` +
             `${internas.length} ${internas.length === 1 ? "tarea interna" : "tareas internas"}` +
             `${sinCompletar ? `, ${sinCompletar} sin completar` : ""}.`;
@@ -16821,9 +16832,9 @@
         if (restoringTaskKeys.has(key)) return;
         const task = tablero.completadas.find((record, index) => completedTaskKey(record, index) === key);
         if (!task || taskTombstones()[tumbaDeCompletada(task)]) {
-          if (lastClosedTaskKey === key) lastClosedTaskKey = "";
+          if (cierreTarea.ultimaTarea === key) cierreTarea.ultimaTarea = "";
           state.notificationsOpen = false;
-          pendingTaskFeedback = "Este pendiente ya no está en el historial. Puede haberse restaurado desde otra sesión.";
+          cierreTarea.aviso = "Este pendiente ya no está en el historial. Puede haberse restaurado desde otra sesión.";
           refreshPendingSurfaces();
           return false;
         }
@@ -16833,9 +16844,9 @@
           // Una sincronización puede haber cambiado la lista durante la lectura del respaldo.
           const index = tablero.completadas.findIndex((record, taskIndex) => completedTaskKey(record, taskIndex) === key);
           if (index < 0 || taskTombstones()[tumbaDeCompletada(task)]) {
-            if (lastClosedTaskKey === key) lastClosedTaskKey = "";
+            if (cierreTarea.ultimaTarea === key) cierreTarea.ultimaTarea = "";
             state.notificationsOpen = false;
-            pendingTaskFeedback = "El pendiente ya fue restaurado desde otra sesión. Se actualizó el aviso.";
+            cierreTarea.aviso = "El pendiente ya fue restaurado desde otra sesión. Se actualizó el aviso.";
             refreshPendingSurfaces();
             return false;
           }
@@ -16857,7 +16868,7 @@
             title: task.title || ""
           };
           tablero.completadas.splice(index, 1);
-          if (lastClosedTaskKey === key) lastClosedTaskKey = "";
+          if (cierreTarea.ultimaTarea === key) cierreTarea.ultimaTarea = "";
           state.taskOwner = "Todos";
           state.taskStatus = "Todos";
           state.taskPriority = "Todas";
@@ -16866,7 +16877,7 @@
           state.notificationsOpen = false;
           saveTimerState({ broadcast: false, shared: false });
           saveTaskState({ reason: "pendiente-restaurado" });
-          pendingTaskFeedback = `«${restored[0]}» se restauró con todas sus tareas.`;
+          cierreTarea.aviso = `«${restored[0]}» se restauró con todas sus tareas.`;
           refreshPendingSurfaces();
           window.requestAnimationFrame?.(() => {
             const row = [...document.querySelectorAll(".task[data-task-id]")].find((element) => element.dataset.taskId === nextId);
@@ -16907,7 +16918,7 @@
           event.preventDefault();
           event.stopPropagation();
           event.stopImmediatePropagation();
-          openPendingListMenuId = "";
+          dialogoListas.menuAbiertoId = "";
           document.querySelectorAll(".pending-list-menu").forEach((menu) => menu.remove());
           if (historyButton) openCompletedTaskHistory();
           else void restorePendingTaskFromButton(undoButton, undoButton.dataset.undoCompletedTask);
@@ -16920,11 +16931,11 @@
         collapseOpenSubtaskProgress(target.closest(".task-subtask-progress"));
 
         // El menú de listas se cierra, y la papelera se desarma, al tocar otra cosa del tablero.
-        if (pendingListDeleteArmedId && !target.closest("[data-board-list-delete]")) {
-          pendingListDeleteArmedId = "";
+        if (dialogoListas.borrarArmadoId && !target.closest("[data-board-list-delete]")) {
+          dialogoListas.borrarArmadoId = "";
         }
-        if (openPendingListMenuId && !target.closest(".task-list-pick")) {
-          openPendingListMenuId = "";
+        if (dialogoListas.menuAbiertoId && !target.closest(".task-list-pick")) {
+          dialogoListas.menuAbiertoId = "";
           tasksModule();
           return;
         }
@@ -18086,24 +18097,36 @@
       // ── La ventana de «Crear lista» y el menú de cada pendiente ─────────────
       // Lo que se está escribiendo vive aquí y no en el DOM: el tablero se redibuja solo
       // cada vez que llega algo de Supabase, y el nombre a medio escribir se perdía.
-      let pendingListDialogOpen = false;
-      let pendingListDraftName = "";
-      let pendingListDraftIds = new Set();
-      let openPendingListMenuId = "";
-      // La papelera de una lista pide dos pulsadas: esta guarda cuál está esperando la segunda.
-      let pendingListDeleteArmedId = "";
+      //
+      // Las cinco eran «let» sueltos y entran juntas porque son un solo asunto: las tocan las mismas
+      // siete funciones —openPendingListDialog, closePendingListDialog, wirePendingListControls,
+      // pendingListDialogHtml, pendingTaskListButtonHtml, handleTaskModuleClick y tasksModule— y
+      // ninguna de fuera. Agrupar por el prefijo «pendingList» habría dejado fuera
+      // openPendingListMenuId, que es del menú y empieza por «open»: el prefijo del nombre no es el
+      // asunto de la variable.
+      //
+      // Lo que NO está aquí: pendingListCatalog, que es el dato guardado y no la pantalla —lo tocan
+      // createPendingList, deletePendingList, savePendingListCatalog y pendingLists, otras cuatro—.
+      const dialogoListas = {
+        abierto: false,               // antes pendingListDialogOpen
+        borradorNombre: "",           // antes pendingListDraftName
+        borradorIds: new Set(),       // antes pendingListDraftIds
+        menuAbiertoId: "",            // antes openPendingListMenuId
+        // La papelera de una lista pide dos pulsadas: esta guarda cuál está esperando la segunda.
+        borrarArmadoId: "",           // antes pendingListDeleteArmedId
+      };
 
       function openPendingListDialog() {
-        pendingListDialogOpen = true;
-        pendingListDraftName = "";
-        pendingListDraftIds = new Set();
-        openPendingListMenuId = "";
+        dialogoListas.abierto = true;
+        dialogoListas.borradorNombre = "";
+        dialogoListas.borradorIds = new Set();
+        dialogoListas.menuAbiertoId = "";
       }
 
       function closePendingListDialog() {
-        pendingListDialogOpen = false;
-        pendingListDraftName = "";
-        pendingListDraftIds = new Set();
+        dialogoListas.abierto = false;
+        dialogoListas.borradorNombre = "";
+        dialogoListas.borradorIds = new Set();
       }
 
       // Los pendientes que se pueden marcar al crear la lista: los que siguen abiertos.
@@ -18114,13 +18137,13 @@
       }
 
       function pendingListDialogHtml() {
-        if (!pendingListDialogOpen) return "";
+        if (!dialogoListas.abierto) return "";
         const candidatos = pendingListDialogTasks();
         const filas = candidatos.length
           ? candidatos
               .map(({ task, id }) => {
                 const lista = pendingTaskList(task);
-                const marcado = pendingListDraftIds.has(id);
+                const marcado = dialogoListas.borradorIds.has(id);
                 return `<label class="pending-list-option ${marcado ? "checked" : ""}">
                     <input type="checkbox" data-pending-list-task="${escapeHtml(id)}" ${marcado ? "checked" : ""} />
                     <span class="pending-list-option-title">${escapeHtml(task[0] || "Sin nombre")}</span>
@@ -18137,11 +18160,11 @@
                 <p>La lista sale como una pestaña más del tablero. Marca con qué pendientes quieres que nazca; después puedes mandarle más.</p>
               </div>
               <label class="pending-list-name">Nombre de la lista
-                <input type="text" id="pendingListName" maxlength="${PENDING_LIST_TITLE_LIMIT}" autocomplete="off" placeholder="Cierre de mes" value="${escapeHtml(pendingListDraftName)}" />
+                <input type="text" id="pendingListName" maxlength="${PENDING_LIST_TITLE_LIMIT}" autocomplete="off" placeholder="Cierre de mes" value="${escapeHtml(dialogoListas.borradorNombre)}" />
               </label>
               <div class="pending-list-picker">${filas}</div>
               <div class="pending-list-dialog-actions">
-                <span class="pending-list-count">${pendingListDraftIds.size} ${pendingListDraftIds.size === 1 ? "pendiente marcado" : "pendientes marcados"}</span>
+                <span class="pending-list-count">${dialogoListas.borradorIds.size} ${dialogoListas.borradorIds.size === 1 ? "pendiente marcado" : "pendientes marcados"}</span>
                 <button class="btn" type="button" data-pending-list-cancel>Cancelar</button>
                 <button class="btn primary" type="button" data-pending-list-create>Crear lista</button>
               </div>
@@ -18160,7 +18183,7 @@
         const actual = pendingTaskList(task);
         const vistaActual = pendingTaskView(task);
         const lists = pendingLists();
-        const abierto = openPendingListMenuId === taskIdValue;
+        const abierto = dialogoListas.menuAbiertoId === taskIdValue;
         const fijas = PENDING_BOARD_VIEWS.filter((view) => view.id !== "todos")
           .map(
             (view) =>
@@ -18213,13 +18236,13 @@
             if (!list) return;
             // Sin confirm(), como el resto del tablero: el cuadro del navegador corta la
             // interfaz. La primera pulsada avisa y la segunda borra.
-            if (pendingListDeleteArmedId !== list.id) {
-              pendingListDeleteArmedId = list.id;
+            if (dialogoListas.borrarArmadoId !== list.id) {
+              dialogoListas.borrarArmadoId = list.id;
               showLiveActivity(`Pulsa otra vez la papelera para borrar la lista «${list.title}». Sus pendientes vuelven a Proyectos.`);
               tasksModule();
               return;
             }
-            pendingListDeleteArmedId = "";
+            dialogoListas.borrarArmadoId = "";
             const resultado = deletePendingList(list.id);
             if (state.taskView === list.id) {
               state.taskView = "todos";
@@ -18244,7 +18267,7 @@
             event.preventDefault();
             event.stopPropagation();
             const id = button.dataset.pendingListMenu;
-            openPendingListMenuId = openPendingListMenuId === id ? "" : id;
+            dialogoListas.menuAbiertoId = dialogoListas.menuAbiertoId === id ? "" : id;
             tasksModule();
           });
         });
@@ -18254,7 +18277,7 @@
             event.preventDefault();
             event.stopPropagation();
             const resultado = sendPendingTaskToList(button.dataset.pendingListSend, button.dataset.listId || "");
-            openPendingListMenuId = "";
+            dialogoListas.menuAbiertoId = "";
             if (resultado.estado === "movido") showLiveActivity(`Pendiente mandado a «${resultado.list.title}».`);
             if (resultado.estado === "quitado") showLiveActivity(`Pendiente fuera de «${resultado.list.title}».`);
             if (resultado.estado === "bloqueado") showLiveActivity("Ese pendiente lo está trabajando la otra persona.");
@@ -18272,7 +18295,7 @@
             event.stopPropagation();
             const { task, taskIndex } = findPendingTaskById(button.dataset.pendingViewSend);
             const viewId = button.dataset.viewId || "";
-            openPendingListMenuId = "";
+            dialogoListas.menuAbiertoId = "";
             // Ya está en esa pestaña: updatePendingTaskView se sale sin redibujar y el menú
             // se quedaría abierto.
             if (!task || taskIndex < 0 || pendingTaskView(task) === viewId) {
@@ -18286,7 +18309,7 @@
         const nameInput = document.getElementById("pendingListName");
         if (nameInput) {
           nameInput.addEventListener("input", () => {
-            pendingListDraftName = nameInput.value;
+            dialogoListas.borradorNombre = nameInput.value;
           });
           nameInput.addEventListener("keydown", (event) => {
             if (event.key === "Enter") {
@@ -18304,8 +18327,8 @@
         document.querySelectorAll("[data-pending-list-task]").forEach((checkbox) => {
           checkbox.addEventListener("change", () => {
             const id = checkbox.dataset.pendingListTask;
-            if (checkbox.checked) pendingListDraftIds.add(id);
-            else pendingListDraftIds.delete(id);
+            if (checkbox.checked) dialogoListas.borradorIds.add(id);
+            else dialogoListas.borradorIds.delete(id);
             // Se redibuja para que la cuenta de marcados y el resaltado sigan al clic.
             tasksModule();
           });
@@ -18325,7 +18348,7 @@
 
         document.querySelector("[data-pending-list-create]")?.addEventListener("click", (event) => {
           event.preventDefault();
-          const resultado = createPendingList(pendingListDraftName, [...pendingListDraftIds]);
+          const resultado = createPendingList(dialogoListas.borradorNombre, [...dialogoListas.borradorIds]);
           if (resultado.estado === "sin-nombre") {
             showLiveActivity("La lista necesita un nombre.");
             document.getElementById("pendingListName")?.focus();
@@ -20191,7 +20214,7 @@
                       const active = state.taskView === view.id;
                       // La papelera solo sale en la lista que está abierta: borrarla no borra
                       // sus pendientes, que vuelven a Proyectos.
-                      const armada = pendingListDeleteArmedId === view.id;
+                      const armada = dialogoListas.borrarArmadoId === view.id;
                       const borrar =
                         view.list && active
                           ? `<span class="board-view-delete ${armada ? "armed" : ""}" role="button" tabindex="0" data-board-list-delete="${escapeHtml(view.id)}" aria-label="Borrar la lista «${escapeHtml(view.label)}»" title="${armada ? "Pulsa otra vez para borrar la lista" : "Borrar esta lista: sus pendientes vuelven a Proyectos, no se borra ninguno"}">${icons.trash}</span>`

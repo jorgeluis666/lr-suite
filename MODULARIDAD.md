@@ -2308,3 +2308,105 @@ ser escrita al lado.
   siendo funciones del índice, los cinco «let» privados no asoman, y `sincro` dentro del módulo es **la
   misma referencia** que la del índice, no una copia.
 - El 401 de la consola sale **igual en el commit anterior**: es la petición sin sesión de la portada.
+
+### El prefijo también mete de más
+
+Trigésima tanda, primera mitad. Siete «let» sueltos entran en **dos** objetos: `dialogoListas` (la
+ventana de «Crear lista» y el menú de cada pendiente, cinco campos) y `cierreTarea` (qué tarea se
+acaba de cerrar y qué avisar, dos). La extracción de la lista de pendientes pasa de **6 congelables a
+0** y queda en 71 declaraciones y 838 líneas con 29 inyecciones: **proporción 29**, la mejor medida
+hasta ahora.
+
+La tanda anterior enseñó que agrupar por prefijo **deja fuera** estado del mismo asunto con otro
+nombre. Esta enseña la otra mitad: también **mete dentro** cosas que no son del asunto.
+
+`tasksRerenderPending` casaba con la semilla `ending|PENDING` y el módulo se la habría llevado. No es
+estado de los pendientes: es «pendiente de repintar». La escribe `renderTasksIfActive` y la lee
+`escucharSalidaDeFoco`, las dos del marco. Acaba en «Pending» por casualidad gramatical, y el remedio
+no es agruparla —meterla en un objeto para que no congele sería esconder el error— sino **sacarla de
+la semilla**: `^(?!tasksRerenderPending$).*(?:ending|PENDING)`. Eso solo bajó de 6 congelables a 5 y
+no perdió nada, porque nunca fue del grupo.
+
+Lo contrario pasó con `ultimaFirmaPresencia`, que no casa con la semilla y expulsaba a
+`writePendingPresence` por el corte 2. Es **privada de esa función**: solo la toca ella. Meterla en un
+objeto habría hecho público lo privado; **añadirla a la semilla** la manda al módulo con su función y
+recupera la función entera. De 15 expulsadas a 14.
+
+Dos variables, dos problemas opuestos, dos remedios opuestos, y ninguno es «agrupar».
+
+### Dos objetos porque son dos asuntos
+
+Las siete que quedaban no eran un grupo: eran dos, y se ve en quién las toca.
+
+| objeto | campos | quién los toca |
+|---|---|---|
+| `dialogoListas` | `abierto`, `borradorNombre`, `borradorIds`, `menuAbiertoId`, `borrarArmadoId` | las mismas siete funciones del diálogo y el menú, ninguna de fuera |
+| `cierreTarea` | `ultimaTarea`, `aviso` | `moveTaskToCompleted` y `restoreCompletedTask` escriben, `pendingTaskNoticeHtml` lee |
+
+Dos de los siete nombres no empiezan por «pendingList» ni por «pending»: `openPendingListMenuId`
+empieza por «open» y `lastClosedTaskKey` por «last». Buscarlos por prefijo no los habría juntado nunca
+con los suyos. Hay una prueba que comprueba que cada objeto está **al lado de las funciones que lo
+tocan** —menos de treinta líneas— porque juntarlos los dos arriba del todo sería volver al cajón.
+
+Y apareció una quinta que ninguna herramienta señalaba: **`pendingListDialogOpen`**. No congelaba a
+nadie, pero es del asunto, así que entra. Para encontrarla hizo falta preguntar al revés —dadas estas
+funciones, qué «let» tocan— en vez de partir del nombre. El script que lo hace, `vecinas31.cjs`, es lo
+que ayer habría encontrado `lastSeenRemoteStamp` sin esperar a que la extracción se negara. En todo el
+script hay **35 «let» de primer nivel**: ese es el total de lo que puede congelarse, y revisarlos uno
+a uno es trabajo de una tarde, no de una tanda.
+
+### Lo que se queda fuera, y por qué
+
+- **`pendingListCatalog`**: es el dato guardado, no la pantalla. Lo tocan otras cuatro funciones
+  (`createPendingList`, `deletePendingList`, `savePendingListCatalog`, `pendingLists`).
+- **`closingTaskIds`** y **`restoringTaskKeys`**: son del asunto del cierre, están justo encima, y son
+  `const` que se mutan. Nadie las reasigna nunca, así que no congelan a nadie y meterlas sería ruido.
+  **Lo que decide quién entra no es de qué va la variable: es si reasignarla deja a alguien mirando el
+  valor viejo.**
+- **`liveActivityMessage`**: expulsa a `pendingNotificationsHtml`, pero esa función sale igualmente por
+  `state`, del marco. Agruparla no habría desbloqueado nada, así que no se tocó.
+
+### Un detector que contaba mal
+
+El análisis de quién lee y quién escribe dijo que `tasksRerenderPending` **no la lee nadie**, lo que
+habría sido código muerto. No lo era: `ts.isPrefixUnaryExpression` abarca el `!`, así que
+`if (!tasksRerenderPending)` contaba como **escritura** y la única lectura quedaba invisible. Solo `++`
+y `--` escriben.
+
+El fallo importa más de lo que parece: lo que decide a qué objeto pertenece una variable es
+exactamente la lista de quién la lee y quién la escribe. Un detector que cuenta mal manda la variable
+al cajón equivocado, y eso no lo cazaría ninguna prueba.
+
+### Cinco anclas que no eran únicas
+
+Cinco veces esta tanda un reemplazo de texto apuntó a más de un sitio, cada una por un motivo
+distinto, y conviene tenerlas juntas porque el síntoma siempre es el mismo:
+
+1. **Una raya de comentario** (`// ── ... ────`) tiene tantos «─» como haga falta: contarlos a ojo es
+   perder un intento. Se lee la línea real del archivo por un trozo suyo.
+2. **`aviso: "",`** existe en otros dos objetos del index. Un campo se ancla **dentro de su objeto**,
+   nunca contra el archivo entero. Igual que `guardando: false,` dos tandas atrás.
+3. **Una tercera aserción escondida** al final de una línea larga, que el `cut -c1-150` de mi propia
+   consulta recortó. Si se va a reemplazar una línea, hay que leerla entera.
+4. **`dialogoListas.menuAbiertoId = "";`** sale cuatro veces con la misma sangría. Lo que sí es único
+   es la función entera: se muta el recorte y se cambia el recorte.
+5. **`cierreTarea.aviso =`** es única como línea pero es **prefijo** de otras cuatro escrituras. Un
+   ancla que es prefijo de otra línea necesita llevar su fin de línea dentro.
+
+### Comprobado
+
+- **584 pruebas, 0 fallos** en los seis pasos del CI en local (469 + 1 + 16 + 94 + 1 + 1), con una
+  guarda nueva de doce pruebas para los dos objetos.
+- Las dos agrupaciones cuadran exactas: **36 = 31 usos + 5 declaraciones** y **17 = 15 + 2**.
+- **13 de 13 mordidas.**
+- **10 llamadas** contra `bf633a2` y contra la rama, en el **mismo puerto**: **10 idénticas**, entre
+  ellas abrir la ventana, escribir un borrador, cerrarla y comprobar que el borrador quedó limpio, el
+  aviso del cierre pintado y el botón de lista con su menú abierto.
+- En el navegador: los dos objetos con sus campos en orden, los siete nombres viejos dando
+  `ReferenceError`, las cinco de fuera vivas y sueltas, reasignar cualquiera de los dos da
+  `TypeError`, y la consola limpia.
+
+Tres pruebas hubo que adaptar, las tres por la misma razón: montan un entorno falso y declaran a mano
+lo que la función recortada necesita. Al agrupar, esas funciones nombran el objeto, así que el entorno
+tiene que darles el objeto. Una de ellas, `cierre-seguro.mjs`, tiene **dos** entornos, y el segundo
+—el que recorta `handleTaskModuleClick`— también lo necesitaba.
