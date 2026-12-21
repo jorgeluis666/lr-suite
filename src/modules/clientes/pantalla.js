@@ -21,6 +21,20 @@
   // cambiara por «clientesAbiertas = new Set()» —reasignarlo entero— se rompería en silencio, y por eso
   // tests/estado-clientes.cjs lo cuenta en los dos archivos a la vez.
 
+  // DEPENDENCIAS IMPLÍCITAS — 7 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 2 módulos:
+  //   LRFormato  escapeHtml (20 veces), normalizeText (7 veces), fmtDateTime, fmtDate
+  //   LRGasto    gastoModeloVigente, gastoPlataforma
+  //
+  // Y usa el objeto global entero de otro módulo, no un nombre suelto suyo:
+  //   LRClientesIngreso
+
   let CLIENTES_OWNER = "";
   let panelClientes = {};
   let CLIENTES_DOMINIO = "";

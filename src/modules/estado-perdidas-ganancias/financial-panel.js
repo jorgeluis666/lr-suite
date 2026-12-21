@@ -23,6 +23,24 @@
   // MODULARIDAD.md). Mientras los nueve «let financial*» fueron variables sueltas, esto no se podía
   // hacer.
 
+  // DEPENDENCIAS IMPLÍCITAS — 17 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 3 módulos:
+  //   LRFormato  escapeHtml (42 veces), fmtMoney (8 veces), fmtMoneyCents (8 veces),
+  //              normalizeText (5 veces), fmtNumber (3 veces), fmtPercent, fmtDateTime,
+  //              signedMoney, fmtDate
+  //   LRFechas   dayKeyFrom (7 veces), localDayKey (6 veces), parseDayKey (3 veces),
+  //              SHEET_MONTH_SHORT, monthLabelFor, dayCount
+  //   LRIconos   icons (5 veces)
+  //
+  // Y usa el objeto global entero de otro módulo, no un nombre suelto suyo:
+  //   LRFinancialSources
+
   let suiteUserForEmail = () => {};
   let keywordsAgencyLoad = () => {};
   let panelFinancial = {};

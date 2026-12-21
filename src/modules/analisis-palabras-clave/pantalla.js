@@ -28,6 +28,18 @@
   // que existe, aquí inventa uno que no. Se comprobó a mano que en este archivo no hay ninguna llamada
   // badge( antes de quitar el muñón.
 
+  // DEPENDENCIAS IMPLÍCITAS — 7 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 3 módulos:
+  //   LRFormato   escapeHtml (44 veces), fmtNumber (17 veces), normalizeText, fmtDate, fmtDateTime
+  //   LRIconos    icons (5 veces)
+  //   LRSupabase  ensureSharedPendingClient (3 veces)
+
   let PRIVATE_DATA_TABLE = "";
   let getSuiteAccessSession = () => {};
   let rerenderKeywords = () => {};

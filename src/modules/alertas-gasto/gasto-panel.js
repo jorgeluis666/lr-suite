@@ -18,6 +18,23 @@
   // panelGasto es el objeto de estado que se agrupó en su propia tanda (ver MODULARIDAD.md). Mientras
   // los doce «let gasto*» fueron variables sueltas, esta extracción no se podía hacer.
 
+  // DEPENDENCIAS IMPLÍCITAS — 14 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 6 módulos:
+  //   LRPendientesAgente     agenteLimpio (15 veces), agenteDominio, AGENTE_PRIORIDADES,
+  //                          agenteResponsable, agenteEntregarTarea
+  //   LRFormato              escapeHtml (62 veces), fmtMetricPercent (7 veces), fmtDate,
+  //                          normalizeText
+  //   LRFechas               SHEET_MONTH_NAMES, localDayKey
+  //   LRSupabase             ensureSharedPendingClient
+  //   LRIdentidad            currentSuiteUserName
+  //   LRPendientesSubtareas  taskDateInputValue
+
   let panelGasto = {};
   let GASTO_NOTIF_SALTO = 0;
   let GASTO_NOTIF_SALTO_MINIMO = 0;

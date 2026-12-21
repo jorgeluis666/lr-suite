@@ -13,6 +13,19 @@
   // El estado NO se viene aquí. tasks lo reescriben trece sitios de fuera, así que findPendingTaskById
   // se quedó allí y entra inyectada. taskTimer es el objeto del cronómetro: se pasa por referencia
   // porque taskTombstones escribe una propiedad suya, no la variable.
+
+  // DEPENDENCIAS IMPLÍCITAS — 6 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 3 módulos:
+  //   LRIdentidad  suitePersonKey, currentSuiteUserName, isSameSuitePerson
+  //   LRFechas     localDayKey (3 veces), parseDayKey
+  //   LRFormato    normalizeText (10 veces)
+
   let findPendingTaskById = () => ({task: null, index: -1});
   let taskTimer = {};
 

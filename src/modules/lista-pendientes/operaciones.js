@@ -16,6 +16,33 @@
   // Lo que recibe son 16 nombres: 14 funciones y 2 «const» de arranque. Ninguno es un
   // «let» vivo, a propósito.
 
+  // DEPENDENCIAS IMPLÍCITAS — 34 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 6 módulos:
+  //   LRPendientesSubtareas   pendingSubtasks (21 veces), TASK_SUBTASKS_INDEX (21 veces),
+  //                           subtaskChecklist (9 veces), generatedTaskId (7 veces),
+  //                           isDailySubtask (7 veces), subtaskSyncId (4 veces),
+  //                           normalizePendingSubtask (3 veces), taskDateInputValue (3 veces),
+  //                           pendingSubtaskBlocks (3 veces),
+  //                           flattenPendingSubtaskBlocks (3 veces), normalizeSubtaskProgress,
+  //                           safeSubtaskLinkUrl, subtaskLinks, SUBTASK_LINKS_LIMIT,
+  //                           normalizeSubtaskLink, subtaskChecklistItemLinks, pendingSubtaskStamp,
+  //                           SUBTASK_CHECKLIST_LIMIT, normalizeSubtaskChecklistItem,
+  //                           SUBTASK_CHECKLIST_TITLE_LIMIT, taskTimeInputValue, taskTombstones
+  //   LRPendientesFormato     taskId (22 veces), isSyncedSubtask (3 veces),
+  //                           isSubtaskSyncCopy (3 veces), selectEditableText, showFormFieldError,
+  //                           reopenSubtaskProgress, completeSubtaskProgress,
+  //                           removeSyncedSubtaskCopy
+  //   LRPendientesLista       findPendingTaskById (22 veces)
+  //   LRIdentidad             currentSuiteUserName (5 veces)
+  //   LRFormato               normalizeText
+  //   LRPendientesCronometro  saveTimerState
+
   let nextTaskStamp = () => {};
   let applySubtaskBoardSync = () => {};
   let syncBoardTargets = () => {};

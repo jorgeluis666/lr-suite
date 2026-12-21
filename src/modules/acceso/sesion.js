@@ -23,16 +23,10 @@
   //
   // ── Lo que necesita y NO está en configurar() ────────────────────────────────────────────────
   //
-  // Seis nombres que el módulo usa sin declararlos ni recibirlos. Funcionan porque un «const» de
-  // nivel superior de un script clásico vive en el ámbito léxico global, que todos los scripts
-  // comparten, así que el index los desestructura una vez y este módulo los ve. Dentro de la Suite
-  // no falla; para copiar el archivo a otro proyecto hacen falta las trece de configurar() MÁS estas:
+  // La lista va más abajo, bajo DEPENDENCIAS IMPLÍCITAS, y la mantiene al día una guarda
+  // (tests/dependencias/cabeceras.cjs). Aquí queda lo que esa lista no puede decir sola:
   //
-  //   LRFormato    escapeHtml, normalizeText
-  //   LRIdentidad  suitePersonKey, currentSuiteUserKey
-  //   LRSupabase   ensureSharedPendingClient
-  //
-  // Y ojo con la segunda línea, porque es un CICLO y es el primero del proyecto: este módulo usa
+  // Ojo con LRIdentidad, porque es un CICLO y es el primero del proyecto: este módulo usa
   // src/core/identidad.js, y a identidad.js el index le inyecta panelSuite y getSuiteAccessSession,
   // que son de aquí. No se muerde la cola porque van por caminos distintos —una dirección por
   // inyección, la otra por el ámbito compartido— y porque nadie llama a nadie hasta que el index ha
@@ -49,6 +43,18 @@
   // pasa a los configurar() de otros diez módulos —Finanzas, Anuncios, Keywords, Automatización,
   // Agenda, Gasto, Cotizaciones, el ACRM, la identidad y el cliente compartido—, que necesitan saber
   // quién mira y si puede. Eso es lo que hace a este módulo el centro de la aplicación.
+
+  // DEPENDENCIAS IMPLÍCITAS — 5 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 3 módulos:
+  //   LRFormato    escapeHtml (4 veces), normalizeText
+  //   LRIdentidad  suitePersonKey, currentSuiteUserKey
+  //   LRSupabase   ensureSharedPendingClient
 
   let freeLocalStorageSpace = () => {};
   let agendarVolcadoDeSesion = () => {};

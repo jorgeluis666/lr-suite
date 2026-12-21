@@ -27,6 +27,17 @@
   // de nivel superior en un script clásico vive en el ámbito léxico global, que todos los archivos de
   // script comparten. Lo mismo hacen agentes-pantalla.js y acrm-whatsapp.js. Ver MODULARIDAD.md.
 
+  // DEPENDENCIAS IMPLÍCITAS — 3 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 2 módulos:
+  //   LRFormato  escapeHtml (51 veces), fmtNumber (5 veces)
+  //   LRIconos   icons
+
   let panelAutomation = {};
   let suiteUserForEmail = () => {};
   let AUTOMATION_DEFAULT_COMPONENTS = [];

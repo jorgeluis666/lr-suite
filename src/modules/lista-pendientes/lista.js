@@ -25,40 +25,36 @@
   // renderTasksIfActive, «state» y tasksModule. La única con otro motivo es
   // pendingNotificationsHtml, que además lee liveActivityMessage, un «let» que el index reasigna.
   //
-  // DEPENDENCIAS IMPLÍCITAS — 41 nombres que este archivo usa sin declararlos y sin recibirlos por
-  // configurar(). Funcionan porque el index los desestructura antes en el ámbito global del script,
-  // así que para llevarse este archivo hay que llevarse también estos nueve módulos:
-  //   LRPendientesSubtareas  pendingTaskList, TASK_LIST_INDEX, TASK_SUBTASKS_INDEX, taskTombstones,
-  //                          pendingTaskView, PENDING_BOARD_VIEWS, pendingSubtasks,
-  //                          normalizePendingList, taskDateInputValue, generatedTaskId,
-  //                          mergePendingSubtaskLists, PENDING_LIST_TITLE_LIMIT, pendingDayTitle,
-  //                          isPendingDayTitle, isDailySubtask, TASK_VIEW_INDEX,
-  //                          pendingTaskStoredView, pendingTaskAutoView, normalizePendingSubtask
-  //   LRPendientesFormato    taskId, pendingBackupSignature, pendingHealthTime, pendingStatusIcon,
-  //                          showFormFieldError, esProblemaDeSincronizacion, tumbaDeCompletada,
-  //                          pendingCategoryIdFromTitle, isValidHexColor, pendingCategoryMeta,
-  //                          pendingTaskToMarkdown
-  //   LRPendientesCronometro mergeTaskTombstones, mergeArchivedTaskTimer, isTaskLockedByOtherUser
-  //   LRFormato              escapeHtml (23 veces), normalizeText
-  //   LRFechas               localDayKey, localMonthKey
-  //   LRIconos               icons
-  //   LRIdentidad            currentSuiteUserName
+
+  // DEPENDENCIAS IMPLÍCITAS — 41 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 9 módulos:
+  //   LRPendientesSubtareas       pendingTaskList (6 veces), TASK_LIST_INDEX (5 veces),
+  //                               TASK_SUBTASKS_INDEX (4 veces), taskTombstones (4 veces),
+  //                               pendingTaskView (4 veces), PENDING_BOARD_VIEWS (4 veces),
+  //                               pendingSubtasks (3 veces), normalizePendingList (3 veces),
+  //                               taskDateInputValue, generatedTaskId, mergePendingSubtaskLists,
+  //                               PENDING_LIST_TITLE_LIMIT, pendingDayTitle, isPendingDayTitle,
+  //                               isDailySubtask, TASK_VIEW_INDEX, pendingTaskStoredView,
+  //                               pendingTaskAutoView, normalizePendingSubtask
+  //   LRPendientesFormato         taskId (8 veces), pendingBackupSignature, pendingHealthTime,
+  //                               pendingStatusIcon, showFormFieldError,
+  //                               esProblemaDeSincronizacion, tumbaDeCompletada,
+  //                               pendingCategoryIdFromTitle, isValidHexColor, pendingCategoryMeta,
+  //                               pendingTaskToMarkdown
+  //   LRPendientesCronometro      mergeTaskTombstones, mergeArchivedTaskTimer,
+  //                               isTaskLockedByOtherUser
+  //   LRFormato                   escapeHtml (23 veces), normalizeText (8 veces)
+  //   LRFechas                    localDayKey, localMonthKey
+  //   LRIdentidad                 currentSuiteUserName (3 veces)
+  //   LRIconos                    icons (3 veces)
   //   LRPendientesSincronizacion  updateSharedPendingHealth
   //   LRPendientesOperaciones     nextSubtaskStamp
-  //
-  // LLEGAN POR REFERENCIA Y SE MUTAN, nunca se reasignan: tablero, sincro, taskTimer, dialogoListas,
-  // cierreTarea. Por eso una foto de la referencia basta y los dos lados ven lo mismo.
-  //
-  // SE QUEDAN DENTRO y no se exportan: pendingListCatalog, porque este módulo LA REASIGNA al crear
-  // y al borrar una lista y nadie de fuera la usa —exportarla le daría al index una foto del valor
-  // de arranque, que es el fallo que ya se coló dos veces—. manualPendingCategories sí se exporta,
-  // y puede, porque solo se muta (unshift y asignación por índice): la lista es siempre la misma.
-  //
-  // Exporta 68 nombres. El index recupera 53; los 15 restantes son de uso interno y se quedan en el
-  // api solo mientras las pruebas los miren. Tres se quitaron a mano porque este módulo los reasigna
-  // y el index no los usa: pendingListCatalog, pendingConnectivityListenersReady y
-  // ultimaFirmaPresencia. A los dos últimos los encontró la guarda, no yo.
-  // ───────────────────────────────────────────────────────────────────────────────────────────────
 
   let taskEditStamp = () => {};
   // Índices de columna de una tarea. A -1 y no a 0: un 0 es un índice válido, así que usarlos sin
