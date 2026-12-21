@@ -84,6 +84,12 @@ const TANDAS = [
       'FINANCIAL_STALE_HOURS', 'variation', 'trend',
       'metric', 'compactMoney', 'financialIndicatorRows'
     ]},
+  {archivo: 'pantalla.js', global: 'LRClientesPantalla', carpeta: 'clientes',
+    inyecta: [
+      'CLIENTES_OWNER', 'panelClientes', 'CLIENTES_DOMINIO',
+      'readStoredJson', 'CLIENTES_ABIERTAS_KEY', 'CLIENTES_MAP_STALE_HOURS',
+      'ensureGastoCargado', 'panelGasto'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían
