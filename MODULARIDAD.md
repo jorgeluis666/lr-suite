@@ -1405,3 +1405,130 @@ pasaba y la guarda callaba. Se quitan los `...` antes de mirar.
 Comprobado que las guardas hermanas no lo tienen: `estado-clientes.cjs` lo usa para reasignaciones —un
 spread nunca va seguido de `=`— y `estado-financial.cjs` para contar usos con punto detrás, donde
 quedarse corto hace fallar la cuenta en vez de callar.
+
+### La pantalla de keywords sale: la mejor proporción de las veintitrés
+
+64 declaraciones y 1.046 líneas a `src/modules/analisis-palabras-clave/pantalla.js`, junto a
+`keyword-report.js`, que ya vivía ahí. **Cuatro inyecciones. Proporción 261.** El index baja de 28.946
+a 27.888 líneas.
+
+**Lo que la agrupación de la tanda anterior desbloqueó.** `panelKeywords` se va con el grupo. Siendo
+seis `let` sueltos no habría podido: el index los recupera con una desestructuración, que es una foto,
+y los seis se habrían congelado. Hecho un objeto que solo se muta, la foto copia la referencia y los
+dos lados ven lo mismo. Comprobado en el navegador: `panelKeywords === LRKeywordsPantalla.panelKeywords`,
+y la mutación se ve en las dos direcciones. Agrupar no era una mejora de estilo; era el requisito.
+
+**La semilla, otra vez más ancha de lo que parece.** La lección del ACRM —las mayúsculas quedan fuera—
+vuelve con una vuelta de tuerca. `[Kk]eyword` no casa `KEYWORDS_PREFS_KEY`, porque `EYWORD` no es
+`eyword`: hay que pedir las dos formas. Medido sobre `87c187e`:
+
+| semilla | decl | líneas | inyecta | proporción |
+|---|---|---|---|---|
+| `^(keyword\|KEYWORDS_)` | 45 | 673 | 9 | 75 |
+| `[Kk]eyword` | 58 | 1.033 | 11 | 94 |
+| `^(keyword\|KEYWORD_\|fmtKeyword\|sumKeyword\|groupKeyword)` | 47 | 735 | 6 | 123 |
+| **`eyword\|KEYWORD`** | **64** | **1.046** | **5 → 4** | **209 → 261** |
+
+`cerrar-grupo.cjs` hace `new RegExp(arg)` sin anclar, así que la semilla puede ser cualquier regex, no
+solo un prefijo. Vale la pena probar tres o cuatro antes de elegir: aquí la diferencia entre la primera
+y la última es 373 líneas y cinco inyecciones.
+
+### El punto ciego de la herramienta, ahora al revés: una local que tapa el nombre
+
+`cerrar-grupo.cjs` dio **cinco** inyecciones y la quinta no existe. Contó `badge` porque el grupo
+nombra `badge`… dentro de `keywordMetricCard`, donde hay un `const badge` **local**, una cadena con el
+`<span class="trend">` que no tiene nada que ver con la función `badge(value, extraClass)` del index.
+La herramienta cuenta el nombre sin mirar si una declaración local lo tapa.
+
+Es el punto ciego de `alAbrirBaseCompartida` **al revés**: allí la herramienta calla un uso que existe,
+aquí inventa uno que no. El primero deja un `ReferenceError` esperando; el segundo solo mete un muñón
+de más, así que es barato, pero ensucia la cuenta de inyecciones, que es la medida con la que se decide
+si un grupo merece salir. Antes de quitar el muñón se comprobó a mano que en el archivo no hay ninguna
+llamada `badge(`; las otras apariciones son la clase CSS `class="badge …"`.
+
+**La regla:** cuando una inyección tenga una cuenta de uno o dos, mírala. Puede no ser una inyección.
+
+### El comentario de cola que `sacar-modulo.cjs` se comía, y el CRLF por cuarta vez
+
+El comparador de cuerpos dio 63 de 64. La única diferencia:
+
+```js
+// en el index, antes
+const keywordsBrands = new Map(); // id -> { model, meta, dataset, load }
+// en el módulo, después
+const keywordsBrands = new Map();
+```
+
+La herramienta tiene una **asimetría** entre lo que copia y lo que borra:
+
+- al copiar usa `st.end`, el final del nodo de TypeScript, que **no** incluye el comentario de cola;
+- al borrar avanza `while (out[b] !== '\n') b += 1`, o sea **hasta el final de la línea**.
+
+Resultado: el comentario se iba del index y no llegaba al módulo. Una pérdida silenciosa, y solo en las
+declaraciones de **una línea** —dentro de una función el comentario viaja con el cuerpo, que por eso no
+se notó en veintidós tandas—. Arreglado en la herramienta: el final se extiende hasta el fin de línea
+cuando lo que queda es solo un `//`.
+
+Y el arreglo tropezó con lo de siempre: `src` viene de `split('\n')`, así que **conserva los `\r`**, y
+un `/^\s*\/\/[^\r\n]*$/` no casa detrás del `\r`. **Cuarta vez** que el CRLF contra `$` muerde en este
+repositorio. La regla sigue valiendo: toda regex con `$` sobre una línea de este index está mal hasta
+que se demuestre lo contrario.
+
+Comprobado en el historial que **ninguna tanda anterior perdió un comentario así**: de las 13
+declaraciones de una línea con comentario de cola borradas del index, ninguna vive hoy en un módulo sin
+su comentario.
+
+### Los finales de línea de un módulo recién sacado son mixtos
+
+`sacar-modulo.cjs` escribe su **andamiaje** (la IIFE, los muñones, `configurar()`, el `api`) con `\n`, y
+los **cuerpos copiados** conservan los `\r\n` del index. Aquí: 152 líneas LF y 1.018 CRLF en el mismo
+archivo. No rompe nada —`core.autocrlf` está en `true`, así que git guarda LF y entrega CRLF, y el
+archivo acaba igual que sus hermanos—, pero **un parche escrito con el final de línea equivocado falla**,
+y falla distinto según en qué mitad del archivo caiga.
+
+Para parchear: `\n` en el andamiaje, `\r\n` en los cuerpos y en el `index.html`. Y nada de `sed -i`
+sobre estos archivos, que reescribe el archivo entero normalizando los finales de línea.
+
+### El huérfano de esta tanda entró por un sitio nuevo
+
+La guarda volvió a cazar uno, `keywordsAgencyLoad`, y esta vez **no** por `alAbrirBaseCompartida`: el
+index se lo pasa al `configurar()` de **otro módulo**, `LRFinancialPanel`, como propiedad abreviada.
+
+```js
+window.LRFinancialPanel.configurar({
+  suiteUserForEmail, keywordsAgencyLoad, panelFinancial,   // <- aquí
+```
+
+`cerrar-grupo.cjs` no mira dentro de los `configurar()` ajenos. Son ya **dos sitios** por los que se
+escapa un recuperado, y los dos los ha cazado la misma guarda. Se recuperan 22 nombres, no 21.
+
+Esto también enseña algo del mapa: la pestaña de **Finanzas depende de la de palabras clave**.
+`financialModel()` lee `panelKeywords.model` y `financialModule()` llama a `ensureKeywordsLoaded()`, y
+las dos viven más arriba en el archivo. Quinta razón para que la desestructuración vaya arriba.
+
+### Re-sangrar una guarda de estado: hay que recortar el andamiaje
+
+`tests/estado-keywords.cjs` estaba escrita contra la sangría del index. Se le pega el módulo
+re-sangrado de dos a seis espacios, como en la tanda del ACRM, y las ocho pruebas siguen igual. Pero
+**del módulo hay que recortar el andamiaje**, y no por limpieza: entre los muñones hay un
+`let keywordsModule = () => {}` que, re-sangrado, casa exactamente igual que un `let keywords…` suelto
+de nivel superior. La prueba de «ninguno volvió a declararse suelto» lo contaría como estado suelto
+otra vez y fallaría por un falso positivo. Un muñón de inyección no es estado.
+
+### La prueba del mismo puerto, otra vez concluyente
+
+42 llamadas con los mismos argumentos contra `87c187e` y contra la rama, en el **mismo puerto** —mismo
+origen, mismo `localStorage`— y comparadas carácter a carácter, los errores incluidos:
+
+- **38 idénticas**,
+- **4 que difieren solo en espacios** (44, 20, 36 y 36), el efecto conocido de la re-sangría,
+- **0 distintas de verdad**.
+
+Y los cuatro producen **el mismo DOM**: mismo número de elementos (13, 10, 8 y 6), mismas etiquetas,
+mismas clases, mismos atributos y mismo texto, sin un solo `<pre>` ni `<textarea>`. De los doce
+selectores con `white-space: pre` de toda la hoja, ninguno es de keywords.
+
+Una cosa que conviene no repetir: la primera versión de esta comparación resolvía los nombres con
+`eval(n)` en los dos lados, y en la rama solo 22 de los 65 están en el ámbito global —las otras 43 son
+internas del módulo, que es justo el objetivo—. Daba 33 «is not defined» que parecían un desastre y
+eran el diseño. En el lado del módulo hay que resolver por `LRKeywordsPantalla[n]`.
