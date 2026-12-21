@@ -318,7 +318,8 @@ assert.deepEqual(c.guardados, [], 'y no se guarda nada');
     // llevan punto y coma. Aquí basta con uno equivalente.
     escapeHtml: (valor = '') =>
       String(valor).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'})[c]),
-    openPendingListMenuId: 'Reporte RB',
+    dialogoListas: {abierto: false, borradorNombre: '', borradorIds: new Set(),
+      menuAbiertoId: 'Reporte RB', borrarArmadoId: ''},
     pendingTaskList: (task) => (task?.[LIST] && typeof task[LIST] === 'object' ? task[LIST] : null),
     pendingLists: () => listas,
     pendingListById: (id) => listas.find((lista) => lista.id === id) || null
