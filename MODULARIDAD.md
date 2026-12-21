@@ -1776,3 +1776,117 @@ re-sangradas y nada más.
 
 Entre las 52, `financialPeriod(modelo, 'ytd').quotes` sigue dando **108** desde el index, leyendo
 `panelQuotes.lista` del módulo.
+
+### El estado de la sesión, agrupado: de ocho congelables a cero
+
+Vigesimosexta tanda. Once `let` sueltos repartidos por cinco mil líneas del index pasan a ser campos
+de `panelSuite`: 80 usos reescritos, 2 líneas más de archivo. Es la cuarta agrupación y la que más
+desbloquea, porque la familia `uite|SUITE` era la que tenía más congelables de las tres que quedaban.
+
+| | antes | después |
+|---|---|---|
+| congelables de `uite\|SUITE` | **8** | **0** |
+| declaraciones del grupo | 70 | 60 |
+| líneas | 500 | 533 |
+| inyecciones | 15 | 15 |
+| proporción | 33 | 36 |
+
+El motivo de los ocho es el de siempre, el tercer corte: `signOutSuite`, `recoverSharedSession` y
+`registrarCierreDeSesion` **se quedan en el index** y tocan ese estado. Mientras fueran `let`, la
+familia no podía salir: el index los recuperaría por desestructuración, que es una foto, el módulo
+reasignaría su copia y el index seguiría enseñando el token de antes sin que nada fallara.
+
+### Una función dentro de un objeto de estado
+
+`cerrarSesionDeLaSuite` no era estado como los otros diez: es el punto donde la sincronización de
+Pendientes avisa de que el token caducó y la Suite decide qué hacer —el registro que se montó
+precisamente para que un módulo no pudiera cerrarle la sesión a nadie—. Empieza como
+`async () => {}` y `registrarCierreDeSesion` la rellena en marcha.
+
+Entró al objeto igual que las otras diez, y es lo que más chirría de `panelSuite`. Entró porque **el
+criterio no es qué guarda la variable, es si reasignarla deja a alguien mirando el valor viejo**. Un
+número, un `Set` y una función se congelan exactamente igual. Dejarla fuera habría dejado la familia
+en un congelable, es decir, sin poder salir, y habría obligado a expulsarla a mano de la semilla cada
+vez que se midiera.
+
+### Tres fallos de `agrupar-estado.cjs` que destapó un parámetro
+
+La herramienta se negó a agrupar:
+
+    estos valores iniciales nombran algo declarado más abajo y reventarían al subir:
+    suiteUsers = DEFAULT_SUITE_USERS.map((user) => ({ ...user })) (nombra user, declarado en la
+    línea 9755, y el objeto va en la 921) | <lo mismo otra vez>
+
+Tres cosas mal, y **cualquiera de las dos primeras bastaba por su cuenta**:
+
+1. **El ámbito del propio valor inicial.** El recorrido recogía todos los identificadores de la
+   expresión, parámetros incluidos. Ese `user` es el parámetro de la flecha: no depende de dónde esté
+   el objeto. Por eso además salía dos veces, una por el parámetro y otra por su uso en `...user`.
+   Arreglado llevando el conjunto de nombres que la expresión liga hacia abajo, como ya se hizo con
+   las locales en la vigesimocuarta.
+2. **`declaradoEn` casaba desestructuraciones locales.** Su segunda rama busca nombres que vengan de
+   un `const {…} = window.LRModulo`, y lo hacía sin mirar la sangría: casó un
+   `const { user, error } = await authenticateSuiteUser(` metido dentro de una función. Así un
+   parámetro de flecha pasó por un `const` de nivel superior declarado más abajo. Ahora exige seis
+   espacios para el `const {` y ocho para las líneas de continuación.
+3. **Las líneas del aviso eran del `<script>`, no del archivo.** «La línea 9755» estaba 11.071 líneas
+   más abajo en el index, y quien lee el aviso la busca ahí. La herramienta trabaja por dentro con
+   las líneas del script, que para eso están bien; solo el mensaje engañaba.
+
+El tercero no rompe nada y es el que más tiempo cuesta: manda a mirar un sitio donde no hay nada.
+
+### El comentario que apuntaba a una variable que ya no existía
+
+La guarda nueva no se conforma con que los once nombres viejos no vuelvan a declararse: comprueba que
+**no se nombren en ninguna parte**, comentarios incluidos. Encontró dos que explicaban cosas sobre
+`suiteUsers`, y `suiteUsers` ya no existía.
+
+No es celo de más. Un comentario que nombra una variable muerta es peor que ninguno: el siguiente que
+lo lea buscará algo que no está, y es exactamente lo que este repositorio usa para explicarse. Las
+agrupaciones anteriores no tenían esta comprobación; esta la tiene y las otras deberían llevarla.
+
+### Una prueba que casaba por casualidad
+
+`tests/usuarios-claves/permisos.test.cjs` saca funciones por su nombre del index **y de `src/core/`
+juntos**, y las corre en un contexto propio. `suiteUserByAnyName` viene de `src/core/identidad.js`,
+donde `suiteUsers` es un **puente** con `find`/`some` que llama a la lista inyectada —el módulo no
+guarda estado, que es su decisión de diseño—. Dentro del módulo ese nombre existe; en el index, desde
+esta tanda, ya no.
+
+La prueba funcionaba porque el puente del módulo se llamaba **igual** que el `let` del index, y el
+contexto le daba un array con ese nombre. Al renombrar la variable del index, la coincidencia se
+rompió. Arreglado dándole al contexto el mismo puente que le da el módulo, que además es lo que
+describe la realidad.
+
+### Una mordida que mordía en otro sitio
+
+De dieciséis mordidas, una pasó por escapada: quitarle a `signOutSuite` la línea que toca el objeto.
+La guarda estaba bien; la mordida era la defectuosa. Buscaba
+`'        panelSuite.accessSession = "";'` con ocho espacios, y esa cadena **casa como subcadena**
+dentro de las líneas de diez y doce espacios: `replace` sustituyó la primera de las tres, en otra
+función, y `signOutSuite` se quedó intacta.
+
+Segunda vez que pasa —en la vigesimocuarta fue `month.quotes`—, así que ya es un patrón: **una mordida
+que no falla hay que comprobarla antes de creerse que hay un agujero**. Atada a la función, la cazó.
+Dieciséis de dieciséis.
+
+### El instrumento de medida movía la medición
+
+Las 64 llamadas comparadas contra `8025844` en el mismo puerto dieron 63 iguales y una distinta:
+
+    almacenamiento 3 KB        (rama)
+    almacenamiento 19 KB       (commit anterior)
+
+`suiteSessionDiagnostics()` informa de cuánto ocupa el `localStorage`, y lo que lo había hecho crecer
+era la clave `__suite26` donde guardo los resultados para compararlos: **el propio instrumento**.
+Quitado ese número, las 64 son idénticas carácter a carácter.
+
+Vale la pena apuntarlo porque la comparación del mismo puerto se usa en cada tanda y este es el primer
+dato que toca que se mide a sí mismo. Cuando lo que se compara incluye el tamaño de algo que la
+comparación escribe, la diferencia la pone el método.
+
+### Y la cuenta de las líneas que cambiaron
+
+101 líneas del index dejaron de estar tal cual. Repartidas: **70** solo cambian de nombre, **11** son
+las declaraciones que desaparecen, **19** son comentarios que se fueron con su campo al objeto —y por
+eso cambian de sangría— y **1** es el comentario reescrito a mano. Nada más se movió.

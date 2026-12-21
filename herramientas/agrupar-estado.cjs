@@ -148,15 +148,38 @@ for (const st of sf.statements) {
     DEST.push({n: d.name.text, campo: campo(d.name.text), linea, encima, inicioConComentario,
       valor: d.initializer ? d.initializer.getText(sf) : 'undefined',
       nombra: (() => {
-        // Qué identificadores menciona el valor inicial. No basta con saber si es literal: lo que
-        // importa es si lo que nombra ya está declarado donde va a parar el objeto.
+        // Qué identificadores EXTERNOS menciona el valor inicial. No basta con saber si es literal: lo
+        // que importa es si lo que nombra ya está declarado donde va a parar el objeto.
+        //
+        // Externos: los que la propia expresión liga no cuentan. «DEFAULT_SUITE_USERS.map((user) =>
+        // ({...user}))» nombra «user» dos veces y las dos son el parámetro de la flecha, que no
+        // depende de dónde esté el objeto. Sin esta cuenta, la vigesimosexta tanda se negó a agrupar
+        // por un parámetro, y lo dijo dos veces: una por el parámetro y otra por su uso.
         const vistos = [];
-        if (d.initializer) (function w(x) {
-          if (ts.isIdentifier(x) && !(ts.isPropertyAccessExpression(x.parent) && x.parent.name === x)) {
+        const ligados = (x) => {
+          const n = [];
+          const mete = (b) => {
+            if (!b) return;
+            if (ts.isIdentifier(b)) { n.push(b.text); return; }
+            if (ts.isObjectBindingPattern(b) || ts.isArrayBindingPattern(b)) {
+              for (const e of b.elements) if (ts.isBindingElement(e)) mete(e.name);
+            }
+          };
+          if (ts.isArrowFunction(x) || ts.isFunctionExpression(x) || ts.isFunctionDeclaration(x) ||
+              ts.isMethodDeclaration(x)) for (const p of x.parameters) mete(p.name);
+          if (ts.isVariableDeclaration(x)) mete(x.name);
+          if (ts.isCatchClause(x) && x.variableDeclaration) mete(x.variableDeclaration.name);
+          return n;
+        };
+        if (d.initializer) (function w(x, tapados) {
+          const dentro = ligados(x);
+          const ahora = dentro.length ? new Set([...tapados, ...dentro]) : tapados;
+          if (ts.isIdentifier(x) && !(ts.isPropertyAccessExpression(x.parent) && x.parent.name === x)
+              && !ahora.has(x.text)) {
             vistos.push(x.text);
           }
-          ts.forEachChild(x, w);
-        })(d.initializer);
+          ts.forEachChild(x, (c) => w(c, ahora));
+        })(d.initializer, new Set());
         return vistos;
       })(),
       comentario, a: st.getStart(sf), b: st.end});
@@ -176,13 +199,22 @@ if (!anclas.length) {
   throw new Error('--en ' + en + ': no está en el grupo. El grupo es: ' + DEST.map((d) => d.n).join(', '));
 }
 const lineaDelObjeto = Math.min(...anclas.map((d) => d.linea));
+// Para los avisos: dentro se trabaja con las líneas del <script>, pero quien lee el aviso las busca
+// en el index.html y no están ahí. «la línea 9755» eran 11.071 líneas más abajo.
+const enElArchivo = (l) => l + ini + 1;
 const lineasSrc = src.split('\n');
 const declaradoEn = (nombre) => {
   const i = lineasSrc.findIndex((l) => new RegExp(`^ {6}(?:async )?(?:function|const|let|var) ${nombre}\\b`).test(l));
   if (i >= 0) return {linea: i + 1, izado: /^ {6}(?:async )?function /.test(lineasSrc[i])};
-  // puede venir de la desestructuración de un módulo: eso es un «const», pero cuenta su línea
+  // Puede venir de la desestructuración de un módulo: eso es un «const», pero cuenta su línea.
+  //
+  // SOLO las de nivel superior, que son las que importan: seis espacios de sangría para el «const {»
+  // y ocho para las líneas de continuación. Sin mirar la sangría, esto casaba también un «const {
+  // user, error } = await authenticateSuiteUser(» metido dentro de una función, y entonces un
+  // parámetro de flecha pasaba por un const de nivel superior declarado más abajo. Ese fue el
+  // segundo motivo del plantón de la vigesimosexta; cualquiera de los dos bastaba por su cuenta.
   const j = lineasSrc.findIndex((l) => new RegExp(`(?:^|[,{ ])${nombre}(?:,|\\s*\\}|$)`).test(l)
-    && /^\s*(const \{|\s+\w+,)/.test(l));
+    && /^(?: {6}const \{| {8}\w+,)/.test(l));
   return j >= 0 ? {linea: j + 1, izado: false} : null;
 };
 const tarde = [];
@@ -192,7 +224,7 @@ for (const d of DEST) {
     const donde = declaradoEn(nombre);
     if (!donde) continue;          // global del navegador o de otro archivo
     if (donde.izado) continue;     // una función declarada se iza
-    if (donde.linea >= lineaDelObjeto) tarde.push(`${d.n} = ${d.valor} (nombra ${nombre}, declarado en la línea ${donde.linea}, y el objeto va en la ${lineaDelObjeto})`);
+    if (donde.linea >= lineaDelObjeto) tarde.push(`${d.n} = ${d.valor} (nombra ${nombre}, declarado en la línea ${enElArchivo(donde.linea)} del index.html, y el objeto va en la ${enElArchivo(lineaDelObjeto)})`);
   }
 }
 if (tarde.length) {
