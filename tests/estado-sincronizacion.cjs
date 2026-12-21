@@ -9,10 +9,16 @@
 // vería: cada lado leería su propia copia y el tablero diría que está sincronizado cuando no lo
 // está. Esto lo impide. Ver MODULARIDAD.md.
 //
-// Van en dos tandas. Las ocho primeras entraron por signOutSuite. Las once de abajo son el resto
+// Van en tres tandas. Las ocho primeras entraron por signOutSuite. Las once siguientes son el resto
 // del mismo estado y entraron catorce tandas después, al ir a sacar la sincronización entera: el
 // index las lee y las funciones que las escriben se van al módulo. Con eso la familia pasó de trece
 // congelables a cero, y por eso esta guarda no distingue entre unas y otras.
+//
+// El vigésimo, «ultimoVistoRemoto», entró en la tanda siguiente y enseña el agujero que dejan las
+// dos primeras: se agrupó por PREFIJO, y esta variable se llamaba «lastSeenRemoteStamp». No empieza
+// por «shared», así que no la vio nadie, y era estado de la sincronización igual que las otras: la
+// tocan cuatro funciones de la familia y ninguna de fuera. Lo destapó la extracción al negarse a
+// llevarse tres de ellas. El prefijo del nombre no es el asunto de la variable.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -27,14 +33,16 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const CAMPOS = ['disponible', 'canal', 'listo', 'suscrito', 'reconexionTimer', 'validacionTimer',
   'error', 'estado',
   'cliente', 'aplicando', 'guardando', 'guardadoPendiente', 'reintentoTimer', 'ultimaComprobacion',
-  'salud', 'copiaIntentada', 'bajando', 'bajarOtraVez', 'ultimoEstado'];
+  'salud', 'copiaIntentada', 'bajando', 'bajarOtraVez', 'ultimoEstado',
+  'ultimoVistoRemoto'];
 const VIEJAS = ['sharedPendingAvailable', 'sharedLiveChannel', 'sharedLiveReady',
   'sharedLiveSubscribed', 'sharedLiveReconnectTimer', 'sharedPendingValidationTimer',
   'sharedPendingError', 'sharedPendingStatus',
   'sharedPendingClient', 'sharedPendingApplying', 'sharedPendingSaveInFlight',
   'sharedPendingSavePending', 'sharedPendingRetryTimer', 'lastSharedPendingCheckAt',
   'sharedPendingHealth', 'sharedBackupRecoveryTried', 'sharedPendingPullInFlight',
-  'sharedPendingPullAgain', 'lastSharedStateAt'];
+  'sharedPendingPullAgain', 'lastSharedStateAt',
+  'lastSeenRemoteStamp'];
 // Y las que NO están dentro a propósito, que es media decisión de esta agrupación. Las cinco
 // primeras son privadas de funciones que se van enteras al módulo: nadie de fuera las lee, así que
 // allí dentro irán de «let» y bien están. Las dos últimas son el candado de reentrada de
@@ -52,7 +60,7 @@ function objeto() {
   return m[0];
 }
 
-test('el objeto existe y lleva los diecinueve campos, en su orden', () => {
+test('el objeto existe y lleva los veinte campos, en su orden', () => {
   const o = objeto();
   const faltan = CAMPOS.filter((c) => !new RegExp(`^\\s*${c}:`, 'm').test(o));
   assert.deepStrictEqual(faltan, [], `Faltan campos en sincro: ${faltan}`);
@@ -98,7 +106,7 @@ test('es const, para que nadie lo reemplace entero', () => {
     'Alguien reasigna sincro entero: las referencias de fuera se quedarían con el objeto viejo');
 });
 
-test('ninguna de las diecinueve volvió a declararse suelta', () => {
+test('ninguna de las veinte volvió a declararse suelta', () => {
   const sueltas = VIEJAS.filter((v) => new RegExp(`^ {6}(?:let|const|var) ${v}\\b`, 'm').test(html));
   assert.deepStrictEqual(sueltas, [], `Volvieron a estar sueltas: ${sueltas}`);
 });
@@ -120,4 +128,19 @@ test('los dos lados escriben el mismo objeto', () => {
   assert.ok(/sincro\.disponible = false/.test(m[0]),
     'signOutSuite ya no apaga la sincronización al cerrar sesión');
   assert.ok(/sincro\.canal = null/.test(m[0]), 'signOutSuite ya no suelta el canal en vivo');
+});
+
+test('quien guarda apunta lo último visto, y quien sondea lo mira', () => {
+  // La razón de ser de «ultimoVistoRemoto»: saber qué versión de la fila compartida ya está
+  // fusionada en este navegador, para no volver a bajarla. Si quien guarda deja de apuntarla, cada
+  // sondeo se cree que hay algo nuevo y baja la fila entera: egress que se paga, y nada falla.
+  const fn = (n) => {
+    const m = html.match(new RegExp(`^ {6}(?:async )?function ${n}\\([^]*?^ {6}\\}`, 'm'));
+    assert.ok(m, `No encuentro ${n}`);
+    return m[0];
+  };
+  assert.match(fn('saveSharedPendingState'), /sincro\.ultimoVistoRemoto\s*=/,
+    'saveSharedPendingState ya no apunta la versión que acaba de escribir');
+  assert.match(fn('checkSharedPendingRemote'), /!==\s*sincro\.ultimoVistoRemoto/,
+    'checkSharedPendingRemote ya no compara con lo último visto: bajaría la fila en cada sondeo');
 });
