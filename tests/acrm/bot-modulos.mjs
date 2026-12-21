@@ -271,3 +271,15 @@ console.log('PASS el bot por módulos: con los cuatro el prompt sigue entero, ap
   assert.equal(A.hiloDelDemo(lead({anuncio: 'A1'}), [], previos).plantillaEnHistorial, false, 'un lead de anuncio no es del demo');
   assert.equal(A.hiloDelDemo(null, [], previos).hilo, previos, 'sin lead, el hilo es el de siempre');
 }
+
+// ── El revisor recibe el guion del origen como criterio ──
+{
+  const lead = {anuncio: null, consulta: 'demo', etapa: 'contactado', primerContacto: 'Hola Max, te escribe el asistente.'};
+  const conDemo = A.bloqueOrigenRevisor(ctx({lead, origenes: []}));
+  assert.ok(conDemo.includes('# Objetivo de esta conversación'), 'el revisor ve el objetivo del demo');
+  assert.ok(conDemo.includes('Hola Max, te escribe el asistente.'), 've el mensaje que ya recibió');
+  assert.ok(conDemo.includes('aunque su último mensaje sea solo un saludo'), 'sabe que un saludo no pide rechazo');
+  assert.equal(A.bloqueOrigenRevisor(ctx()), '', 'sin origen con guion no añade nada');
+  assert.ok(A.promptSistema(ctx({lead, origenes: []})).includes('30 minutos, por Google Meet y sin costo'),
+    'el guion de respaldo del demo lleva la frase estándar de la reunión');
+}

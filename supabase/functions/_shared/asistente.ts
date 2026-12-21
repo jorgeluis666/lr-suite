@@ -112,7 +112,7 @@ export type Contexto = {
 // Guiones de respaldo: se usan si la tabla de orígenes no está o no tiene la fila. Son los mismos
 // que se siembran en la migración; lo que el equipo edite en el panel manda sobre estos.
 const GUION_META = "Escribió desde un anuncio de Meta de {negocio} (anuncio {anuncio}) y está en la etapa «{etapa}» del embudo comercial. Es un lead de venta: tu objetivo es entender en pocos mensajes qué necesita su marca y agendar una reunión de diagnóstico. Asesora lo justo para que la reunión tenga sentido, y propón horarios en cuanto sepas lo necesario; no lo dejes ir sin proponerla. Su primera consulta fue: {consulta}.";
-const GUION_DEMO = "Le escribimos nosotros primero, después de que probara el tablero de demostración de Power KPI. Este fue el mensaje que recibió: «{primer_contacto}». Tu objetivo es retomarlo: saluda por su nombre si lo sabes, pregúntale qué le pareció el demo y ofrécele las dos salidas del mensaje —que le cuentes cómo armar el suyo con sus propios datos, o agendar una reunión corta—. Si responde solo con un saludo, no preguntes «¿en qué te puedo ayudar?»: recuérdale en una frase por qué le escribes y hazle esa pregunta. Cuando quiera la reunión, propón horarios.";
+const GUION_DEMO = "Le escribimos nosotros primero, después de que probara el tablero de demostración de Power KPI. Este fue el mensaje que recibió: «{primer_contacto}». Tu objetivo es retomarlo: saluda por su nombre si lo sabes, pregúntale qué le pareció el demo y ofrécele las dos salidas del mensaje —que le cuentes cómo armar el suyo con sus propios datos, o agendar una reunión corta—. Si responde solo con un saludo, no preguntes «¿en qué te puedo ayudar?»: recuérdale en una frase por qué le escribes y hazle esa pregunta. Cuando quiera la reunión, propón horarios. Cada vez que ofrezcas la reunión di que son 30 minutos, por Google Meet y sin costo.";
 
 // De dónde llegó esta persona. El orden importa y va de lo más seguro a lo menos: el anuncio lo dice
 // Meta, la plantilla la mandamos nosotros, el código lo puso la web en el texto del enlace.
@@ -1535,6 +1535,19 @@ function bloqueCierreRevisor(ctx: Contexto): string {
   return lineas.join("\n") + "\n\n";
 }
 
+// El revisor solo ve el último mensaje del cliente, así que ante un «Hola» de alguien a quien ya le
+// escribimos nosotros —o de un lead cuyo origen fija el objetivo— objetaba que el asistente
+// «responde a algo no dicho» o «asume» lo que el guion da por hecho. Se le dice qué guion rige y que
+// seguirlo es lo pedido; el resto de sus comprobaciones no cambia.
+export function bloqueOrigenRevisor(ctx: Contexto): string {
+  const guion = bloqueLead(ctx).trim();
+  if (!guion) return "";
+  return "# Objetivo de esta conversación (lo fijó el equipo)\n" + guion + "\n" +
+    "Este guion es el criterio para juzgar el mensaje. No lo rechaces por seguirlo: retomar lo que ya se le " +
+    "escribió al cliente aunque su último mensaje sea solo un saludo, o dar por hecho lo que el guion da por " +
+    "hecho, es exactamente lo pedido. Los «siempre» y «nunca» de los estándares siguen valiendo.\n\n";
+}
+
 export async function revisar(
   borrador: string,
   ctx: Contexto,
@@ -1574,6 +1587,7 @@ export async function revisar(
     // preguntaron», así que daba por esquiva justo la respuesta corta que la agencia pide, y
     // frenaba el cierre que acababa de redactar bien. Se lo decimos antes de que juzgue.
     bloqueCierreRevisor(ctx) +
+    bloqueOrigenRevisor(ctx) +
     `# Lo que no ves\n` +
     `No recibes la conversación entera: solo lo de abajo. No rechaces nada que no puedas ` +
     `comprobar con eso. En concreto: si el mensaje llama a la persona por su nombre, dalo por ` +
