@@ -1187,3 +1187,52 @@ en vez de líneas es justo cómo se cuela un «before initialization».
 
 Y `LRClientesPantalla`, no `LRClientes`, porque `ingreso.js` vive en la misma carpeta y exporta
 `LRClientesIngreso`. Misma lección que `LRFinancialPanel`.
+
+### La automatización, en un objeto: el izado al derecho, y un fallo de ocho tandas
+
+Las seis `let automation*` pasan a ser campos de `panelAutomation`, con **43 usos** reescritos. La
+aritmética cuadra exacta: 247 apariciones menos 49 son 198, y esas 49 son 43 usos más 6 declaraciones.
+Desbloquea **700 líneas por dieciséis inyecciones**, la extracción más grande que queda.
+
+**El izado, esta vez al derecho.** Es el espejo exacto del caso de clientes:
+
+| | clientes | automation |
+|---|---|---|
+| el estorbo | `const CLIENTES_ARCHIVADAS_INICIALES` | `function readAutomationPrefs` |
+| dónde está | **en medio** del grupo | **nueve líneas por debajo** |
+| ¿se iza? | **no** —un `const` no se iza— | **sí** —una función declarada, sí— |
+| la herramienta | se negó, y había que darle `--en` | aceptó sin rechistar |
+
+Misma forma de problema, veredicto contrario, y la herramienta acertó en los dos. Eso es lo que hace
+útil una comprobación: que distinga, no que prohíba.
+
+Compilar no demuestra esto —el izado es cosa de ejecución—, así que se comprueba en el navegador:
+`panelAutomation.prefs` trae su objeto y es **idéntico a llamar la función ahora**.
+
+### El fallo de verdad: CRLF contra el ancla `$`
+
+La primera corrida **perdió dos comentarios de cola**. No era el comparador, como las tres veces
+anteriores: era `agrupar-estado.cjs`.
+
+`index.html` es CRLF. `src.split('\n')` deja el `\r` al final de cada línea, y en una expresión regular
+`\r` cuenta como fin de línea: `.` no lo cruza y `$` no casa detrás de él. Así que esto
+
+```js
+const comentario = (texto.match(/\s+(\/\/.*)$/) || [])[1] || '';
+```
+
+no encontraba nada, la declaración desaparecía con su línea, y el campo nuevo nacía pelado. **Sin
+aviso.**
+
+Estuvo callado **ocho agrupaciones** porque hasta automation ninguna de las variables agrupadas llevaba
+comentario en su misma línea. La captura del comentario de ENCIMA nunca tuvo el problema: usa `trim()`.
+
+Arreglado en la herramienta —quitar el `\r` antes de mirar—, no en el resultado, y la agrupación se
+rehízo desde cero. La lección para la siguiente: **en este repositorio, toda regex que use `$` sobre
+una línea de `index.html` está mal hasta que se demuestre lo contrario.**
+
+### Lo que ya estaba bien
+
+`automationLoad` y `automationRerun` **ya eran objetos** antes de esta tanda: quien escribió la pantalla
+agrupó parte del estado por su cuenta. No entran en `panelAutomation` —no hay por qué mover lo que ya
+está bien— y la guarda los ata para que nadie los deshaga ni los meta dentro pensando que ordena algo.
