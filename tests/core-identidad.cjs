@@ -59,14 +59,19 @@ test('el código ya no está también en el index.html', () => {
 });
 
 test('el estado se queda en la aplicación, no en el módulo', () => {
-  // Es la decisión de diseño de esta extracción: suiteUsers lo reescriben siete sitios del arranque
-  // y sharedPendingClient lo leen veinte del código de sincronización. Si algún día el módulo se
+  // Es la decisión de diseño de esta extracción: la lista la reescriben siete sitios del arranque y
+  // sharedPendingClient lo leen veinte del código de sincronización. Si algún día el módulo se
   // quedara con una copia, habría dos fuentes de verdad y este test es el que debe avisar.
-  assert.ok(/^\s{6}let suiteUsers =/m.test(html), 'suiteUsers sigue declarada en el index.html');
-  assert.ok(/^\s{6}let suiteAccessSession =/m.test(html), 'la sesión sigue en el index.html');
+  //
+  // La lista y la sesión dejaron de ser «let» sueltos en la vigesimosexta tanda y son campos de
+  // panelSuite; lo que esta prueba vigila no es cómo se llaman, es que el dueño siga siendo la
+  // aplicación. Ver tests/estado-suite.cjs y MODULARIDAD.md.
+  assert.ok(/^\s{8}users: DEFAULT_SUITE_USERS/m.test(html), 'la lista de usuarios sigue en el index.html');
+  assert.ok(/^\s{8}accessSession: "",/m.test(html), 'la sesión sigue en el index.html');
   assert.ok(/^\s{6}let sharedPendingClient =/m.test(html), 'el cliente sigue en el index.html');
   const fuente = fs.readFileSync('src/core/identidad.js', 'utf8');
   assert.equal(/^\s{2}let suiteUsers =/m.test(fuente), false, 'el módulo no guarda su propia lista');
+  assert.equal(/^\s{2}const panelSuite =/m.test(fuente), false, 'el módulo no guarda su propio estado');
 });
 
 test('la identidad contesta con la lista que tenga la aplicación en ese momento', () => {

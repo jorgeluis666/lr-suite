@@ -31,7 +31,7 @@ test('recoverSharedSession no nombra a signOutSuite', () => {
 
 test('recoverSharedSession avisa por el registro', () => {
   assert.ok(
-    /await cerrarSesionDeLaSuite\(\)/.test(cuerpo('recoverSharedSession')),
+    /await panelSuite\.cerrarSesion\(\)/.test(cuerpo('recoverSharedSession')),
     'La sesión caducada ya no avisa a nadie: nadie cerrará la sesión',
   );
 });
@@ -44,10 +44,11 @@ test('la Suite se apunta al registro', () => {
 });
 
 test('el registro se declara antes de quien se apunta', () => {
-  // cerrarSesionDeLaSuite es un let: no se iza. Si la llamada de registro queda por encima de la
-  // declaración, el index.html revienta al cargar con un ReferenceError y ninguna prueba de texto
-  // lo vería. Ya pasó una vez con el registro de la campana.
-  const declara = html.indexOf('let cerrarSesionDeLaSuite');
+  // El registro vive en panelSuite desde la vigesimosexta tanda, y panelSuite es un const: tampoco
+  // se iza. Si la llamada de registro queda por encima de la declaración, el index.html revienta al
+  // cargar con un ReferenceError y ninguna prueba de texto lo vería. Ya pasó una vez con el registro
+  // de la campana.
+  const declara = html.indexOf('const panelSuite = {');
   const apunta = html.indexOf('registrarCierreDeSesion(() => signOutSuite())');
   assert.ok(declara !== -1 && apunta !== -1, 'Falta la declaración o el registro');
   assert.ok(
@@ -59,7 +60,7 @@ test('el registro se declara antes de quien se apunta', () => {
 test('el registro empieza sin hacer nada', () => {
   // Hasta que la Suite se apunte, una sesión caducada no debe reventar la sincronización.
   assert.ok(
-    /let cerrarSesionDeLaSuite = async \(\) => \{\};/.test(html),
+    /^ {8}cerrarSesion: async \(\) => \{\},/m.test(html),
     'El valor inicial del registro ya no es una función vacía',
   );
 });

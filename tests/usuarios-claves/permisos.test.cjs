@@ -78,8 +78,17 @@ function entorno({ sesion = '', usuarios = [], supabase = null } = {}) {
     } : null),
     saveSuiteUsers() { ctx.guardado += 1; },
     modules: MODULOS.map((id) => ({ id, title: id, desc: '', icon: '' })),
-    suiteUsers: [],
-    suiteAccessSession: sesion,
+    // La lista y la sesión son campos de panelSuite desde la vigesimosexta tanda.
+    panelSuite: {users: [], accessSession: sesion},
+    // Y «suiteUsers», que ya no existe en el index pero sí DENTRO de src/core/identidad.js: ahí es un
+    // puente con find/some que llama a la lista inyectada. Esta prueba saca las funciones por su
+    // nombre del index y de src/core juntos, así que las que vienen del módulo traen ese nombre
+    // consigo y hay que dárselo, igual que se lo da el módulo. Antes casaba por casualidad: el
+    // puente del módulo se llamaba igual que el «let» del index.
+    suiteUsers: {
+      find: (fn) => ctx.panelSuite.users.find(fn),
+      some: (fn) => ctx.panelSuite.users.some(fn),
+    },
     // El orden de la barra es una preferencia de pantalla y vive en el navegador: aquí, el de
     // fábrica.
     getStoredModuleOrder: () => [],
@@ -90,7 +99,7 @@ function entorno({ sesion = '', usuarios = [], supabase = null } = {}) {
   vm.runInContext(control, ctx);
   ctx.window.LRControl = ctx.LRControl;
   vm.runInContext(fuente, ctx);
-  ctx.suiteUsers = ctx.mergeSuiteUsers(usuarios);
+  ctx.panelSuite.users = ctx.mergeSuiteUsers(usuarios);
   return ctx;
 }
 
@@ -187,7 +196,7 @@ test('lo que contesta Supabase reemplaza la lista del navegador, bajas incluidas
     { email: 'diegomachuca@limaretail.com', nombre: 'Diego M.', orden: 1 }
   ];
   const propias = [{ email: 'diegomachuca@limaretail.com', nombre: 'Diego M.', orden: 1, modulos: ['tasks'] }];
-  ctx.suiteUsers = ctx.aplicarPerfilesSuite(propias, directorio);
+  ctx.panelSuite.users = ctx.aplicarPerfilesSuite(propias, directorio);
 
   // El que ya no está en la BBDD se cae de la lista, aunque siguiera en este navegador.
   assert.equal(ctx.suiteUserForEmail('exempleado@limaretail.com'), null);

@@ -62,7 +62,10 @@ function entorno() {
   };
   vm.createContext(ctx);
   const codigo =
-    'const suiteAuthMemory = new Map(); let suiteAuthStorageError = "";\n' +
+    // El trozo que se recorta toca panelSuite, que desde la vigesimosexta tanda es donde vive el
+    // estado de la sesión. Antes eran «let» sueltos y aquí se declaraban uno a uno; ahora basta con
+    // el objeto, y los campos que el trozo no use sobran sin molestar.
+    'const suiteAuthMemory = new Map(); const panelSuite = {authStorageError: "", authVolcadoPendiente: 0, authVolcando: false};\n' +
     entre('const SUITE_AUTH_COOKIE_CHUNK', 'function writeStoredJson') +
     '\n;this.suiteAuthStorage = suiteAuthStorage; this.volcarSesionGuardada = volcarSesionGuardada; this.suiteAuthMemory = suiteAuthMemory;' +
     '\nthis.hasStoredSupabaseToken = function () { return /(?:^|;\\s*)lrs_sb[-_][^=]*_0=/.test(document.cookie); };';
