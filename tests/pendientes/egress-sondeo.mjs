@@ -45,16 +45,16 @@ const validar = extraer('validateSharedPendingState');
 assert.match(validar, /\{ force = false \} = \{\}/, 'tiene que poder forzarse');
 assert.match(validar, /state\.active !== "tasks"/);
 assert.match(validar, /sincro.suscrito/, 'solo se ahorra la consulta si el canal en vivo está suscrito');
-assert.match(validar, /Date\.now\(\) - lastSharedPendingCheckAt < 180000/);
+assert.match(validar, /Date\.now\(\) - sincro\.ultimaComprobacion < 180000/);
 // El orden importa: el canal se revive y la pestaña oculta se descarta ANTES del freno, o una
 // pestaña en otro módulo se quedaría sin reconectar el tiempo real.
-assert.ok(validar.indexOf('ensureSharedRealtimeAlive()') < validar.indexOf('lastSharedPendingCheckAt'),
+assert.ok(validar.indexOf('ensureSharedRealtimeAlive()') < validar.indexOf('sincro.ultimaComprobacion'),
   'el canal se revive antes de decidir si se consulta');
-assert.ok(validar.indexOf('visibilityState === "hidden"') < validar.indexOf('lastSharedPendingCheckAt'));
+assert.ok(validar.indexOf('visibilityState === "hidden"') < validar.indexOf('sincro.ultimaComprobacion'));
 // Dentro de Pendientes no se toca la cadencia: los 5 s los eligió el dueño.
 assert.match(html, /const PENDING_BACKUP_VALIDATION_MS = 5000;/);
-assert.match(html, /let lastSharedPendingCheckAt = 0;/, 'declarada, no una global suelta');
-assert.match(extraer('checkSharedPendingRemote'), /lastSharedPendingCheckAt = Date\.now\(\);/,
+assert.match(html, /^ {8}ultimaComprobacion: 0,/m, 'declarada en sincro, no una global suelta');
+assert.match(extraer('checkSharedPendingRemote'), /sincro\.ultimaComprobacion = Date\.now\(\);/,
   'la marca se pone cuando la consulta sale bien');
 // El botón de sincronizar y la entrada a Pendientes no esperan a los tres minutos.
 assert.match(extraer('forcePendingSync'), /validateSharedPendingState\(\{ force: true \}\)/);
@@ -66,13 +66,13 @@ let consultas = 0;
 const contexto = {
   Date, document: {visibilityState: 'visible'},
   state: {active: 'clientes'},
-  sharedPendingApplying: false,
-  // Las ocho de la sincronización van juntas en un objeto. Ver MODULARIDAD.md.
+  // Las diecinueve de la sincronización van juntas en un objeto. Ver MODULARIDAD.md.
   sincro: {suscrito: true, disponible: true, canal: null, listo: false, estado: 'ok', error: '',
-    reconexionTimer: null, validacionTimer: null},
-  sharedBackupRecoveryTried: true,
+    reconexionTimer: null, validacionTimer: null, cliente: null, aplicando: false, guardando: false,
+    guardadoPendiente: false, reintentoTimer: null, ultimaComprobacion: 0, copiaIntentada: true,
+    salud: {checkedAt: 0, lastReadAt: 0, lastWriteAt: 0, readOk: false, storageOk: false, writeOk: false},
+    bajando: false, bajarOtraVez: false, ultimoEstado: 0},
   tasks: [{}],
-  lastSharedPendingCheckAt: 0,
   getSuiteAccessSession: () => 'jorge',
   ensureSharedPendingConnection: async () => true,
   updateSharedPendingHealth: () => {},
@@ -82,7 +82,7 @@ const contexto = {
   saveTaskState: () => {},
   checkSharedPendingRemote: async () => {
     consultas += 1;
-    contexto.lastSharedPendingCheckAt = Date.now();
+    contexto.sincro.ultimaComprobacion = Date.now();
   }
 };
 vm.createContext(contexto);
@@ -123,7 +123,7 @@ assert.equal(/publishSharedChangedPing/.test(archivar), false, 'el aviso lo mand
 // El comentario sí lo nombra; lo que no puede haber es una asignación.
 assert.equal(/sincro.error\s*=/.test(archivar), false,
   'un fallo del historial no puede pintarse como un fallo de la sincronización del tablero');
-assert.equal((archivar.match(/await sharedPendingClient/g) || []).length, 1, 'un solo viaje a Supabase');
+assert.equal((archivar.match(/await sincro\.cliente/g) || []).length, 1, 'un solo viaje a Supabase');
 assert.match(archivar, /SHARED_PENDING_HISTORY_TABLE/);
 assert.match(archivar, /\.insert\(/);
 // Los tres códigos que no son un fallo del cierre.

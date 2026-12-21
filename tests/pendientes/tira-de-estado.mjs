@@ -36,18 +36,25 @@ function extraer(nombre) {
   return html.slice(inicio, i + 1);
 }
 
-// Las ocho variables de la sincronización viven ahora en el objeto «sincro». Los casos de abajo
-// siguen pidiéndolas por su nombre de antes porque así se lee mejor qué situación describe cada
-// uno; la traducción se hace aquí y en un solo sitio. Ver MODULARIDAD.md.
+// Las diecinueve variables de la sincronización viven ahora en el objeto «sincro». Los casos de
+// abajo siguen pidiéndolas por su nombre de antes porque así se lee mejor qué situación describe
+// cada uno; la traducción se hace aquí y en un solo sitio. Ver MODULARIDAD.md.
 const EN_SINCRO = {
   sharedPendingStatus: 'estado',
   sharedPendingError: 'error',
   sharedPendingAvailable: 'disponible',
+  sharedPendingClient: 'cliente',
+  sharedPendingSaveInFlight: 'guardando',
+  sharedPendingSavePending: 'guardadoPendiente',
+  sharedPendingHealth: 'salud',
 };
 
 function estado(mundo) {
   const sincro = {estado: 'ok', error: '', disponible: true, canal: null, listo: false,
-    suscrito: false, reconexionTimer: null, validacionTimer: null};
+    suscrito: false, reconexionTimer: null, validacionTimer: null, cliente: {}, aplicando: false,
+    guardando: false, guardadoPendiente: false, reintentoTimer: null, ultimaComprobacion: 0,
+    copiaIntentada: false, bajando: false, bajarOtraVez: false, ultimoEstado: 0,
+    salud: {readOk: true, writeOk: true, storageOk: true, lastWriteAt: 1, lastReadAt: 1}};
   const resto = {};
   for (const [clave, valor] of Object.entries(mundo || {})) {
     if (EN_SINCRO[clave]) sincro[EN_SINCRO[clave]] = valor;
@@ -56,10 +63,6 @@ function estado(mundo) {
   const contexto = {
     console,
     sincro,
-    sharedPendingSaveInFlight: false,
-    sharedPendingSavePending: false,
-    sharedPendingClient: {},
-    sharedPendingHealth: {readOk: true, writeOk: true, storageOk: true, lastWriteAt: 1, lastReadAt: 1},
     tasks: [],
     pendingHealthTime: () => 'hace un rato',
     pendingTasksDigest: () => 'abc',

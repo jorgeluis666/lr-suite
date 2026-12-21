@@ -1994,3 +1994,116 @@ tres se quedan a propósito y lo que vigila es justamente eso.
   usa—. Lo que se compara es la función, no el camino.
 - En el navegador: consola sin errores y la portada del login dibujada, que la pinta `suiteGate` desde
   el módulo.
+
+### El objeto que ya estaba a medias
+
+Vigesimoctava tanda. Once «let» sueltos entran en **`sincro`**, el objeto que agrupó otros ocho hace
+catorce tandas. La familia `shared` pasa de **trece congelables a cero** y la extracción queda
+desbloqueada: 27 declaraciones y 273 líneas esperando.
+
+Lo distinto de esta tanda no es lo que se hizo, es lo que se encontró al mirar: **el objeto ya
+existía**. `const sincro = {...}` llevaba catorce tandas en la línea 12191, justo en medio del bloque
+de declaraciones, con ocho campos y un comentario por campo diciendo «antes sharedPendingAvailable»,
+«antes sharedLiveChannel». Los trece que congelan ahora son **el resto del mismo estado**.
+
+Se agrupó por tandas porque la razón para agrupar cambió. Las ocho primeras entraron porque
+`signOutSuite` las escribía y el código de sincronización también: dos lados escribiendo. Las once de
+ahora entran porque el index las **lee** y las funciones que las escriben se van al módulo. Misma
+cura, enfermedad distinta.
+
+Lo fácil era hacer un `panelShared` al lado y seguir. Habría sido la peor de las dos salidas: dos
+objetos describiendo lo mismo y nadie sabiendo en cuál mirar. **Un objeto por asunto, no uno por
+tanda.** Lo mismo con la guarda: `tests/estado-sincronizacion.cjs` ya existía, y se amplió en vez de
+nacer un `estado-shared.cjs` al lado.
+
+### Lo que se dejó fuera, que es media decisión
+
+De las dieciocho variables `shared*` del bloque, entraron **once**. Las siete que se quedaron fuera no
+se olvidaron:
+
+    sharedPendingInitializing            privadas de funciones que se van
+    sharedPendingSaveTimer               enteras al módulo: nadie de fuera
+    sharedPendingRemoteDirty             las lee, así que allí dentro irán
+    sharedLiveRetryDelay                 de «let» y bien están
+    sharedPendingResumeListenersReady
+
+    sharedSessionRecovery                el candado de reentrada de
+    sharedSessionRecoveryFailures        recoverSharedSession: es la sesión
+                                         de Supabase, no esta base
+
+Meterlas habría hecho **público lo que es privado**, que es lo contrario de lo que se busca: un campo
+de un objeto de estado lo puede tocar cualquiera, y un `let` dentro del módulo no. Que los nombres
+empiecen igual no las hace lo mismo. **Un objeto de estado no es un cajón de todo lo que comparte
+prefijo.**
+
+Las dos de la sesión tienen consecuencia: la semilla de la extracción tendrá que ser
+`hared(?!SessionRecovery)|SHARED`, porque `hared|SHARED` se las lleva y vuelven a congelar. Medido: con
+la semilla ajustada son **27 declaraciones, 273 líneas y cero congelables**.
+
+### Dos cosas que aprendió la herramienta
+
+`agrupar-estado.cjs` solo sabía crear objetos nuevos, así que aprendió dos banderas:
+
+- **`--ampliar`**: los campos entran antes del `};` del objeto que ya está, en vez de crear uno. La
+  comprobación de orden pasa a mirar la línea de ese objeto, porque ahora una declaración que esté
+  **por encima** de él baja al entrar.
+- **`--solo`**: el grupo son exactamente los `--campo` que se escriban, y el prefijo deja de decidir
+  quién entra. Hizo falta porque `shared` casaba dieciséis variables y solo once debían entrar. Hay
+  que escribir las once a mano, y es deliberado: si entrar al objeto se decide con una lista escrita
+  en el comando, queda escrito quién entra y la revisión puede discutirlo.
+
+Además dice en voz alta cuáles deja fuera. Si en esa lista sobra una, lo que viene detrás es una
+extracción que se congela, y eso se tarda media tanda en ver.
+
+El parche de `--ampliar` reventó a la primera: `cierre` se usaba en la lista de cortes y estaba
+declarado veinte líneas más abajo. **Es la misma enfermedad que esta herramienta vigila en el
+index** —un valor que nombra algo declarado después—, cazada por la herramienta al reventar ella
+misma. El index no se llegó a tocar.
+
+### El puente que la agrupación deja sin razón de ser
+
+`window.LRSupabase.configurar()` recibe dos flechas:
+
+    leerCliente: () => sincro.cliente,
+    guardarCliente: (cliente) => { sincro.cliente = cliente; },
+
+Ese puente existe **porque el cliente era un `let` que se reasigna**: `src/core/supabase.js` no podía
+recibir la variable, así que recibe dos funciones que la leen y la escriben por él. Ahora que es un
+campo de un objeto, el módulo podría recibir `sincro` y escribir `sincro.cliente` directamente.
+
+No se ha tocado en esta tanda: cambia el contrato de otro módulo y sus pruebas, y mezclarlo con la
+agrupación habría hecho el cambio más difícil de revisar. Queda apuntado, porque es exactamente la
+clase de andamiaje que estas agrupaciones vienen a quitar.
+
+### Cuando una prueba traduce en un solo sitio
+
+`tests/pendientes/tira-de-estado.mjs` ya tenía, de la primera agrupación, un mapa que traducía los
+nombres viejos a campos de `sincro`, para que los casos pudieran seguir diciendo
+`{sharedPendingStatus: 'error'}` —que se lee— en vez de `{sincro: {estado: 'error'}}`. Esta tanda solo
+añadió cuatro entradas a ese mapa.
+
+Es lo contrario de lo que hicieron las otras cinco pruebas, que escriben `sincro.x` directamente. Las
+dos formas valen, y la diferencia es para qué es la prueba: la de la tira describe **situaciones**
+—«está guardando», «se cayó la red»—, y ahí el nombre de la situación importa más que el del campo.
+Las otras comprueban **código**, y ahí lo que importa es el campo.
+
+### Comprobado
+
+- **524 pruebas, 0 fallos** en los seis pasos del CI en local. Seis archivos adaptados.
+- **16 de 16 mordidas**, entre ellas quitar un campo de los nuevos y otro de los viejos, cambiarlos de
+  orden, aplanar `salud` a un booleano, meter en el objeto una de las siete que van fuera, y que
+  `applySharedPendingRow` deje de devolver la bandera en su `finally`.
+- La cuenta de la herramienta cuadra exacta: **87 apariciones desaparecen = 76 usos + 11
+  declaraciones**.
+- **67 llamadas** contra `c2c3507` y contra la rama, en el **mismo puerto**: **67 idénticas, 0
+  diferencias**. Entre ellas diecisiete casos de la tira de estado con su HTML. El guion es el mismo
+  por los dos lados y pone cada valor donde ese lado lo tenga —en el campo si existe, en la variable
+  suelta si no—, así que lo que se compara es lo que la persona ve.
+- En el navegador: consola sin errores, los diecinueve campos en su orden, los once nombres viejos
+  dando `ReferenceError` y las siete de fuera todavía sueltas.
+
+Una mordida salió defectuosa y pasó por guarda que se escapa: la línea de `copiaIntentada` lleva siete
+espacios antes del comentario y yo escribí diez. **Tercera vez que una mordida mal escrita se disfraza
+de guarda que no muerde**, y van tres causas distintas: una subcadena que casa de más, un recorte que
+muerde otra función y ahora unos espacios mal contados. Conviene mirar el fallo antes de creerse que
+la guarda está mal, porque la mordida es código nuevo sin revisar y la guarda lleva tandas pasando.

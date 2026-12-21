@@ -1,13 +1,18 @@
 // El estado de la sincronización vive en un objeto, no en variables sueltas.
 //
-// Por qué existe: a estas ocho las escriben los dos lados. signOutSuite pone «disponible» en false
-// y deja el canal en null; el código de sincronización de Pendientes las escribe también. Mientras
-// fueron «let» sueltos, nada que las tocara podía salir del index.html, porque una copia inyectada
-// se quedaría congelada en el valor que tenía al arrancar. Como objeto viajan por referencia.
+// Por qué existe: lo escriben los dos lados. signOutSuite pone «disponible» en false y deja el canal
+// en null; el código de sincronización de Pendientes lo escribe también. Mientras fueron «let»
+// sueltos, nada que los tocara podía salir del index.html, porque una copia inyectada se quedaría
+// congelada en el valor que tenía al arrancar. Como objeto viajan por referencia.
 //
 // Si alguien vuelve a declarar una suelta, el día que se mueva el código que la usa el fallo no se
 // vería: cada lado leería su propia copia y el tablero diría que está sincronizado cuando no lo
 // está. Esto lo impide. Ver MODULARIDAD.md.
+//
+// Van en dos tandas. Las ocho primeras entraron por signOutSuite. Las once de abajo son el resto
+// del mismo estado y entraron catorce tandas después, al ir a sacar la sincronización entera: el
+// index las lee y las funciones que las escriben se van al módulo. Con eso la familia pasó de trece
+// congelables a cero, y por eso esta guarda no distingue entre unas y otras.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -16,11 +21,30 @@ const path = require('node:path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
+// En su orden exacto. El orden importa poco para que funcione y mucho para leerlo: las ocho de la
+// primera tanda van primero y las once de la segunda detrás, así que el objeto se lee como la
+// historia de por qué está ahí.
 const CAMPOS = ['disponible', 'canal', 'listo', 'suscrito', 'reconexionTimer', 'validacionTimer',
-  'error', 'estado'];
+  'error', 'estado',
+  'cliente', 'aplicando', 'guardando', 'guardadoPendiente', 'reintentoTimer', 'ultimaComprobacion',
+  'salud', 'copiaIntentada', 'bajando', 'bajarOtraVez', 'ultimoEstado'];
 const VIEJAS = ['sharedPendingAvailable', 'sharedLiveChannel', 'sharedLiveReady',
   'sharedLiveSubscribed', 'sharedLiveReconnectTimer', 'sharedPendingValidationTimer',
-  'sharedPendingError', 'sharedPendingStatus'];
+  'sharedPendingError', 'sharedPendingStatus',
+  'sharedPendingClient', 'sharedPendingApplying', 'sharedPendingSaveInFlight',
+  'sharedPendingSavePending', 'sharedPendingRetryTimer', 'lastSharedPendingCheckAt',
+  'sharedPendingHealth', 'sharedBackupRecoveryTried', 'sharedPendingPullInFlight',
+  'sharedPendingPullAgain', 'lastSharedStateAt'];
+// Y las que NO están dentro a propósito, que es media decisión de esta agrupación. Las cinco
+// primeras son privadas de funciones que se van enteras al módulo: nadie de fuera las lee, así que
+// allí dentro irán de «let» y bien están. Las dos últimas son el candado de reentrada de
+// recoverSharedSession, que renueva el token de Supabase: es la sesión, no esta base.
+//
+// Un objeto de estado no es un cajón de todo lo que empieza por el mismo prefijo. Si alguien las
+// mete aquí, que sea a sabiendas y cambiando esta lista, no de pasada.
+const FUERA = ['sharedPendingInitializing', 'sharedPendingSaveTimer', 'sharedPendingRemoteDirty',
+  'sharedLiveRetryDelay', 'sharedPendingResumeListenersReady',
+  'sharedSessionRecovery', 'sharedSessionRecoveryFailures'];
 
 function objeto() {
   const m = html.match(/const sincro = \{[^]*?\n {6}\};/);
@@ -28,10 +52,42 @@ function objeto() {
   return m[0];
 }
 
-test('el objeto existe y lleva los ocho campos', () => {
+test('el objeto existe y lleva los diecinueve campos, en su orden', () => {
   const o = objeto();
   const faltan = CAMPOS.filter((c) => !new RegExp(`^\\s*${c}:`, 'm').test(o));
   assert.deepStrictEqual(faltan, [], `Faltan campos en sincro: ${faltan}`);
+  const orden = [...o.matchAll(/^ {8}(\w+):/gm)].map((m) => m[1]);
+  assert.deepStrictEqual(orden, CAMPOS, 'El orden de los campos cambió');
+});
+
+test('cada campo dice de qué variable viene', () => {
+  // El «// antes sharedX» no es adorno: es lo único que une este campo con los años de código,
+  // commits y comentarios que lo llamaban por el otro nombre. Sin él, quien busque el nombre viejo
+  // en el repositorio no encuentra nada y no tiene forma de saber que es este campo.
+  const o = objeto();
+  const sin = CAMPOS.filter((c) => !new RegExp(`^ {8}${c}:.*// antes \\w+`, 'm').test(o));
+  assert.deepStrictEqual(sin, [], `Campos sin «// antes X»: ${sin}`);
+});
+
+test('salud sigue siendo el objeto de seis banderas, no un bool', () => {
+  // Entró como objeto anidado y así se queda: pendingSyncStatusInfo lee sus seis campos para
+  // decidir qué pone la tira de estado. Aplanarlo a un booleano se llevaría por delante el detalle.
+  const o = objeto();
+  const m = o.match(/^ {8}salud: \{[^]*?^ {8}\},/m);
+  assert.ok(m, 'salud dejó de ser un objeto');
+  for (const c of ['checkedAt', 'lastReadAt', 'lastWriteAt', 'readOk', 'storageOk', 'writeOk']) {
+    assert.ok(new RegExp(`^ {10}${c}:`, 'm').test(m[0]), `salud perdió ${c}`);
+  }
+});
+
+test('las siete que se dejaron fuera siguen fuera', () => {
+  const o = objeto();
+  const dentro = FUERA.filter((v) => {
+    const campo = v.replace(/^shared|^last/, '');
+    return new RegExp(`// antes ${v}\\b`).test(o)
+      || new RegExp(`^ {8}${campo[0].toLowerCase()}${campo.slice(1)}:`, 'm').test(o);
+  });
+  assert.deepStrictEqual(dentro, [], `Entraron al objeto sin cambiar la lista FUERA: ${dentro}`);
 });
 
 test('es const, para que nadie lo reemplace entero', () => {
@@ -42,7 +98,7 @@ test('es const, para que nadie lo reemplace entero', () => {
     'Alguien reasigna sincro entero: las referencias de fuera se quedarían con el objeto viejo');
 });
 
-test('ninguna de las ocho volvió a declararse suelta', () => {
+test('ninguna de las diecinueve volvió a declararse suelta', () => {
   const sueltas = VIEJAS.filter((v) => new RegExp(`^ {6}(?:let|const|var) ${v}\\b`, 'm').test(html));
   assert.deepStrictEqual(sueltas, [], `Volvieron a estar sueltas: ${sueltas}`);
 });

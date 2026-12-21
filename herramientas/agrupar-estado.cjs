@@ -56,6 +56,22 @@ const probar = process.argv.includes('--probar');
 // niega, con razón. Poniéndolo en el hueco de una declaración posterior a ese «const», todo encaja.
 const iEn = process.argv.indexOf('--en');
 const en = iEn > 0 ? process.argv[iEn + 1] : null;
+// Con «--ampliar», el objeto YA EXISTE y los campos se le añaden al final en vez de crear uno nuevo.
+// Hizo falta en la vigesimoctava tanda: «sincro» agrupó ocho variables de la sincronización hace
+// catorce tandas, y las que congelan ahora son el RESTO del mismo estado. Un «panelShared» al lado
+// de «sincro», con los dos describiendo lo mismo, sería la peor de las dos salidas: el que lee no
+// sabría en cuál mirar. Un objeto por asunto, no uno por tanda.
+const ampliar = process.argv.includes('--ampliar');
+// Con «--solo», el grupo son EXACTAMENTE los «--campo» que se listen, y el prefijo deja de decidir
+// quién entra. En la vigesimoctava tanda el prefijo «shared» casaba dieciséis variables y solo once
+// tenían que entrar: cinco son privadas de funciones que se van enteras al módulo —nadie de fuera
+// las lee, así que dentro irán de «let» y bien están— y dos son el candado de reentrada de
+// recoverSharedSession, que es la sesión de Supabase y no la base compartida de Pendientes. Meter
+// esas siete habría hecho público lo que es privado, que es justo lo contrario de lo que se busca.
+//
+// Hay que escribir los once, uno a uno. Es deliberado: si entrar al objeto se decide por una lista
+// escrita a mano, queda escrito en el comando quién entra, y la revisión puede discutirlo.
+const solo = process.argv.includes('--solo');
 // El filtro de abajo pide «prefijo + MAYÚSCULA», así que NO ve el nombre que es el prefijo a secas
 // ni su plural: con prefijo «quote» se le escapa «quotes», en silencio y sin decir nada. Y ese era
 // justo uno de los dos congelables de la vigesimocuarta tanda. Tampoco vale meterlo sin más, porque
@@ -69,7 +85,7 @@ for (let i = 0; i < process.argv.length; i += 1) {
   EXTRA.set(n, c);
 }
 if (!prefijo || !objeto) {
-  console.error('  node herramientas/agrupar-estado.cjs <prefijo> <nombreObjeto> [--campo <nombre>=<campo>] [--en <nombre>] [--probar]');
+  console.error('  node herramientas/agrupar-estado.cjs <prefijo> <nombreObjeto> [--campo <nombre>=<campo>] [--en <nombre>] [--ampliar] [--solo] [--probar]');
   process.exit(1);
 }
 
@@ -93,8 +109,22 @@ const fin = marca('</script>');
 const src = lineas.slice(ini + 1, fin).join('\n');
 const sf = ts.createSourceFile('i.js', src, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
 
-if (new RegExp(`^ {6}(?:const|let|var|function) ${objeto}\\b`, 'm').test(src)) {
-  throw new Error(`el nombre «${objeto}» ya está ocupado en el script`);
+// Sin «--ampliar» el nombre tiene que estar libre; con él, al revés: tiene que existir y ser un
+// objeto literal, porque lo que se va a hacer es meterle campos dentro.
+let objExistente = null;
+if (ampliar) {
+  for (const st of sf.statements) {
+    if (!ts.isVariableStatement(st)) continue;
+    for (const d of st.declarationList.declarations) {
+      if (ts.isIdentifier(d.name) && d.name.text === objeto) objExistente = d;
+    }
+  }
+  if (!objExistente) throw new Error(`--ampliar: no encuentro «${objeto}» de nivel superior en el script`);
+  if (!objExistente.initializer || !ts.isObjectLiteralExpression(objExistente.initializer)) {
+    throw new Error(`--ampliar: «${objeto}» existe pero no es un objeto literal`);
+  }
+} else if (new RegExp(`^ {6}(?:const|let|var|function) ${objeto}\\b`, 'm').test(src)) {
+  throw new Error(`el nombre «${objeto}» ya está ocupado en el script; ¿querías --ampliar?`);
 }
 
 // Los let de nivel superior con el prefijo.
@@ -102,7 +132,8 @@ const campo = (n) => {
   if (EXTRA.has(n)) return EXTRA.get(n);
   const r = n.slice(prefijo.length); return r[0].toLowerCase() + r.slice(1);
 };
-const casa = (n) => new RegExp(`^${prefijo}[A-Z]`).test(n) || EXTRA.has(n);
+const casa = (n) => (solo ? EXTRA.has(n) : new RegExp(`^${prefijo}[A-Z]`).test(n) || EXTRA.has(n));
+if (solo && !EXTRA.size) throw new Error('--solo sin ningún --campo: no habría grupo');
 // Con lo que se cuentan las apariciones POR TEXTO: la comprobación final, las menciones dentro de
 // literales y las declaraciones sueltas que quedan. Sin los nombres de «--campo» aquí dentro, la
 // cuenta final diría «NO CUADRA» sobre un trabajo perfectamente correcto.
@@ -194,11 +225,17 @@ const NOM = new Set(DEST.map((d) => d.n));
 // sino dónde está declarado lo que nombra.
 //
 // Una función declarada sí se iza, así que esa vale desde cualquier sitio. Un «const» o un «let», no.
+if (ampliar && en) throw new Error('--en no tiene sentido con --ampliar: el objeto ya tiene su sitio');
 const anclas = en ? DEST.filter((d) => d.n === en) : DEST;
 if (!anclas.length) {
   throw new Error('--en ' + en + ': no está en el grupo. El grupo es: ' + DEST.map((d) => d.n).join(', '));
 }
-const lineaDelObjeto = Math.min(...anclas.map((d) => d.linea));
+// Dónde van a parar los valores iniciales. Ampliando es la línea del objeto que ya está, y entonces
+// una declaración que esté POR ENCIMA de él baja: la comprobación de abajo vale igual, porque lo que
+// mira es si lo que el valor nombra está declarado antes de ese punto, suba o baje la declaración.
+const lineaDelObjeto = ampliar
+  ? src.slice(0, objExistente.getStart(sf)).split('\n').length
+  : Math.min(...anclas.map((d) => d.linea));
 // Para los avisos: dentro se trabaja con las líneas del <script>, pero quien lee el aviso las busca
 // en el index.html y no están ahí. «la línea 9755» eran 11.071 líneas más abajo.
 const enElArchivo = (l) => l + ini + 1;
@@ -303,6 +340,13 @@ const problemas = {abreviadas: [], claves: [], ajenas: [], tapadas: [], textos: 
   ts.forEachChild(n, w);
 })(sf);
 
+if (solo) {
+  // Los de la familia que se quedan fuera, dichos en voz alta: si uno sobra en esa lista, lo que
+  // sigue es una extracción que se congela más adelante, y se tarda media tanda en verlo.
+  const fuera = (src.match(new RegExp(`^ {6}(?:let|var) (${prefijo}\\w+)`, 'gm')) || [])
+    .map((l) => l.trim().split(' ')[1]).filter((n) => !EXTRA.has(n));
+  if (fuera.length) console.log('  --solo deja fuera:', fuera.join(', '));
+}
 console.log('  variables:', DEST.length, '| usos a reescribir:', usos.length);
 for (const d of DEST) console.log('   ', d.n.padEnd(26), '->', (objeto + '.' + d.campo).padEnd(30), '=', d.valor);
 for (const [k, v] of Object.entries(problemas)) {
@@ -318,10 +362,17 @@ if (problemas.ajenas.length || problemas.textos.length || problemas.claves.lengt
 }
 if (probar) { console.log('\n  --probar: no he escrito nada'); process.exit(0); }
 
+// Ampliando no se escribe objeto nuevo: los campos entran justo antes del «};» del que ya está. Se
+// mete por el principio de esa línea para no tocar lo que ya hay dentro ni su última coma.
+const cierre = ampliar
+  ? src.lastIndexOf('\n', objExistente.initializer.end - 1) + 1
+  : -1;
+
 // Reescribir de atrás hacia delante.
 const cortes = [
   ...usos.map((u) => ({...u, tipo: 'uso'})),
   ...DEST.map((d) => ({a: d.inicioConComentario, b: d.b, tipo: 'decl', d})),
+  ...(ampliar ? [{a: cierre, b: cierre, tipo: 'ampliar'}] : []),
 ].sort((x, y) => y.a - x.a);
 
 const sangria = ' '.repeat(6);
@@ -339,6 +390,8 @@ const primera = anclas.reduce((m, d) => (d.a < m.a ? d : m), anclas[0]);
 for (const c of cortes) {
   if (c.tipo === 'uso') {
     out = out.slice(0, c.a) + objeto + '.' + campo(c.n) + out.slice(c.b);
+  } else if (c.tipo === 'ampliar') {
+    out = out.slice(0, c.a) + campos.join(NL) + NL + out.slice(c.a);
   } else {
     let b = c.b;
     while (b < out.length && out[b] !== '\n') b += 1; // llévate el comentario y el salto
@@ -347,7 +400,7 @@ for (const c of cortes) {
     // con el de la línea borrada: el «\r» se iba con el trozo cortado y el cierre del objeto nacía con
     // un final de línea distinto al de todo el archivo. Una sola línea, y ya bastaba para que un parche
     // a esa línea no casara.
-    const reemplazo = c.d === primera ? bloque + NL : '';
+    const reemplazo = !ampliar && c.d === primera ? bloque + NL : '';
     out = out.slice(0, c.a) + reemplazo + out.slice(b + 1);
   }
 }
@@ -364,11 +417,22 @@ console.log('  usos + declaraciones:', usos.length + DEST.length,
 const sueltas = (nuevo.match(new RegExp(`^ {6}(?:let|var) ${PAT}`, 'gm')) || []).length;
 console.log('  declaraciones sueltas que quedan:', sueltas);
 
-// La sangría, que ya se ha torcido dos veces.
+// La sangría, que ya se ha torcido dos veces. Ampliando se comprueba además que los campos nuevos
+// han caído DENTRO del objeto y no detrás: ocho espacios y por encima del «};».
 const bien = new RegExp(`^ {6}const ${objeto} = \\{`, 'm').test(nuevo);
+if (ampliar) {
+  const i = nuevo.indexOf(`      const ${objeto} = {`);
+  const j = nuevo.indexOf(`${NL}      };`, i);
+  const dentro = nuevo.slice(i, j);
+  const fuera = DEST.filter((d) => !new RegExp(`^ {8}${d.campo}:`, 'm').test(dentro));
+  console.log('  campos nuevos dentro del objeto:', DEST.length - fuera.length, 'de', DEST.length,
+    fuera.length ? '-> SE HAN QUEDADO FUERA: ' + fuera.map((d) => d.campo).join(', ') : '');
+  if (fuera.length) process.exit(1);
+}
 const torcida = (nuevo.match(new RegExp(`^ *const ${objeto} = \\{`, 'm')) || [''])[0];
 console.log('  sangría del objeto:', bien ? 'seis espacios, como el resto'
   : `MAL, ${torcida.length - torcida.trimStart().length} espacios`);
-console.log('  el objeto va en las líneas', ini + 1 + out.slice(0, out.indexOf(bloque)).split('\n').length,
+const donde = ampliar ? out.indexOf(`      const ${objeto} = {`) : out.indexOf(bloque);
+console.log('  el objeto va en las líneas', ini + 1 + out.slice(0, donde).split('\n').length,
   'y siguientes');
 if (!bien) process.exit(1);
