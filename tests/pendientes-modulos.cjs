@@ -68,6 +68,16 @@ const TANDAS = [
       'AGENDA_ALTA_CAMPOS', 'AGENDA_ALTA_IDENTIDAD', 'agendaModule', 'cargarAgendaResumen',
       'cargarAgendaChat', 'cargarAgendaConfig'
     ]},
+  {archivo: 'gasto-panel.js', global: 'LRGasto', carpeta: 'alertas-gasto',
+    inyecta: [
+      'panelGasto', 'GASTO_NOTIF_SALTO', 'GASTO_NOTIF_SALTO_MINIMO',
+      'GASTO_NOTIF_SALTO_ALTO', 'GASTO_DIARIO_TECHO', 'currentSuiteUserCanAccessModule',
+      'GASTO_NOTIF_ORDEN', 'rerenderGasto', 'getSuiteAccessSession',
+      'GASTO_INFORME_HORAS', 'clientesProyectos', 'GASTO_TOLERANCIA',
+      'GASTO_SUBUSO', 'GASTO_PLATAFORMAS', 'gastoMarcaArchivada',
+      'GASTO_ORDEN_ESTADO', 'ensureGastoCargado', 'GASTO_MARCA_NUEVA',
+      'GASTO_AGENTE_MAX_CUENTAS', 'focusGastoMarca', 'createPendingTask'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían

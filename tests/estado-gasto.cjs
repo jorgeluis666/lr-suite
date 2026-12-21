@@ -15,6 +15,12 @@ const path = require('node:path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
+// El panel del gasto salió a src/modules/alertas-gasto/gasto-panel.js, y con él estas funciones. Lo
+// que se comprueba es lo mismo —que siguen siendo funciones de nivel superior y no campos del
+// objeto—, solo que ahora el nivel superior es el del módulo.
+const modulo = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'modules', 'alertas-gasto', 'gasto-panel.js'), 'utf8');
+
 const CAMPOS = ['datos', 'cargado', 'cargadoAt', 'cargando', 'visibilidadLista', 'intentado',
   'guardando', 'error', 'mensaje', 'mes', 'canalAbierto', 'cuentasAbierto'];
 
@@ -55,8 +61,10 @@ test('las funciones gasto* siguen fuera del objeto', () => {
   // Comparten prefijo con las variables y no tienen nada que ver: son el código, no el estado.
   // El agrupador solo mira «let», pero conviene que quede atado.
   for (const f of ['gastoNormalizar', 'gastoRitmoPrevio', 'gastoNotificationItems']) {
-    assert.ok(new RegExp(`^ {6}(?:async )?function ${f}\\b`, 'm').test(html),
-      `${f} dejó de ser una función de nivel superior`);
+    const enElIndex = new RegExp(`^ {6}(?:async )?function ${f}\\b`, 'm').test(html);
+    const enElModulo = new RegExp(`^  (?:async )?function ${f}\\b`, 'm').test(modulo);
+    assert.ok(enElIndex || enElModulo,
+      `${f} dejó de ser una función de nivel superior, ni en el index ni en el módulo`);
   }
 });
 
