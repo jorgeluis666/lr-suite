@@ -103,23 +103,53 @@ for (const st of sf.statements) {
     const inicioConComentario = todas.slice(0, arriba).join('\n').length + (arriba > 0 ? 1 : 0);
     DEST.push({n: d.name.text, campo: campo(d.name.text), linea, encima, inicioConComentario,
       valor: d.initializer ? d.initializer.getText(sf) : 'undefined',
-      literal: !d.initializer || ts.isLiteralExpression(d.initializer)
-        || d.initializer.kind === ts.SyntaxKind.TrueKeyword
-        || d.initializer.kind === ts.SyntaxKind.FalseKeyword
-        || d.initializer.kind === ts.SyntaxKind.NullKeyword
-        || (ts.isObjectLiteralExpression(d.initializer) && !d.initializer.properties.length)
-        || (ts.isArrayLiteralExpression(d.initializer) && !d.initializer.elements.length),
+      nombra: (() => {
+        // Qué identificadores menciona el valor inicial. No basta con saber si es literal: lo que
+        // importa es si lo que nombra ya está declarado donde va a parar el objeto.
+        const vistos = [];
+        if (d.initializer) (function w(x) {
+          if (ts.isIdentifier(x) && !(ts.isPropertyAccessExpression(x.parent) && x.parent.name === x)) {
+            vistos.push(x.text);
+          }
+          ts.forEachChild(x, w);
+        })(d.initializer);
+        return vistos;
+      })(),
       comentario, a: st.getStart(sf), b: st.end});
   }
 }
 if (!DEST.length) throw new Error(`ningún «let ${prefijo}*» de nivel superior`);
 const NOM = new Set(DEST.map((d) => d.n));
 
-// Un valor inicial que nombre algo revienta al subir.
-const noLiteral = DEST.filter((d) => !d.literal);
-if (noLiteral.length) {
-  throw new Error('estos valores iniciales no son literales y al subir podrían reventar: '
-    + noLiteral.map((d) => `${d.n} = ${d.valor}`).join(' | '));
+// Juntarlos los sube a todos al sitio del primero, así que un valor inicial que nombre algo
+// declarado MÁS ABAJO reventaría al subir. Lo que importa no es si es literal —«localDayKey()» no lo
+// es y es perfectamente seguro, porque viene de un módulo que se desestructura 16.000 líneas antes—,
+// sino dónde está declarado lo que nombra.
+//
+// Una función declarada sí se iza, así que esa vale desde cualquier sitio. Un «const» o un «let», no.
+const lineaDelObjeto = Math.min(...DEST.map((d) => d.linea));
+const lineasSrc = src.split('\n');
+const declaradoEn = (nombre) => {
+  const i = lineasSrc.findIndex((l) => new RegExp(`^ {6}(?:async )?(?:function|const|let|var) ${nombre}\\b`).test(l));
+  if (i >= 0) return {linea: i + 1, izado: /^ {6}(?:async )?function /.test(lineasSrc[i])};
+  // puede venir de la desestructuración de un módulo: eso es un «const», pero cuenta su línea
+  const j = lineasSrc.findIndex((l) => new RegExp(`(?:^|[,{ ])${nombre}(?:,|\\s*\\}|$)`).test(l)
+    && /^\s*(const \{|\s+\w+,)/.test(l));
+  return j >= 0 ? {linea: j + 1, izado: false} : null;
+};
+const tarde = [];
+for (const d of DEST) {
+  for (const nombre of d.nombra) {
+    if (NOM.has(nombre)) continue; // uno del propio grupo: se mueve con él
+    const donde = declaradoEn(nombre);
+    if (!donde) continue;          // global del navegador o de otro archivo
+    if (donde.izado) continue;     // una función declarada se iza
+    if (donde.linea >= lineaDelObjeto) tarde.push(`${d.n} = ${d.valor} (nombra ${nombre}, declarado en la línea ${donde.linea}, y el objeto va en la ${lineaDelObjeto})`);
+  }
+}
+if (tarde.length) {
+  throw new Error('estos valores iniciales nombran algo declarado más abajo y reventarían al subir: '
+    + tarde.join(' | '));
 }
 
 // Clasificar cada aparición. Lo que no sea un uso llano para el transformador.

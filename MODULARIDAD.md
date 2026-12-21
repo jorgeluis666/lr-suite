@@ -960,3 +960,31 @@ La desestructuración es una foto; el acceso directo, no. Aquí da igual —el g
 **La guarda de huérfanos ya no es solo de Pendientes.** `tests/pendientes-modulos.cjs` heredaba sus
 seis comprobaciones a cualquier tanda de su lista, pero tenía la carpeta fija. Ahora cada entrada dice
 la suya, y este módulo entra con los otros cinco.
+
+### La agenda, en un objeto: lo que importa no es si el valor es literal
+
+Sexta agrupación: `sincro` (8), `tablero` (2), `panelAgentes` (41), `panelGasto` (12), `panelAcrm` (8)
+y **`panelAgenda` (21)**. Catorce de las veintiuna bloqueaban la agenda; medido antes y después, los
+que se congelarían pasan de **14 a 0**. Lo que abre son **947 líneas por solo diez inyecciones**: 95
+líneas por inyección, **la mejor proporción medida del proyecto**.
+
+**La herramienta se negó a empezar, y tenía media razón.** Uno de los 21 arranca con `localDayKey()`,
+que no es un literal. La comprobación decía: «si el valor inicial no es literal, no sigo», porque
+juntar las variables las sube a todas al sitio de la primera y un valor que nombre algo declarado más
+abajo revienta al subir.
+
+Pero lo que importa no es si el valor es literal. Es **dónde está declarado lo que nombra**:
+
+- `localDayKey` se recupera de `src/core/fechas.js` **16.000 líneas más arriba** → seguro
+- una **función declarada** se iza, así que vale desde cualquier sitio → seguro
+- un `const` o un `let` declarado **por debajo** del sitio del objeto → eso sí revienta
+
+Ahora la herramienta mira eso. Y la guarda ata que la desestructuración de `fechas.js` siga estando
+por encima del objeto: si alguien la mueve, el calendario abriría en una fecha vacía y nadie más lo
+avisaría.
+
+**Tres casos que un renombrado por texto habría destrozado**, y que el AST dejó en paz:
+`boton.dataset.agendaVista` y `campo.dataset.agendaAlta` son atributos del DOM
+(`data-agenda-vista`), e `id="agendaFuente"` es el id de un `<select>`. Ninguno es la variable. Hay
+una prueba para los tres, porque es exactamente lo que pasó con `tasks` en la quinta tanda —y allí
+costó descubrirlo—.
