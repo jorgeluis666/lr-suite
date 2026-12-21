@@ -57,7 +57,7 @@ vm.runInContext(
   contexto
 );
 // Lo que la app tiene en memoria cuando no hay nada de Nexus cargado, que es el caso de esta hoja.
-vm.runInContext('var financialNexus = null, financialSources = null, financialNexusStatus = null;', contexto);
+vm.runInContext('var panelFinancial = {nexus: null, sources: null, nexusStatus: null};', contexto);
 vm.runInContext(
   ['normalizeText', 'parseSheetCsv', 'sheetNumber', 'sheetDate', 'sheetMonthNumber', 'sheetTable', 'buildFinancialModel']
     .map(extraer).join('\n'),

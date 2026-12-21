@@ -1051,3 +1051,24 @@ eso es un ReferenceError que mata el script entero al cargar.
 
 Ahora hay una prueba que ata que **la llamada real y la lista de la guarda digan lo mismo**. Si no
 coinciden, o falta una declaración o la lista se quedó vieja, y las dos cosas hay que verlas.
+
+### Lo financiero, en un objeto: cuidado con lo que solo se parece
+
+Séptima agrupación: `sincro` (8), `tablero` (2), `panelAgentes` (41), `panelGasto` (12), `panelAcrm`
+(8), `panelAgenda` (21) y **`panelFinancial` (9)**. Las nueve bloqueaban la salida; medido antes y
+después, los que se congelarían pasan de **9 a 0**. Lo que abre son **598 líneas por nueve
+inyecciones**.
+
+**Dos cosas que un renombrado por texto habría roto.** La primera es la que hay que mirar siempre:
+
+- **`LRFinancialSources`** es el módulo de `src/modules`, y solo se parece a la variable
+  `financialSources`. Sigue con sus cuatro usos intactos. Hay una prueba que lo ata por la llamada a
+  `overlay`, donde conviven en la misma línea el módulo sin tocar y la variable renombrada —si alguien
+  rompe una de las dos, esa línea lo dice—.
+- El **comentario de `metaAdsPayload`** vivía entre dos declaraciones del grupo sin ser de ninguna.
+  Se queda con su variable. Es la misma trampa del rótulo de la novena tanda, y por eso hay prueba.
+
+**Lo que enseña, ya con siete hechas:** el riesgo de estas tandas no está en las variables que se
+mueven, sino en **lo que comparte prefijo sin ser de la familia**. Van cuatro casos —`tasks`, los
+`dataset` de la agenda, el id del `<select>`, y ahora un módulo entero—, y los cuatro los salvó mirar
+el AST en vez del texto, más una prueba que deja dicho por qué ese caso no es lo que parece.
