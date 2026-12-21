@@ -78,6 +78,12 @@ const TANDAS = [
       'GASTO_ORDEN_ESTADO', 'ensureGastoCargado', 'GASTO_MARCA_NUEVA',
       'GASTO_AGENTE_MAX_CUENTAS', 'focusGastoMarca', 'createPendingTask'
     ]},
+  {archivo: 'financial-panel.js', global: 'LRFinancialPanel', carpeta: 'estado-perdidas-ganancias',
+    inyecta: [
+      'suiteUserForEmail', 'keywordsAgencyLoad', 'panelFinancial',
+      'FINANCIAL_STALE_HOURS', 'variation', 'trend',
+      'metric', 'compactMoney', 'financialIndicatorRows'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían

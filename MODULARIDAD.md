@@ -1072,3 +1072,34 @@ inyecciones**.
 mueven, sino en **lo que comparte prefijo sin ser de la familia**. Van cuatro casos —`tasks`, los
 `dataset` de la agenda, el id del `<select>`, y ahora un módulo entero—, y los cuatro los salvó mirar
 el AST en vez del texto, más una prueba que deja dicho por qué ese caso no es lo que parece.
+
+### El panel de pérdidas y ganancias sale: una raíz y su cascada
+
+17 declaraciones y **606 líneas** a `src/modules/estado-perdidas-ganancias/financial-panel.js`: el
+estado de cuenta, los gráficos, la tabla de ventas, las métricas, la vista mensual y el aviso de
+sincronización. El `index.html` baja de 32.767 a 32.184 líneas.
+
+**Ocho `financial*` se quedaron, y la raíz es una sola.** `financialModel` lee `keywordsModel`, un
+`let` que el index reasigna en dos sitios. Saliendo con el módulo, la copia se congelaría y el panel
+calcularía con la inversión de Google de antes: no fallaría nada, **daría cifras viejas**.
+
+De ahí cae el resto **en cascada**: `financialPeriod` llama a `financialModel`,
+`financialIndicatorRows` llama a `financialPeriod`, y `financialModule` es además el marco. Por eso
+`financialIndicatorRows` aparece entre lo que llega por `configurar()`: se queda fuera y se le pasa.
+
+Conviene verlo así, porque el segundo corte casi nunca afecta a una sola declaración. **Un `let` vivo
+ancla todo lo que lo alcanza por llamada**, y eso es lo que decide el tamaño real de una extracción.
+
+**Dos vecinos que se parecen, en la misma carpeta.** `financial-sources.js` exporta
+`LRFinancialSources` y dice de dónde sale cada cifra de inversión; este es `LRFinancialPanel` y
+dibuja. Por eso el global lleva «Panel»: dos nombres que solo se distinguen por un sufijo son una
+trampa para quien lea esto dentro de un año.
+
+Uno de los cuatro usos de `LRFinancialSources` viajó con la función que lo hace: el index tiene tres y
+el módulo uno. El módulo lo alcanza porque es una propiedad de `window` —no un `const` léxico como
+`escapeHtml`— y porque lo usa dentro de una función, no al cargar.
+
+**Y eso lo encontró una guarda escrita la tanda anterior.** La que cuenta los usos de
+`LRFinancialSources` avisó en cuanto el total del index bajó de 4 a 3. Ahora cuenta los dos archivos,
+porque lo que importa no es dónde están, sino que no se pierda ninguno. Una guarda que solo mira un
+archivo caduca en cuanto ese archivo se parte.
