@@ -115,6 +115,19 @@ for (const [d, refs] of usa) {
   for (const r of refs) if (grupo.has(r)) recupera.add(r);
 }
 
+// Y lo que el grafo no ve. «usa» va de declaración a lo que nombra, así que una sentencia suelta de
+// nivel superior no está en el mapa. La que muerde es el configurar() de los módulos vecinos: el
+// index les pasa nombres como propiedad abreviada —el nombre solo, en su línea, con una coma—.
+//
+// Sacando la agenda, cuatro se escaparon así: agendaTexto y agendaBadgeVeredicto los recibe
+// agentes-pantalla, y agendaHora y agendaDesdeAhora los recibe acrm-whatsapp. Contados de menos, el
+// index se queda sin ellos y los vecinos reciben «undefined», que no se queja hasta que dibuja.
+//
+// Pasarse contando aquí no hace daño: solo significa desestructurar un nombre de más.
+for (const n of grupo) {
+  if (new RegExp("^\\s*" + n + ",\\s*$", "m").test(html)) recupera.add(n);
+}
+
 // Corte 3: ¿se llevaría algún «let» vivo que el index tenga que recuperar?
 const congelan = [...grupo].filter((d) => VIVAS.has(d) && recupera.has(d));
 

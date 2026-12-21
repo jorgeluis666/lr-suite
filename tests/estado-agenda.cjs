@@ -16,6 +16,12 @@ const path = require('node:path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
+// La pantalla de la agenda salió a src/modules/agenda/pantalla.js, y con ella los tres casos delicados
+// de abajo. Lo que se comprueba es lo mismo; solo hay que mirar los dos archivos.
+const modulo = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'modules', 'agenda', 'pantalla.js'), 'utf8');
+const ambos = html + modulo;
+
 const CAMPOS = ['vista', 'alta', 'altaHecha', 'resumen', 'cargado', 'cargando', 'error', 'aviso',
   'calendarioVista', 'calendarioFecha', 'eventoAbierto', 'rango', 'desde', 'fuente', 'generacion',
   'chatActivo', 'chat', 'config', 'ocupado', 'nuevaCita', 'moviendo'];
@@ -67,11 +73,11 @@ test('el primer campo sigue leyendo el día de hoy al arrancar', () => {
 test('lo que no es la variable sigue sin tocarse', () => {
   // Tres casos que un renombrado por texto habría destrozado, y que el AST dejó en paz:
   // dos atributos del DOM y el id de un <select>. Es lo mismo que pasó con «tasks» en la quinta.
-  assert.ok(/boton\.dataset\.agendaVista/.test(html),
+  assert.ok(/boton\.dataset\.agendaVista/.test(ambos),
     'Se tocó dataset.agendaVista, que es el atributo data-agenda-vista del botón, no la variable');
-  assert.ok(/campo\.dataset\.agendaAlta/.test(html),
+  assert.ok(/campo\.dataset\.agendaAlta/.test(ambos),
     'Se tocó dataset.agendaAlta, que es un atributo del DOM, no la variable');
-  assert.ok(/id="agendaFuente"/.test(html) && /getElementById\("agendaFuente"\)/.test(html),
+  assert.ok(/id="agendaFuente"/.test(ambos) && /getElementById\("agendaFuente"\)/.test(ambos),
     'Se tocó el id del <select> agendaFuente: el filtro dejaría de encontrarse');
 });
 
