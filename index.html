@@ -27823,37 +27823,39 @@
         ["5", "Viernes"], ["6", "Sábado"], ["7", "Domingo"]
       ];
 
-      let agendaVista = "agenda";
-      // Lo que se escribió en el formulario del alta, menos el token: ese no se guarda en ningún
-      // sitio del navegador. Se lee del campo en el momento de enviar y el campo se vacía después.
-      let agendaAlta = null;
-      let agendaAltaHecha = null;
-      let agendaResumen = null;
-      let agendaCargado = false;
-      let agendaCargando = false;
-      let agendaError = "";
-      let agendaAviso = "";
-      let agendaCalendarioVista = "semana";
-      let agendaCalendarioFecha = localDayKey();
-      let agendaEventoAbierto = null;
-      let agendaRango = 7;
-      let agendaDesde = "";
-      let agendaFuente = "todos";
-      let agendaGeneracion = 0;
-      let agendaChatActivo = "";
-      let agendaChat = null;
-      let agendaConfig = null;
-      let agendaOcupado = "";
-      let agendaNuevaCita = false;
-      let agendaMoviendo = "";
+      const panelAgenda = {
+        vista: "agenda",
+        // Lo que se escribió en el formulario del alta, menos el token: ese no se guarda en ningún
+        // sitio del navegador. Se lee del campo en el momento de enviar y el campo se vacía después.
+        alta: null,
+        altaHecha: null,
+        resumen: null,
+        cargado: false,
+        cargando: false,
+        error: "",
+        aviso: "",
+        calendarioVista: "semana",
+        calendarioFecha: localDayKey(),
+        eventoAbierto: null,
+        rango: 7,
+        desde: "",
+        fuente: "todos",
+        generacion: 0,
+        chatActivo: "",
+        chat: null,
+        config: null,
+        ocupado: "",
+        nuevaCita: false,
+        moviendo: "",
+      };
 
       // Refresco de la vista, sin interrumpir formularios ni conversaciones abiertas.
       window.setInterval(() => {
-        if (state.active === "agenda" && agendaVista === "agenda" && !document.hidden && !agendaCargando && !agendaNuevaCita && !agendaMoviendo && !document.activeElement?.matches("input, textarea, select")) void cargarAgendaResumen();
+        if (state.active === "agenda" && panelAgenda.vista === "agenda" && !document.hidden && !panelAgenda.cargando && !panelAgenda.nuevaCita && !panelAgenda.moviendo && !document.activeElement?.matches("input, textarea, select")) void cargarAgendaResumen();
       }, 300000);
 
       function agendaZona() {
-        return agendaResumen?.zona_horaria || agendaConfig?.zona_horaria || "America/Lima";
+        return panelAgenda.resumen?.zona_horaria || panelAgenda.config?.zona_horaria || "America/Lima";
       }
 
       function agendaHora(iso) {
@@ -27996,47 +27998,47 @@
       async function agendaConCliente(trabajo, etiqueta) {
         const client = ensureSharedPendingClient();
         if (!client || !getSuiteAccessSession()) {
-          agendaError = "Inicia sesión para ver la agenda.";
+          panelAgenda.error = "Inicia sesión para ver la agenda.";
           return null;
         }
         try {
           const salida = await trabajo(client);
-          agendaError = "";
+          panelAgenda.error = "";
           return salida;
         } catch (error) {
-          agendaError = `${etiqueta}: ${error?.message || error}`;
+          panelAgenda.error = `${etiqueta}: ${error?.message || error}`;
           return null;
         }
       }
 
       async function cargarAgendaResumen() {
-        const generacion = ++agendaGeneracion;
-        agendaCargando = true;
+        const generacion = ++panelAgenda.generacion;
+        panelAgenda.cargando = true;
         const datos = await agendaConCliente(async (client) => {
           try {
-            const sincronizacion = await agendaLlamar("sincronizar_agenda", {desde:agendaDesde || null,dias:agendaRango});
+            const sincronizacion = await agendaLlamar("sincronizar_agenda", {desde:panelAgenda.desde || null,dias:panelAgenda.rango});
             if (sincronizacion.ok && sincronizacion.resumen) return sincronizacion.resumen;
             throw new Error("No se recibió la agenda sincronizada.");
           } catch (errorSincronizacion) {
           const { data, error } = await client.rpc("lr_suite_agenda_resumen", {
-            p_desde: agendaDesde || null,
-            p_dias: agendaRango,
+            p_desde: panelAgenda.desde || null,
+            p_dias: panelAgenda.rango,
             p_chats: 40
           });
           if (error) throw error;
           return {...data,calendarios:[{nombre:"Google Calendar",estado:"pendiente",error:errorSincronizacion.message || "No se pudo sincronizar"}]};
           }
         }, "No se pudo leer la agenda");
-        if (generacion !== agendaGeneracion) return;
-        agendaCargando = false;
-        agendaCargado = true;
-        if (datos) agendaResumen = datos;
+        if (generacion !== panelAgenda.generacion) return;
+        panelAgenda.cargando = false;
+        panelAgenda.cargado = true;
+        if (datos) panelAgenda.resumen = datos;
         agendaRerender();
       }
 
       async function cargarAgendaChat(waId) {
-        agendaChatActivo = waId;
-        agendaChat = null;
+        panelAgenda.chatActivo = waId;
+        panelAgenda.chat = null;
         agendaRerender();
         const datos = await agendaConCliente(async (client) => {
           const { data, error } = await client.rpc("lr_suite_agenda_chat", {
@@ -28046,7 +28048,7 @@
           if (error) throw error;
           return data;
         }, "No se pudo abrir la conversación");
-        if (datos) agendaChat = datos;
+        if (datos) panelAgenda.chat = datos;
         agendaRerender();
         // Los adjuntos del hilo, con el mismo caché que usa la bandeja del CRM: es la misma
         // conversación vista desde otro módulo y no tiene sentido firmar dos veces lo mismo.
@@ -28066,7 +28068,7 @@
           if (error) throw error;
           return data || {};
         }, "No se pudo leer la configuración");
-        agendaConfig = datos || {};
+        panelAgenda.config = datos || {};
         agendaRerender();
       }
 
@@ -28142,8 +28144,8 @@
       }
 
       function agendaEstadoHtml() {
-        const salud = agendaResumen?.salud || {};
-        const activo = agendaResumen?.bot_activo !== false;
+        const salud = panelAgenda.resumen?.salud || {};
+        const activo = panelAgenda.resumen?.bot_activo !== false;
         const errores = Number(salud.errores_7d || 0);
         return `
           <div class="panel">
@@ -28160,7 +28162,7 @@
               </button>
               <button class="btn" type="button" data-agenda-accion="recargar">${icons.refresh} Actualizar</button>
             </div>
-            <div class="agenda-obs">${(agendaResumen?.calendarios || []).map(c => `<p><strong>${escapeHtml(c.nombre)}</strong> · ${c.estado === "sincronizado" ? `Sincronizado · ${c.cantidad} reuniones` : `Pendiente de conexión${c.cache ? " · mostrando última copia guardada" : ""}: ${escapeHtml(c.error || "Revisa el acceso al calendario")}`}</p>`).join("")}</div>
+            <div class="agenda-obs">${(panelAgenda.resumen?.calendarios || []).map(c => `<p><strong>${escapeHtml(c.nombre)}</strong> · ${c.estado === "sincronizado" ? `Sincronizado · ${c.cantidad} reuniones` : `Pendiente de conexión${c.cache ? " · mostrando última copia guardada" : ""}: ${escapeHtml(c.error || "Revisa el acceso al calendario")}`}</p>`).join("")}</div>
             ${salud.ultimo_error
               ? `<p class="agenda-obs">Último error (${escapeHtml(salud.ultimo_error.origen || "")}): ${escapeHtml(salud.ultimo_error.evento || "")} · ${escapeHtml(agendaDesdeAhora(salud.ultimo_error.creado_at))}</p>`
               : ""}
@@ -28168,11 +28170,11 @@
       }
 
       function agendaMetricasHtml() {
-        const contadores = agendaResumen?.contadores || {};
-        const citas = (agendaResumen?.citas || []).filter((cita) => cita.estado === "confirmada");
+        const contadores = panelAgenda.resumen?.contadores || {};
+        const citas = (panelAgenda.resumen?.citas || []).filter((cita) => cita.estado === "confirmada");
         const tarjetas = [
           ["Citas hoy", contadores.citas_hoy ?? 0, "Confirmadas para hoy"],
-          ["Próximas", citas.length, `Confirmadas en ${agendaRango} días`],
+          ["Próximas", citas.length, `Confirmadas en ${panelAgenda.rango} días`],
           ["Chats por ver", contadores.chats_atencion ?? 0, `${contadores.chats_humano ?? 0} atendidos por una persona`],
           ["Frenadas", contadores.revisiones_frenadas_7d ?? 0, "Respuestas detenidas en 7 días"]
         ];
@@ -28193,11 +28195,11 @@
 
       // Indicadores consolidados: se muestran en el encabezado sin ocupar dos paneles extra.
       function agendaCabeceraResumenHtml() {
-        const salud = agendaResumen?.salud || {};
-        const contadores = agendaResumen?.contadores || {};
-        const citas = (agendaResumen?.citas || []).filter(c => c.estado === "confirmada");
-        const activo = agendaResumen?.bot_activo !== false;
-        const calendarios = agendaResumen?.calendarios || [];
+        const salud = panelAgenda.resumen?.salud || {};
+        const contadores = panelAgenda.resumen?.contadores || {};
+        const citas = (panelAgenda.resumen?.citas || []).filter(c => c.estado === "confirmada");
+        const activo = panelAgenda.resumen?.bot_activo !== false;
+        const calendarios = panelAgenda.resumen?.calendarios || [];
         const conectados = calendarios.filter(c => c.estado === "sincronizado").length;
         const errores = Number(salud.errores_7d || 0);
         const indicadores = [
@@ -28233,7 +28235,7 @@
       }
 
       function agendaCitaHtml(cita) {
-        const moviendo = agendaMoviendo === cita.id;
+        const moviendo = panelAgenda.moviendo === cita.id;
         const diagnostico = cita.diagnostico && Object.keys(cita.diagnostico).length
           ? Object.entries(cita.diagnostico).map(([clave, valor]) => `${clave}: ${valor}`).join(" · ")
           : "";
@@ -28286,8 +28288,8 @@
       }
 
       function agendaCalendarioConfigurar() {
-        agendaDesde = agendaCalendarioInicio(agendaCalendarioFecha,agendaCalendarioVista);
-        agendaRango = agendaCalendarioVista === "dia" ? 1 : agendaCalendarioVista === "mes" ? 42 : 7;
+        panelAgenda.desde = agendaCalendarioInicio(panelAgenda.calendarioFecha,panelAgenda.calendarioVista);
+        panelAgenda.rango = panelAgenda.calendarioVista === "dia" ? 1 : panelAgenda.calendarioVista === "mes" ? 42 : 7;
       }
 
       function agendaCalendarioEtiqueta(fecha, opciones) {
@@ -28321,14 +28323,14 @@
       }
 
       function agendaCalendarioMes(citas) {
-        const inicio = agendaCalendarioInicio(agendaCalendarioFecha,"mes");
+        const inicio = agendaCalendarioInicio(panelAgenda.calendarioFecha,"mes");
         const hoy = agendaCalendarioFechaLima(new Date().toISOString());
         let html = '<div class="agenda-cal-mes">';
         ["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"].forEach(d => html+='<div class="agenda-cal-mes-dia-semana">'+d+'</div>');
         for(let n=0;n<42;n++){
           const dia=agendaCalendarioDesplazar(inicio,n);
           const eventos=citas.map((c,i)=>({c,i})).filter(x=>agendaCalendarioFechaLima(x.c.inicio)===dia);
-          const fuera=dia.slice(0,7)!==agendaCalendarioFecha.slice(0,7);
+          const fuera=dia.slice(0,7)!==panelAgenda.calendarioFecha.slice(0,7);
           html+='<div class="agenda-cal-celda'+(fuera?' fuera':'')+(dia===hoy?' hoy':'')+'">'+
             '<button class="agenda-cal-fecha" type="button" data-agenda-accion="ir-dia" data-fecha="'+dia+'">'+Number(dia.slice(8))+'</button>'+
             eventos.slice(0,6).map(x=>agendaCalendarioEvento(x.c,x.i,true)).join("")+
@@ -28338,7 +28340,7 @@
       }
 
       function agendaCalendarioHoras(citas, dias) {
-        const inicio=agendaCalendarioInicio(agendaCalendarioFecha,agendaCalendarioVista);
+        const inicio=agendaCalendarioInicio(panelAgenda.calendarioFecha,panelAgenda.calendarioVista);
         const primero=6, ultimo=23, alto=55, altoEvento=18, separacion=4;
         const columnas=Array.from({length:dias},(_,d)=>{
           const fecha=agendaCalendarioDesplazar(inicio,d);
@@ -28383,18 +28385,18 @@
 
       function agendaVistaAgendaHtml() {
         // Una cita cancelada ya no ocupa el calendario: sigue en la ficha de la conversación.
-        const citas = [...(agendaResumen?.citas || [])].filter(c => c.estado !== "cancelada").filter(c =>
-          agendaFuente === "todos" ||
-          (agendaFuente === "asistente"
+        const citas = [...(panelAgenda.resumen?.citas || [])].filter(c => c.estado !== "cancelada").filter(c =>
+          panelAgenda.fuente === "todos" ||
+          (panelAgenda.fuente === "asistente"
             ? c.origen === "asistente" || c.responsables?.includes("Agente LR WhatsApp")
-            : c.responsables?.includes(agendaFuente) || c.diagnostico?.responsable === agendaFuente)
+            : c.responsables?.includes(panelAgenda.fuente) || c.diagnostico?.responsable === panelAgenda.fuente)
         ).sort((a,b)=>a.inicio.localeCompare(b.inicio));
-        const etiqueta = agendaCalendarioVista === "mes"
-          ? agendaCalendarioEtiqueta(agendaCalendarioFecha,{month:"long",year:"numeric"})
-          : agendaCalendarioVista === "dia"
-            ? agendaCalendarioEtiqueta(agendaCalendarioFecha,{weekday:"long",day:"numeric",month:"long"})
-            : agendaCalendarioEtiqueta(agendaCalendarioInicio(agendaCalendarioFecha,"semana"),{day:"numeric",month:"long",year:"numeric"});
-        const seleccion=Number.isInteger(agendaEventoAbierto) ? citas[agendaEventoAbierto] : null;
+        const etiqueta = panelAgenda.calendarioVista === "mes"
+          ? agendaCalendarioEtiqueta(panelAgenda.calendarioFecha,{month:"long",year:"numeric"})
+          : panelAgenda.calendarioVista === "dia"
+            ? agendaCalendarioEtiqueta(panelAgenda.calendarioFecha,{weekday:"long",day:"numeric",month:"long"})
+            : agendaCalendarioEtiqueta(agendaCalendarioInicio(panelAgenda.calendarioFecha,"semana"),{day:"numeric",month:"long",year:"numeric"});
+        const seleccion=Number.isInteger(panelAgenda.eventoAbierto) ? citas[panelAgenda.eventoAbierto] : null;
         return '<div class="panel agenda-cal-panel">'+
             '<div class="agenda-cal-toolbar">'+
               '<div class="agenda-cal-navegacion">'+
@@ -28406,21 +28408,21 @@
               '<div class="agenda-cal-controles">'+
                 '<select class="agenda-input" id="agendaFuente" aria-label="Filtrar reuniones por responsable">'+
                   [["todos","Todos"],["Diego","Diego"],["Jorge Luis","Jorge Luis"],["asistente","Agente LR WhatsApp"]].map(x=>
-                    '<option value="'+x[0]+'" '+(agendaFuente===x[0]?'selected':'')+'>'+x[1]+'</option>').join("")+
+                    '<option value="'+x[0]+'" '+(panelAgenda.fuente===x[0]?'selected':'')+'>'+x[1]+'</option>').join("")+
                 '</select>'+
-                '<input class="agenda-input" type="date" id="agendaDesdeFecha" aria-label="Elegir fecha" value="'+escapeHtml(agendaCalendarioFecha)+'"/>'+
+                '<input class="agenda-input" type="date" id="agendaDesdeFecha" aria-label="Elegir fecha" value="'+escapeHtml(panelAgenda.calendarioFecha)+'"/>'+
                 '<span class="agenda-cal-vistas">'+
                 ["dia","semana","mes"].map(v=>
-                  '<button class="clients-filter '+(agendaCalendarioVista===v?'active':'')+
+                  '<button class="clients-filter '+(panelAgenda.calendarioVista===v?'active':'')+
                   '" type="button" data-agenda-accion="cal-vista" data-valor="'+v+'">'+
                   ({dia:"Día",semana:"Semana",mes:"Mes"}[v])+'</button>').join("")+
                 '</span>'+
-                '<button class="btn" type="button" data-agenda-accion="nueva-cita">'+(agendaNuevaCita?"Cerrar":"Nueva cita")+'</button>'+
+                '<button class="btn" type="button" data-agenda-accion="nueva-cita">'+(panelAgenda.nuevaCita?"Cerrar":"Nueva cita")+'</button>'+
               '</div>'+
             '</div>'+
-            (agendaNuevaCita?agendaFormularioCitaHtml():"")+
+            (panelAgenda.nuevaCita?agendaFormularioCitaHtml():"")+
             '<div class="agenda-cal-leyenda"><span class="diego">Diego</span><span class="jorge">Jorge Luis</span><span class="equipo">Compartidas</span><span class="agente">Agente LR WhatsApp</span></div>'+
-            (agendaCalendarioVista==="mes"?agendaCalendarioMes(citas):agendaCalendarioHoras(citas,agendaCalendarioVista==="dia"?1:7))+
+            (panelAgenda.calendarioVista==="mes"?agendaCalendarioMes(citas):agendaCalendarioHoras(citas,panelAgenda.calendarioVista==="dia"?1:7))+
             (seleccion?'<div class="agenda-cal-detalle" role="presentation" data-agenda-accion="cerrar-evento">'+
               '<section class="agenda-cal-dialogo" role="dialog" aria-modal="true" aria-label="Detalles de la reunión">'+
                 '<div class="agenda-cal-detalle-titulo"><strong class="agenda-cal-detalle-nombre">'+escapeHtml(seleccion.nombre || "Sin título")+'</strong>'+
@@ -28443,7 +28445,7 @@
       }
 
       function agendaFormularioCitaHtml() {
-        const tipos = agendaResumen?.tipos || agendaConfig?.tipos || [];
+        const tipos = panelAgenda.resumen?.tipos || panelAgenda.config?.tipos || [];
         return `
           <div class="agenda-form">
             <label class="agenda-field">
@@ -28479,18 +28481,18 @@
               <input class="agenda-input" type="text" id="agendaNuevoMotivo" />
             </label>
             <div class="agenda-acciones" style="padding:0">
-              <button class="btn primary" type="button" data-agenda-accion="crear-cita" ${agendaOcupado === "crear-cita" ? "disabled" : ""}>
-                ${agendaOcupado === "crear-cita" ? "Creando…" : "Crear y poner en Google Calendar"}
+              <button class="btn primary" type="button" data-agenda-accion="crear-cita" ${panelAgenda.ocupado === "crear-cita" ? "disabled" : ""}>
+                ${panelAgenda.ocupado === "crear-cita" ? "Creando…" : "Crear y poner en Google Calendar"}
               </button>
             </div>
           </div>`;
       }
 
       function agendaVistaChatsHtml() {
-        const chats = agendaResumen?.conversaciones || [];
-        const solicitudes = agendaResumen?.solicitudes || [];
-        const activo = agendaChatActivo
-          ? chats.find((chat) => chat.wa_id === agendaChatActivo) || agendaChat?.conversacion
+        const chats = panelAgenda.resumen?.conversaciones || [];
+        const solicitudes = panelAgenda.resumen?.solicitudes || [];
+        const activo = panelAgenda.chatActivo
+          ? chats.find((chat) => chat.wa_id === panelAgenda.chatActivo) || panelAgenda.chat?.conversacion
           : null;
 
         return `
@@ -28518,7 +28520,7 @@
               ${chats.length
                 ? chats
                   .map((chat) => `
-                    <button class="agenda-chat-item ${chat.wa_id === agendaChatActivo ? "active" : ""}" type="button" data-agenda-accion="abrir-chat" data-wa="${escapeHtml(chat.wa_id)}">
+                    <button class="agenda-chat-item ${chat.wa_id === panelAgenda.chatActivo ? "active" : ""}" type="button" data-agenda-accion="abrir-chat" data-wa="${escapeHtml(chat.wa_id)}">
                       <strong>${escapeHtml(chat.nombre || `+${chat.wa_id}`)}</strong>
                       <span class="small muted">${escapeHtml(agendaDesdeAhora(chat.ultimo_mensaje_at))} · ${escapeHtml(chat.etapa)}</span>
                       <span style="display:flex;gap:6px;flex-wrap:wrap">
@@ -28539,10 +28541,10 @@
                     </button>
                   </div>
                   <div class="agenda-mensajes">
-                    ${(agendaChat?.mensajes || [])
+                    ${(panelAgenda.chat?.mensajes || [])
                       // Sin saltos ni sangría dentro de la burbuja: es pre-wrap y los dibujaría.
                       .map((mensaje) => `<div class="agenda-msg ${escapeHtml(mensaje.rol)}"><span class="agenda-msg-quien">${mensaje.rol === "cliente" ? "Cliente" : mensaje.rol === "equipo" ? escapeHtml(mensaje.enviado_por || "Equipo") : "Asistente"} · ${escapeHtml(agendaHora(mensaje.creado_at))}</span>${acrmWaMediaHtml(mensaje)}${escapeHtml(acrmWaTextoMsg(mensaje))}</div>`)
-                      .join("") || `<p class="empty">${agendaChat ? "Sin mensajes." : "Cargando…"}</p>`}
+                      .join("") || `<p class="empty">${panelAgenda.chat ? "Sin mensajes." : "Cargando…"}</p>`}
                   </div>
                   ${agendaVentanaHtml()}
                   <div class="agenda-form" style="grid-template-columns:minmax(0,1fr)">
@@ -28551,18 +28553,18 @@
                       <textarea class="agenda-area" id="agendaRespuesta" placeholder="Escribe la respuesta…"></textarea>
                     </label>
                     <div class="agenda-acciones" style="padding:0">
-                      <button class="btn primary" type="button" data-agenda-accion="enviar" data-wa="${escapeHtml(activo.wa_id)}" ${agendaOcupado === "enviar" || agendaVentanaCerrada() ? "disabled" : ""}>
-                        ${agendaOcupado === "enviar" ? "Enviando…" : "Enviar por WhatsApp"}
+                      <button class="btn primary" type="button" data-agenda-accion="enviar" data-wa="${escapeHtml(activo.wa_id)}" ${panelAgenda.ocupado === "enviar" || agendaVentanaCerrada() ? "disabled" : ""}>
+                        ${panelAgenda.ocupado === "enviar" ? "Enviando…" : "Enviar por WhatsApp"}
                       </button>
                       ${agendaVentanaCerrada()
                         ? ""
                         : activo.estado === "humano" ? "" : `<span class="small muted">El asistente sigue respondiendo solo; tómala si quieres que deje de hacerlo.</span>`}
                     </div>
                   </div>
-                  ${(agendaChat?.citas || []).length
+                  ${(panelAgenda.chat?.citas || []).length
                     ? `
                       <div class="panel-head"><strong>Citas de este número</strong></div>
-                      ${agendaChat.citas.map(agendaCitaHtml).join("")}`
+                      ${panelAgenda.chat.citas.map(agendaCitaHtml).join("")}`
                     : ""}`
                 : `<p class="empty">Elige una conversación.</p>`}
             </div>
@@ -28576,7 +28578,7 @@
       const AGENDA_VENTANA_MS = 24 * 60 * 60 * 1000;
 
       function agendaUltimoDelCliente() {
-        const suyos = (agendaChat?.mensajes || [])
+        const suyos = (panelAgenda.chat?.mensajes || [])
           .filter((mensaje) => mensaje.rol === "cliente" && mensaje.creado_at)
           .map((mensaje) => Date.parse(mensaje.creado_at))
           .filter((fecha) => Number.isFinite(fecha));
@@ -28606,8 +28608,8 @@
       }
 
       function agendaVistaReglasHtml() {
-        if (!agendaConfig) return `<div class="panel"><p class="empty">Cargando las reglas…</p></div>`;
-        const c = agendaConfig;
+        if (!panelAgenda.config) return `<div class="panel"><p class="empty">Cargando las reglas…</p></div>`;
+        const c = panelAgenda.config;
         return `
           <div class="panel">
             <div class="panel-head"><strong>Horario de atención</strong></div>
@@ -28655,8 +28657,8 @@
                 <input class="agenda-input" type="text" id="agendaZonaHoraria" value="${escapeHtml(c.zona_horaria || "America/Lima")}" />
               </label>
               <div class="agenda-acciones" style="padding:0">
-                <button class="btn primary" type="button" data-agenda-accion="guardar-reglas" ${agendaOcupado === "guardar-reglas" ? "disabled" : ""}>
-                  ${agendaOcupado === "guardar-reglas" ? "Guardando…" : "Guardar reglas"}
+                <button class="btn primary" type="button" data-agenda-accion="guardar-reglas" ${panelAgenda.ocupado === "guardar-reglas" ? "disabled" : ""}>
+                  ${panelAgenda.ocupado === "guardar-reglas" ? "Guardando…" : "Guardar reglas"}
                 </button>
               </div>
             </div>
@@ -28692,7 +28694,7 @@
       ];
 
       function agendaAltaCampoHtml([id, etiqueta, ejemplo, ayuda]) {
-        const valor = agendaAlta?.[id] ?? "";
+        const valor = panelAgenda.alta?.[id] ?? "";
         return `
           <label class="agenda-field">
             <span>${escapeHtml(etiqueta)}</span>
@@ -28702,14 +28704,14 @@
       }
 
       function agendaVistaAltaHtml() {
-        if (agendaAltaHecha) {
+        if (panelAgenda.altaHecha) {
           return `
             <div class="panel">
               <div class="panel-head"><strong>Cliente dado de alta</strong></div>
               <p class="agenda-estado">
-                ${escapeHtml(agendaAltaHecha.clave)} quedó dado de alta y su número ya contesta.
-                ${agendaAltaHecha.numero ? "Meta lo reconoce como " + escapeHtml(agendaAltaHecha.numero) + "." : ""}
-                ${agendaAltaHecha.nombre_en_meta ? "Nombre verificado: " + escapeHtml(agendaAltaHecha.nombre_en_meta) + "." : ""}
+                ${escapeHtml(panelAgenda.altaHecha.clave)} quedó dado de alta y su número ya contesta.
+                ${panelAgenda.altaHecha.numero ? "Meta lo reconoce como " + escapeHtml(panelAgenda.altaHecha.numero) + "." : ""}
+                ${panelAgenda.altaHecha.nombre_en_meta ? "Nombre verificado: " + escapeHtml(panelAgenda.altaHecha.nombre_en_meta) + "." : ""}
               </p>
               <p class="clients-sub">
                 Nadie del cliente puede entrar todavía: el alta no crea usuarios, y el panel del
@@ -28758,21 +28760,21 @@
       }
 
       function agendaModule() {
-        if (!agendaCargado && !agendaCargando) { agendaCalendarioConfigurar(); cargarAgendaResumen(); }
-        if (agendaVista === "reglas" && !agendaConfig) cargarAgendaConfig();
+        if (!panelAgenda.cargado && !panelAgenda.cargando) { agendaCalendarioConfigurar(); cargarAgendaResumen(); }
+        if (panelAgenda.vista === "reglas" && !panelAgenda.config) cargarAgendaConfig();
 
         // Como en WhatsApp: la conversación abre en el último mensaje y lo antiguo queda arriba.
         // Si quien la lee ya subió, un repintado (llega un adjunto, se envía algo) no lo devuelve abajo.
         const hiloAntes = document.querySelector(".agenda-chat-panel .agenda-mensajes");
-        const hiloPrevio = hiloAntes && hiloAntes.dataset.waHilo === String(agendaChatActivo)
+        const hiloPrevio = hiloAntes && hiloAntes.dataset.waHilo === String(panelAgenda.chatActivo)
           ? { top: hiloAntes.scrollTop, alFinal: hiloAntes.scrollHeight - hiloAntes.scrollTop - hiloAntes.clientHeight < 40 }
           : null;
 
-        const contadores = agendaResumen?.contadores || {};
+        const contadores = panelAgenda.resumen?.contadores || {};
         const resumen = [
           `${contadores.citas_hoy ?? 0} citas hoy`,
           contadores.chats_atencion ? `${contadores.chats_atencion} chats por ver` : "",
-          agendaResumen?.bot_activo === false ? "asistente apagado" : ""
+          panelAgenda.resumen?.bot_activo === false ? "asistente apagado" : ""
         ].filter(Boolean).join(" · ");
 
         shell(`
@@ -28781,16 +28783,16 @@
               <div class="clients-bar-head">
                 <h1 class="clients-title">Agenda</h1>
               </div>
-              ${agendaVista === "agenda" ? agendaCabeceraResumenHtml() : '<p class="clients-sub">'+escapeHtml(resumen)+'</p>'}
-              ${AGENDA_VISTAS.map(([id, nombre]) => `<button class="clients-filter ${agendaVista === id ? "active" : ""}" type="button" data-agenda-vista="${id}">${nombre}</button>`).join("")}
+              ${panelAgenda.vista === "agenda" ? agendaCabeceraResumenHtml() : '<p class="clients-sub">'+escapeHtml(resumen)+'</p>'}
+              ${AGENDA_VISTAS.map(([id, nombre]) => `<button class="clients-filter ${panelAgenda.vista === id ? "active" : ""}" type="button" data-agenda-vista="${id}">${nombre}</button>`).join("")}
             </div>
-            ${agendaError ? `<div class="panel"><p class="empty">${escapeHtml(agendaError)}</p></div>` : ""}
-            ${agendaAviso ? `<div class="panel"><p class="agenda-estado">${escapeHtml(agendaAviso)}</p></div>` : ""}
-            ${agendaVista === "chats"
+            ${panelAgenda.error ? `<div class="panel"><p class="empty">${escapeHtml(panelAgenda.error)}</p></div>` : ""}
+            ${panelAgenda.aviso ? `<div class="panel"><p class="agenda-estado">${escapeHtml(panelAgenda.aviso)}</p></div>` : ""}
+            ${panelAgenda.vista === "chats"
               ? agendaVistaChatsHtml()
-              : agendaVista === "reglas"
+              : panelAgenda.vista === "reglas"
                 ? agendaVistaReglasHtml()
-                : agendaVista === "alta"
+                : panelAgenda.vista === "alta"
                   ? agendaVistaAltaHtml()
                   : agendaVistaAgendaHtml()}
           </section>
@@ -28798,14 +28800,14 @@
 
         const hiloNuevo = document.querySelector(".agenda-chat-panel .agenda-mensajes");
         if (hiloNuevo) {
-          hiloNuevo.dataset.waHilo = String(agendaChatActivo);
+          hiloNuevo.dataset.waHilo = String(panelAgenda.chatActivo);
           hiloNuevo.scrollTop = !hiloPrevio || hiloPrevio.alFinal ? hiloNuevo.scrollHeight : hiloPrevio.top;
         }
 
         document.querySelectorAll("[data-agenda-vista]").forEach((boton) => {
           boton.addEventListener("click", () => {
-            agendaVista = boton.dataset.agendaVista;
-            agendaAviso = "";
+            panelAgenda.vista = boton.dataset.agendaVista;
+            panelAgenda.aviso = "";
             agendaModule();
           });
         });
@@ -28813,8 +28815,8 @@
         document.querySelectorAll("[data-agenda-accion]").forEach((boton) => {
           boton.addEventListener("click", (event) => { if (boton.classList.contains("agenda-cal-detalle") && event.target !== boton) return; void agendaAccion(boton); });
         });
-        document.getElementById("agendaDesdeFecha")?.addEventListener("change", (event) => { if(event.target.value) { agendaCalendarioFecha=event.target.value; agendaEventoAbierto=null; agendaCalendarioConfigurar(); void cargarAgendaResumen(); } });
-        document.getElementById("agendaFuente")?.addEventListener("change", (event) => {agendaFuente=event.target.value; agendaRerender();});
+        document.getElementById("agendaDesdeFecha")?.addEventListener("change", (event) => { if(event.target.value) { panelAgenda.calendarioFecha=event.target.value; panelAgenda.eventoAbierto=null; agendaCalendarioConfigurar(); void cargarAgendaResumen(); } });
+        document.getElementById("agendaFuente")?.addEventListener("change", (event) => {panelAgenda.fuente=event.target.value; agendaRerender();});
 
       }
 
@@ -28825,10 +28827,10 @@
       async function agendaAccion(boton) {
         const accion = boton.dataset.agendaAccion;
         const client = ensureSharedPendingClient();
-        agendaAviso = "";
+        panelAgenda.aviso = "";
 
         try {
-          if (accion === "alta-otro") { agendaAltaHecha = null; agendaAlta = null; agendaModule(); return; }
+          if (accion === "alta-otro") { panelAgenda.altaHecha = null; panelAgenda.alta = null; agendaModule(); return; }
 
           if (accion === "alta-guardar") {
             // Se recoge del DOM, no de un estado que se fuera arrastrando: lo que vale es lo que
@@ -28837,7 +28839,7 @@
             document.querySelectorAll("[data-agenda-alta]").forEach((campo) => {
               campos[campo.dataset.agendaAlta] = campo.value.trim();
             });
-            agendaAlta = campos;
+            panelAgenda.alta = campos;
 
             const faltan = [...AGENDA_ALTA_IDENTIDAD, ["clave","Clave del cliente"], ["phone_number_id","phone_number_id de Meta"]]
               .filter(([id]) => !campos[id])
@@ -28846,7 +28848,7 @@
             const token = campoToken?.value.trim() || "";
             if (!token) faltan.push("Token");
             if (faltan.length) {
-              agendaAviso = "Falta rellenar: " + faltan.join(", ") + ".";
+              panelAgenda.aviso = "Falta rellenar: " + faltan.join(", ") + ".";
               agendaModule();
               return;
             }
@@ -28859,8 +28861,8 @@
               // agendaAlta ni en ninguna otra parte: la tabla donde quedó no se puede leer, y
               // dejarlo aquí sería la copia que sí se puede.
               if (campoToken) campoToken.value = "";
-              agendaAltaHecha = { clave: campos.clave, numero: salida?.numero, nombre_en_meta: salida?.nombre_en_meta };
-              agendaAlta = null;
+              panelAgenda.altaHecha = { clave: campos.clave, numero: salida?.numero, nombre_en_meta: salida?.nombre_en_meta };
+              panelAgenda.alta = null;
             } finally {
               boton.disabled = false;
             }
@@ -28869,40 +28871,40 @@
           }
 
           if (accion === "cal-vista" || accion === "cal-nav" || accion === "cal-hoy" || accion === "ir-dia") {
-            if (accion === "cal-vista") agendaCalendarioVista = boton.dataset.valor;
-            if (accion === "ir-dia") { agendaCalendarioVista = "dia"; agendaCalendarioFecha = boton.dataset.fecha; }
-            if (accion === "cal-hoy") agendaCalendarioFecha = localDayKey();
+            if (accion === "cal-vista") panelAgenda.calendarioVista = boton.dataset.valor;
+            if (accion === "ir-dia") { panelAgenda.calendarioVista = "dia"; panelAgenda.calendarioFecha = boton.dataset.fecha; }
+            if (accion === "cal-hoy") panelAgenda.calendarioFecha = localDayKey();
             if (accion === "cal-nav") {
               const paso = Number(boton.dataset.valor) || 1;
-              if (agendaCalendarioVista === "mes") {
-                const fecha = new Date(agendaCalendarioFecha+"T12:00:00Z");
+              if (panelAgenda.calendarioVista === "mes") {
+                const fecha = new Date(panelAgenda.calendarioFecha+"T12:00:00Z");
                 fecha.setUTCDate(1);
                 fecha.setUTCMonth(fecha.getUTCMonth()+paso);
-                agendaCalendarioFecha = fecha.toISOString().slice(0,10);
+                panelAgenda.calendarioFecha = fecha.toISOString().slice(0,10);
               } else {
-                agendaCalendarioFecha = agendaCalendarioDesplazar(agendaCalendarioFecha,paso*(agendaCalendarioVista==="semana"?7:1));
+                panelAgenda.calendarioFecha = agendaCalendarioDesplazar(panelAgenda.calendarioFecha,paso*(panelAgenda.calendarioVista==="semana"?7:1));
               }
             }
-            agendaEventoAbierto = null;
+            panelAgenda.eventoAbierto = null;
             agendaCalendarioConfigurar();
-            agendaCargado = false;
+            panelAgenda.cargado = false;
             await cargarAgendaResumen();
             return;
           }
-          if (accion === "ver-evento") { agendaEventoAbierto = Number(boton.dataset.indice); agendaModule(); return; }
-          if (accion === "cerrar-evento") { agendaEventoAbierto = null; agendaModule(); return; }
+          if (accion === "ver-evento") { panelAgenda.eventoAbierto = Number(boton.dataset.indice); agendaModule(); return; }
+          if (accion === "cerrar-evento") { panelAgenda.eventoAbierto = null; agendaModule(); return; }
 
           if (accion === "recargar") {
-            agendaCargado = false;
-            agendaChat = agendaChatActivo ? agendaChat : null;
+            panelAgenda.cargado = false;
+            panelAgenda.chat = panelAgenda.chatActivo ? panelAgenda.chat : null;
             await cargarAgendaResumen();
-            if (agendaChatActivo) await cargarAgendaChat(agendaChatActivo);
+            if (panelAgenda.chatActivo) await cargarAgendaChat(panelAgenda.chatActivo);
             return;
           }
 
           if (accion === "rango") {
-            agendaRango = Number(boton.dataset.valor) || 7;
-            agendaCargado = false;
+            panelAgenda.rango = Number(boton.dataset.valor) || 7;
+            panelAgenda.cargado = false;
             await cargarAgendaResumen();
             return;
           }
@@ -28914,14 +28916,14 @@
               .update({ bot_activo: activo, updated_at: new Date().toISOString() })
               .eq("app_id", "lr-suite-agenda");
             if (error) throw error;
-            agendaConfig = null;
-            agendaCargado = false;
+            panelAgenda.config = null;
+            panelAgenda.cargado = false;
             await cargarAgendaResumen();
             return;
           }
 
           if (accion === "nueva-cita") {
-            agendaNuevaCita = !agendaNuevaCita;
+            panelAgenda.nuevaCita = !panelAgenda.nuevaCita;
             agendaModule();
             return;
           }
@@ -28930,7 +28932,7 @@
             const inicio = agendaValor("agendaNuevaInicio");
             const nombre = agendaValor("agendaNuevoNombre");
             if (!inicio || !nombre) {
-              agendaAviso = "Para crear una cita hacen falta el horario y el nombre.";
+              panelAgenda.aviso = "Para crear una cita hacen falta el horario y el nombre.";
               agendaModule();
               return;
             }
@@ -28944,27 +28946,27 @@
               motivo: agendaValor("agendaNuevoMotivo") || null,
               responsable: agendaValor("agendaNuevoResponsable")
             };
-            agendaOcupado = "crear-cita";
+            panelAgenda.ocupado = "crear-cita";
             agendaModule();
             const salida = await agendaLlamar("crear_cita", datosCita);
-            agendaOcupado = "";
-            agendaAviso = salida.ok
+            panelAgenda.ocupado = "";
+            panelAgenda.aviso = salida.ok
               ? (salida.google_sync === false ? "Cita guardada en Agenda. Pendiente de sincronizar con Google Calendar." : "Cita creada y puesta en Google Calendar.")
               : `No se pudo crear: ${salida.motivo === "ocupado" ? "ese horario ya está ocupado" : salida.motivo}`;
-            if (salida.ok) agendaNuevaCita = false;
-            agendaCargado = false;
+            if (salida.ok) panelAgenda.nuevaCita = false;
+            panelAgenda.cargado = false;
             await cargarAgendaResumen();
             return;
           }
 
           if (accion === "mover") {
-            agendaMoviendo = boton.dataset.cita;
+            panelAgenda.moviendo = boton.dataset.cita;
             agendaModule();
             return;
           }
 
           if (accion === "mover-cancelar") {
-            agendaMoviendo = "";
+            panelAgenda.moviendo = "";
             agendaModule();
             return;
           }
@@ -28977,35 +28979,35 @@
               cita_id: citaId,
               inicio: new Date(valor).toISOString()
             });
-            agendaMoviendo = "";
-            agendaAviso = salida.ok
+            panelAgenda.moviendo = "";
+            panelAgenda.aviso = salida.ok
               ? "Cita movida, también en Google Calendar."
               : `No se pudo mover: ${salida.motivo === "ocupado" ? "hay otra cita a esa hora" : salida.motivo}`;
-            agendaCargado = false;
+            panelAgenda.cargado = false;
             await cargarAgendaResumen();
-            if (agendaChatActivo) await cargarAgendaChat(agendaChatActivo);
+            if (panelAgenda.chatActivo) await cargarAgendaChat(panelAgenda.chatActivo);
             return;
           }
 
           if (accion === "cancelar-cita") {
             if (!window.confirm("¿Cancelar esta cita? Se borra el evento del calendario y se avisa al invitado.")) return;
             const salida = await agendaLlamar("cancelar_cita", { cita_id: boton.dataset.cita });
-            agendaAviso = salida.ok ? "Cita cancelada." : `No se pudo cancelar: ${salida.motivo}`;
-            agendaCargado = false;
+            panelAgenda.aviso = salida.ok ? "Cita cancelada." : `No se pudo cancelar: ${salida.motivo}`;
+            panelAgenda.cargado = false;
             await cargarAgendaResumen();
-            if (agendaChatActivo) await cargarAgendaChat(agendaChatActivo);
+            if (panelAgenda.chatActivo) await cargarAgendaChat(panelAgenda.chatActivo);
             return;
           }
 
           if (accion === "abrir-chat") {
-            agendaVista = "chats";
+            panelAgenda.vista = "chats";
             await cargarAgendaChat(boton.dataset.wa);
             return;
           }
 
           if (accion === "tomar") {
             await agendaLlamar("tomar", { wa_id: boton.dataset.wa, estado: boton.dataset.valor });
-            agendaCargado = false;
+            panelAgenda.cargado = false;
             await cargarAgendaResumen();
             await cargarAgendaChat(boton.dataset.wa);
             return;
@@ -29014,11 +29016,11 @@
           if (accion === "enviar") {
             const texto = document.getElementById("agendaRespuesta")?.value?.trim();
             if (!texto) return;
-            agendaOcupado = "enviar";
+            panelAgenda.ocupado = "enviar";
             agendaModule();
             await agendaLlamar("enviar", { wa_id: boton.dataset.wa, texto });
-            agendaOcupado = "";
-            agendaCargado = false;
+            panelAgenda.ocupado = "";
+            panelAgenda.cargado = false;
             await cargarAgendaResumen();
             await cargarAgendaChat(boton.dataset.wa);
             return;
@@ -29026,7 +29028,7 @@
 
           if (accion === "resolver") {
             await agendaLlamar("resolver_solicitud", { id: Number(boton.dataset.id) });
-            agendaCargado = false;
+            panelAgenda.cargado = false;
             await cargarAgendaResumen();
             return;
           }
@@ -29056,21 +29058,21 @@
             // Los dos modelos están en esta misma fila pero se editan en Agentes IA, así que no
             // viajan en este upsert: PostgREST solo actualiza las columnas que llegan, y mandarlos
             // vacíos desde aquí los devolvería a Haiku cada vez que se guarda un horario.
-            agendaOcupado = "guardar-reglas";
+            panelAgenda.ocupado = "guardar-reglas";
             agendaModule();
             const { error } = await client.from("lr_suite_agenda_config").upsert(reglas);
-            agendaOcupado = "";
+            panelAgenda.ocupado = "";
             if (error) throw error;
-            agendaAviso = "Reglas guardadas.";
-            agendaConfig = null;
-            agendaCargado = false;
+            panelAgenda.aviso = "Reglas guardadas.";
+            panelAgenda.config = null;
+            panelAgenda.cargado = false;
             await cargarAgendaConfig();
             await cargarAgendaResumen();
             return;
           }
         } catch (error) {
-          agendaOcupado = "";
-          agendaError = `${accion}: ${error?.message || error}`;
+          panelAgenda.ocupado = "";
+          panelAgenda.error = `${accion}: ${error?.message || error}`;
           agendaModule();
         }
       }

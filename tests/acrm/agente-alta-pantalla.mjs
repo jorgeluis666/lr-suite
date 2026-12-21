@@ -26,12 +26,12 @@ assert.match(bloque, /function agendaVistaAltaHtml\(\)/, 'el trozo extraído tra
 const escapeHtml = (t) => String(t ?? '').replace(/[&<>"']/g, (c) =>
   ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 
-// El trozo declara las constantes y las dos funciones; `agendaAlta` y `agendaAltaHecha` son
-// variables del módulo, así que se inyectan.
-const hacer = new Function('escapeHtml', 'agendaAlta', 'agendaAltaHecha',
+// El trozo declara las constantes y las dos funciones. La agenda guarda su estado en un objeto,
+// igual que en el index, así que lo que se inyecta es ese objeto: alta y altaHecha son suyos.
+const hacer = new Function('escapeHtml', 'panelAgenda',
   bloque + '\nreturn {agendaVistaAltaHtml, AGENDA_ALTA_IDENTIDAD, AGENDA_ALTA_CAMPOS};');
 
-const {agendaVistaAltaHtml, AGENDA_ALTA_IDENTIDAD} = hacer(escapeHtml, null, null);
+const {agendaVistaAltaHtml, AGENDA_ALTA_IDENTIDAD} = hacer(escapeHtml, {alta: null, altaHecha: null});
 const formulario = agendaVistaAltaHtml();
 
 // ── El token ───────────────────────────────────────────────────────────────
@@ -65,7 +65,7 @@ assert.match(formulario, /se le pregunta a Meta/i, 'dice que se comprueba contra
 assert.match(formulario, /no se guarda nada/i, 'y que si no sirve no se guarda a medias');
 
 // ── Y lo que el alta no hace ───────────────────────────────────────────────
-const hecho = hacer(escapeHtml, null, {clave: 'clinica-sur', numero: '+51 999 000 777'})
+const hecho = hacer(escapeHtml, {alta: null, altaHecha: {clave: 'clinica-sur', numero: '+51 999 000 777'}})
   .agendaVistaAltaHtml();
 assert.match(hecho, /clinica-sur/, 'al terminar nombra al cliente creado');
 assert.match(hecho, /\+51 999 000 777/, 'y el número con el que Meta lo reconoce');
