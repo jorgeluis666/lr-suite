@@ -56,8 +56,20 @@ const probar = process.argv.includes('--probar');
 // niega, con razón. Poniéndolo en el hueco de una declaración posterior a ese «const», todo encaja.
 const iEn = process.argv.indexOf('--en');
 const en = iEn > 0 ? process.argv[iEn + 1] : null;
+// El filtro de abajo pide «prefijo + MAYÚSCULA», así que NO ve el nombre que es el prefijo a secas
+// ni su plural: con prefijo «quote» se le escapa «quotes», en silencio y sin decir nada. Y ese era
+// justo uno de los dos congelables de la vigesimocuarta tanda. Tampoco vale meterlo sin más, porque
+// el campo saldría de quitarle el prefijo: «panelQuotes.s». Con «--campo quotes=lista» entra al grupo
+// y se le pone nombre a mano. Repetible.
+const EXTRA = new Map();
+for (let i = 0; i < process.argv.length; i += 1) {
+  if (process.argv[i] !== '--campo') continue;
+  const [n, c] = (process.argv[i + 1] || '').split('=');
+  if (!n || !c) { console.error('  --campo pide <nombre>=<campo>, por ejemplo quotes=lista'); process.exit(1); }
+  EXTRA.set(n, c);
+}
 if (!prefijo || !objeto) {
-  console.error('  node herramientas/agrupar-estado.cjs <prefijo> <nombreObjeto> [--en <nombre>] [--probar]');
+  console.error('  node herramientas/agrupar-estado.cjs <prefijo> <nombreObjeto> [--campo <nombre>=<campo>] [--en <nombre>] [--probar]');
   process.exit(1);
 }
 
@@ -68,6 +80,11 @@ for (const s of ['tests/calendar', 'tests/cobranzas', 'tests/acrm']) {
 if (!ts) throw new Error('no encuentro typescript; están en tests/*/node_modules');
 
 const original = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8');
+// Con el final de línea del propio archivo. Estuvo declarada y SIN USAR nueve agrupaciones, así que
+// el bloque del objeto nacía con «\n» dentro de un index que es CRLF y dejaba un puñado de líneas con
+// otro final de línea en medio. No rompe nada —core.autocrlf lo normaliza al hacer el commit—, pero
+// mientras tanto cualquier parche a esas líneas falla por no casar el «\r», y falla distinto según en
+// qué mitad del archivo caiga. Es la quinta vez que el CRLF muerde en este repositorio.
 const NL = original.includes('\r\n') ? '\r\n' : '\n';
 const lineas = original.split('\n');
 const marca = (e) => lineas.map((x, n) => [x, n]).filter(([x]) => x.trim() === e).pop()[1];
@@ -81,13 +98,22 @@ if (new RegExp(`^ {6}(?:const|let|var|function) ${objeto}\\b`, 'm').test(src)) {
 }
 
 // Los let de nivel superior con el prefijo.
-const campo = (n) => { const r = n.slice(prefijo.length); return r[0].toLowerCase() + r.slice(1); };
+const campo = (n) => {
+  if (EXTRA.has(n)) return EXTRA.get(n);
+  const r = n.slice(prefijo.length); return r[0].toLowerCase() + r.slice(1);
+};
+const casa = (n) => new RegExp(`^${prefijo}[A-Z]`).test(n) || EXTRA.has(n);
+// Con lo que se cuentan las apariciones POR TEXTO: la comprobación final, las menciones dentro de
+// literales y las declaraciones sueltas que quedan. Sin los nombres de «--campo» aquí dentro, la
+// cuenta final diría «NO CUADRA» sobre un trabajo perfectamente correcto.
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const PAT = `(?:${prefijo}[A-Z]\\w*${[...EXTRA.keys()].map((n) => '|' + esc(n) + '\\b').join('')})`;
 const DEST = [];
 for (const st of sf.statements) {
   if (!ts.isVariableStatement(st) || !(st.declarationList.flags & ts.NodeFlags.Let)) continue;
   for (const d of st.declarationList.declarations) {
     if (!ts.isIdentifier(d.name)) continue;
-    if (!new RegExp(`^${prefijo}[A-Z]`).test(d.name.text)) continue;
+    if (!casa(d.name.text)) continue;
     if (st.declarationList.declarations.length > 1) {
       throw new Error(`${d.name.text} comparte declaración con otras; sepáralas a mano primero`);
     }
@@ -174,27 +200,71 @@ if (tarde.length) {
     + tarde.join(' | '));
 }
 
+// ── El ámbito, que hasta la vigesimocuarta tanda no se miraba ──────────────────────────────────
+//
+// Una función que declara DENTRO una variable con el mismo nombre tapa a la de fuera. Los
+// identificadores de ahí dentro no son la global, y reescribirlos destroza esa función: en el
+// index, financialPeriod() tiene su propio «const quotes» —la suma de cotizaciones del periodo— y
+// lo devuelve abreviado como «quotes,». Sin mirar el ámbito salían un «LOCALES: 1» y un
+// «ABREVIADAS: 1» que frenaban la herramienta, y forzarla habría convertido esa suma local en
+// «panelQuotes.lista».
+//
+// Es el mismo punto ciego que en la vigesimotercera hizo que cerrar-grupo.cjs contara «badge» como
+// inyección por un «const badge» local dentro de keywordMetricCard. La misma enfermedad en dos
+// herramientas: contar un nombre sin preguntarse de quién es.
+//
+// Conservador a propósito: si una función declara el nombre en CUALQUIER punto de su interior, todo
+// ese interior se deja en paz, sin distinguir bloques. Lo peor que puede pasar así es dejar sin
+// reescribir un uso que sí era el global, y eso no es silencioso: el index leería un nombre que ya
+// no existe y la página reventaría al cargar, que es el fallo más fácil de ver que hay.
+const esFuncion = (x) => ts.isFunctionDeclaration(x) || ts.isFunctionExpression(x)
+  || ts.isArrowFunction(x) || ts.isMethodDeclaration(x);
+const declaraDentro = new Map();
+(function w(n) {
+  if ((ts.isVariableDeclaration(n) || ts.isParameter(n)) && ts.isIdentifier(n.name) && NOM.has(n.name.text)) {
+    let a = n.parent;
+    while (a) {
+      if (esFuncion(a)) {
+        if (!declaraDentro.has(a)) declaraDentro.set(a, new Set());
+        declaraDentro.get(a).add(n.name.text);
+        break;
+      }
+      a = a.parent;
+    }
+  }
+  ts.forEachChild(n, w);
+})(sf);
+const quienLoTapa = (n, nombre) => {
+  let a = n.parent;
+  while (a) {
+    if (declaraDentro.get(a) && declaraDentro.get(a).has(nombre)) {
+      return esFuncion(a) && a.name ? a.name.getText(sf) : "(anónima)";
+    }
+    a = a.parent;
+  }
+  return null;
+};
+
 // Clasificar cada aparición. Lo que no sea un uso llano para el transformador.
 const usos = [];
-const problemas = {abreviadas: [], claves: [], ajenas: [], locales: [], textos: []};
+const problemas = {abreviadas: [], claves: [], ajenas: [], tapadas: [], textos: []};
 (function w(n) {
   if (ts.isIdentifier(n) && NOM.has(n.text)) {
     const p = n.parent;
+    const tapa = quienLoTapa(n, n.text);
     if (ts.isVariableDeclaration(p) && p.name === n) { /* la declaración */ }
-    else if (ts.isShorthandPropertyAssignment(p)) problemas.abreviadas.push(n.text);
+    // Una clave de objeto «quotes: algo» NO es la variable, nunca: el nombre está a la izquierda de
+    // los dos puntos. Se queda como está y no frena nada.
     else if (ts.isPropertyAssignment(p) && p.name === n) problemas.claves.push(n.text);
     else if (ts.isPropertyAccessExpression(p) && p.name === n) problemas.ajenas.push(n.text);
+    else if (tapa) problemas.tapadas.push(`${n.text} en ${tapa}()`);
+    else if (ts.isShorthandPropertyAssignment(p)) problemas.abreviadas.push(n.text);
     else usos.push({a: n.getStart(sf), b: n.end, n: n.text});
-  }
-  if ((ts.isVariableDeclaration(n) || ts.isParameter(n)) && ts.isIdentifier(n.name) && NOM.has(n.name.text)) {
-    let a = n.parent, dentro = false;
-    while (a) { if (ts.isFunctionDeclaration(a) || ts.isFunctionExpression(a) || ts.isArrowFunction(a) || ts.isMethodDeclaration(a)) { dentro = true; break; } a = a.parent; }
-    if (dentro) problemas.locales.push(n.name.text);
   }
   const esTexto = ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)
     || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n);
   if (esTexto) {
-    for (const m of (n.text || '').matchAll(new RegExp(`\\b${prefijo}[A-Z]\\w*`, 'g'))) {
+    for (const m of (n.text || '').matchAll(new RegExp(`\\b${PAT}`, 'g'))) {
       if (NOM.has(m[0])) problemas.textos.push(m[0]);
     }
   }
@@ -206,13 +276,13 @@ for (const d of DEST) console.log('   ', d.n.padEnd(26), '->', (objeto + '.' + d
 for (const [k, v] of Object.entries(problemas)) {
   if (v.length) console.log('  ' + k.toUpperCase() + ':', v.length, '->', [...new Set(v)].join(', '));
 }
-const duros = problemas.abreviadas.length + problemas.claves.length + problemas.locales.length;
+const duros = problemas.abreviadas.length;
 if (duros) {
   console.log('\n  NO sigo: hay apariciones que un renombrado a secas rompería. Trátalas a mano primero.');
   process.exit(1);
 }
-if (problemas.ajenas.length || problemas.textos.length) {
-  console.log('  (las propiedades ajenas y las menciones en textos se dejan en paz, como debe ser)');
+if (problemas.ajenas.length || problemas.textos.length || problemas.claves.length || problemas.tapadas.length) {
+  console.log('  (las claves, las propiedades ajenas, lo tapado por una local y las menciones en textos\n   se dejan en paz, como debe ser)');
 }
 if (probar) { console.log('\n  --probar: no he escrito nada'); process.exit(0); }
 
@@ -228,7 +298,7 @@ for (const d of DEST) {
   for (const c of d.encima) campos.push(`${sangria}  ${c}`);
   campos.push(`${sangria}  ${d.campo}: ${d.valor},` + (d.comentario ? ' ' + d.comentario : ''));
 }
-const bloque = [`${sangria}const ${objeto} = {`, ...campos, `${sangria}};`].join('\n');
+const bloque = [`${sangria}const ${objeto} = {`, ...campos, `${sangria}};`].join(NL);
 
 let out = src;
 // El hueco que ocupa el objeto: el de la primera del grupo, o el que diga «--en». Las demás dejan su
@@ -240,8 +310,13 @@ for (const c of cortes) {
   } else {
     let b = c.b;
     while (b < out.length && out[b] !== '\n') b += 1; // llévate el comentario y el salto
-    const reemplazo = c.d === primera ? bloque : '';
-    out = out.slice(0, c.a) + reemplazo + out.slice(c.d === primera ? b : b + 1);
+    // El bloque se trae su propio salto de línea, para que los dos casos corten igual —en b + 1, que
+    // es pasado el «\n»—. Antes el que llevaba el objeto cortaba en b, o sea EN el «\n», y se quedaba
+    // con el de la línea borrada: el «\r» se iba con el trozo cortado y el cierre del objeto nacía con
+    // un final de línea distinto al de todo el archivo. Una sola línea, y ya bastaba para que un parche
+    // a esa línea no casara.
+    const reemplazo = c.d === primera ? bloque + NL : '';
+    out = out.slice(0, c.a) + reemplazo + out.slice(b + 1);
   }
 }
 
@@ -249,12 +324,12 @@ const nuevo = [...lineas.slice(0, ini + 1), ...out.split('\n'), ...lineas.slice(
 fs.writeFileSync(path.join(raiz, 'index.html'), nuevo, 'utf8');
 
 // La cuenta tiene que cuadrar exacta.
-const cuenta = (t) => (t.match(new RegExp(`\\b${prefijo}[A-Z]\\w*`, 'g')) || []).length;
+const cuenta = (t) => (t.match(new RegExp(`\\b${PAT}`, 'g')) || []).length;
 const antes = cuenta(original), despues = cuenta(nuevo);
 console.log('\n  apariciones:', antes, '->', despues, '| desaparecen:', antes - despues);
 console.log('  usos + declaraciones:', usos.length + DEST.length,
   antes - despues === usos.length + DEST.length ? '-> cuadra exacto' : '-> NO CUADRA');
-const sueltas = (nuevo.match(new RegExp(`^ {6}(?:let|var) ${prefijo}[A-Z]`, 'gm')) || []).length;
+const sueltas = (nuevo.match(new RegExp(`^ {6}(?:let|var) ${PAT}`, 'gm')) || []).length;
 console.log('  declaraciones sueltas que quedan:', sueltas);
 
 // La sangría, que ya se ha torcido dos veces.
