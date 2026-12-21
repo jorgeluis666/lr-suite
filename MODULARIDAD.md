@@ -2525,3 +2525,103 @@ tuviera **forma** de muñón, y `pendingConnectivityListenersReady` —un `let �
 verdad— se le coló, dejando la cuenta en 70 de 71 sin que faltara nada. **Un muñón no es el que tiene
 forma de muñón: es el que `configurar()` recibe.** La lección era de ayer; hoy mordió en la
 herramienta de medir en vez de en la de vigilar.
+
+### Que falte un archivo rompa su pestaña, y no la Suite entera
+
+Treinta y una tandas sacando módulos dejaron una factura que no se veía en ninguna métrica: el índice
+decía **`= window.LRX;`** a secas veinticuatro veces, y **`window.LRX.configurar({`** otras veintiuna.
+Cada módulo que salía añadía una línea más de esas. Un solo archivo que no llegara —un despliegue a
+medias, un 404, una caché rancia— hacía que la **primera** de ellas lanzara «Cannot destructure
+property of undefined» y matara el script en línea **entero**: con él, el login, el tablero y los
+otros treinta y dos módulos que sí habían llegado.
+
+Comprobado escondiendo `src/core/formato.js` en el commit anterior: el script moría en su **segunda
+línea** —`escapeHtml` y todo lo de después quedaban sin declarar— y la pantalla se quedaba en
+*«Cargando el proyecto… Si no avanza en unos segundos, recarga con Ctrl + F5»* para siempre, sin
+decir qué faltaba. Ese es exactamente el síntoma de la captura de la Suite colgada de hace unos
+meses.
+
+Con `|| {}` y `?.` los nombres quedan `undefined` en vez de reventar la línea: la Suite arranca, se
+puede entrar, y lo único que no funciona es la pestaña que de verdad necesitaba ese archivo. El `?.`
+no es invención: la casa ya lo usaba en los ocho `unmount` del cambio de pestaña.
+
+### Media solución es peor que ninguna
+
+Poner la red sola cambia una caída ruidosa por una callada, y eso no es una mejora: es esconder el
+problema hasta que alguien entra en la pestaña rota y no entiende nada. Por eso la red viene con una
+tabla y un aviso.
+
+La tabla empareja cada global con su archivo, y el aviso, al arrancar, mira quién falta y lo dice
+**en pantalla y en la consola, con el nombre del archivo**. «Falta `LRAgenda`» no le sirve a nadie;
+«falta `src/modules/agenda/pantalla.js`», sí. El núcleo y las pestañas van separados porque el
+mensaje no es el mismo: sin `src/core/formato.js` la Suite no puede arrancar; sin
+`src/modules/agenda/pantalla.js` lo único que no va es Agenda.
+
+Dos detalles del aviso que costaron sendos intentos:
+
+- **Cuelga del `<body>` y no de `#app`.** La primera versión detectaba perfectamente y no se veía
+  nada, porque el arranque repinta `#app` entero y se llevaba el aviso por delante. La casa ya tenía
+  esta lección escrita en el CSS del panel del agente, que cuelga del `<body>` por lo mismo.
+- **Se arma con `createElement` y `textContent`, nunca con `innerHTML`.** Aquí no hay `escapeHtml`,
+  porque `formato.js` puede ser justo el archivo que no llegó.
+
+### Lo que destapó la prueba de verdad
+
+Escondiendo `src/core/formato.js` con la red puesta, el aviso nombró **dos** archivos: `formato.js` y
+`anuncios/anuncios.js`, que yo no había tocado. No era un error del aviso: `anuncios.js` hace
+`const {escapeHtml, fmtDateTime, number} = pedir('Formato');` en su nivel superior, así que sin
+formato **no se exporta** y arrastra su propia ausencia. Mi grep no lo había visto porque buscaba
+`= root.LR` y ese módulo lo pide a través de una función suya.
+
+Es decir: el aviso no solo dice el archivo que falta, también los que se caen con él. Y de paso
+enseña que la cadena de dependencias entre módulos es más profunda de lo que dicen las cabeceras.
+
+Lo que **no** se tocó: las llamadas de Prospección que viven dentro de funciones
+(`window.LRACRMLeads.uno` y las demás). Esas solo se ejecutan al abrir esa pestaña, así que su daño
+ya estaba acotado desde siempre y envolverlas sería ruido. Tampoco se tocó el `pedir()` de
+`anuncios.js`: que ese módulo se caiga sin `formato.js` es correcto, y ahora se ve.
+
+### Noventa y tres pruebas rotas, ninguna señalando un fallo
+
+Poner la red rompió **93 pruebas de golpe**, todas por lo mismo: buscaban el texto literal
+`} = window.LRX;` o `window.LRX.configurar({`, y la forma había cambiado sin que cambiara lo que
+dicen. Seis archivos, nueve sitios.
+
+El arreglo evidente —cambiarlas a la forma nueva— es el malo, porque convierte el próximo arreglo del
+índice en otras noventa y tres pruebas rotas. Lo que se hizo fue hacerlas **tolerantes a las dos
+formas**: `(?: \|\| \{\})?` y `\??\.configurar\??\.?\(`. Una prueba que solo conoce la forma de hoy
+es una prueba que se opone a que el código mejore.
+
+Una de ellas, además, recortaba el bloque con `html.slice(i + 30, fin)` —treinta caracteres contados
+a mano— y la llamada con red mide distinto, así que se comía el primer nombre. Ahora corta por el
+final del match.
+
+### Una guarda que nació sin vigilar nada
+
+La prueba de cobertura pedía que ningún módulo quedara fuera de la tabla **y** sin `?.`. Parecía
+razonable al escribirla; dejó de serlo en cuanto la red puso `?.` en las veintiuna llamadas: a partir
+de ahí **todos** los módulos tenían un `?.` en alguna parte, la condición perdonaba a todo el mundo y
+quitar un módulo de la tabla no la hacía fallar. Lo cazó una mordida, no yo.
+
+Lo que de verdad dice «el índice depende de este módulo» es que lo **desestructure**: esos nombres se
+usan sueltos por todo el script. Con ese criterio la guarda vuelve a morder.
+
+Es la segunda vez en dos tandas que una guarda nueva resulta no vigilar nada, y las dos veces lo
+encontró una mordida. **Escribir la prueba no es la comprobación; romperla a propósito, sí.**
+
+### Comprobado
+
+- **621 pruebas, 0 fallos** en los seis pasos del CI en local (508 + 1 + 16 + 94 + 1 + 1), con diez
+  guardas nuevas en `tests/arranque-sin-un-archivo.cjs`.
+- **11 de 11 mordidas**, incluida la que destapó la guarda que no vigilaba.
+- **14 de 14 llamadas idénticas** contra `b43957e` en el mismo puerto **con todos los archivos
+  puestos**: la red no cambia nada cuando no falta nada.
+- Escondiendo un archivo de pestaña: la Suite arranca, el login funciona y el aviso dice
+  `src/modules/agenda/pantalla.js`. Escondiendo uno del núcleo: el aviso dice que no puede arrancar y
+  nombra los dos archivos afectados.
+
+Y una advertencia sobre las pruebas de esta tanda: cuatro de las diez fallaron al escribirlas porque
+leían **mis propios comentarios** como si fueran código —el ejemplo `= window.LRX;` que explica el
+problema y el «nunca con `innerHTML`» que explica el remedio—. Es la misma lección de la tanda
+anterior, que ya estaba escrita aquí. Una guarda que mira el índice tiene que mirar solo el código,
+siempre, y conviene escribirlo en la propia guarda.
