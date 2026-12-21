@@ -10,11 +10,18 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 
-const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+const raiz = require('node:path').join(__dirname, '..');
+const html = fs.readFileSync(require('node:path').join(raiz, 'index.html'), 'utf8');
+// Tres de las cuatro prestadas siguen en el index y restorePendingTaskFromButton se fue a
+// lista.js. Lo que esta prueba vigila es que existan y que la campana no las nombre, no dónde
+// vivan: si solo se mira el index, sacar un módulo rompe la prueba sin que nada esté mal.
+const lista = fs.readFileSync(
+  require('node:path').join(raiz, 'src', 'modules', 'lista-pendientes', 'lista.js'), 'utf8');
 
 function cuerpo(nombre) {
-  const m = html.match(new RegExp(`^( *)(?:async )?function ${nombre}\\([^]*?^\\1}`, 'm'));
-  assert.ok(m, `No encuentro ${nombre} en el index.html`);
+  const re = new RegExp(`^( *)(?:async )?function ${nombre}\\([^]*?^\\1}`, 'm');
+  const m = html.match(re) || lista.match(re);
+  assert.ok(m, `No encuentro ${nombre} ni en el index.html ni en lista.js`);
   return m[0];
 }
 

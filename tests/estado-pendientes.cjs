@@ -11,6 +11,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+// Los dos objetos siguen en el index, pero buena parte de las funciones que los tocan se fueron a
+// lista.js, así que hay guardas que tienen que mirar en los dos archivos.
+const lista = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'modules', 'lista-pendientes', 'lista.js'), 'utf8');
 
 const OBJETOS = {
   dialogoListas: {
@@ -85,8 +89,13 @@ for (const [nombre, {campos, antes}] of Object.entries(OBJETOS)) {
 }
 
 test('lo que se dejó fuera sigue fuera, y suelto', () => {
+  // Suelto, no necesariamente en el index: pendingListCatalog y ultimaFirmaPresencia se fueron a
+  // lista.js con las funciones que las tocan, que era justo el plan. Lo que esta prueba vigila es
+  // que no hayan acabado DENTRO de uno de los dos objetos, no en qué archivo están.
   for (const [nombre, porque] of Object.entries(FUERA)) {
-    assert.match(html, new RegExp(`^ {6}(?:const|let) ${nombre}\\b`, 'm'),
+    const suelta = new RegExp(`^ {6}(?:const|let) ${nombre}\\b`, 'm').test(html)
+      || new RegExp(`^ {2}(?:const|let) ${nombre}\\b`, 'm').test(lista);
+    assert.ok(suelta,
       `«${nombre}» ya no se declara suelto. Se dejó fuera porque ${porque}.`);
     for (const obj of Object.keys(OBJETOS)) {
       assert.ok(!new RegExp(`^ {8}${nombre}:`, 'm').test(objeto(obj)),
@@ -96,17 +105,25 @@ test('lo que se dejó fuera sigue fuera, y suelto', () => {
 });
 
 test('los dos objetos van donde se usan, no en un cajón común', () => {
-  // Cada uno al lado de las funciones que lo tocan: dialogoListas con openPendingListDialog y
-  // cierreTarea con pendingTaskNoticeHtml. Juntarlos arriba del todo sería volver al cajón.
+  // Cada objeto sigue junto a una función del index que lo usa. Antes esto se medía contra una
+  // función concreta —openPendingListDialog y pendingTaskNoticeHtml—, y las dos se fueron a
+  // lista.js: la prueba se rompió sin que nada estuviera mal. Medir contra «la más cercana de las
+  // que lo usan» dice lo mismo y aguanta la siguiente extracción.
   const linea = (re) => html.slice(0, html.search(re)).split('\n').length;
-  const dialogo = linea(/^ {6}const dialogoListas = \{/m);
-  const abre = linea(/^ {6}function openPendingListDialog\(/m);
-  assert.ok(abre - dialogo > 0 && abre - dialogo < 30,
-    `«dialogoListas» quedó a ${abre - dialogo} líneas de openPendingListDialog`);
-  const cierre = linea(/^ {6}const cierreTarea = \{/m);
-  const aviso = linea(/^ {6}function pendingTaskNoticeHtml\(/m);
-  assert.ok(aviso - cierre > 0 && aviso - cierre < 30,
-    `«cierreTarea» quedó a ${aviso - cierre} líneas de pendingTaskNoticeHtml`);
+  const VECINAS = {
+    dialogoListas: ['handleTaskModuleClick', 'wirePendingListControls'],
+    cierreTarea: ['moveTaskToCompleted', 'restoreCompletedTask'],
+  };
+  for (const [obj, fns] of Object.entries(VECINAS)) {
+    const aqui = linea(new RegExp(`^ {6}const ${obj} = \\{`, 'm'));
+    const cerca = fns
+      .map((f) => new RegExp(`^ {6}(?:async )?function ${f}\\(`, 'm'))
+      .filter((re) => re.test(html))
+      .map((re) => Math.abs(linea(re) - aqui));
+    assert.ok(cerca.length, `Ninguna de las vecinas de «${obj}» sigue en el index: ${fns}`);
+    assert.ok(Math.min(...cerca) < 30,
+      `«${obj}» quedó a ${Math.min(...cerca)} líneas de la más cercana que lo usa (${fns})`);
+  }
 });
 
 test('el menú se cierra al pulsar fuera', () => {
@@ -122,8 +139,8 @@ test('el menú se cierra al pulsar fuera', () => {
 test('cerrar la ventana borra el borrador entero', () => {
   // Si closePendingListDialog deja el borrador a medias, la próxima vez que se abra aparecerá con lo
   // que se escribió la vez anterior, que es peor que vacío porque parece elegido.
-  const m = html.match(/^ {6}function closePendingListDialog\([^]*?^ {6}\}/m);
-  assert.ok(m, 'No encuentro closePendingListDialog');
+  const m = lista.match(/^ {2}function closePendingListDialog\([^]*?^ {2}\}/m);
+  assert.ok(m, 'No encuentro closePendingListDialog en lista.js');
   for (const campo of ['abierto', 'borradorNombre', 'borradorIds']) {
     assert.match(m[0], new RegExp(`dialogoListas\\.${campo} = `),
       `closePendingListDialog ya no limpia «${campo}»`);

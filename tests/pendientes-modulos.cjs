@@ -137,6 +137,17 @@ const TANDAS = [
       'applySharedTimerPayload', 'applyPresenceSyncPayload', 'applyAssignmentNotificationPayload',
       'flushSharedPendingSave', 'loadSharedPendingDb', 'recoverSharedSession'
     ]},
+  {archivo: 'lista.js', global: 'LRPendientesLista',
+    inyecta: [
+      'taskEditStamp', 'TASK_CATEGORY_INDEX', 'TASK_COLOR_INDEX', 'hasManualOrder',
+      'TASK_MANUAL_ORDER_INDEX', 'taskTimer', 'readStoredJson', 'TASK_BACKUP_STORAGE_KEY',
+      'tablero', 'writeStoredJson', 'mergeCompletedTaskHistory', 'PRESENCE_STORAGE_KEY',
+      'prunePresenceMap', 'applyingPresenceSync', 'publishPresenceSync', 'sincro',
+      'showLiveActivity', 'flushSharedPendingSave', 'validateSharedPendingState', 'cierreTarea',
+      'restoreCompletedTask', 'criticalRoutePalette', 'canCurrentUserControlTask', 'saveTaskState',
+      'dialogoListas', 'TASK_UPDATED_AT_INDEX', 'nextTaskStamp', 'criticalRouteColor',
+      'createPendingTask'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían
@@ -409,6 +420,21 @@ for (const tanda of TANDAS) {
 for (const tanda of TANDAS) {
   const carpeta = tanda.carpeta || 'lista-pendientes';
   const modulo = fs.readFileSync(path.join(raiz, 'src', 'modules', carpeta, tanda.archivo), 'utf8');
+
+  test(`${tanda.archivo}: ninguna declaración quedó en los dos archivos a la vez`, () => {
+    // Si el index declara un nombre que el módulo también declara, cada lado trabaja con su propia
+    // copia y no falla nada: crear una lista en una pantalla no aparecería en la otra. Lo encontró
+    // una mordida que se escapaba, no una prueba. Los muñones no cuentan: el módulo los declara a
+    // propósito para recibir los del index.
+    const recibe = new Set([...modulo.matchAll(/if \(deps\.(\w+)(?: !== undefined)?\)/g)].map((x) => x[1]));
+    const suyas = new Set();
+    for (const m of modulo.matchAll(/^  (?:const|let|var) (\w+) =/gm)) suyas.add(m[1]);
+    for (const m of modulo.matchAll(/^  (?:async )?function (\w+)\(/gm)) suyas.add(m[1]);
+    const dobles = [...suyas].filter((n) => !recibe.has(n)
+      && new RegExp(`^ {6}(?:const|let|var|(?:async )?function) ${n}\\b`, 'm').test(html));
+    assert.deepStrictEqual(dobles, [],
+      `${tanda.archivo} declara esto y el index también: cada lado usaría su copia y nadie se entera`);
+  });
 
   test(`${tanda.archivo}: no exporta ningún «let» que él mismo reasigna`, () => {
     // Exportar un «let» reasignable es el corte 3 de cerrar-grupo.cjs visto desde dentro: el index
