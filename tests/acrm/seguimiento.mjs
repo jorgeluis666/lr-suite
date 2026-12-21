@@ -9,6 +9,10 @@ const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
   // para que los extractores de siempre —que buscan «      function x(» y cierran en «\n      }»—
   // sigan valiendo sin tocarlos. La idea de la prueba no cambia, solo dónde mira.
   + readFileSync(new URL('../../src/modules/prospeccion/pantalla.js', import.meta.url), 'utf8')
+    .replace(/^  /gm, '      ')
+  // Y las cotizaciones, que salieron a prospeccion/cotizaciones.js en la vigesimoquinta tanda:
+  // quoteMonthKey, quoteContactSchedule y las demás reglas viven ahí. Mismo re-sangrado.
+  + readFileSync(new URL('../../src/modules/prospeccion/cotizaciones.js', import.meta.url), 'utf8')
     .replace(/^  /gm, '      ');
 function source(name) {
   const start = html.search(new RegExp(`      (?:async )?function ${name}\\(`));

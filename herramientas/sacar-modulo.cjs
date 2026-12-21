@@ -140,7 +140,13 @@ const pie = `
 `;
 
 const destino = path.join(raiz, 'src/modules', carpeta, archivo);
-fs.writeFileSync(destino, cabecera + '\n' + cuerpo + '\n' + pie, 'utf8');
+// Con el final de línea del index, el archivo entero. Sin esto el módulo nace MIXTO: los cuerpos
+// copiados conservan el CRLF del index y el andamiaje sale en LF, porque los saltos de un template
+// literal los normaliza el propio JavaScript. En la vigesimoquinta eran 456 líneas CRLF y 122 LF en
+// el mismo archivo. No rompe nada —core.autocrlf lo normaliza al hacer el commit— pero mientras
+// tanto un parche falla o no según en qué mitad caiga, y eso ya costó un rato en la vigesimotercera.
+const NL = lineas.join('\n').includes('\r\n') ? '\r\n' : '\n';
+fs.writeFileSync(destino, (cabecera + '\n' + cuerpo + '\n' + pie).replace(/\r?\n/g, NL), 'utf8');
 fs.writeFileSync(path.join(raiz, 'herramientas', 'cuerpos.json'), JSON.stringify(cuerpos, null, 1));
 
 console.log('  movidas:', cuerpos.length, 'declaraciones');

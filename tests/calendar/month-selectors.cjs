@@ -11,7 +11,9 @@ const nucleo=fs.readdirSync(require('node:path').join(__dirname,'../../src/core'
 // Y las piezas de Pendientes que ya salieron a su propia carpeta: taskDateInputValue es una de ellas.
  .concat(fs.readdirSync(require('node:path').join(__dirname,'../../src/modules/lista-pendientes'))
   .filter(f=>f.endsWith('.js'))
-  .map(f=>fs.readFileSync(require('node:path').join(__dirname,'../../src/modules/lista-pendientes',f),'utf8')));
+  .map(f=>fs.readFileSync(require('node:path').join(__dirname,'../../src/modules/lista-pendientes',f),'utf8')))
+// Y las cotizaciones, que salieron en la vigesimoquinta: quoteMonthKey es de ellas.
+ .concat([fs.readFileSync(require('node:path').join(__dirname,'../../src/modules/prospeccion/cotizaciones.js'),'utf8')]);
 for(const script of scripts)new vm.Script(script);
 const source=ts.createSourceFile('inline.js',[...scripts,...nucleo].join('\n'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
 // Las funciones del selector de meses que siguen viviendo en el index.html. Ya no están aquí

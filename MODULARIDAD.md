@@ -1655,3 +1655,124 @@ de sitio.
 
 Entre ellas, la que importa: `financialPeriod(modelo, 'ytd').quotes` da **108**, un número, en los dos
 lados. Esa es la local que la herramienta estuvo a punto de reescribir.
+
+### Las cotizaciones salen: el módulo que no pinta nada
+
+Vigesimoquinta tanda. 45 declaraciones y 477 líneas a `src/modules/prospeccion/cotizaciones.js`, por
+nueve inyecciones: **proporción 53**. El index baja de 27.891 a 27.421 líneas.
+
+Lo que hace barato este módulo no es el tamaño, es que **las cotizaciones no pintan pantalla propia**.
+La pestaña `quotes` se dibuja dentro de la del ACRM —`repintarCotizaciones()` no hace más que llamar a
+`acrmLeadsPintar()`— así que no hay nada atado al marco: son datos, reglas de negocio y la hoja de
+cálculo que entra y sale. El primer corte de `cerrar-grupo.cjs` —lo que repinta se queda— aquí no
+recorta casi nada, y por eso la proporción sale alta sin esfuerzo.
+
+### La proporción no manda: la semilla de 71 estaba mal
+
+Hay una semilla que saca **497 líneas por siete inyecciones, proporción 71**, la segunda mejor de las
+veinticinco tandas. Y hay que descartarla. Se lleva `spreadsheetRowsFromText` y `normalizeXlsHeader`,
+que no son de cotizaciones: las usan también `uploadMetaSpend()` y `uploadCommercialTemplate()`, del
+panel financiero. Con esa semilla, Finanzas tendría que preguntarle a `LRCotizaciones` cómo se lee una
+hoja de cálculo.
+
+| semilla | decl | líneas | inyecta | proporción | veredicto |
+|---|---|---|---|---|---|
+| `^(quote\|QUOTE)` | 24 | 129 | 1 | 129 | deja fuera casi todo |
+| `uote\|QUOTE` | 35 | 368 | 13 | 28 | |
+| `…\|nversiones` | 43 | 458 | 11 | 42 | |
+| **`…\|nversiones\|MoneyCell\|portedContacts`** | **45** | **477** | **9** | **53** | **la elegida** |
+| `…\|XlsHeader\|sheetRowsFromText` | 47 | 497 | 7 | 71 | se lleva piezas ajenas |
+
+`parseMoneyCell` y `parseImportedContacts` sí entran, porque solo los llama `importQuotesText()`. La
+diferencia entre una y otra no la dice la herramienta: hay que mirar **quién llama a cada ayudante**.
+
+La proporción es una medida de lo que cuesta sacar algo, no una medida de que esté bien sacado.
+
+### Veinte recuperados de golpe por el `configurar()` ajeno
+
+`cerrar-grupo.cjs` dijo que el index recupera 24. Son **32**. Los ocho que faltaban están dentro del
+`configurar()` de `LRACRMPantalla`, como propiedades abreviadas, y ahí la herramienta no mira — el
+mismo punto ciego de `acrmAvisosInstalar` en la vigesimoprimera y `keywordsAgencyLoad` en la
+vigesimotercera. La diferencia es la escala: aquí **veinte** de los 32 no los usa el index para nada,
+se los pasa al ACRM, que es quien pinta las cotizaciones.
+
+Con dos huérfanos sueltos se podía vivir mirando la guarda. Con veinte conviene no fiarse: la lista de
+esta tanda se calculó con el AST, mirando llamadas, abreviadas, argumentos y menciones, y la guarda de
+huérfanos confirmó que estaba completa.
+
+### Las dependencias que ninguna herramienta ve: 471 nombres
+
+El hallazgo que más dice sobre el encargo original —que copiar un módulo a otro proyecto sea simple—.
+`grafo-modulos.cjs`, línea 53:
+
+    if (ts.isIdentifier(d.name)) registrar(d.name.text, st);
+
+Una desestructuración `const {a, b} = window.LRModulo` **no tiene un identificador por nombre, tiene un
+patrón**. Así que ninguno de esos nombres existe para la herramienta. El index desestructura **471**.
+
+Este módulo usa ocho de ellos y no aparecían entre las inyecciones:
+
+| de | nombres |
+|---|---|
+| `LRSupabase` | `ensureSharedPendingClient` |
+| `LRFormato` | `normalizeText`, `escapeHtml`, `fmtDate` |
+| `LRFechas` | `localDayKey` |
+| `LRIdentidad` | `currentSuiteUserName` |
+| `LRACRMPantalla` | `acrmLeadsAviso`, `acrmLeadsCargar` |
+
+No es un fallo que rompa nada, y se sabía a medias desde la vigesimotercera: un `const` de nivel
+superior de un script clásico vive en el ámbito léxico global, que todos los scripts comparten, y por
+eso `escapeHtml` nunca contó como inyección. Comprobado otra vez en el navegador, y ahora con las
+ocho: las ocho son `function` desde dentro del módulo y **ninguna está en `window`**.
+
+Dentro de la Suite funciona. Para **copiar el archivo a otro proyecto** no: hacen falta las nueve
+declaradas más estas ocho, que hasta ahora no estaban escritas en ninguna parte. Quedan apuntadas en
+la cabecera del módulo. No se han metido en `configurar()` porque ninguna de las veinticuatro tandas
+anteriores lo hizo, y cambiar el criterio en un módulo de treinta y ocho haría el conjunto menos
+parejo, no más.
+
+**Lo que esto deja pendiente**: o se añaden a los treinta y ocho módulos, o se les pone a todos una
+cabecera que las liste. Lo segundo es barato y se puede generar; lo primero es el contrato de verdad.
+
+### La sentencia suelta que `sacar-modulo.cjs` no mueve
+
+`sacar-modulo.cjs` mueve declaraciones. El arranque del estado no lo era:
+
+    try { panelQuotes.investments = JSON.parse(localStorage.getItem(QUOTE_INVESTMENT_STORAGE_KEY) || "{}"); } catch { ... }
+
+Se quedó en el index, huérfana, leyendo dos nombres que ya no se declaraban ahí. Funcionaba —la
+desestructuración va más arriba— y ese es el problema: **un módulo que no arranca su propio estado no
+se puede copiar a ninguna parte, y nada se rompe hasta que alguien lo intenta**. Movida a mano al
+módulo, debajo de la clave que lee, y atada con una prueba.
+
+Conviene buscarlas antes de cablear: sentencias de nivel superior que no son declaraciones y mencionan
+algo del grupo. En esta tanda había dos, y la otra era el `configurar()` de arriba.
+
+### La prueba de la etiqueta llevaba seis tandas sin dientes
+
+Una mordida —quitar la etiqueta `<script>` y ver si alguien se entera— destapó que no. La prueba hacía:
+
+    const etiqueta = html.indexOf(`src/modules/${carpeta}/${tanda.archivo}`);
+
+y buscaba **la ruta como texto**. Los comentarios que explican dónde se fue cada módulo nombran esa
+misma ruta, así que `indexOf` la encontraba aunque la etiqueta no existiera. Estaba neutralizada en
+**seis de las nueve tandas**, justo las que llevan un comentario así, que son las que mejor
+documentadas están. Arreglada: ahora busca `<script src="./src/modules/…`.
+
+### Los finales de línea, cerrados también en `sacar-modulo.cjs`
+
+El módulo nacía con 456 líneas CRLF y 122 LF: los cuerpos copiados conservan el CRLF del index y el
+andamiaje sale en LF, porque **los saltos de un template literal los normaliza el propio JavaScript**.
+Arreglado como en `agrupar-estado.cjs` en la tanda anterior: el archivo entero se escribe con el final
+de línea del index. Módulo e index salen ahora CRLF puro, sin una línea suelta.
+
+### La prueba del mismo puerto: 52 de 52
+
+52 llamadas con los mismos argumentos contra `a5c886b` y contra la rama, en el **mismo puerto**, y
+comparadas carácter a carácter con los errores incluidos: **52 idénticas, 0 diferencias**. Aquí
+tampoco hay ruido de espacios, porque ninguna de las 45 piezas pinta en un sitio donde el espacio se
+vea. Las 45, además, están en el módulo **idénticas carácter a carácter** a como estaban en el index,
+re-sangradas y nada más.
+
+Entre las 52, `financialPeriod(modelo, 'ytd').quotes` sigue dando **108** desde el index, leyendo
+`panelQuotes.lista` del módulo.

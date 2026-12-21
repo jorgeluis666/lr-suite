@@ -18,7 +18,11 @@ const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
   + readdirSync(new URL('../../src/modules/lista-pendientes/', import.meta.url))
     .filter((f) => f.endsWith('.js'))
     .map((f) => readFileSync(new URL(`../../src/modules/lista-pendientes/${f}`, import.meta.url), 'utf8'))
-    .join('\n');
+    .join('\n')
+  // Y las cotizaciones, que salieron a prospeccion/cotizaciones.js en la vigesimoquinta tanda:
+  // parseMoneyCell, parseImportedContacts e importQuotesText viven ahí desde entonces. El extractor
+  // de abajo busca por nombre contando llaves, así que le da igual la sangría.
+  + readFileSync(new URL('../../src/modules/prospeccion/cotizaciones.js', import.meta.url), 'utf8');
 
 function extraer(nombre) {
   const inicio = html.indexOf(`function ${nombre}(`);

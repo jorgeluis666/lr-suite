@@ -18,7 +18,25 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+// Las cotizaciones se fueron a src/modules/prospeccion/cotizaciones.js en la vigesimoquinta tanda, y
+// el objeto con ellas. Las ocho pruebas de abajo siguen escritas contra la sangría del index, así que
+// el módulo se pega RE-SANGRADO de dos a seis y ninguna cambia de idea. Del módulo se recorta el
+// andamiaje —los muñones y configurar()—, como en la guarda de keywords: un muñón de inyección no es
+// estado, y re-sangrado casa igual que una declaración de nivel superior del index.
+//
+// Lo que se queda en el index y estas pruebas siguen mirando ahí: financialPeriod con su «quotes»
+// local, las claves de la hoja, cargaDiferida y los literales de la pestaña.
+const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const modulo = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules', 'prospeccion',
+  'cotizaciones.js'), 'utf8');
+const iConf = modulo.indexOf('function configurar(deps) {');
+assert.ok(iConf > 0, 'el módulo ya no tiene configurar(): revisa este recorte');
+// Con «\r?\n», que es la lección de la vigesimocuarta: git entrega el archivo en CRLF en Windows y
+// en LF en Linux, así que dar por hecho uno de los dos hace que la prueba pase en el CI y falle en
+// la máquina de casa, o al revés.
+const mCuerpo = /\r?\n {2}\}\r?\n/.exec(modulo.slice(iConf));
+assert.ok(mCuerpo, 'no encuentro el cierre de configurar(): revisa este recorte');
+const html = indexHtml + modulo.slice(iConf + mCuerpo.index).replace(/^ {2}/gm, ' '.repeat(6));
 
 const CAMPOS = ['lista', 'investments'];
 
@@ -125,4 +143,39 @@ test('nadie tapa «panelQuotes» en un sitio que lo use', () => {
   });
   assert.deepStrictEqual(locales, [],
     'Hay un panelQuotes local tapando al de arriba: dentro de esa función el estado es otro');
+});
+
+test('el módulo arranca su propio estado', () => {
+  // Esta línea estaba suelta en el index, debajo de la declaración, y sacar-modulo.cjs no la movió
+  // porque solo mueve declaraciones: se quedó atrás, huérfana, leyendo dos nombres que ya no estaban
+  // declarados ahí. Se movió a mano al módulo, que es su sitio. Si volviera al index, el módulo
+  // seguiría funcionando DENTRO de la Suite y no se podría copiar a ninguna parte, que es el fallo
+  // más caro de ver: nada se rompe hasta que alguien intenta reusarlo.
+  assert.ok(/try \{ panelQuotes\.investments = JSON\.parse\(localStorage/.test(modulo),
+    'El módulo ya no lee la inversión guardada al arrancar: o se perdió, o volvió al index');
+  assert.ok(!/panelQuotes\.investments = JSON\.parse/.test(indexHtml),
+    'El arranque volvió al index: ahí es una sentencia suelta que depende de dos nombres recuperados');
+  // Y en el orden que toca: la clave se declara antes de usarse.
+  const iClave = modulo.indexOf('const QUOTE_INVESTMENT_STORAGE_KEY');
+  const iLectura = modulo.indexOf('localStorage.getItem(QUOTE_INVESTMENT_STORAGE_KEY)');
+  assert.ok(iClave > 0 && iLectura > iClave,
+    'El arranque quedó por encima de la clave que lee: un const no se iza y el módulo muere al cargar');
+});
+
+test('los ayudantes de hojas de cálculo siguen en el index', () => {
+  // Hay una semilla que saca 497 líneas por siete inyecciones en vez de 477 por nueve —proporción 71
+  // contra 53— y se lleva estas dos al módulo. Está mal: las usan también uploadMetaSpend() y
+  // uploadCommercialTemplate(), del panel financiero, así que Finanzas tendría que preguntarle a
+  // LRCotizaciones cómo se lee una hoja de cálculo. La proporción es una medida, no el objetivo.
+  for (const n of ['spreadsheetRowsFromText', 'normalizeXlsHeader']) {
+    assert.ok(new RegExp(`^ {6}(?:async )?function ${n}\\b`, 'm').test(indexHtml),
+      `${n} dejó de estar en el index: lo comparte con el panel financiero, no es de cotizaciones`);
+    assert.ok(!new RegExp(`^ {2}(?:async )?function ${n}\\b`, 'm').test(modulo),
+      `${n} acabó dentro del módulo de cotizaciones, y Finanzas también lo usa`);
+  }
+  // parseMoneyCell y parseImportedContacts sí son suyas: solo las llama importQuotesText.
+  for (const n of ['parseMoneyCell', 'parseImportedContacts']) {
+    assert.ok(new RegExp(`^ {2}function ${n}\\b`, 'm').test(modulo),
+      `${n} salió del módulo: solo la usa importQuotesText, su sitio es este`);
+  }
 });
