@@ -17,6 +17,28 @@
   // Lo que recibe son nueve nombres: ocho funciones y un «const» de arranque. Ninguno es un «let»
   // vivo, a propósito.
 
+  // DEPENDENCIAS IMPLÍCITAS — 15 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 4 módulos:
+  //   LRPendientesFormato    mergedTaskDailyTimerTotals (3 veces),
+  //                          mergedDailyTimerTotals (3 veces), taskTimerFingerprintFromEntry,
+  //                          timerDailySegments, taskTimerFingerprint, formatTimer,
+  //                          selectEditableText
+  //   LRIdentidad            isSameSuitePerson (7 veces), currentSuiteUserName (6 veces),
+  //                          suitePersonKey (5 veces), currentSuiteUserKey (4 veces),
+  //                          suitePendingOwnerName
+  //   LRPendientesSubtareas  taskTombstones
+  //   LRFormato              normalizeText
+  //
+  // Y este nombre lo declara el propio index.html y no lo exporta ningún módulo, así que
+  // en otro proyecto hay que reimplementarlo:
+  //   taskTimer (132 veces)
+
   let taskByTimerId = () => null;
   let localTaskIdForTimer = (id) => id;
   let touchTaskStateVersion = () => {};

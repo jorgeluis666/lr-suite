@@ -20,6 +20,24 @@
   // ámbito léxico global, que todos los <script> clásicos comparten. En Node no existe ese ámbito,
   // así que una prueba que importe este archivo tiene que poner globalThis.escapeHtml a mano.
 
+  // DEPENDENCIAS IMPLÍCITAS — 15 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 7 módulos:
+  //   LRFormato           escapeHtml (118 veces), fmtNumber (7 veces), fmtMoneyCents (4 veces),
+  //                       fmtDate (4 veces)
+  //   LRPendientesAgente  agenteLimpio (33 veces), agentePeticion, agenteDominio,
+  //                       agenteEntregarTarea
+  //   LRACRMWhatsApp      acrmWa (6 veces), acrmWaPintar (5 veces), acrmWaAbrirChat
+  //   LRSupabase          ensureSharedPendingClient (16 veces)
+  //   LRIdentidad         currentSuiteUserName (5 veces)
+  //   LRFechas            localDayKey (3 veces)
+  //   LRIconos            icons
+
   let acrmLeadCotizacion = () => {};
   let QUOTE_SERVICES = [];
   let QUOTE_SERVICE_OTHER = '';            // una cadena: "Otro servicio"

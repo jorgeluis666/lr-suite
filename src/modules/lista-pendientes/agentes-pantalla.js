@@ -18,6 +18,18 @@
   // Recibe 13 nombres: el objeto de estado, tres ayudantes del marco y nueve constantes de
   // arranque. Ningún «let» vivo, a propósito.
 
+  // DEPENDENCIAS IMPLÍCITAS — 5 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 3 módulos:
+  //   LRFormato  escapeHtml (122 veces), fmtNumber (44 veces), fmtDateTime (7 veces)
+  //   LRIconos   icons
+  //   LRFechas   monthLabelFor
+
   let panelAgentes = {};
   let AGENTES_NOMBRES = [];
   let AGENTES_FOTOS = [];

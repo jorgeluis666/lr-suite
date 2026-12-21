@@ -13,6 +13,32 @@
   // Si al añadir algo aquí hiciera falta un configurar(), es señal de que esa pieza toca estado y
   // va en otra tanda, no en esta.
 
+  // DEPENDENCIAS IMPLÍCITAS — 39 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 5 módulos:
+  //   LRPendientesSubtareas  taskDateInputValue (7 veces), subtaskDatesKey (4 veces),
+  //                          normalizeSubtaskProgress (3 veces), subtaskChecklist, subtaskGaugeTip,
+  //                          SUBTASK_GAUGE_RADIUS, subtaskGaugeOffset, subtaskSyncId,
+  //                          pendingSubtasks, collapsedSubtaskIds, openSubtaskProgressIds,
+  //                          openSubtaskLinkIds, openSubtaskChecklistIds,
+  //                          openSubtaskChecklistLinkIds, openSubtaskFollowUpIds, notifDayLabel,
+  //                          pendingTaskList, pendingTaskStoredView, pendingTaskAutoView,
+  //                          normalizeSubtaskProgressBack, taskTombstones, TASK_SUBTASKS_INDEX,
+  //                          subtaskDateRangeLabel, subtaskLinks, subtaskChecklistDoneCount,
+  //                          subtaskChecklistItemLinks, pendingSubtaskBlocks,
+  //                          subtaskMatchesOwnerFilter, subtaskProgressLabel,
+  //                          subtaskChecklistLinkKey, setSubtaskDatesExpanded
+  //   LRIdentidad            suitePersonKey (3 veces), isSameSuitePerson (3 veces),
+  //                          currentSuiteUserName
+  //   LRFormato              normalizeText (10 veces), escapeHtml (3 veces)
+  //   LRFechas               localDayKey (9 veces), localMonthKey (3 veces)
+  //   LRIconos               icons
+
   function taskId(task, index) {
     if (!task[6]) task[6] = `task-${String(index + 1).padStart(3, "0")}`;
     return task[6];

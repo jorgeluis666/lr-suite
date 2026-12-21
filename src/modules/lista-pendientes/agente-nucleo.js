@@ -23,6 +23,34 @@
   // agenteResumenTimer sí vive aquí dentro, y es el único «let» vivo que se llevó la tanda: nadie
   // fuera del grupo lo menciona, así que nadie se queda con una copia congelada.
 
+  // DEPENDENCIAS IMPLÍCITAS — 36 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 9 módulos:
+  //   LRPendientesCronometro   activeTimerEntry (4 veces), timerSecondsForTask (4 veces),
+  //                            isTaskLockedByOtherUser, currentUserActiveTaskId,
+  //                            elapsedSecondsForTask, activeTimerWorkerName, finalizeTaskTimer,
+  //                            timerEntryMatchesUser
+  //   LRPendientesSubtareas    taskDateInputValue (12 veces), pendingSubtasks (11 veces),
+  //                            pendingTaskView, pendingTaskList, subtaskChecklist, subtaskLinks
+  //   LRPendientesFormato      taskId (5 veces), formatTimer (4 veces), completedTaskKey,
+  //                            isSyncedSubtask, timerDailySegments
+  //   LRIdentidad              suitePersonKey (12 veces), currentSuiteUserName (8 veces),
+  //                            isSameSuitePerson (5 veces), hasSuiteAccess
+  //   LRFechas                 localDayKey (7 veces), parseDayKey (3 veces), sumarDias (3 veces),
+  //                            localMonthKey
+  //   LRPendientesOperaciones  createPendingSubtask, togglePendingSubtask, renamePendingSubtask
+  //   LRFormato                normalizeText (3 veces), escapeHtml
+  //   LRSupabase               ensureSharedPendingClient, sharedPendingConfig
+  //   LRIconos                 icons
+  //
+  // Y usa el objeto global entero de otro módulo, no un nombre suelto suyo:
+  //   LRPendientesCatalogo
+
   let tasksAgenteInforme = () => {};
   let gastoAgenteInforme = () => {};
   let gastoAgenteEjecutar = () => {};

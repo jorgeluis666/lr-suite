@@ -59,6 +59,10 @@ jobs:
         run: npm ci
       - name: Probar el cambio de año
         run: node --test tests/calendar/month-selectors.cjs
+      # Va aquí y no en el primer paso porque lee los módulos con el AST de typescript, que es el
+      # que acaba de instalar el paso de arriba. En tests/*.cjs se ejecutaría antes de que exista.
+      - name: Las listas de dependencias siguen al día
+        run: node --test tests/dependencias/cabeceras.cjs
       - name: Instalar lo que piden las pruebas de Cobranzas
         working-directory: tests/cobranzas
         run: npm ci

@@ -20,6 +20,17 @@
   // Solo 8 de los 42 nombres cruzan la frontera; los otros 34 se llaman entre ellos aquí dentro.
   // Recibe 16: nueve constantes de arranque, el objeto de estado y seis ayudantes del marco.
 
+  // DEPENDENCIAS IMPLÍCITAS — 3 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 2 módulos:
+  //   LRFormato   escapeHtml (52 veces), fmtNumber (5 veces)
+  //   LRSupabase  ensureSharedPendingClient (7 veces)
+
   let ACRM_WA_VENTANA = [];
   let agendaLlamar = () => {};
   let ACRM_WA_EMOJIS = [];

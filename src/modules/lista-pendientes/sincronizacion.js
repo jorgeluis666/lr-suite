@@ -14,18 +14,6 @@
   // renderPresenceFromSync, y recoverSharedSession toca «state», el objeto del marco. Esa es la
   // frontera: lo que habla con Supabase se va, lo que dibuja se queda. Las siete llegan por configurar().
   //
-  // LO QUE ESPERA ENCONTRAR YA CARGADO (no llega por configurar(); hay que cargar estos módulos antes)
-  //   LRSupabase               ensureSharedPendingClient
-  //   LRAcceso                 getSuiteAccessSession
-  //   LRIdentidad              currentSuiteUserName
-  //   LRPendientesFormato      isSharedAuthError, sharedRowStamp, isSharedChannelDown,
-  //                            isStorageCapacityError
-  //   LRPendientesCronometro   TIMER_STORAGE_KEY, sharedTimerPayload, mergeTaskTombstones,
-  //                            mergedTaskTimerForSharedSave, applyTaskTimerSnapshot,
-  //                            mergeArchivedTaskTimer
-  // Son trece nombres de cinco módulos: el index los desestructura de window.LR* antes de llegar aquí,
-  // así que aquí se ven sin más. En otro proyecto hay que llevarse esos cinco o escribirlos.
-  //
   // LOS TRES OBJETOS QUE LLEGAN POR REFERENCIA
   // sincro, tablero y taskTimer se MUTAN, nunca se reasignan: por eso los dos lados ven siempre lo
   // mismo. Si algún día alguien les hace «sincro = {...}» aquí dentro, el index se queda mirando el
@@ -45,6 +33,23 @@
   // son la cara pública del módulo: replacePendingTaskListFromShared, waitForSharedPendingLibrary,
   // sharedPendingPayload, scheduleSharedLiveReconnect, subscribeSharedLiveChannel,
   // pullSharedPendingState, readSharedPendingStamp y publishSharedChangedPing.
+
+  // DEPENDENCIAS IMPLÍCITAS — 13 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 5 módulos:
+  //   LRPendientesCronometro  TIMER_STORAGE_KEY, sharedTimerPayload, mergeTaskTombstones,
+  //                           mergedTaskTimerForSharedSave, applyTaskTimerSnapshot,
+  //                           mergeArchivedTaskTimer
+  //   LRPendientesFormato     isSharedAuthError (3 veces), sharedRowStamp (3 veces),
+  //                           isSharedChannelDown, isStorageCapacityError
+  //   LRAcceso                getSuiteAccessSession (6 veces)
+  //   LRSupabase              ensureSharedPendingClient (3 veces)
+  //   LRIdentidad             currentSuiteUserName
 
   let mergePendingTaskLists = () => {};
   // El estado de la sincronización: veinte campos, de «disponible» a «ultimoVistoRemoto». Llega por

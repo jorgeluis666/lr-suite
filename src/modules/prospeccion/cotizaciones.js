@@ -21,15 +21,8 @@
   //
   // ── Lo que este módulo necesita y NO está en configurar() ───────────────────────────────────────
   //
-  // Ocho nombres más, que hoy se resuelven solos porque un «const» de nivel superior de un script
-  // clásico vive en el ámbito léxico global y todos los scripts lo comparten. Dentro de la Suite
-  // funciona; para copiar este archivo a otro proyecto, hay que llevarse esto o escribirlo a mano:
-  //
-  //   de LRSupabase      ensureSharedPendingClient
-  //   de LRFormato       normalizeText, escapeHtml, fmtDate
-  //   de LRFechas        localDayKey
-  //   de LRIdentidad     currentSuiteUserName
-  //   de LRACRMPantalla  acrmLeadsAviso, acrmLeadsCargar
+  // La lista va más abajo, bajo DEPENDENCIAS IMPLÍCITAS, y la mantiene al día una guarda
+  // (tests/dependencias/cabeceras.cjs). Aquí queda el porqué, que la lista no cuenta:
   //
   // No están en configurar() porque ninguna de las veinticuatro tandas anteriores las puso: la
   // herramienta que calcula las inyecciones no las ve —grafo-modulos.cjs solo registra declaraciones
@@ -42,6 +35,20 @@
   // Veinte de ellos no son para el index: se los pasa al configurar() de LRACRMPantalla, que es quien
   // pinta las cotizaciones. cerrar-grupo.cjs tampoco mira ahí, y por eso decía 24 y no 32. Ver
   // MODULARIDAD.md.
+
+  // DEPENDENCIAS IMPLÍCITAS — 8 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 5 módulos:
+  //   LRFormato       normalizeText, fmtDate, escapeHtml
+  //   LRACRMPantalla  acrmLeadsAviso, acrmLeadsCargar
+  //   LRSupabase      ensureSharedPendingClient (6 veces)
+  //   LRFechas        localDayKey
+  //   LRIdentidad     currentSuiteUserName
 
   let getSuiteAccessSession = () => {};
   let PRIVATE_DATA_TABLE = "";          // la herramienta lo tipa como [] y es "lr_suite_private_data"

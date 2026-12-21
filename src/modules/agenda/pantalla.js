@@ -18,6 +18,20 @@
   // justo antes de esta extracción (ver MODULARIDAD.md): catorce de sus campos se reasignan, y
   // mientras fueron variables sueltas la copia que el index recupera se habría quedado congelada.
 
+  // DEPENDENCIAS IMPLÍCITAS — 7 nombres que este archivo usa sin declararlos y sin
+  // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
+  // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
+  // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
+  // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
+  // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
+  // hasta que alguien abre esa pantalla.
+  // Para llevarse este archivo hay que llevarse también estos 5 módulos:
+  //   LRSupabase      ensureSharedPendingClient (3 veces), sharedPendingConfig
+  //   LRACRMWhatsApp  acrmWaMediaHtml, acrmWaTextoMsg
+  //   LRFormato       escapeHtml (78 veces)
+  //   LRIconos        icons
+  //   LRFechas        localDayKey
+
   let panelAgenda = {};
   let getSuiteAccessSession = () => {};
   let AGENDA_VENTANA_MS = 0;
