@@ -46,7 +46,11 @@ test('exportan lo que el index.html desestructura', () => {
 test('reciben lo que el index.html les pasa', () => {
   const fuenteI = fs.readFileSync('src/core/identidad.js', 'utf8');
   const fuenteS = fs.readFileSync('src/core/supabase.js', 'utf8');
-  const asigna = (f) => [...f.matchAll(/^\s{4}(\w+) = deps\.(\w+);/gm)].map((m) => m[2]).sort();
+  // Acepta las dos formas que convivien en la casa: la directa «x = deps.x;» y la guardada
+  // «if (deps.x !== undefined) x = deps.x;», que es la que se usa para lo que llega por referencia
+  // y no debe pisarse con undefined si alguien configura a medias.
+  const asigna = (f) => [...f.matchAll(/^\s{4}(?:if \(deps\.\w+ !== undefined\) )?(\w+) = deps\.(\w+);/gm)]
+    .map((m) => m[2]).sort();
   assert.deepEqual(asigna(fuenteI), inyectados('LRIdentidad'));
   assert.deepEqual(asigna(fuenteS), inyectados('LRSupabase'));
 });
@@ -112,7 +116,9 @@ test('la misma persona escrita de las tres maneras da la misma clave', () => {
 });
 
 test('el cliente de Supabase se crea una vez y se reutiliza', () => {
-  let guardado = null;
+  // El objeto que comparten el index y el módulo. Aquí se hace de index: se pasa tal cual y se
+  // mira después, que es justo lo que no podría hacerse si el módulo lo reasignara.
+  const sincro = {cliente: null};
   let compactados = 0;
   const previo = globalThis.window;
   globalThis.window = {
@@ -121,8 +127,7 @@ test('el cliente de Supabase se crea una vez y se reutiliza', () => {
   };
   try {
     supabase.configurar({
-      leerCliente: () => guardado,
-      guardarCliente: (c) => { guardado = c; },
+      sincro,
       suiteAuthStorage: {marca: 'almacen'},
       compactLocalPendingBackups: () => { compactados++; },
     });
@@ -130,6 +135,9 @@ test('el cliente de Supabase se crea una vez y se reutiliza', () => {
     const uno = supabase.ensureSharedPendingClient();
     const dos = supabase.ensureSharedPendingClient();
     assert.equal(uno, dos, 'la segunda llamada devuelve el mismo cliente');
+    // Lo que de verdad prueba que la referencia funciona: el módulo escribió en EL OBJETO de aquí.
+    // Con las funciones puente de antes, esto no se podía comprobar sin un accesor que lo contara.
+    assert.equal(sincro.cliente, uno, 'el cliente creado queda en el sincro que se le pasó');
     assert.equal(compactados, 1, 'los respaldos locales se achican una sola vez, antes de crearlo');
     assert.equal(uno.opciones.auth.storage.marca, 'almacen');
     assert.equal(uno.opciones.realtime.params.eventsPerSecond, 8);
@@ -144,7 +152,7 @@ test('sin configuración de Supabase no se intenta crear nada', () => {
     throw new Error('no debería llegar aquí');
   }}};
   try {
-    supabase.configurar({leerCliente: () => null, guardarCliente: () => {},
+    supabase.configurar({sincro: {cliente: null},
       suiteAuthStorage: {}, compactLocalPendingBackups: () => {}});
     assert.deepEqual(supabase.sharedPendingConfig(), {anonKey: '', url: ''});
     assert.equal(supabase.canUseSharedPendingDb(), false);
