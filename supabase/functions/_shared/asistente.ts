@@ -128,6 +128,27 @@ export function origenDe(lead: Contexto["lead"], origenes: Origen[] = []): { cla
   return { clave: "directo", porCodigo: false };
 }
 
+// Quien se registró en el demo ya recibió nuestra plantilla, pero esa plantilla sale por otro camino y
+// no está en el historial de la Agenda: para el modelo la conversación empezaba en su «Hola», y
+// contestaba como a un desconocido. Se le pone al principio, donde ocurrió. Quien llama cuenta las
+// respuestas dadas sobre `previos`, antes de esto: la plantilla no cuenta contra el tope del asistente.
+export function hiloDelDemo(
+  lead: Contexto["lead"],
+  origenes: Origen[],
+  previos: Mensaje[],
+): { origen: string; plantillaEnHistorial: boolean; hilo: Mensaje[] } {
+  const { clave } = origenDe(lead, origenes);
+  const plantilla = lead?.primerContacto ?? "";
+  // Con 20 mensajes el historial ya está lleno y la plantilla quedó atrás; si ya está, no se repite.
+  const poner = clave === "demo_powerkpi" && plantilla !== "" && previos.length < 20 &&
+    !previos.some((m) => m.texto === plantilla);
+  return {
+    origen: clave,
+    plantillaEnHistorial: poner,
+    hilo: poner ? [{ rol: "asistente", texto: plantilla }, ...previos] : previos,
+  };
+}
+
 // El texto del cliente va entre comillas y con el aviso de que no son órdenes: es lo único del
 // bloque que no escribió el equipo.
 function rellenar(texto: string, ctx: Contexto): string {
