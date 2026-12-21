@@ -5,15 +5,21 @@
   // notificaciones de salto y el detalle de cada cuenta. 65 declaraciones y 1.529 líneas que el
   // index.html ya no tiene que cargar: la extracción más grande del proyecto.
   //
-  // Dos «gasto*» se quedaron en el index, y la primera es la interesante:
+  // Un «gasto*» se quedo en el index: gastoModule, que es el marco de la pantalla y llama a render.
   //
-  //   · gastoMarcaArchivada — lee clientesArchivadas, un «let» que el index reasigna tres veces. Si
-  //     saliera aquí, la copia se congelaría y el panel creería que no hay ninguna marca archivada.
-  //     No fallaría nada: enseñaría datos viejos, que es la peor forma de fallar.
-  //   · gastoModule — es el marco de la pantalla; llama a render.
+  // GASTOMARCAARCHIVADA SI PUDO SALIR, Y LA RAZON POR LA QUE NO SALIA HABIA CADUCADO
+  // Cuando este archivo se extrajo, esa funcion leia «clientesArchivadas», un «let» suelto que el
+  // index reasignaba. Por eso se quedo fuera y llegaba inyectada: una copia de un «let» reasignado se
+  // congela, y el panel habria creido que no hay ninguna marca archivada. No habria fallado nada:
+  // habria ensenado datos viejos, que es la peor forma de fallar.
   //
-  // Por eso gastoMarcaArchivada está abajo, entre lo que llega por configurar(): se queda fuera y se
-  // le pasa, para que cada vez que se llame lea el valor de verdad.
+  // Pero «clientesArchivadas» dejo de existir: hoy es «panelClientes.archivadas», un campo de un
+  // objeto que el index declara con «const» y no reasigna nadie. Los tres sitios que el comentario
+  // viejo contaba siguen siendo tres, pero escriben el CAMPO, no el objeto, asi que compartir el
+  // objeto basta. El recuento era exacto; lo que contaba, no.
+  //
+  // Asi que la funcion vive ya aqui, junto a gastoMarcaDe, que es lo unico que usa aparte de la
+  // lista. Lo que llega por configurar() es «panelClientes», por referencia. Ver MODULARIDAD.md.
   //
   // panelGasto es el objeto de estado que se agrupó en su propia tanda (ver MODULARIDAD.md). Mientras
   // los doce «let gasto*» fueron variables sueltas, esta extracción no se podía hacer.
@@ -49,7 +55,9 @@
   let GASTO_TOLERANCIA = 0;
   let GASTO_SUBUSO = 0;
   let GASTO_PLATAFORMAS = [];
-  let gastoMarcaArchivada = () => {};
+  // El hueco va vacio, como el de todos los que reciben por referencia. La tolerancia a que nadie
+  // configure la da el «|| []» de gastoMarcaArchivada.
+  let panelClientes = {};
   let GASTO_ORDEN_ESTADO = [];
   let ensureGastoCargado = () => {};
   let GASTO_MARCA_NUEVA = [];
@@ -72,7 +80,7 @@
     if (deps.GASTO_TOLERANCIA !== undefined) GASTO_TOLERANCIA = deps.GASTO_TOLERANCIA;
     if (deps.GASTO_SUBUSO !== undefined) GASTO_SUBUSO = deps.GASTO_SUBUSO;
     if (deps.GASTO_PLATAFORMAS !== undefined) GASTO_PLATAFORMAS = deps.GASTO_PLATAFORMAS;
-    if (deps.gastoMarcaArchivada !== undefined) gastoMarcaArchivada = deps.gastoMarcaArchivada;
+    if (deps.panelClientes !== undefined) panelClientes = deps.panelClientes;
     if (deps.GASTO_ORDEN_ESTADO !== undefined) GASTO_ORDEN_ESTADO = deps.GASTO_ORDEN_ESTADO;
     if (deps.ensureGastoCargado !== undefined) ensureGastoCargado = deps.ensureGastoCargado;
     if (deps.GASTO_MARCA_NUEVA !== undefined) GASTO_MARCA_NUEVA = deps.GASTO_MARCA_NUEVA;
@@ -422,6 +430,15 @@
     const guardada = panelGasto.datos?.cuentas?.[cuenta.id];
     if (guardada && typeof guardada.marca === "string") return guardada.marca;
     return gastoMarcaSugerida(cuenta.nombre);
+  }
+
+  // Salio del index.html sin tocar una sola linea de su cuerpo: lee la lista del mismo objeto que
+  // antes, solo que ahora el objeto llega por referencia en vez de venir la funcion entera inyectada.
+  // El «|| []» es la tolerancia a que el index no haya configurado todavia, o a que falte el archivo
+  // que declara panelClientes: entonces no hay ninguna marca archivada, que es la respuesta segura.
+  function gastoMarcaArchivada(cuenta) {
+    const marca = gastoMarcaDe(cuenta);
+    return !!marca && (panelClientes.archivadas || []).includes(marca);
   }
 
   function gastoPresupuesto(cuenta, mes) {
