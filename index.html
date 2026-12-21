@@ -11727,7 +11727,7 @@
         if (!panelFinancial.payload) return null;
         if (
           panelFinancial.modelCache?.payload !== panelFinancial.payload ||
-          panelFinancial.modelCache.ads !== keywordsModel ||
+          panelFinancial.modelCache.ads !== panelKeywords.model ||
           panelFinancial.modelCache.meta !== metaAdsPayload ||
           panelFinancial.modelCache.nexus !== panelFinancial.nexus ||
           panelFinancial.modelCache.sources !== panelFinancial.sources ||
@@ -11736,14 +11736,14 @@
           let model = null;
           let error = "";
           try {
-            model = buildFinancialModel(panelFinancial.payload, keywordsModel?.months || [], metaAdsPayload);
+            model = buildFinancialModel(panelFinancial.payload, panelKeywords.model?.months || [], metaAdsPayload);
           } catch (fallo) {
             console.error("No se pudo leer la hoja de Pérdidas y Ganancias:", fallo);
             error = "La hoja tiene un dato que no se pudo leer; revisa la pestaña Ventas. (" + (fallo?.message || fallo) + ")";
           }
           panelFinancial.modelCache = {
             payload: panelFinancial.payload,
-            ads: keywordsModel,
+            ads: panelKeywords.model,
             meta: metaAdsPayload,
             nexus: panelFinancial.nexus,
             sources: panelFinancial.sources,
@@ -13155,13 +13155,15 @@
       // El navegador descarga solo la marca que se está mirando: con doce cuentas, traerlas todas en
       // cada visita sería más de diez megas para ver una.
       const KEYWORDS_AGENCY_ID = "lima-retail";
-      let keywordsModel = null; // modelo de la cuenta de la agencia: de ahí sale la inversión de P&G
-      let keywordsStatus = null; // fila "keywords-status" de Supabase
-      let keywordsStatusError = ""; // lo que falló al leer esa fila, para avisarlo en pantalla
-      let keywordsStatusPromise = null; // se lee una sola vez por visita
-      let keywordsMarcas = []; // [{ id, nombre, folderId, dataKey, contentHash, lastSync, … }]
+      const panelKeywords = {
+        model: null, // modelo de la cuenta de la agencia: de ahí sale la inversión de P&G
+        status: null, // fila "keywords-status" de Supabase
+        statusError: "", // lo que falló al leer esa fila, para avisarlo en pantalla
+        statusPromise: null, // se lee una sola vez por visita
+        marcas: [], // [{ id, nombre, folderId, dataKey, contentHash, lastSync, … }]
+        prefs: readKeywordsPrefs(),
+      };
       const keywordsBrands = new Map(); // id -> { model, meta, dataset, load }
-      let keywordsPrefs = readKeywordsPrefs();
 
       function keywordsBrandState(id) {
         let brand = keywordsBrands.get(id);
@@ -13181,8 +13183,8 @@
       // Mientras no llega el estado —y con la sincronización anterior, que no sabe de marcas— hay una
       // sola: la cuenta de la agencia, con la fila "keywords" de siempre.
       function keywordsMarcasDisponibles() {
-        if (keywordsMarcas.length) return keywordsMarcas;
-        return [{ id: KEYWORDS_AGENCY_ID, nombre: "Lima Retail", folderId: keywordsStatus?.folderId || "", dataKey: "keywords", agencia: true, files: [] }];
+        if (panelKeywords.marcas.length) return panelKeywords.marcas;
+        return [{ id: KEYWORDS_AGENCY_ID, nombre: "Lima Retail", folderId: panelKeywords.status?.folderId || "", dataKey: "keywords", agencia: true, files: [] }];
       }
 
       function keywordsMarcaAgencia() {
@@ -13191,7 +13193,7 @@
       }
 
       function keywordsMarcaActiva() {
-        return keywordsMarcasDisponibles().find((marca) => marca.id === keywordsPrefs.marca) || keywordsMarcaAgencia();
+        return keywordsMarcasDisponibles().find((marca) => marca.id === panelKeywords.prefs.marca) || keywordsMarcaAgencia();
       }
 
       function keywordsMarcaEstado(id) {
@@ -13265,7 +13267,7 @@
 
       function saveKeywordsPrefs() {
         try {
-          localStorage.setItem(KEYWORDS_PREFS_KEY, JSON.stringify(keywordsPrefs));
+          localStorage.setItem(KEYWORDS_PREFS_KEY, JSON.stringify(panelKeywords.prefs));
         } catch {
           // Los filtros siguen activos durante la sesión aunque el navegador no los guarde.
         }
@@ -13319,7 +13321,7 @@
         brand.dataset = null;
         // Pérdidas y Ganancias toma la inversión en Google Ads de la cuenta de la agencia, no de la
         // marca que se esté mirando aquí.
-        if (id === KEYWORDS_AGENCY_ID) keywordsModel = model;
+        if (id === KEYWORDS_AGENCY_ID) panelKeywords.model = model;
         keywordsCacheRequest("readwrite", (store) => store.put({ schemaVersion: model.schemaVersion, model, meta }, keywordsCacheKey(id)));
       }
 
@@ -13368,26 +13370,26 @@
       // sincronización. Se lee una sola vez por visita y se guarda en la caché —sin los manifiestos,
       // que son lo pesado— para poder pintar el selector de marca antes de que conteste Supabase.
       async function ensureKeywordsStatus() {
-        if (keywordsStatusPromise) return keywordsStatusPromise;
-        keywordsStatusPromise = (async () => {
+        if (panelKeywords.statusPromise) return panelKeywords.statusPromise;
+        panelKeywords.statusPromise = (async () => {
           const guardadas = await keywordsCacheRequest("readonly", (store) => store.get("marcas"));
-          if (Array.isArray(guardadas) && guardadas.length && !keywordsMarcas.length) keywordsMarcas = guardadas;
+          if (Array.isArray(guardadas) && guardadas.length && !panelKeywords.marcas.length) panelKeywords.marcas = guardadas;
           const client = ensureSharedPendingClient();
           if (!client || !getSuiteAccessSession()) {
             // Todavía no hay sesión: no se da por leído, o al entrar nadie volvería a pedirlo.
-            keywordsStatusPromise = null;
+            panelKeywords.statusPromise = null;
             return;
           }
           const { data, error } = await client.from(PRIVATE_DATA_TABLE).select("payload").eq("key", "keywords-status").maybeSingle();
           if (error) {
             console.warn("No se pudo leer el estado de la sincronización de palabras clave:", error.message);
-            keywordsStatusError = "No se pudieron leer los datos desde Supabase. Recarga la página o pulsa «Actualizar».";
+            panelKeywords.statusError = "No se pudieron leer los datos desde Supabase. Recarga la página o pulsa «Actualizar».";
             return;
           }
-          keywordsStatus = data?.payload || null;
-          const marcas = keywordsStatusMarcas(keywordsStatus);
+          panelKeywords.status = data?.payload || null;
+          const marcas = keywordsStatusMarcas(panelKeywords.status);
           if (marcas.length) {
-            keywordsMarcas = marcas;
+            panelKeywords.marcas = marcas;
             keywordsCacheRequest("readwrite", (store) =>
               store.put(
                 marcas.map(({ files: _files, errors: _errors, ...marca }) => marca),
@@ -13396,7 +13398,7 @@
             );
           }
         })();
-        return keywordsStatusPromise;
+        return panelKeywords.statusPromise;
       }
 
       // Al abrir el módulo: primero la caché local de esa marca; luego la fila pequeña
@@ -13420,16 +13422,16 @@
             brand.model = cache.model;
             brand.meta = cache.meta || null;
             brand.dataset = null;
-            if (marca.id === KEYWORDS_AGENCY_ID) keywordsModel = cache.model;
+            if (marca.id === KEYWORDS_AGENCY_ID) panelKeywords.model = cache.model;
             rerenderKeywords();
           }
           const client = ensureSharedPendingClient();
           if (!client || !getSuiteAccessSession()) return;
-          if (keywordsStatusError) {
-            if (!brand.model) brand.load.error = keywordsStatusError;
+          if (panelKeywords.statusError) {
+            if (!brand.model) brand.load.error = panelKeywords.statusError;
             return;
           }
-          if (!keywordsStatus) return;
+          if (!panelKeywords.status) return;
           const publishedAt = Date.parse(marca.lastSync) || 0;
           const cachedAt = Date.parse(brand.meta?.lastSync) || 0;
           if (brand.model && brand.meta?.contentHash && brand.meta.contentHash === marca.contentHash) {
@@ -13520,7 +13522,7 @@
 
           if (!files.length) {
             // Sin hojas conocidas: se recarga la última versión publicada.
-            const reloaded = client && keywordsStatus ? await loadPublishedKeywords(client, marca) : false;
+            const reloaded = client && panelKeywords.status ? await loadPublishedKeywords(client, marca) : false;
             if (reloaded) {
               brand.load.message = "Se recargó la última versión publicada";
               brand.load.messageAt = Date.now();
@@ -13846,7 +13848,7 @@
               `<div class="financial-notice error" role="alert">Las sumas de ${escapeHtml(month.label)} no cuadran con la fila «${escapeHtml(month.check.label || "Total")}» del informe (${escapeHtml(parts.join(", "))}). Revisa la hoja en Drive.</div>`
             );
           });
-        const serverErrors = keywordsMarcaActiva().errors || keywordsStatus?.errors || [];
+        const serverErrors = keywordsMarcaActiva().errors || panelKeywords.status?.errors || [];
         if (serverErrors.length && brand.meta?.origin === "publicado") {
           notices.push(
             `<div class="financial-notice">Aviso de la sincronización diaria: ${escapeHtml(serverErrors.slice(0, 2).join(" · "))}</div>`
@@ -13977,7 +13979,7 @@
       function keywordsDetailTable(data, month, monthIndex, campaign, indicator) {
         const currency = month.currency;
         const id = encodeURIComponent(campaign.name);
-        const showIdle = Boolean(keywordsPrefs.showIdle[campaign.name]);
+        const showIdle = Boolean(panelKeywords.prefs.showIdle[campaign.name]);
         const sorted = [...campaign.keywords].sort(
           (a, b) => b.cost - a.cost || b.impressions - a.impressions || b.clicks - a.clicks || a.keyword.localeCompare(b.keyword, "es")
         );
@@ -14079,7 +14081,7 @@
 
       function keywordsEvolutionTable(data, month, campaign, indicator) {
         const id = encodeURIComponent(campaign.name);
-        const showIdle = Boolean(keywordsPrefs.showIdle[campaign.name]);
+        const showIdle = Boolean(panelKeywords.prefs.showIdle[campaign.name]);
         const entries = new Map();
         data.months.forEach((other) => {
           other.campaigns.get(campaign.name)?.keywords.forEach((item) => {
@@ -14152,7 +14154,7 @@
       }
 
       function keywordsCampaignCard(data, month, monthIndex, campaign, indicator) {
-        const view = keywordsPrefs.views[campaign.name] === "evolution" ? "evolution" : "detail";
+        const view = panelKeywords.prefs.views[campaign.name] === "evolution" ? "evolution" : "detail";
         const friendly = keywordCampaignName(campaign.name);
         const id = encodeURIComponent(campaign.name);
         const statusTone = campaign.status === "Activa" ? "green" : campaign.status === "Campaña detenida" ? "amber" : "";
@@ -14190,7 +14192,7 @@
         // Ordenadas por costo. Las campañas sin impresiones ni costo en el mes se pliegan al final.
         const visible = all.filter(hasActivity).sort((a, b) => b.totals.cost - a.totals.cost || b.totals.impressions - a.totals.impressions);
         const inactive = all.filter((campaign) => !hasActivity(campaign)).sort((a, b) => a.name.localeCompare(b.name, "es"));
-        const cards = [...visible, ...(keywordsPrefs.showInactive ? inactive : [])]
+        const cards = [...visible, ...(panelKeywords.prefs.showInactive ? inactive : [])]
           .map((campaign) => keywordsCampaignCard(data, month, monthIndex, campaign, indicator))
           .join("");
         return `
@@ -14198,7 +14200,7 @@
           ${cards}
           ${
             inactive.length
-              ? `<div class="keywords-inactive"><button class="btn" type="button" data-keywords-inactive aria-expanded="${keywordsPrefs.showInactive}">${keywordsPrefs.showInactive ? "Ocultar" : "Mostrar"} ${fmtNumber(inactive.length)} ${inactive.length === 1 ? "campaña" : "campañas"} sin actividad en ${escapeHtml(month.label)}</button></div>`
+              ? `<div class="keywords-inactive"><button class="btn" type="button" data-keywords-inactive aria-expanded="${panelKeywords.prefs.showInactive}">${panelKeywords.prefs.showInactive ? "Ocultar" : "Mostrar"} ${fmtNumber(inactive.length)} ${inactive.length === 1 ? "campaña" : "campañas"} sin actividad en ${escapeHtml(month.label)}</button></div>`
               : ""
           }
         `;
@@ -14238,7 +14240,7 @@
               ? "Cargando los informes de palabras clave…"
               : brand.load.error
                 ? "No hay datos para mostrar todavía."
-                : keywordsStatus
+                : panelKeywords.status
                   ? `La sincronización no encontró informes de palabras clave de ${marca.nombre} en su carpeta de Drive.`
                   : "Todavía no hay datos sincronizados. Instala la sincronización en Supabase (src/modules/analisis-palabras-clave/BBDD/sincronizacion-drive.sql) y pulsa «Actualizar».";
           shell(`
@@ -14259,15 +14261,15 @@
         // recuerda junto al mes que era el último en ese momento: en cuanto aparece otro más
         // reciente, la elección caduca sola y vuelve a abrir en el último.
         const mesPorDefectoCambio =
-          keywordsPrefs.monthDefaultAtSave && keywordsPrefs.monthDefaultAtSave !== data.model.defaultMonth;
+          panelKeywords.prefs.monthDefaultAtSave && panelKeywords.prefs.monthDefaultAtSave !== data.model.defaultMonth;
         const savedIndex = mesPorDefectoCambio
           ? -1
-          : data.months.findIndex((month) => month.id === keywordsPrefs.month);
+          : data.months.findIndex((month) => month.id === panelKeywords.prefs.month);
         const monthIndex = savedIndex >= 0 ? savedIndex : fallbackIndex;
         const month = data.months[monthIndex];
         const previousMonth = data.months[monthIndex - 1] || null;
-        const campaign = keywordsPrefs.campaign !== "all" && data.campaigns.some((item) => item.name === keywordsPrefs.campaign) ? keywordsPrefs.campaign : "all";
-        const indicator = KEYWORD_INDICATORS[keywordsPrefs.indicator] ? keywordsPrefs.indicator : "clicks";
+        const campaign = panelKeywords.prefs.campaign !== "all" && data.campaigns.some((item) => item.name === panelKeywords.prefs.campaign) ? panelKeywords.prefs.campaign : "all";
+        const indicator = KEYWORD_INDICATORS[panelKeywords.prefs.indicator] ? panelKeywords.prefs.indicator : "clicks";
 
         shell(`
           <section class="module keywords-module">
@@ -14286,23 +14288,23 @@
         document.querySelector("[data-keywords-sync]")?.addEventListener("click", refreshKeywordsFromDrive);
         document.querySelectorAll("[data-keywords-filter]").forEach((select) => {
           select.addEventListener("change", () => {
-            keywordsPrefs[select.dataset.keywordsFilter] = select.value;
+            panelKeywords.prefs[select.dataset.keywordsFilter] = select.value;
             if (select.dataset.keywordsFilter === "marca") {
               // El mes y la campaña guardados son de la otra cuenta: cada marca abre en su último
               // mes y con todas sus campañas.
-              keywordsPrefs.month = "";
-              keywordsPrefs.monthDefaultAtSave = "";
-              keywordsPrefs.campaign = "all";
+              panelKeywords.prefs.month = "";
+              panelKeywords.prefs.monthDefaultAtSave = "";
+              panelKeywords.prefs.campaign = "all";
             }
             if (select.dataset.keywordsFilter === "month") {
               // Elegir el último mes no es una elección que haya que recordar: es lo que la
               // pantalla hace sola. Guardarlo era lo que congelaba la vista.
               const porDefecto = keywordsMarcaBrand().model?.defaultMonth || "";
               if (select.value === porDefecto) {
-                keywordsPrefs.month = "";
-                keywordsPrefs.monthDefaultAtSave = "";
+                panelKeywords.prefs.month = "";
+                panelKeywords.prefs.monthDefaultAtSave = "";
               } else {
-                keywordsPrefs.monthDefaultAtSave = porDefecto;
+                panelKeywords.prefs.monthDefaultAtSave = porDefecto;
               }
             }
             saveKeywordsPrefs();
@@ -14311,7 +14313,7 @@
         });
         document.querySelectorAll("[data-keywords-view]").forEach((button) => {
           button.addEventListener("click", () => {
-            keywordsPrefs.views[decodeURIComponent(button.dataset.campaign)] = button.dataset.keywordsView;
+            panelKeywords.prefs.views[decodeURIComponent(button.dataset.campaign)] = button.dataset.keywordsView;
             saveKeywordsPrefs();
             keywordsModule();
           });
@@ -14319,13 +14321,13 @@
         document.querySelectorAll("[data-keywords-idle]").forEach((button) => {
           button.addEventListener("click", () => {
             const name = decodeURIComponent(button.dataset.campaign);
-            keywordsPrefs.showIdle[name] = !keywordsPrefs.showIdle[name];
+            panelKeywords.prefs.showIdle[name] = !panelKeywords.prefs.showIdle[name];
             saveKeywordsPrefs();
             keywordsModule();
           });
         });
         document.querySelector("[data-keywords-inactive]")?.addEventListener("click", () => {
-          keywordsPrefs.showInactive = !keywordsPrefs.showInactive;
+          panelKeywords.prefs.showInactive = !panelKeywords.prefs.showInactive;
           saveKeywordsPrefs();
           keywordsModule();
         });
@@ -24667,7 +24669,7 @@
                 keywordsBrands.forEach((brand) => {
                   if (!brand.load.loading) brand.load.started = false;
                 });
-                keywordsStatusPromise = null;
+                panelKeywords.statusPromise = null;
                 ensureKeywordsLoaded(keywordsMarcaActiva().id);
               }
             } else {

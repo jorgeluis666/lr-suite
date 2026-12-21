@@ -43,7 +43,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const raiz = path.join(__dirname, '..');
-const prefijo = process.argv[2];
+// Sin un «^» delante, aunque se escriba: cerrar-grupo.cjs lo pide CON él y esta lo pone sola, y
+// confundirlas sale caro y en silencio. El «^^keywords[A-Z]» de la línea 86 sigue casando —un
+// segundo ancla no estorba— pero el campo salía con una letra de menos: panelKeywords.odel en vez
+// de .model, en los 54 sitios de golpe. Lo cazó --probar, no la herramienta.
+const prefijo = (process.argv[2] || '').replace(/^\^/, '');
 const objeto = process.argv[3];
 const probar = process.argv.includes('--probar');
 // Por omisión el objeto ocupa el hueco de la primera declaración del grupo. Con «--en <nombre>» ocupa
