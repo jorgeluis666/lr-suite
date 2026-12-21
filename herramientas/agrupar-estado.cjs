@@ -46,8 +46,14 @@ const raiz = path.join(__dirname, '..');
 const prefijo = process.argv[2];
 const objeto = process.argv[3];
 const probar = process.argv.includes('--probar');
+// Por omisión el objeto ocupa el hueco de la primera declaración del grupo. Con «--en <nombre>» ocupa
+// el de la que se diga. Hace falta cuando un valor inicial nombra un «const» que está EN MEDIO del
+// grupo: subir el objeto por encima de ese «const» lo rompería, y la comprobación de más abajo se
+// niega, con razón. Poniéndolo en el hueco de una declaración posterior a ese «const», todo encaja.
+const iEn = process.argv.indexOf('--en');
+const en = iEn > 0 ? process.argv[iEn + 1] : null;
 if (!prefijo || !objeto) {
-  console.error('  node herramientas/agrupar-estado.cjs <prefijo> <nombreObjeto> [--probar]');
+  console.error('  node herramientas/agrupar-estado.cjs <prefijo> <nombreObjeto> [--en <nombre>] [--probar]');
   process.exit(1);
 }
 
@@ -127,7 +133,11 @@ const NOM = new Set(DEST.map((d) => d.n));
 // sino dónde está declarado lo que nombra.
 //
 // Una función declarada sí se iza, así que esa vale desde cualquier sitio. Un «const» o un «let», no.
-const lineaDelObjeto = Math.min(...DEST.map((d) => d.linea));
+const anclas = en ? DEST.filter((d) => d.n === en) : DEST;
+if (!anclas.length) {
+  throw new Error('--en ' + en + ': no está en el grupo. El grupo es: ' + DEST.map((d) => d.n).join(', '));
+}
+const lineaDelObjeto = Math.min(...anclas.map((d) => d.linea));
 const lineasSrc = src.split('\n');
 const declaradoEn = (nombre) => {
   const i = lineasSrc.findIndex((l) => new RegExp(`^ {6}(?:async )?(?:function|const|let|var) ${nombre}\\b`).test(l));
@@ -209,7 +219,9 @@ for (const d of DEST) {
 const bloque = [`${sangria}const ${objeto} = {`, ...campos, `${sangria}};`].join('\n');
 
 let out = src;
-const primera = DEST.reduce((m, d) => (d.a < m.a ? d : m), DEST[0]);
+// El hueco que ocupa el objeto: el de la primera del grupo, o el que diga «--en». Las demás dejan su
+// hueco vacío, estén por encima o por debajo.
+const primera = anclas.reduce((m, d) => (d.a < m.a ? d : m), anclas[0]);
 for (const c of cortes) {
   if (c.tipo === 'uso') {
     out = out.slice(0, c.a) + objeto + '.' + campo(c.n) + out.slice(c.b);

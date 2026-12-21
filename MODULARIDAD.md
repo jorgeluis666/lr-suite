@@ -1103,3 +1103,49 @@ el módulo uno. El módulo lo alcanza porque es una propiedad de `window` —no 
 `LRFinancialSources` avisó en cuanto el total del index bajó de 4 a 3. Ahora cuenta los dos archivos,
 porque lo que importa no es dónde están, sino que no se pierda ninguno. Una guarda que solo mira un
 archivo caduca en cuanto ese archivo se parte.
+
+### Los clientes, en un objeto: dónde va el objeto también importa
+
+Las nueve `let clientes*` pasan a ser campos de `panelClientes`, con **63 usos** reescritos. La
+aritmética cuadra exacta: 155 apariciones menos 72 son 83, y esas 72 son 63 usos más 9 declaraciones.
+
+Esto desbloquea **437 líneas por ocho inyecciones** —55 por inyección, la mejor proporción que queda—.
+Y **paga dos veces**: `clientesArchivadas` es también el `let` que obligó a `gastoMarcaArchivada` a
+quedarse en el index cuando salió el panel del gasto. Agrupado, esa huérfana ya puede salir.
+
+**El caso que define la tanda es dónde va el objeto.** Hasta ahora las ocho agrupaciones lo han puesto
+en el hueco de la primera declaración del grupo, y ha dado igual. Aquí no: `archivadas` arranca con
+`CLIENTES_ARCHIVADAS_INICIALES.slice()`, y ese `const` vive **en medio** del grupo.
+
+```
+16559  let clientesDriveLinks = {};          <- el hueco de la primera
+16560  let clientesIngresos = [];
+...
+16568  const CLIENTES_ARCHIVADAS_INICIALES = [...];
+16569  let clientesArchivadas = CLIENTES_ARCHIVADAS_INICIALES.slice();
+```
+
+Juntar las nueve arriba habría subido el objeto **nueve líneas por encima** del `const`. Y un `const`
+no se iza: «Cannot access before initialization» al cargar, con el script entero muerto. No es un
+fallo sutil de los que enseñan datos viejos — es la Suite en blanco.
+
+**`agrupar-estado.cjs` se negó a empezar, y esta vez tenía toda la razón.** Es la comprobación que se
+corrigió en la duodécima tanda, cuando era demasiado tosca y rechazaba `localDayKey()` por no ser
+literal. Ahora pregunta lo que hay que preguntar —¿está declarado antes del sitio donde va el objeto?—
+y acertó.
+
+Así que en vez de rodearla, se le enseña a elegir el sitio: la bandera **`--en <nombre>`** pone el
+objeto en el hueco de la declaración que se diga. Aquí va en el de `clientesArchivadas`, una línea por
+debajo del `const`. **Sin la bandera sigue negándose**, que es lo correcto: quien venga detrás debe
+toparse con la negativa y decidir, no heredar un atajo.
+
+La guarda lo ata con una comprobación que no es de estilo: que `panelClientes` siga **por debajo** de
+`CLIENTES_ARCHIVADAS_INICIALES`.
+
+**Dos vecinas que solo se parecen.** `clienteIngresoSeleccionado` va en **singular** y no es del grupo;
+`clientesAbiertas` va en plural pero tampoco lo es —es un `Set` que se declara en otro sitio y se usa
+con spread, `[...clientesAbiertas]`—. Ese spread es justo lo que engaña a un buscar-y-reemplazar hecho
+con prisa, y de hecho engañó a mi propio comparador: `...clientesArchivadas` contiene
+`.clientesArchivadas`, así que mi regex de puntos lo contó como una propiedad ajena perdida. Era el
+spread. **Tercera vez que un falso positivo sale de mi comparador y no del código**; la lección es no
+escribir una regex de punto que pueda casar dentro de unos puntos suspensivos.

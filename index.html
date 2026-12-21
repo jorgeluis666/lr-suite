@@ -15847,7 +15847,7 @@
           if (event !== "SIGNED_OUT" && session) return;
           if (!suiteAccessSession) return;
           suiteAccessSession = "";
-          clientesIngresos = [];
+          panelClientes.ingresos = [];
           // Cierre que no pidio el usuario (Supabase no pudo renovar la sesion): antes volvia al login
           // sin explicar nada.
           if (!state.suiteAccessError) {
@@ -15872,7 +15872,7 @@
 
       async function signOutSuite() {
         adsResetViewState();
-        clientesIngresos = [];
+        panelClientes.ingresos = [];
         suiteAccessSession = "";
         quotes = [];
         window.LRACRMCotizaciones?.dejar();
@@ -16553,11 +16553,6 @@
         quotes = lista;
       }
 
-      // Carpetas de Drive de cada marca: no viven en el repositorio, que es publico, sino en Supabase
-      // (clave "clientes-drive"), un objeto { "<repo>": "<url de la carpeta>" }. Es una lectura de menos
-      // de 1 KB por sesion. Mientras no llega, el modulo pinta el acceso "Drive" en gris.
-      let clientesDriveLinks = {};
-      let clientesIngresos = [];
       let clienteIngresoSeleccionado = '';
 
       // Marcas archivadas (clave "clientes-archivadas"): las que dejaron de ser clientes. No se borran,
@@ -16566,8 +16561,25 @@
       // misma lectura que las carpetas. Mientras la fila no existe valen las de abajo, las tres que ya
       // estaban archivadas cuando se hizo la opcion.
       const CLIENTES_ARCHIVADAS_INICIALES = ["Casiopia", "Llanos Import", "Rekluta"];
-      let clientesArchivadas = CLIENTES_ARCHIVADAS_INICIALES.slice();
-      let clientesArchivadasError = "";
+      const panelClientes = {
+        // Carpetas de Drive de cada marca: no viven en el repositorio, que es publico, sino en Supabase
+        // (clave "clientes-drive"), un objeto { "<repo>": "<url de la carpeta>" }. Es una lectura de menos
+        // de 1 KB por sesion. Mientras no llega, el modulo pinta el acceso "Drive" en gris.
+        driveLinks: {},
+        ingresos: [],
+        archivadas: CLIENTES_ARCHIVADAS_INICIALES.slice(),
+        archivadasError: "",
+        // Qué carpetas tiene cada marca dentro de su carpeta de Drive. Las lista Supabase a diario
+        // (src/modules/clientes/BBDD/carpetas-clientes.sql); el navegador no puede preguntárselo a
+        // Drive. Sin esta fila, el mapa no sabe qué dibujar y lo dice.
+        carpetas: null,
+        carpetasCargado: false,
+        carpetasSync: false,
+        carpetasError: "",
+        // Las tres vistas del módulo: «Conexiones» (las tarjetas de cada marca), «Automatización» (el
+        // proceso por el que le llegan los datos) y «Alertas de Gasto» (presupuesto asignado vs. gastado).
+        vista: "clientes",
+      };
 
       // La ficha de ingreso vive en ./src/modules/clientes/ingreso.js, un archivo aparte. Si ese
       // archivo no llega —un 404 al renombrarlo, una caché a medias, un bloqueador— el resto de
@@ -16580,9 +16592,9 @@
       async function loadClientesPrivados() {
         const client = ensureSharedPendingClient();
         if (!client || !getSuiteAccessSession()) return;
-        try { clientesIngresos = (await clientesIngresoApi()?.load(client)) || []; }
-        catch { clientesIngresos = []; } // The entry form displays its own actionable read error.
-        if (!getSuiteAccessSession()) { clientesIngresos = []; return; }
+        try { panelClientes.ingresos = (await clientesIngresoApi()?.load(client)) || []; }
+        catch { panelClientes.ingresos = []; } // The entry form displays its own actionable read error.
+        if (!getSuiteAccessSession()) { panelClientes.ingresos = []; return; }
         const { data, error } = await client
           .from(PRIVATE_DATA_TABLE)
           .select("key, payload")
@@ -16593,11 +16605,11 @@
         }
         const filas = new Map((data || []).map((fila) => [fila.key, fila.payload]));
         const links = filas.get("clientes-drive");
-        clientesDriveLinks = links && typeof links === "object" && !Array.isArray(links) ? links : {};
+        panelClientes.driveLinks = links && typeof links === "object" && !Array.isArray(links) ? links : {};
         // Sin fila manda la lista inicial; una fila vacia si quiere decir "ninguna archivada".
         if (filas.has("clientes-archivadas")) {
           const archivadas = filas.get("clientes-archivadas");
-          clientesArchivadas = Array.isArray(archivadas) ? archivadas.map((marca) => String(marca)) : [];
+          panelClientes.archivadas = Array.isArray(archivadas) ? archivadas.map((marca) => String(marca)) : [];
         }
         // Alertas de Gasto también depende de esta lista: esconde las cuentas sin gasto de las marcas
         // archivadas. Si la lista llega después de que se pintó, hay que volver a pintar.
@@ -16606,9 +16618,9 @@
 
       // Archivar y restaurar guardan la lista entera: son unos pocos nombres, no hace falta mas tabla.
       async function guardarClientesArchivadas(siguiente) {
-        const anterior = clientesArchivadas;
-        clientesArchivadas = siguiente;
-        clientesArchivadasError = "";
+        const anterior = panelClientes.archivadas;
+        panelClientes.archivadas = siguiente;
+        panelClientes.archivadasError = "";
         if (state.active === "clientes") clientesModule();
 
         const client = ensureSharedPendingClient();
@@ -16625,8 +16637,8 @@
         if (fallo) {
           console.warn("No se pudo guardar la lista de marcas archivadas:", fallo);
           // Si no se guardo, la pantalla no puede decir que si: vuelve a como estaba.
-          clientesArchivadas = anterior;
-          clientesArchivadasError = "No se pudo guardar el cambio en Supabase. La lista quedó como estaba.";
+          panelClientes.archivadas = anterior;
+          panelClientes.archivadasError = "No se pudo guardar el cambio en Supabase. La lista quedó como estaba.";
           if (state.active === "clientes") clientesModule();
           return false;
         }
@@ -16647,14 +16659,14 @@
       // Con nombre y fuera del manejador del botón para que se pueda probar: lo hace
       // tests/archivar-marca.mjs.
       async function archivarMarcaDeCliente(marca) {
-        if (!(await guardarClientesArchivadas([...clientesArchivadas, marca]))) return false;
+        if (!(await guardarClientesArchivadas([...panelClientes.archivadas, marca]))) return false;
         ofrecerDeshacer({
           texto: `${marca} está en «Archivadas»`,
           // La lista se lee al pulsar «Deshacer», no al archivar: entre medias pudo cambiar, y
           // quitar solo esta marca de la lista de ahora no se lleva por delante lo que haya
           // archivado alguien más mientras el aviso estaba en pantalla.
           alDeshacer: () =>
-            guardarClientesArchivadas(clientesArchivadas.filter((nombre) => nombre !== marca)),
+            guardarClientesArchivadas(panelClientes.archivadas.filter((nombre) => nombre !== marca)),
           // Más margen que los seis de una tarea interna: que falte una marca se nota más tarde,
           // cuando se mira la lista y se la echa en falta.
           segundos: 10
@@ -16670,13 +16682,6 @@
         ensureSharedPendingClient, getSuiteAccessSession, PRIVATE_DATA_TABLE,
       });
 
-      // Qué carpetas tiene cada marca dentro de su carpeta de Drive. Las lista Supabase a diario
-      // (src/modules/clientes/BBDD/carpetas-clientes.sql); el navegador no puede preguntárselo a
-      // Drive. Sin esta fila, el mapa no sabe qué dibujar y lo dice.
-      let clientesCarpetas = null;
-      let clientesCarpetasCargado = false;
-      let clientesCarpetasSync = false;
-      let clientesCarpetasError = "";
 
       async function loadClientesCarpetas() {
         const client = ensureSharedPendingClient();
@@ -16686,37 +16691,37 @@
           .select("payload")
           .eq("key", "clientes-carpetas")
           .maybeSingle();
-        clientesCarpetasCargado = true;
+        panelClientes.carpetasCargado = true;
         if (error) {
           console.warn("No se pudieron cargar las carpetas de los clientes:", error.message);
         } else {
-          clientesCarpetas = data?.payload || null;
+          panelClientes.carpetas = data?.payload || null;
         }
         if (state.active === "clientes") render();
       }
 
       async function syncClientesCarpetas() {
-        if (clientesCarpetasSync) return;
+        if (panelClientes.carpetasSync) return;
         const client = ensureSharedPendingClient();
         if (!client || !getSuiteAccessSession()) return;
-        clientesCarpetasSync = true;
-        clientesCarpetasError = "";
+        panelClientes.carpetasSync = true;
+        panelClientes.carpetasError = "";
         if (state.active === "clientes") clientesModule();
         try {
           const { data, error } = await client.rpc("sync_lr_suite_clientes_carpetas");
           if (error) {
-            clientesCarpetasError = adsSyncErrorMessage(error).replace(
+            panelClientes.carpetasError = adsSyncErrorMessage(error).replace(
               "src/modules/anuncios/BBDD/sincronizacion-anuncios.sql",
               "src/modules/clientes/BBDD/carpetas-clientes.sql"
             );
           } else if (data) {
-            clientesCarpetas = data;
-            clientesCarpetasCargado = true;
+            panelClientes.carpetas = data;
+            panelClientes.carpetasCargado = true;
           }
         } catch (error) {
-          clientesCarpetasError = adsSyncErrorMessage(error);
+          panelClientes.carpetasError = adsSyncErrorMessage(error);
         }
-        clientesCarpetasSync = false;
+        panelClientes.carpetasSync = false;
         if (state.active === "clientes") clientesModule();
       }
 
@@ -23966,7 +23971,7 @@
 
       function clientesDriveUrl(project) {
         // La carpeta llega de Supabase (loadClientesPrivados) y se busca por la clave de la marca.
-        const url = clientesDriveLinks[clientesClave(project)];
+        const url = panelClientes.driveLinks[clientesClave(project)];
         return typeof url === "string" ? url : "";
       }
 
@@ -23983,9 +23988,6 @@
       // "ads"). Verde es que esa parte está resuelta, rojo que hay algo que arreglar y gris que
       // todavía no existe, que no es lo mismo que estar roto.
       const CLIENTES_MAP_STALE_HOURS = 30;
-      // Las tres vistas del módulo: «Conexiones» (las tarjetas de cada marca), «Automatización» (el
-      // proceso por el que le llegan los datos) y «Alertas de Gasto» (presupuesto asignado vs. gastado).
-      let clientesVista = "clientes";
       // Tarjetas desplegadas en Conexiones: arrancan minimizadas y se recuerda cuáles abrió cada quien.
       const CLIENTES_ABIERTAS_KEY = "lr-suite-clientes-abiertas-v1";
       const clientesAbiertas = new Set(
@@ -24088,21 +24090,21 @@
         // marca cuando se leyo por ultima vez. Antes miraba la variable; ahora se la pide.
         const anuncios = window.LRAnuncios.payload();
         (anuncios?.marcas || []).forEach((marca) => porMarca.set(normalizeText(marca.marca), marca));
-        const inventario = clientesCarpetas?.marcas || {};
+        const inventario = panelClientes.carpetas?.marcas || {};
         const syncedAt = anuncios?.updatedAt ? new Date(anuncios.updatedAt).getTime() : 0;
         const vieja = Boolean(syncedAt) && Date.now() - syncedAt > CLIENTES_MAP_STALE_HOURS * 3600000;
         // La hora del último barrido de anuncios, a la vista en la rama: saber que está atrasado no
         // sirve de mucho sin saber desde cuándo.
         const sincronizado = syncedAt ? fmtDateTime(anuncios.updatedAt) : "";
-        const leido = clientesCarpetas?.updatedAt ? `Carpetas leídas ${escapeHtml(fmtDateTime(clientesCarpetas.updatedAt))}` : "";
+        const leido = panelClientes.carpetas?.updatedAt ? `Carpetas leídas ${escapeHtml(fmtDateTime(panelClientes.carpetas.updatedAt))}` : "";
 
         const avisos = [
-          clientesArchivadasError ? `<div class="financial-notice error" role="alert">${escapeHtml(clientesArchivadasError)}</div>` : "",
-          clientesCarpetasError ? `<div class="financial-notice error" role="alert">${escapeHtml(clientesCarpetasError)}</div>` : "",
-          Array.isArray(clientesCarpetas?.errors) && clientesCarpetas.errors.length
-            ? `<div class="financial-notice">${clientesCarpetas.errors.map((item) => escapeHtml(String(item))).join(" · ")}</div>`
+          panelClientes.archivadasError ? `<div class="financial-notice error" role="alert">${escapeHtml(panelClientes.archivadasError)}</div>` : "",
+          panelClientes.carpetasError ? `<div class="financial-notice error" role="alert">${escapeHtml(panelClientes.carpetasError)}</div>` : "",
+          Array.isArray(panelClientes.carpetas?.errors) && panelClientes.carpetas.errors.length
+            ? `<div class="financial-notice">${panelClientes.carpetas.errors.map((item) => escapeHtml(String(item))).join(" · ")}</div>`
             : "",
-          clientesCarpetasCargado && !clientesCarpetas
+          panelClientes.carpetasCargado && !panelClientes.carpetas
             ? `<div class="financial-notice">Falta instalar la lectura de carpetas: ejecuta <code>src/modules/clientes/BBDD/carpetas-clientes.sql</code> en Supabase y pulsa «Actualizar».</div>`
             : ""
         ].join("");
@@ -24116,7 +24118,7 @@
         const informeViejo = informeHasta && (Date.now() - new Date(`${informeHasta}T23:59:59`).getTime()) / 3600000 > 72;
 
         const bloques = groups.map(([cliente, projects]) => {
-          const archivada = clientesArchivadas.includes(cliente);
+          const archivada = panelClientes.archivadas.includes(cliente);
           const project = projects[0];
           const carpetas = inventario[clientesClave(project)];
           const marca = porMarca.get(normalizeText(cliente));
@@ -24166,7 +24168,7 @@
           const drive = clientesDriveUrl(project);
           const arbol = Array.isArray(carpetas)
             ? clientesArbol(carpetas, { mes, anuncios, sinPieza })
-            : [{ nombre: "Sus carpetas", estado: "gris", hijos: [], detalle: clientesCarpetasCargado ? "Supabase todavía no las leyó" : "Leyendo…" }];
+            : [{ nombre: "Sus carpetas", estado: "gris", hijos: [], detalle: panelClientes.carpetasCargado ? "Supabase todavía no las leyó" : "Leyendo…" }];
           if (Array.isArray(carpetas) && !carpetas.length) {
             arbol.push({ nombre: "Sus carpetas", estado: "rojo", hijos: [], detalle: "La hoja no lista ninguna" });
           }
@@ -24236,7 +24238,7 @@
               <span class="automation-light ambar">Atrasado</span>
               <span class="automation-light">Todavía no existe</span>
               ${leido ? `<span>${leido}</span>` : ""}
-              <button class="ads-filter" type="button" data-clientes-carpetas-sync ${clientesCarpetasSync ? "disabled" : ""}>${clientesCarpetasSync ? "Leyendo…" : "Actualizar"}</button>
+              <button class="ads-filter" type="button" data-clientes-carpetas-sync ${panelClientes.carpetasSync ? "disabled" : ""}>${panelClientes.carpetasSync ? "Leyendo…" : "Actualizar"}</button>
             </div>
             <div class="cbrands">${bloques.join("")}</div>
             <p class="clients-empty" id="clientsEmpty" style="display:none">No hay proyectos que coincidan con la búsqueda.</p>
@@ -24250,7 +24252,7 @@
       }
 
       function clientesArchivada(project) {
-        return clientesArchivadas.includes(clientesEtiqueta(project));
+        return panelClientes.archivadas.includes(clientesEtiqueta(project));
       }
 
       function clientesGroups() {
@@ -24262,7 +24264,7 @@
         });
         // New clients use the same directory; no second public client catalog.
         // Sin ingreso.js no hay fichas que añadir: el directorio se queda con lo publicado.
-        (clientesIngresoApi()?.catalog(clientesProyectos, clientesIngresos) || []).filter(c => !c.existing).forEach(c => {
+        (clientesIngresoApi()?.catalog(clientesProyectos, panelClientes.ingresos) || []).filter(c => !c.existing).forEach(c => {
           groups.set(c.nombre, [{clave:c.key, cliente:c.nombre, nombre:c.nombre, categoria:'Objetivos', descripcion:'Ingreso en preparación', publicado:false, envivo:false}]);
         });
         // Los clientes van primero y el trabajo interno cierra la lista.
@@ -24289,11 +24291,11 @@
 
       function clientesModule() {
         // Background catalog refreshes must not replace an open form.
-        if (clientesVista === 'ingreso' && document.getElementById('clientesIngreso')) return;
+        if (panelClientes.vista === 'ingreso' && document.getElementById('clientesIngreso')) return;
         const groups = clientesGroups();
         // Las marcas archivadas no cuentan como trabajo vivo: se resumen aparte.
         const activos = groups.flatMap(([,projects]) => projects).filter((project) => !clientesArchivada(project));
-        const marcasArchivadas = groups.filter(([cliente]) => clientesArchivadas.includes(cliente)).length;
+        const marcasArchivadas = groups.filter(([cliente]) => panelClientes.archivadas.includes(cliente)).length;
         const total = activos.length;
         const publicados = activos.filter((project) => project.publicado).length;
         const resumen = [
@@ -24312,7 +24314,7 @@
                 <h1 class="clients-title">Clientes</h1>
                 <p class="clients-sub" id="clientsCount">${total} proyectos · ${resumen}</p>
               </div>
-              ${clientesVista === "clientes"
+              ${panelClientes.vista === "clientes"
                 ? `
                   <input class="clients-search" id="clientsSearch" type="search" placeholder="Buscar cliente o repositorio" autocomplete="off" />
                   <button class="clients-filter active" type="button" data-client-filter="todos">Todos</button>
@@ -24321,13 +24323,13 @@
                   ${marcasArchivadas ? `<button class="clients-filter" type="button" data-client-filter="archivadas">Archivadas · ${marcasArchivadas}</button>` : ""}
                 `
                 : ""}
-              <button class="clients-filter ${clientesVista === "clientes" ? "active" : ""}" type="button" data-client-view="clientes">Conexiones</button>
-              <button class="clients-filter ${clientesVista === "automatizacion" ? "active" : ""}" type="button" data-client-view="automatizacion">Automatización</button>
-              <button class="clients-filter ${clientesVista === "ingreso" ? "active" : ""}" type="button" data-client-view="ingreso">Ficha e ingreso</button>
-              ${clientesVista === "automatizacion" ? automationToolbar() : ""}
+              <button class="clients-filter ${panelClientes.vista === "clientes" ? "active" : ""}" type="button" data-client-view="clientes">Conexiones</button>
+              <button class="clients-filter ${panelClientes.vista === "automatizacion" ? "active" : ""}" type="button" data-client-view="automatizacion">Automatización</button>
+              <button class="clients-filter ${panelClientes.vista === "ingreso" ? "active" : ""}" type="button" data-client-view="ingreso">Ficha e ingreso</button>
+              ${panelClientes.vista === "automatizacion" ? automationToolbar() : ""}
             </div>
 
-            ${clientesVista === "automatizacion" ? automationSectionHtml() : clientesVista === "ingreso" ? '<div class="panel" id="clientesIngreso"></div>' : clientesArbolPanelHtml(groups)}
+            ${panelClientes.vista === "automatizacion" ? automationSectionHtml() : panelClientes.vista === "ingreso" ? '<div class="panel" id="clientesIngreso"></div>' : clientesArbolPanelHtml(groups)}
           </section>
         `);
 
@@ -24335,12 +24337,12 @@
           button.addEventListener("click", () => {
             if (document.querySelector('#clientesIngreso[data-saving="true"]')) return;
             if (document.querySelector('#clientesIngreso[data-dirty="true"]') && !window.confirm('Hay cambios sin guardar. ¿Descartarlos?')) return;
-            clientesVista = button.dataset.clientView;
+            panelClientes.vista = button.dataset.clientView;
             clientesModule();
           });
         });
 
-        if (clientesVista === 'ingreso' && !clientesIngresoApi()) {
+        if (panelClientes.vista === 'ingreso' && !clientesIngresoApi()) {
           // El archivo no llegó: se dice dónde está el problema en vez de dejar el panel en
           // blanco, y el resto del módulo sigue a un clic de distancia.
           const aviso = document.getElementById('clientesIngreso');
@@ -24351,7 +24353,7 @@
           }
           return;
         }
-        if (clientesVista === 'ingreso') {
+        if (panelClientes.vista === 'ingreso') {
           clientesIngresoApi().mount(document.getElementById('clientesIngreso'), {
             client: getSuiteAccessSession() ? ensureSharedPendingClient() : null,
             projects: clientesProyectos,
@@ -24367,7 +24369,7 @@
               panelAgentes.altaSugerida = data?.agente ? {} : {clave:'supervisor',nombre:'Supervisor de ingreso',donde:'Clientes · Ficha e ingreso',funcion:'clientes-supervisor',rol:'Revisa el checklist y propone próximos pasos. No escribe ni envía mensajes.'};
               render();
             },
-            onLoad: rows => { clientesIngresos = rows; }
+            onLoad: rows => { panelClientes.ingresos = rows; }
           });
           clienteIngresoSeleccionado = '';
           return;
@@ -24375,7 +24377,7 @@
         document.querySelectorAll('[data-client-ficha]').forEach(button => {
           button.addEventListener('click', () => {
             clienteIngresoSeleccionado = button.dataset.clientFicha;
-            clientesVista = 'ingreso';
+            panelClientes.vista = 'ingreso';
             clientesModule();
           });
         });
@@ -24384,13 +24386,13 @@
           button.addEventListener("click", syncClientesCarpetas);
         });
 
-        if (clientesVista === "automatizacion") {
+        if (panelClientes.vista === "automatizacion") {
           // Redibujar el proceso es volver a dibujar Clientes, que es quien lo contiene.
           wireAutomationModule(clientesModule);
           return;
         }
         // El resto de la pantalla es la vista de tarjetas: en el mapa no hay nada que filtrar.
-        if (clientesVista !== "clientes") return;
+        if (panelClientes.vista !== "clientes") return;
 
         let clientsScope = "todos";
 
@@ -24472,7 +24474,7 @@
         document.querySelectorAll("[data-client-restore]").forEach((button) => {
           button.addEventListener("click", () => {
             const marca = button.dataset.clientRestore;
-            guardarClientesArchivadas(clientesArchivadas.filter((nombre) => nombre !== marca));
+            guardarClientesArchivadas(panelClientes.archivadas.filter((nombre) => nombre !== marca));
           });
         });
 
@@ -24580,7 +24582,7 @@
         if (!hasSuiteAccess()) return;
         if (state.active === "gasto") gastoModule();
         // Conexiones usa las cuentas por marca de Alertas de Gasto para el paso «APIs».
-        else if (state.active === "clientes" && clientesVista === "clientes") clientesModule();
+        else if (state.active === "clientes" && panelClientes.vista === "clientes") clientesModule();
         // La campana cuelga de la barra, fuera del módulo: se repinta con lo mismo que acaba de
         // cambiar —el informe recién leído o un presupuesto guardado—, salvo si se está editando
         // la lista de correos, donde el redibujado le quitaría el foco a quien escribe.
@@ -24614,7 +24616,7 @@
       // más vale pedir un presupuesto de sobra que esconder una cuenta viva.
       function gastoMarcaArchivada(cuenta) {
         const marca = gastoMarcaDe(cuenta);
-        return !!marca && clientesArchivadas.includes(marca);
+        return !!marca && panelClientes.archivadas.includes(marca);
       }
 
 
@@ -25085,7 +25087,7 @@
       // La lectura del estado es asíncrona: cuando llega, se redibuja solo si el proceso está a la
       // vista, que ahora es la vista «Proceso» del módulo de Clientes.
       function rerenderAutomation() {
-        if (hasSuiteAccess() && state.active === "clientes" && clientesVista === "automatizacion") clientesModule();
+        if (hasSuiteAccess() && state.active === "clientes" && panelClientes.vista === "automatizacion") clientesModule();
       }
 
       function automationQueuedRunIds() {

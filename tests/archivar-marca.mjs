@@ -37,13 +37,15 @@ const copia = (lista) => [...lista];
 function montar({guardaBien = true} = {}) {
   const contexto = {
     console,
-    clientesArchivadas: ['Royal Baby'],
+    // El estado de clientes vive en un objeto; ver tests/estado-clientes.cjs. La función de debajo lee
+    // panelClientes.archivadas, así que el ctx tiene que darle el objeto y no la variable suelta.
+    panelClientes: {archivadas: ['Royal Baby']},
     guardados: [],
     avisos: [],
     async guardarClientesArchivadas(siguiente) {
       contexto.guardados.push([...siguiente]);
       if (!guardaBien) return false;
-      contexto.clientesArchivadas = siguiente;
+      contexto.panelClientes.archivadas = siguiente;
       return true;
     },
     ofrecerDeshacer(opciones) { contexto.avisos.push(opciones); }
@@ -70,7 +72,7 @@ function montar({guardaBien = true} = {}) {
   await c.archivarMarcaDeCliente('Tierra Films');
   await c.avisos[0].alDeshacer();
   assert.deepEqual(c.guardados[1], ['Royal Baby']);
-  assert.deepEqual(copia(c.clientesArchivadas), ['Royal Baby']);
+  assert.deepEqual(copia(c.panelClientes.archivadas), ['Royal Baby']);
 }
 
 // Y lo quita de la lista de AHORA, no de la copia de cuando salió el aviso: lo que otro archivó
@@ -78,7 +80,7 @@ function montar({guardaBien = true} = {}) {
 {
   const c = montar();
   await c.archivarMarcaDeCliente('Tierra Films');
-  c.clientesArchivadas = [...c.clientesArchivadas, 'Sumi'];
+  c.panelClientes.archivadas = [...c.panelClientes.archivadas, 'Sumi'];
   await c.avisos[0].alDeshacer();
   assert.deepEqual(
     c.guardados[1],
@@ -92,7 +94,7 @@ function montar({guardaBien = true} = {}) {
   const c = montar({guardaBien: false});
   assert.equal(await c.archivarMarcaDeCliente('Tierra Films'), false);
   assert.deepEqual(c.avisos, [], 'ofreció deshacer un archivado que no se guardó');
-  assert.deepEqual(copia(c.clientesArchivadas), ['Royal Baby'], 'la lista no vuelve a como estaba');
+  assert.deepEqual(copia(c.panelClientes.archivadas), ['Royal Baby'], 'la lista no vuelve a como estaba');
 }
 
 console.log('OK: 12 comprobaciones de archivar una marca con «Deshacer».');
