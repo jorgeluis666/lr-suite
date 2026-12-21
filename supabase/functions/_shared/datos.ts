@@ -229,6 +229,28 @@ export async function leerConocimiento(cliente: Cliente): Promise<Conocimiento[]
 // Se topa en 12: cada ejemplo son tres párrafos dentro del prompt de cada mensaje, y una lista
 // que crece sin freno encarecería todas las conversaciones por una corrección de hace meses. Si
 // hay más, los primeros doce son los que el equipo dejó arriba.
+export type Origen = { clave: string; nombre: string; codigo: string; instrucciones: string; activo: boolean };
+
+// Las instrucciones por origen del contacto (Meta, Google, Power KPI web/plugin, demo). Como los
+// ejemplos de criterio, no tumban la conversación: si la tabla falta o falla, el asistente usa los
+// guiones de respaldo del código (Meta y demo) y atiende el resto como a cualquier contacto.
+export async function leerOrigenes(cliente: Cliente): Promise<Origen[]> {
+  try {
+    const { data, error } = await db()
+      .from("lr_suite_agenda_origenes")
+      .select("clave, nombre, codigo, instrucciones, activo")
+      .eq("tenant_id", cliente.tenantId)
+      .order("orden", { ascending: true });
+    if (error) {
+      await anotar("error", "datos", "no se pudieron leer los orígenes", { error: error.message });
+      return [];
+    }
+    return (data ?? []) as Origen[];
+  } catch {
+    return [];
+  }
+}
+
 export async function leerCriterios(cliente: Cliente): Promise<Criterio[]> {
   const { data, error } = await db()
     .from("lr_suite_agenda_criterio")

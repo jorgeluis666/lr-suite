@@ -170,12 +170,12 @@ console.log('PASS el bot por módulos: con los cuatro el prompt sigue entero, ap
 {
   const plantilla = 'Hola Max, te escribe el asistente de Agencia Lima Retail. Vimos que te registraste.';
   const conPlantilla = A.promptSistema(ctx({lead: {anuncio: null, consulta: 'demo', etapa: 'contactado', primerContacto: plantilla}}));
-  assert.ok(conPlantilla.includes('# Esta persona responde a un mensaje nuestro'), 'si escribimos primero, el prompt lo dice');
+  assert.ok(conPlantilla.includes('# Origen de esta conversación: Demo de Power KPI'), 'si escribimos primero, el prompt lo dice');
   assert.ok(conPlantilla.includes(plantilla), 'el prompt lleva el texto que recibió');
   assert.ok(conPlantilla.includes('qué le pareció el demo'), 'el objetivo es preguntar por el demo');
-  assert.ok(!A.promptSistema(ctx()).includes('# Esta persona responde a un mensaje nuestro'), 'sin primer contacto no hay bloque');
+  assert.ok(!A.promptSistema(ctx()).includes('# Origen de esta conversación: Demo de Power KPI'), 'sin primer contacto no hay bloque');
   const deAnuncio = A.promptSistema(ctx({lead: {anuncio: 'A1', consulta: 'precios', etapa: 'nuevo', primerContacto: plantilla}}));
-  assert.ok(deAnuncio.includes('# Este contacto llegó por un anuncio') && !deAnuncio.includes('# Esta persona responde a un mensaje nuestro'),
+  assert.ok(deAnuncio.includes('# Origen de esta conversación: Anuncios de Meta') && !deAnuncio.includes('# Origen de esta conversación: Demo de Power KPI'),
     'el lead de anuncio sigue con su propio bloque');
 }
 
@@ -206,4 +206,49 @@ console.log('PASS el bot por módulos: con los cuatro el prompt sigue entero, ap
   tablas.lr_acrm_tanda_destinos = null;
   assert.equal((await D.leerLead(cliente, '51941421992')).primerContacto, null, 'sin destino enviado no hay primer contacto');
   globalThis.__db.from = guardada;
+}
+
+// ── Orígenes: cada puerta de entrada lleva su guion, editable desde el panel ──
+{
+  const orig = (clave, nombre, codigo, instrucciones, activo = true) => ({clave, nombre, codigo, instrucciones, activo});
+  const origenes = [
+    orig('meta_ads', 'Anuncios de Meta', '', 'META {anuncio} {etapa} {consulta}'),
+    orig('google_ads', 'Anuncios de Google (web)', 'gads', 'GOOGLE {consulta}'),
+    orig('powerkpi_web', 'Power KPI · web', 'pkweb', 'PKWEB {consulta}'),
+    orig('powerkpi_plugin', 'Power KPI · plugin', 'pkplugin', 'PKPLUGIN {consulta}'),
+    orig('demo_powerkpi', 'Demo de Power KPI', '', 'DEMO {primer_contacto}'),
+    orig('directo', 'Directo', '', ''),
+  ];
+  const lead = (consulta, extra = {}) => ({anuncio: null, consulta, etapa: 'nuevo', primerContacto: null, ...extra});
+  const clave = (l, o = origenes) => A.origenDe(l, o).clave;
+
+  // El origen se resuelve de lo más seguro a lo menos.
+  assert.equal(clave(lead('hola', {anuncio: 'A1'})), 'meta_ads', 'el anuncio lo dice Meta');
+  assert.equal(clave(lead('hola', {primerContacto: 'plantilla'})), 'demo_powerkpi', 'la plantilla la mandamos nosotros');
+  assert.equal(clave(lead('Hola, quiero info [gads]')), 'google_ads', 'el código de Google Ads');
+  assert.equal(clave(lead('Hola [PKWEB] quiero ver')), 'powerkpi_web', 'el código no distingue mayúsculas');
+  assert.equal(clave(lead('hola desde el plugin [pkplugin]')), 'powerkpi_plugin', 'el código del plugin');
+  assert.equal(clave(lead('hola')), 'directo', 'sin marca es directo');
+  assert.equal(clave(lead('hola gads')), 'directo', 'el código va entre corchetes: la palabra suelta no cuenta');
+  assert.equal(clave(lead('hola [gads]'), origenes.map((o) => o.clave === 'google_ads' ? {...o, activo: false} : o)), 'directo',
+    'un origen apagado no se reconoce');
+  assert.equal(clave(lead('hola [gads]', {anuncio: 'A1'})), 'meta_ads', 'el anuncio gana al código');
+
+  const prompt = (l, o = origenes) => A.promptSistema(ctx({lead: l, origenes: o}));
+  const g = prompt(lead('Hola, quiero info [gads]'));
+  assert.ok(g.includes('# Origen de esta conversación: Anuncios de Google (web)'), 'el prompt lleva el origen');
+  assert.ok(g.includes('GOOGLE «Hola, quiero info»'), 'lleva el guion editado y el mensaje sin el código');
+  assert.ok(g.includes('no la repitas ni la comentes'), 'avisa de que el código es una marca interna');
+  assert.ok(!g.includes('[gads]'), 'el código no entra al prompt');
+  assert.ok(prompt(lead('x', {primerContacto: 'Hola Max'})).includes('DEMO Hola Max'), 'el demo usa su guion de la tabla');
+  assert.ok(!prompt(lead('hola')).includes('# Origen de esta conversación'), 'directo no añade nada');
+  assert.ok(!prompt(lead('x [pkweb]'), origenes.map((o) => o.clave === 'powerkpi_web' ? {...o, instrucciones: ''} : o))
+    .includes('# Origen de esta conversación'), 'un guion vacío no añade nada');
+  assert.ok(!prompt(lead('x', {anuncio: 'A1'}), origenes.map((o) => o.clave === 'meta_ads' ? {...o, activo: false} : o))
+    .includes('# Origen de esta conversación'), 'una fila apagada en el panel apaga ese guion');
+
+  // Sin tabla (o sin la fila) quedan los guiones de respaldo de Meta y demo: nada se rompe.
+  assert.ok(prompt(lead('x', {anuncio: 'A1'}), []).includes('# Origen de esta conversación: Anuncios de Meta'), 'respaldo de Meta sin tabla');
+  assert.ok(prompt(lead('x', {primerContacto: 'Hola Max'}), []).includes('qué le pareció el demo'), 'respaldo del demo sin tabla');
+  assert.ok(!prompt(lead('x [gads]'), []).includes('# Origen de esta conversación'), 'sin tabla, Google Ads es como directo');
 }

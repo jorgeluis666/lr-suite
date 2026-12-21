@@ -37,6 +37,7 @@ import {
   anotarRevision,
   asegurarLeadAcrm,
   leerLead,
+  leerOrigenes,
   guardarMensajeCliente,
   guardarMensajePropio,
   historial,
@@ -162,12 +163,13 @@ async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
   // de que le contestemos.
   await asegurarLeadAcrm(cliente, entrante.waId, entrante.nombre, entrante.texto);
 
-  const [config, estandares, conocimiento, criterios, lead] = await Promise.all([
+  const [config, estandares, conocimiento, criterios, lead, origenes] = await Promise.all([
     leerConfig(cliente),
     leerEstandares(cliente),
     leerConocimiento(cliente),
     leerCriterios(cliente),
     leerLead(cliente, entrante.waId),
+    leerOrigenes(cliente),
   ]);
 
   // El asistente calla si lo apagaron —en la Agenda o con el interruptor de su fila en Agentes
@@ -212,6 +214,7 @@ async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
     turno: entrante.waMessageId,
     imagen,
     lead,
+    origenes,
   };
 
   const previos = await historial(cliente, entrante.waId, 20);

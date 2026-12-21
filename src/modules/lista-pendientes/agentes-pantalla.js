@@ -1475,6 +1475,63 @@
     `;
   }
 
+  // Qué le dice el asistente a cada persona según de dónde llegó. Los orígenes los reconoce el
+  // código: un anuncio de Meta lo dice el propio anuncio, el demo lo dice la plantilla que le
+  // mandamos y las webs lo dicen con un código entre corchetes en el texto precargado del enlace.
+  function agentesWaOrigenesHtml() {
+    if (panelAgentes.waError || !panelAgentes.waOrigenes) return "";
+    const filas = panelAgentes.waOrigenes;
+    const activos = filas.filter((fila) => fila.activo && fila.instrucciones).length;
+    return `
+      <div class="panel">
+        <div class="panel-head">
+          <strong>Orígenes del tráfico</strong>
+          ${activos ? badge(`${fmtNumber(activos)} ${activos === 1 ? "guion activo" : "guiones activos"}`, "green") : badge("Sin guiones", "")}
+          <p class="small">
+            El número de WhatsApp es el de toda la agencia. Aquí se escribe qué hace el asistente con
+            cada persona según de dónde llegó: un anuncio de Meta, un anuncio de Google a la web, la
+            web o el plugin de Power KPI, o el demo (a esa persona ya le escribimos nosotros primero).
+          </p>
+          <p class="small">
+            Meta y el demo se reconocen solos. Para las webs, el botón de WhatsApp de cada una tiene que
+            llevar el texto precargado con su código entre corchetes, por ejemplo
+            <code>Hola, quiero más información [gads]</code>: el asistente lo lee, aplica ese guion y no
+            repite el código. Sin código, la persona entra como «directo», sin guion propio. Puedes usar
+            los marcadores {anuncio}, {etapa}, {consulta}, {primer_contacto} y {negocio}.
+          </p>
+        </div>
+        ${panelAgentes.waOrigenesError
+          ? `<div class="empty"><p>${escapeHtml(panelAgentes.waOrigenesError)}</p>
+              <p class="small">Mientras no se pueda leer la tabla, el asistente usa los guiones de siempre para Meta y el demo.</p></div>`
+          : `<div class="agentes-criterio-lista">
+              ${filas.map((fila) => `
+                <div class="agentes-criterio-item${fila.activo ? "" : " apagado"}">
+                  <div class="agentes-criterio-top">
+                    <strong>${escapeHtml(fila.nombre)}</strong>
+                    ${fila.activo ? badge("Activo", "green") : badge("Apagado", "")}
+                    <div class="agentes-criterio-botones">
+                      <button class="btn" type="button" data-agentes-wa="guardar-origen" data-id="${fila.id}">Guardar</button>
+                      <button class="btn" type="button" data-agentes-wa="activar-origen" data-id="${fila.id}" data-valor="${fila.activo ? "off" : "on"}">${fila.activo ? "Apagar" : "Activar"}</button>
+                    </div>
+                  </div>
+                  <div class="agenda-form" style="padding:0">
+                    ${["meta_ads", "demo_powerkpi", "directo"].includes(fila.clave)
+                      ? `<p class="small">Se reconoce solo${fila.clave === "meta_ads" ? " (viene de un anuncio)" : fila.clave === "demo_powerkpi" ? " (le escribimos la plantilla del demo)" : " (no trae ningún código)"}.</p>`
+                      : `<label class="agenda-field">
+                          <span>Código en el enlace de WhatsApp (sin corchetes)</span>
+                          <input class="agenda-input" type="text" maxlength="20" value="${escapeHtml(fila.codigo || "")}" data-wa-origen-codigo="${fila.id}" />
+                        </label>`}
+                    <label class="agenda-field ancho">
+                      <span>Qué hace el asistente con esta persona</span>
+                      <textarea class="agenda-area" maxlength="3000" data-wa-origen-instrucciones="${fila.id}">${escapeHtml(fila.instrucciones || "")}</textarea>
+                    </label>
+                  </div>
+                </div>`).join("")}
+            </div>`}
+      </div>
+    `;
+  }
+
   function agentesWaCriterioHtml() {
     if (panelAgentes.waError || !panelAgentes.waCriterio) return "";
     const activos = panelAgentes.waCriterio.filter((fila) => fila.activo).length;
@@ -1976,7 +2033,7 @@
     `;
   }
 
-  const api = {configurar, agentesUsd, agentesRotulo, agentesNombre, agentesFila, agentesMotivo, agentesWaMedir, agentesWaCuentas, agentesWaMedidasHtml, agentesWaEventos, agentesDelMes, agentesCorto, agentesResumenHtml, agentesAlertas, agentesRayitaHtml, agentesFilaHtml, agentesListaHtml, agentesPorPersonaHtml, agentesPorDiaHtml, agentesAltaHtml, agentesRecursoHtml, agentesRecursosHtml, agentesGastoFichaHtml, agentesWaEstandaresHtml, agentesWaModulosLeerBorrador, agentesWaModulosHtml, agentesWaDerivacionHtml, agentesWaCanalHtml, agentesWaModelosHtml, agentesWaCierreHtml, agentesWaSeguimientoHtml, agentesWaConocimientoHtml, agentesWaColaHtml, agentesWaCriterioHtml, agentesWaPermitidosHtml, agentesWaPruebaHtml, agentesWaRegistroHtml, agentesWaRevisionesHtml, agentesHerramientasDe, agentesHerramientasHtml, agentesPermisosHtml, agentesSeccionHtml, agentesWaTandasHtml, agentesCrmEtiquetasHtml};
+  const api = {configurar, agentesUsd, agentesRotulo, agentesNombre, agentesFila, agentesMotivo, agentesWaMedir, agentesWaCuentas, agentesWaMedidasHtml, agentesWaEventos, agentesDelMes, agentesCorto, agentesResumenHtml, agentesAlertas, agentesRayitaHtml, agentesFilaHtml, agentesListaHtml, agentesPorPersonaHtml, agentesPorDiaHtml, agentesAltaHtml, agentesRecursoHtml, agentesRecursosHtml, agentesGastoFichaHtml, agentesWaEstandaresHtml, agentesWaModulosLeerBorrador, agentesWaModulosHtml, agentesWaDerivacionHtml, agentesWaCanalHtml, agentesWaModelosHtml, agentesWaCierreHtml, agentesWaSeguimientoHtml, agentesWaConocimientoHtml, agentesWaColaHtml, agentesWaCriterioHtml, agentesWaOrigenesHtml, agentesWaPermitidosHtml, agentesWaPruebaHtml, agentesWaRegistroHtml, agentesWaRevisionesHtml, agentesHerramientasDe, agentesHerramientasHtml, agentesPermisosHtml, agentesSeccionHtml, agentesWaTandasHtml, agentesCrmEtiquetasHtml};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LRAgentesPantalla = api;
