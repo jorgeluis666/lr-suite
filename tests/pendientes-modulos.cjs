@@ -163,6 +163,26 @@ for (const tanda of TANDAS) {
       `Se le pasan nombres que todavía no existen, y eso mata el script entero: ${tarde.join('; ')}`);
   });
 
+  test(`${tanda.archivo}: la llamada real y esta lista dicen lo mismo`, () => {
+    // La prueba de arriba comprueba la lista de «inyecta», no lo que el index pasa de verdad. Y tiene
+    // que dar por buenos los nombres que no se declaran en el script —escapeHtml y los suyos viven en
+    // el ámbito léxico global que comparten todos los archivos—, así que un nombre inventado se le
+    // colaba: añadir una dependencia al configurar() y olvidarse de declararla no lo veía nadie, y eso
+    // es un ReferenceError que mata el script entero al cargar.
+    //
+    // Esto lo ata por el otro lado: lo que la llamada pasa y lo que esta lista dice han de coincidir.
+    // Si no coinciden, o falta una declaración o la lista se quedó vieja; las dos cosas hay que verlas.
+    //
+    // Un módulo que no recibe nada no tiene llamada, y eso está bien.
+    if (!tanda.inyecta.length) return;
+    const m = html.match(new RegExp(`window\\.${tanda.global}\\.configurar\\(\\{([^]*?)\\}\\);`));
+    assert.ok(m, `No encuentro la llamada a configurar de ${tanda.global}`);
+    const pasa = m[1].split(",").map((x) => x.trim()).filter(Boolean).sort();
+    const dice = [...tanda.inyecta].sort();
+    assert.deepStrictEqual(pasa, dice,
+      `El configurar() de ${tanda.global} y la lista de esta guarda no dicen lo mismo`);
+  });
+
   test(`${tanda.archivo}: no se trajo estado que la Suite reescribe`, () => {
     const mudados = NO_SE_MUDA.filter((n) => new RegExp(`^  (?:const|let|var) ${n} = (?!\\{\\};)`, 'm').test(modulo));
     assert.deepStrictEqual(mudados, [], `Estado mudado al módulo: ${mudados}`);
