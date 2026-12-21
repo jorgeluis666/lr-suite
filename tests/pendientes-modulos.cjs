@@ -113,6 +113,12 @@ const TANDAS = [
     inyecta: [
       'PRIVATE_DATA_TABLE', 'getSuiteAccessSession', 'rerenderKeywords', 'keywordsModule'
     ]},
+  {archivo: 'cotizaciones.js', global: 'LRCotizaciones', carpeta: 'prospeccion',
+    inyecta: [
+      'getSuiteAccessSession', 'PRIVATE_DATA_TABLE', 'writeStoredJson', 'leadsVisibles',
+      'acrmLeadsPintar', 'cargaDiferida', 'spreadsheetRowsFromText', 'normalizeXlsHeader',
+      'cargarUnaVez'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían
@@ -150,7 +156,11 @@ for (const tanda of TANDAS) {
   });
 
   test(`${tanda.archivo}: el index.html lo carga antes de usarlo`, () => {
-    const etiqueta = html.indexOf(`src/modules/${carpeta}/${tanda.archivo}`);
+    // La ETIQUETA, no la ruta a secas. Buscar el texto suelto dejaba esta prueba sin dientes en seis
+    // de las nueve tandas: los comentarios que explican dónde se fue cada módulo nombran su propia
+    // ruta, así que indexOf la encontraba aunque la etiqueta no existiera. Lo cazó una mordida en la
+    // vigesimoquinta —quitar la etiqueta y ver que nadie se enteraba—, no una prueba.
+    const etiqueta = html.indexOf(`<script src="./src/modules/${carpeta}/${tanda.archivo}`);
     const uso = html.indexOf(`window.${tanda.global}`);
     assert.notStrictEqual(etiqueta, -1, 'Falta la etiqueta <script>: todo sería undefined');
     assert.ok(etiqueta < uso, 'El módulo se usa antes de cargarse');
