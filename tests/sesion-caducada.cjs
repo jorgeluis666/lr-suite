@@ -56,7 +56,8 @@ test('el registro se declara antes de quien se apunta', () => {
   // El objeto vive ahora en el módulo, que el index carga con una etiqueta <script> de la cabecera:
   // para cuando el index se ejecuta, panelSuite ya existe. Lo que sigue importando es que el registro
   // no corra antes de que el index recupere el nombre, porque esa const tampoco se iza.
-  const declara = html.indexOf('} = window.LRAcceso;');
+  // Acepta la línea con red y sin ella: ver tests/arranque-sin-un-archivo.cjs.
+  const declara = html.search(/\} = window\.LRAcceso(?: \|\| \{\})?;/);
   const apunta = html.indexOf('registrarCierreDeSesion(() => signOutSuite())');
   assert.ok(declara !== -1 && apunta !== -1, 'Falta la declaración o el registro');
   assert.ok(

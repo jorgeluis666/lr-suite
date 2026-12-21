@@ -11082,17 +11082,113 @@
       </main>
     </div>
     <script>
-      const {icons} = window.LRIconos;
+      // ── Que falte un archivo de src/ rompa su pestaña, y no la Suite entera ───────────────────────
+      // Las veinticuatro líneas de abajo decían «= window.LRX;» a secas, y las veintiuna llamadas de
+      // arranque, «window.LRX.configurar({». Un solo archivo que no llegue —un despliegue a medias, un
+      // 404, una caché rancia— hacía que la primera de ellas lanzara «Cannot destructure property of
+      // undefined» y matara el script en línea ENTERO: con él, el login, el tablero y los otros treinta
+      // y dos módulos que sí habían llegado. La página quedaba muda, sin decir qué faltaba.
+      //
+      // Con «|| {}» y «?.» los nombres quedan undefined en vez de reventar la línea: la Suite arranca,
+      // se puede entrar, y lo único que no funciona es la pestaña que de verdad necesitaba ese archivo.
+      // El «?.» no es invención: la casa ya lo usaba en los ocho unmount de más abajo.
+      //
+      // Eso solo cambia una caída ruidosa por una callada, así que la tabla de aquí y el aviso de abajo
+      // son la otra mitad: al arrancar se mira quién falta y se dice EN PANTALLA, con el nombre del
+      // archivo. «Falta LRAgenda» no le sirve a nadie; «falta src/modules/agenda/pantalla.js», sí.
+      //
+      // Lo que NO está aquí: las llamadas de Prospección que viven dentro de funciones
+      // (window.LRACRMLeads.uno y las demás). Esas solo se ejecutan al abrir esa pestaña, así que su
+      // daño ya estaba acotado desde siempre y envolverlas sería ruido.
+      //
+      // tests/arranque-sin-un-archivo.cjs vigila que la tabla siga diciendo la verdad: que cada archivo
+      // exista, que cada global lo exporte de verdad, y que ninguna de estas líneas pierda su red.
+
+      // Sin estos la Suite no puede ni pintar la entrada: son el núcleo.
+      const SUITE_NUCLEO = {
+        LRFormato: "src/core/formato.js",
+        LRIconos: "src/core/iconos.js",
+        LRFechas: "src/core/fechas.js",
+        LRIdentidad: "src/core/identidad.js",
+        LRSupabase: "src/core/supabase.js",
+        LRAcceso: "src/modules/acceso/sesion.js",
+      };
+      // Estos se llevan por delante su pestaña y nada más.
+      const SUITE_PESTANAS = {
+        LRPendientesFormato: ["src/modules/lista-pendientes/formato.js", "Pendientes"],
+        LRPendientesSubtareas: ["src/modules/lista-pendientes/subtareas.js", "Pendientes"],
+        LRPendientesCronometro: ["src/modules/lista-pendientes/cronometro.js", "Pendientes"],
+        LRPendientesOperaciones: ["src/modules/lista-pendientes/operaciones.js", "Pendientes"],
+        LRPendientesSincronizacion: ["src/modules/lista-pendientes/sincronizacion.js", "Pendientes"],
+        LRPendientesLista: ["src/modules/lista-pendientes/lista.js", "Pendientes"],
+        LRPendientesAgente: ["src/modules/lista-pendientes/agente-nucleo.js", "Pendientes"],
+        LRAgentesPantalla: ["src/modules/lista-pendientes/agentes-pantalla.js", "Pendientes"],
+        LRAgenda: ["src/modules/agenda/pantalla.js", "Agenda"],
+        LRGasto: ["src/modules/alertas-gasto/gasto-panel.js", "Alertas de gasto"],
+        LRFinancialPanel: ["src/modules/estado-perdidas-ganancias/financial-panel.js", "Pérdidas y ganancias"],
+        LRClientesPantalla: ["src/modules/clientes/pantalla.js", "Clientes"],
+        LRAutomation: ["src/modules/control-automatizacion/panel.js", "Control de automatización"],
+        LRAnuncios: ["src/modules/anuncios/anuncios.js", "Anuncios"],
+        LRKeywordsPantalla: ["src/modules/analisis-palabras-clave/pantalla.js", "Palabras clave"],
+        LRCotizaciones: ["src/modules/prospeccion/cotizaciones.js", "Cotizaciones"],
+        LRACRMPantalla: ["src/modules/prospeccion/pantalla.js", "Prospección"],
+        LRACRMWhatsApp: ["src/modules/prospeccion/acrm-whatsapp.js", "Prospección"],
+        LRACRMLeads: ["src/modules/prospeccion/acrm-leads.js", "Prospección"],
+        LRACRMCotizaciones: ["src/modules/prospeccion/acrm-cotizaciones.js", "Prospección"],
+        LRCobranzas: ["src/modules/cobranzas/cobranzas.js", "Cobranzas"],
+      };
+
+      (function avisarSiFaltaUnArchivo() {
+        const falloNucleo = Object.entries(SUITE_NUCLEO).filter(([g]) => !window[g]);
+        const falloPestana = Object.entries(SUITE_PESTANAS).filter(([g]) => !window[g]);
+        if (!falloNucleo.length && !falloPestana.length) return;
+        const archivos = [...falloNucleo.map(([, f]) => f), ...falloPestana.map(([, v]) => v[0])];
+        // Primero a la consola, que es donde mira quien despliega.
+        console.error("LR Suite: no llegaron estos archivos:\n  " + archivos.join("\n  "));
+        const caja = document.createElement("div");
+        caja.id = "suite-faltan-archivos";
+        caja.setAttribute("role", "alert");
+        caja.style.cssText = "position:fixed;inset:0 0 auto 0;z-index:9999;background:#7f1d1d;"
+          + "color:#fff;padding:14px 18px;font:14px/1.5 system-ui,sans-serif";
+        const pestanas = [...new Set(falloPestana.map(([, v]) => v[1]))];
+        // El texto se arma con createElement y textContent, nunca con innerHTML: aquí no hay
+        // escapeHtml, porque formato.js puede ser justo el archivo que no llegó.
+        const titulo = document.createElement("strong");
+        titulo.textContent = falloNucleo.length
+          ? "La Suite no puede arrancar: faltan archivos."
+          : "La Suite arrancó, pero faltan archivos: " + pestanas.join(", ")
+            + (pestanas.length > 1 ? " no funcionarán." : " no funcionará.");
+        caja.appendChild(titulo);
+        const lista = document.createElement("ul");
+        lista.style.cssText = "margin:8px 0 0;padding-left:20px";
+        for (const f of archivos) {
+          const li = document.createElement("li");
+          li.textContent = f;
+          lista.appendChild(li);
+        }
+        caja.appendChild(lista);
+        const pie = document.createElement("div");
+        pie.style.cssText = "margin-top:8px;opacity:.85";
+        pie.textContent = "Recargar con Ctrl+F5 suele bastar si fue la caché; si no, el despliegue"
+          + " quedó a medias.";
+        caja.appendChild(pie);
+        // Del <body> y NO de #app: el arranque repinta #app entero y se llevaba el aviso por delante,
+        // así que la primera versión detectaba bien y no se veía nada. La casa ya tenía esta lección
+        // escrita en el CSS del panel del agente, que cuelga del <body> por lo mismo.
+        document.body.appendChild(caja);
+      })();
+
+      const {icons} = window.LRIconos || {};
       const {number, money, moneyCents, percent, dates, fmtNumber, fmtMoney, fmtMoneyCents,
         fmtPercent, fmtMetricPercent, fmtDate, fmtDateTime, escapeHtml, signedMoney,
-        normalizeText} = window.LRFormato;
+        normalizeText} = window.LRFormato || {};
       // La identidad y el cliente compartido salieron a src/core/. Se desestructuran con sus mismos
       // nombres para que las ~230 llamadas repartidas por el index sigan escritas igual; los
       // configurar() van mas abajo, donde ya existe panelSuite con la lista y la sesion. Ver MODULARIDAD.md.
       const {currentSuiteUserName, currentSuiteUserKey, currentSuiteUserIsSuperadmin,
         suitePendingOwnerName, suiteUserByAnyName, suitePersonKey, isSameSuitePerson,
-        hasSuiteAccess} = window.LRIdentidad;
-      const {sharedPendingConfig, canUseSharedPendingDb, ensureSharedPendingClient} = window.LRSupabase;
+        hasSuiteAccess} = window.LRIdentidad || {};
+      const {sharedPendingConfig, canUseSharedPendingDb, ensureSharedPendingClient} = window.LRSupabase || {};
       // La primera tanda de Pendientes —las subtareas— salió a src/modules/lista-pendientes/.
       // Se desestructura con sus mismos nombres para que las llamadas repartidas por el index sigan
       // escritas igual; el configurar() va más abajo, donde ya existen findPendingTaskById y
@@ -11117,7 +11213,7 @@
         subtaskLinkErrorMessage, subtaskLinks, subtaskLinksExpanded, subtaskMatchesOwnerFilter,
         subtaskProgressExpanded, subtaskProgressLabel, subtaskScheduleLabel, subtaskSyncId,
         subtasksDoneByUserMap, subtasksExpanded, taskDateInputValue, taskTimeInputValue, taskTombstones
-      } = window.LRPendientesSubtareas;
+      } = window.LRPendientesSubtareas || {};
       // La segunda tanda: lo de Pendientes que no toca estado. Este módulo no recibe nada, así
       // que no lleva configurar(). Ver MODULARIDAD.md.
       const {
@@ -11142,7 +11238,7 @@
         taskOwnerOptionsHtml, taskPriorityWeight, taskSortDateValue, taskTimerFingerprint,
         taskTimerFingerprintFromEntry, textoAvisoAsignacion, timerDailySegments, tumbaDeCompletada,
         wireNewTaskDateSync
-      } = window.LRPendientesFormato;
+      } = window.LRPendientesFormato || {};
       const {TIMER_STORAGE_KEY, activeTimerEntries, activeTimerEntry, activeTimerWorkerName,
         applyTaskTimerSnapshot, beginTaskTimerDurationEdit, clearCurrentUserActiveTimers,
         currentUserActiveTaskId, currentUserOwnsActiveTimer, elapsedSecondsForTask,
@@ -11151,7 +11247,7 @@
         mergeTaskTombstones, mergedTaskTimerForSharedSave, pruneActiveTimersByUser,
         saveTimerState, sharedTimerPayload, stopTaskTimerIntervalIfIdle,
         syncLegacyActiveTimerFields, taskTimerKeyForId, taskTimerUiSignature,
-        timerEntryMatchesUser, timerSecondsForTask} = window.LRPendientesCronometro;
+        timerEntryMatchesUser, timerSecondsForTask} = window.LRPendientesCronometro || {};
       const {addPendingSubtask, addPendingSubtaskChecklistItem, addPendingSubtaskChecklistLink,
         addPendingSubtaskFollowUp, addPendingSubtaskLink, beginInlineSubtaskEdit,
         createPendingSubtask, deletePendingSubtask, deletePendingSubtaskChecklistItem,
@@ -11161,7 +11257,7 @@
         reorderPendingSubtaskChecklistByDrop, setPendingSubtaskProgress, togglePendingSubtask,
         togglePendingSubtaskChecklistItem, togglePendingSubtaskClaude, togglePendingSubtaskDaily,
         toggleSubtaskBoardSync, updatePendingSubtaskDate, updatePendingSubtaskOwner,
-        updatePendingSubtaskTime} = window.LRPendientesOperaciones;
+        updatePendingSubtaskTime} = window.LRPendientesOperaciones || {};
 
       // La sincronización con la base compartida. Los ocho nombres que no están aquí los usa solo el
       // módulo; los cinco «let» privados no se exportan a propósito (serían una foto muerta).
@@ -11171,7 +11267,7 @@
         publishSharedAssignment, initSharedPendingLive, removeSharedChannelsByTopic,
         checkSharedPendingRemote, ensureSharedRealtimeAlive, setupSharedPendingResumeListeners,
         saveSharedPendingState, recoverSharedPendingBackups, queueSharedPendingSave,
-        initSharedPendingDb} = window.LRPendientesSincronizacion;
+        initSharedPendingDb} = window.LRPendientesSincronizacion || {};
       const {
         PENDING_BACKUP_VALIDATION_MS, pendingSessionId, pendingSyncSourceId,
         mergePendingTaskLists, compactLocalPendingBackups, saveLocalPendingBackup,
@@ -11190,7 +11286,7 @@
         pendingCategoryById, renamePendingCategory, updatePendingCategoryResponsible,
         pendingManualCategoryGroups, findPendingTaskById, downloadPendingTaskMarkdown,
         duplicatePendingTask, defaultPendingTaskColor, pendingTaskColor,
-        pendingTaskPaletteHtml, addPendingTask} = window.LRPendientesLista;
+        pendingTaskPaletteHtml, addPendingTask} = window.LRPendientesLista || {};
       const {
         agentesAltaHtml,
         agentesCrmEtiquetasHtml,
@@ -11226,7 +11322,7 @@
         agentesWaRevisionesHtml,
         agentesWaSeguimientoHtml,
         agentesWaTandasHtml,
-      } = window.LRAgentesPantalla;
+      } = window.LRAgentesPantalla || {};
       const {
         acrmWa,
         acrmWaAbrir,
@@ -11237,14 +11333,14 @@
         acrmWaMediaHtml,
         acrmWaPintar,
         acrmWaTextoMsg,
-      } = window.LRACRMWhatsApp;
+      } = window.LRACRMWhatsApp || {};
       const {
         agendaConCliente, agendaLlamar, agendaCalendarioConfigurar,
         agendaCabeceraResumenHtml, agendaVistaChatsHtml, agendaVistaReglasHtml,
         agendaVistaAltaHtml, agendaVistaAgendaHtml, agendaAccion,
         agendaValor, agendaLineas, agendaTexto,
         agendaBadgeVeredicto, agendaHora, agendaDesdeAhora,
-      } = window.LRAgenda;
+      } = window.LRAgenda || {};
       const {
         gastoNotificationItems, gastoNotificationSummary, gastoModeloVigente,
         gastoInformeVejez, gastoMesEtiqueta, gastoNotificationItemHtml,
@@ -11253,7 +11349,7 @@
         gastoMesSelectHtml, gastoSectionHtml, gastoGuardarPresupuesto,
         gastoGuardarMarca, gastoMarcasAbiertas, gastoMarcaDetalleHtml,
         gastoAgenteInforme, gastoAgenteEtiqueta, gastoAgenteEjecutar,
-      } = window.LRGasto;
+      } = window.LRGasto || {};
       const {
         financialSyncPanel, financialDailySeries, financialCount,
         financialSeriesChart, financialNotices, financialMonthlyModel,
@@ -11261,17 +11357,17 @@
         financialMonthToolbar, financialMonthContext, financialStatement,
         financialChart, financialSalesTable, financialIndicatorBuckets,
         financialLineChart, financialSyncErrorMessage,
-      } = window.LRFinancialPanel;
+      } = window.LRFinancialPanel || {};
       const {
         clientesIngresoApi, clientesGroups, clientesArchivada,
         clientesArbolPanelHtml, clientesProyectos, clientesAbiertas,
-      } = window.LRClientesPantalla;
+      } = window.LRClientesPantalla || {};
       const {
         automationToolbar, automationSectionHtml, automationLoad,
         automationRerun, automationIsMissingRpc, automationStatusError,
         automationQueuedRunIds, automationClockText, automationTime,
         automationRerunError,
-      } = window.LRAutomation;
+      } = window.LRAutomation || {};
       const {
         AGENTE_LARGO_MENSAJE,
         AGENTE_MAX_INTERNAS,
@@ -11307,10 +11403,10 @@
         tasksAgenteDatosPendiente,
         tasksAgenteGrupos,
         tasksAgenteResolverPendiente,
-      } = window.LRPendientesAgente;
+      } = window.LRPendientesAgente || {};
       const {SHEET_MONTH_NAMES, SHEET_MONTH_SHORT, SUITE_MONTH_FLOOR, monthLabelFor, monthShortFor,
         shiftMonthKey, suiteMonthLabels, localDayKey, localMonthKey, parseDayKey, dayKeyFrom,
-        dayCount, sumarDias} = window.LRFechas;
+        dayCount, sumarDias} = window.LRFechas || {};
       // El panel del ACRM se fue entero: 110 declaraciones y 2.017 líneas, las constantes ACRM_*
       // incluidas. Se recupera aquí arriba, con las demás, porque el index le pasa acrmLeads y
       // acrmLeadsAviso al configurar() de LRACRMWhatsApp, que corre a media carga: una
@@ -11330,13 +11426,13 @@
         // Lo caza la guarda, no cerrar-grupo.cjs: el index lo llama dentro de una flecha que le pasa
         // a alAbrirBaseCompartida, y ahí la herramienta no mira.
         acrmAvisosInstalar,
-      } = window.LRACRMPantalla;
+      } = window.LRACRMPantalla || {};
       // Anuncios se fue entero, estado incluido. Estos nombres se desestructuran aqui arriba para
       // que las ~90 llamadas repartidas por el index sigan escritas igual; configurar() se llama
       // mas abajo, donde ya existe el state. Ver MODULARIDAD.md.
       const {loadPrivateAds, adsSyncErrorMessage, watchAdsSync, syncAdsFromDrive, adsPlayPrivate,
         adsLoadImage, adsResetViewState, adsBrandList, adsCurrentBrand, adsMonthKey, adsCurrentMonth,
-        adsCreativeHtml, adsMoney, adsCardHtml, adsModule} = window.LRAnuncios;
+        adsCreativeHtml, adsMoney, adsCardHtml, adsModule} = window.LRAnuncios || {};
 
       // La pantalla de palabras clave se fue entera a src/modules/analisis-palabras-clave/pantalla.js:
       // 64 declaraciones y 1.046 líneas, panelKeywords incluido. Se recupera aquí arriba, con las demás,
@@ -11352,7 +11448,7 @@
         // La caza la guarda, no cerrar-grupo.cjs: el index se lo pasa al configurar() de
         // LRFinancialPanel como propiedad abreviada, y ahí la herramienta no mira. Es el mismo
         // sitio por el que se escapó acrmAvisosInstalar en la vigesimoprimera.
-        keywordsAgencyLoad} = window.LRKeywordsPantalla;
+        keywordsAgencyLoad} = window.LRKeywordsPantalla || {};
 
       // Las cotizaciones se fueron enteras a src/modules/prospeccion/cotizaciones.js: 45
       // declaraciones y 477 líneas, panelQuotes incluido. Aquí arriba y no donde estaba el bloque,
@@ -11371,7 +11467,7 @@
         quoteContactsDone, quoteContactabilityCell, avisoCotizaciones, refrescarCotizaciones,
         guardarCotizacion, marcarToquesCotizacion, exportQuotesXls, newQuoteDefaults,
         handleQuoteImport, editQuoteEmail, ensureQuotesLoaded,
-        acrmLeadCotizacion} = window.LRCotizaciones;
+        acrmLeadCotizacion} = window.LRCotizaciones || {};
       // El acceso a la Suite —la sesión de Supabase, la identidad de quien entra, los permisos por
       // módulo y el orden de la barra— se fue entero a src/modules/acceso/sesion.js. Se recupera con
       // sus mismos nombres para que las llamadas repartidas por el index sigan escritas igual.
@@ -11389,7 +11485,7 @@
         saveSuiteAccessSession, saveSuiteUsers, suiteAuthMemory, suiteAuthStorage,
         suiteClockSkewWarning, suiteGate, suiteModuleChoiceValues, suiteModuleChoicesHtml,
         suiteSessionDiagnostics, suiteSessionExpiresAt, suiteUserForEmail, suiteUserModuleIds,
-        updateSuiteNotificationsDom} = window.LRAcceso;
+        updateSuiteNotificationsDom} = window.LRAcceso || {};
 
       // El orden de esta lista es el orden de la barra lateral: primero el día a día (lo pendiente,
       // conseguir clientes y atenderlos), después las campañas y al final lo administrativo.
@@ -13046,7 +13142,7 @@
       // financialModel se queda en el index a propósito, y con él la cascada de financialPeriod y
       // financialIndicatorRows: lee keywordsModel, un «let» que el index reasigna en dos sitios. Si
       // saliera, la copia se congelaría y el panel calcularía con la inversión de Google de antes.
-      window.LRFinancialPanel.configurar({
+      window.LRFinancialPanel?.configurar?.({
         suiteUserForEmail, keywordsAgencyLoad, panelFinancial,
         FINANCIAL_STALE_HOURS, variation, trend,
         metric, compactMoney, financialIndicatorRows,
@@ -13746,12 +13842,12 @@
 
       registrarCierreDeSesion(() => signOutSuite());
 
-      window.LRIdentidad.configurar({
+      window.LRIdentidad?.configurar?.({
         leerUsuarios: () => panelSuite.users,
         getSuiteAccessSession,
         SUITE_SUPERADMIN_KEYS,
       });
-      window.LRSupabase.configurar({
+      window.LRSupabase?.configurar?.({
         leerCliente: () => sincro.cliente,
         guardarCliente: (cliente) => { sincro.cliente = cliente; },
         suiteAuthStorage,
@@ -13759,13 +13855,13 @@
       });
       // findPendingTaskById se quedó aquí porque lee tasks, que reescriben trece sitios de fuera;
       // taskTimer va por referencia porque el módulo escribe una propiedad suya, no la variable.
-      window.LRPendientesSubtareas.configurar({
+      window.LRPendientesSubtareas?.configurar?.({
         findPendingTaskById,
         taskTimer,
       });
         // El cronómetro recibe nueve nombres: ocho funciones y un «const» de arranque. Ninguno es
         // un «let» que el index reasigne, a propósito: una copia de uno de esos se congelaría.
-        window.LRPendientesCronometro.configurar({
+        window.LRPendientesCronometro?.configurar?.({
           taskByTimerId, localTaskIdForTimer, touchTaskStateVersion, writeStoredJson,
           publishTaskSync, queueSharedPendingSave, pendingSyncSourceId, updateTaskTimerDom,
           publishSharedTimerState,
@@ -14374,7 +14470,7 @@
       // Anuncios vive ahora en src/modules/anuncios/anuncios.js, con su estado dentro. Lo que
       // sigue es todo lo que esta aplicacion le presta; si ese objeto se puede construir en otro
       // proyecto, el modulo funciona alli tal cual. Ver MODULARIDAD.md.
-      window.LRAnuncios.configurar({
+      window.LRAnuncios?.configurar?.({
         state, render, shell, header,
         ensureSharedPendingClient, getSuiteAccessSession, PRIVATE_DATA_TABLE,
       });
@@ -14383,7 +14479,7 @@
       // keywordsModule se quedaron porque están atadas al marco (leen state.active y componen con
       // header()); las otras dos son de la casa. Va aquí y no arriba porque PRIVATE_DATA_TABLE es un
       // «const» que se declara más abajo que la desestructuración. Ver MODULARIDAD.md.
-      window.LRKeywordsPantalla.configurar({
+      window.LRKeywordsPantalla?.configurar?.({
         PRIVATE_DATA_TABLE, getSuiteAccessSession, rerenderKeywords, keywordsModule,
       });
 
@@ -17511,7 +17607,7 @@
       // no se iza. manualPendingCategories, TASK_COLOR_INDEX, taskTimer y tablero son declaraciones,
       // no funciones, así que llamar a configurar() antes de esta línea lanza «Cannot access ... before
       // initialization» y mata el script en línea entero. tests/pendientes-modulos.cjs lo vigila.
-      window.LRPendientesAgente.configurar({
+      window.LRPendientesAgente?.configurar?.({
         tasksAgenteInforme,
         gastoAgenteInforme,
         gastoAgenteEjecutar,
@@ -17959,7 +18055,7 @@
       // script, y un «const» no se iza. Llamarlo antes revienta con «Cannot access … before
       // initialization» y mata el script entero: el 17 de diciembre de 2025 dejó el sitio caído.
       // La guarda de tests/pendientes-modulos.cjs comprueba este orden. Ver MODULARIDAD.md.
-      window.LRPendientesOperaciones.configurar({
+      window.LRPendientesOperaciones?.configurar?.({
         nextTaskStamp, applySubtaskBoardSync, syncBoardTargets, showLiveActivity,
         openSubtaskSyncSelect, canCurrentUserControlTask, setEditingPresence, saveTaskState,
         findSyncedSubtaskPartner, SUBTASK_SYNC_FIELDS, syncBoardFromDestino,
@@ -20549,7 +20645,7 @@
       //
       // clientesModule se queda en el index: es el marco de la pantalla, como gastoModule,
       // agendaModule y financialModule antes que él.
-      window.LRClientesPantalla.configurar({
+      window.LRClientesPantalla?.configurar?.({
         CLIENTES_OWNER, panelClientes, CLIENTES_DOMINIO,
         readStoredJson, CLIENTES_ABIERTAS_KEY, CLIENTES_MAP_STALE_HOURS,
         ensureGastoCargado, panelGasto,
@@ -20951,7 +21047,7 @@
       // Nada se expulsó de esta familia, y es la primera vez. El marco de la pantalla existe, pero se
       // llama rerenderAutomation —sin el prefijo—, lee state.active y panelClientes.vista, y se queda
       // en el index como todos los marcos. Ninguna de las 47 lo llama.
-      window.LRAutomation.configurar({
+      window.LRAutomation?.configurar?.({
         panelAutomation, suiteUserForEmail, AUTOMATION_DEFAULT_COMPONENTS,
         AUTOMATION_HEALTH, AUTOMATION_MESSAGE_MS, AUTOMATION_THRESHOLDS,
         AUTOMATION_STAGES, modules, metric,
@@ -21467,7 +21563,7 @@
       // del index. Va AQUÍ, y no más arriba, porque AGENDA_ALTA_IDENTIDAD es el último «const» de los
       // diez: un «const» no se iza, así que leerlo antes de su línea lanza «before initialization».
       // Las funciones de la lista sí se izan y valdrían desde cualquier sitio; los «const» mandan.
-      window.LRAgenda.configurar({
+      window.LRAgenda?.configurar?.({
         panelAgenda, getSuiteAccessSession, AGENDA_VENTANA_MS,
         AGENDA_DIAS_SEMANA, AGENDA_ALTA_CAMPOS, AGENDA_ALTA_IDENTIDAD,
         agendaModule, cargarAgendaResumen, cargarAgendaChat,
@@ -22547,7 +22643,7 @@
       // «Cannot access ... before initialization» y mata el script en línea entero.
       // Los dos últimos son la franja con la ficha del lead en la cabecera del chat: el mismo dibujo
       // de contactabilidad que la ficha, y la puerta para abrirla entera desde la bandeja.
-      window.LRACRMWhatsApp.configurar({
+      window.LRACRMWhatsApp?.configurar?.({
         ACRM_WA_VENTANA,
         agendaLlamar,
         ACRM_WA_EMOJIS,
@@ -23120,7 +23216,7 @@
       // gastoMarcaArchivada se queda en el index a propósito: lee clientesArchivadas, que es un «let»
       // que el index reasigna tres veces. Si saliera con el módulo, la copia se congelaría y el panel
       // creería que no hay ninguna marca archivada. Es el segundo corte de MODULARIDAD.md.
-      window.LRGasto.configurar({
+      window.LRGasto?.configurar?.({
         panelGasto, GASTO_NOTIF_SALTO, GASTO_NOTIF_SALTO_MINIMO,
         GASTO_NOTIF_SALTO_ALTO, GASTO_DIARIO_TECHO, currentSuiteUserCanAccessModule,
         GASTO_NOTIF_ORDEN, rerenderGasto, getSuiteAccessSession,
@@ -23170,12 +23266,12 @@
       // financiero. Va aquí y no arriba porque PRIVATE_DATA_TABLE, cargaDiferida y cargarUnaVez son
       // «const» que se declaran más abajo que la desestructuración, y acrmLeadsPintar es una función
       // de la línea 23813: llamarla antes mata el script entero. Ver MODULARIDAD.md.
-      window.LRCotizaciones.configurar({
+      window.LRCotizaciones?.configurar?.({
         getSuiteAccessSession, PRIVATE_DATA_TABLE, writeStoredJson, leadsVisibles, acrmLeadsPintar,
         cargaDiferida, spreadsheetRowsFromText, normalizeXlsHeader, cargarUnaVez,
       });
 
-      window.LRACRMPantalla.configurar({
+      window.LRACRMPantalla?.configurar?.({
         acrmLeadCotizacion, QUOTE_SERVICES, QUOTE_SERVICE_OTHER, quoteServiceName,
         quoteContactabilityCell, acrmCotNuevaGuardar, avisoCotizaciones, getSuiteAccessSession,
         guardarCotizacion, panelAcrm, acrmLeadsPintar, refrescarCotizaciones, quoteEstado,
@@ -24788,7 +24884,7 @@
       // no se iza. Nueve de los trece nombres que recibe son constantes, y AGENTES_HERRAMIENTAS es la
       // última; llamar a configurar() antes de esta línea lanza «Cannot access ... before
       // initialization» y mata el script en línea entero. tests/pendientes-modulos.cjs lo vigila.
-      window.LRAgentesPantalla.configurar({
+      window.LRAgentesPantalla?.configurar?.({
         panelAgentes,
         AGENTES_NOMBRES,
         AGENTES_FOTOS,
@@ -25361,7 +25457,7 @@
           else if (state.active === "agenda") agendaModule();
           else if (state.active === "cobranzas") {
             shell('<div id="cobranzas-root"></div>');
-            window.LRCobranzas.mount(document.getElementById("cobranzas-root"), ensureSharedPendingClient());
+            window.LRCobranzas?.mount?.(document.getElementById("cobranzas-root"), ensureSharedPendingClient());
           }
           else if (state.active === "prospeccion") prospeccionModule();
           else if (state.active === "keywords") keywordsModule();
@@ -25427,7 +25523,7 @@
       // Aquí abajo y no arriba: bootSuite() es la última de las trece y se declara unas líneas más
       // arriba. arrancarSuite(), que es del módulo, se llama justo debajo, así que para entonces ya
       // está todo enchufado.
-      window.LRPendientesSincronizacion.configurar({
+      window.LRPendientesSincronizacion?.configurar?.({
         sincro, tablero, taskTimer, pendingSyncSourceId, alAbrirLaBaseCompartida,
         TASKS_STORAGE_KEY, COMPLETED_STORAGE_KEY, writeStoredJson,
         mergePendingTaskLists, mergeCompletedTaskHistory, rememberTaskFieldSignatures,
@@ -25441,7 +25537,7 @@
 
       // Las trece que se quedaron en el index: las echaron renderTasksIfActive, state y tasksModule,
       // que repintan la pantalla, y pendingNotificationsHtml, que además lee liveActivityMessage.
-      window.LRPendientesLista.configurar({
+      window.LRPendientesLista?.configurar?.({
         taskEditStamp,
         TASK_CATEGORY_INDEX,
         TASK_COLOR_INDEX,
@@ -25473,7 +25569,7 @@
         createPendingTask,
       });
 
-      window.LRAcceso.configurar({
+      window.LRAcceso?.configurar?.({
         freeLocalStorageSpace, agendarVolcadoDeSesion, modules, getStoredModuleOrder, saveModuleOrder,
         writeStoredJson, readStoredJson, migrateDiegoCredentialsOnce, LEGACY_AUTH_KEYS,
         motivoSinLibreria, suiteNotificationsHtml, wireSuiteNotificationControls, bootSuite,

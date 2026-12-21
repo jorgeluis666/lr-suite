@@ -15,13 +15,15 @@ const supabase = require('../src/core/supabase.js');
 const html = fs.readFileSync('index.html', 'utf8');
 
 function desestructurados(global) {
-  const fin = html.indexOf(`} = window.${global};`);
+  // Acepta la línea con red y sin ella: ver tests/arranque-sin-un-archivo.cjs.
+  const fin = html.search(new RegExp(`\\} = window\\.${global}(?: \\|\\| \\{\\})?;`));
   return html.slice(html.lastIndexOf('const {', fin) + 7, fin)
     .split(',').map((x) => x.trim()).filter(Boolean).sort();
 }
 
 function inyectados(global) {
-  const i = html.indexOf(`window.${global}.configurar({`);
+  // Acepta la llamada con red y sin ella: ver tests/arranque-sin-un-archivo.cjs.
+  const i = html.search(new RegExp(`window\\.${global}\\??\\.configurar\\??\\.?\\(\\{`));
   const fin = html.indexOf('      });', i);
   return html.slice(i, fin).split('\n').slice(1)
     .map((x) => x.replace(/\/\/[^\n]*/, '').trim()).filter(Boolean)

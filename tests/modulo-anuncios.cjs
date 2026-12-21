@@ -15,16 +15,22 @@ const fuente = fs.readFileSync('src/modules/anuncios/anuncios.js', 'utf8');
 
 // Los nombres que el index.html saca de window.LRAnuncios, leídos del propio archivo.
 function desestructurados() {
-  const i = html.indexOf('} = window.LRAnuncios;');
+  // Acepta la línea con red y sin ella: ver tests/arranque-sin-un-archivo.cjs.
+  const i = html.search(/\} = window\.LRAnuncios(?: \|\| \{\})?;/);
   const abre = html.lastIndexOf('const {', i);
   return html.slice(abre + 7, i).split(',').map((x) => x.trim()).filter(Boolean).sort();
 }
 
 // Lo que el index.html le pasa a configurar(), leído del propio archivo.
 function inyectados() {
-  const i = html.indexOf('window.LRAnuncios.configurar({');
+  // Acepta la llamada con red y sin ella: ver tests/arranque-sin-un-archivo.cjs.
+  // Se corta por el FINAL del match y no por «i + 30»: la llamada mide distinto con red («?.») que
+  // sin ella, y un desplazamiento contado a mano se lleva por delante el primer nombre.
+  const m = html.match(/window\.LRAnuncios\??\.configurar\??\.?\(\{/);
+  assert.ok(m, 'No encuentro la llamada a configurar de LRAnuncios');
+  const i = m.index + m[0].length;
   const fin = html.indexOf('});', i);
-  return html.slice(i + 30, fin).replace(/\/\/[^\n]*/g, '')
+  return html.slice(i, fin).replace(/\/\/[^\n]*/g, '')
     .split(',').map((x) => x.trim()).filter(Boolean).sort();
 }
 

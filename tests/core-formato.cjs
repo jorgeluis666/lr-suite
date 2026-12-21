@@ -9,7 +9,10 @@ test('el núcleo exporta lo que el index.html desarma, ni más ni menos', () => 
  // quita un nombre de un lado y no del otro, el tablero entero cae al cargar, porque el bloque
  // muere en su primera línea. Es el mismo trato que tests/modulo-anuncios.cjs.
  const html = require('node:fs').readFileSync('index.html', 'utf8');
- const fin = html.indexOf('} = window.LRFormato;');
+ // La red del arranque («|| {}») cambió la FORMA de esta línea sin cambiar lo que dice, así que
+// lo que se busca acepta las dos. Un patrón que solo conoce la forma de hoy convierte el próximo
+// arreglo del index en una prueba rota que no señala nada.
+const fin = html.search(/\} = window\.LRFormato(?: \|\| \{\})?;/);
  const esperados = html.slice(html.lastIndexOf('const {', fin) + 7, fin)
    .split(',').map((x) => x.trim()).filter(Boolean);
  assert.deepEqual(Object.keys(fmt).sort(), esperados.slice().sort());
