@@ -9,7 +9,10 @@ const raiz = new URL('../../', import.meta.url);
 // El panel del ACRM se fue a prospeccion/pantalla.js. Se lee también, porque lo que esta prueba
 // busca es si una función se usa en alguna parte, y «alguna parte» ya no es solo el index.
 const html = readFileSync(new URL('index.html', raiz), 'utf8')
-  + readFileSync(new URL('src/modules/prospeccion/pantalla.js', raiz), 'utf8');
+  + readFileSync(new URL('src/modules/prospeccion/pantalla.js', raiz), 'utf8')
+  // La portada y el acceso se fueron a src/modules/acceso/sesion.js en la vigesimoséptima tanda: el
+  // fondo del login que esta prueba busca se pinta desde ahí.
+  + readFileSync(new URL('src/modules/acceso/sesion.js', raiz), 'utf8');
 
 // ── El módulo de ManyChat ──────────────────────────────────────────────────
 // No lo despachaba render() ni estaba en `modules`: no había forma de abrirlo, y seguía

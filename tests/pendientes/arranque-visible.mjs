@@ -15,7 +15,12 @@ import {ponerTablero} from './tablero-de-prueba.mjs';
 
 // Se leen también las piezas de Pendientes que ya salieron a su propia carpeta, para que la
 // extracción por nombre las encuentre allí. Ver MODULARIDAD.md.
+// arrancarSuite y el resto del acceso se fueron a src/modules/acceso/sesion.js en la
+// vigesimoséptima tanda; bootSuite se queda en el index, que se lo inyecta. Se pega re-sangrado y al
+// final, para no mover las posiciones que esta prueba compara entre sí.
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+  + readFileSync(new URL('../../src/modules/acceso/sesion.js', import.meta.url), 'utf8')
+    .replace(/^ {2}/gm, ' '.repeat(6))
   + readdirSync(new URL('../../src/modules/lista-pendientes/', import.meta.url))
     .filter((f) => f.endsWith('.js'))
     .map((f) => readFileSync(new URL(`../../src/modules/lista-pendientes/${f}`, import.meta.url), 'utf8'))
@@ -117,9 +122,18 @@ assert.doesNotMatch(boot.slice(0, boot.indexOf('} catch')), /render\(\)/,
 
 // El arranque va contra DOMContentLoaded y con .catch: antes se llamaba suelto y una promesa
 // rechazada no la recogía nadie.
-const arranque = html.slice(html.indexOf('const arrancarSuite ='), html.indexOf('</script>', html.indexOf('const arrancarSuite =')));
+//
+// Las dos mitades están en archivos distintos desde la vigesimoséptima tanda: arrancarSuite() se fue
+// a src/modules/acceso/sesion.js y el disparo contra DOMContentLoaded se queda en el index, que es
+// quien sabe cuándo arrancar. Buscar las dos en el concatenado habría pasado igual sin que ninguna
+// de las dos estuviera donde toca.
+const acceso = readFileSync(new URL('../../src/modules/acceso/sesion.js', import.meta.url), 'utf8');
+const soloIndex = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const arranque = acceso.slice(acceso.indexOf('const arrancarSuite ='));
 assert.match(arranque, /bootSuite\(\)\.catch\(/);
-assert.match(arranque, /document\.readyState === "loading"/, 'y funciona aunque el DOM ya esté listo');
+const disparo = soloIndex.slice(soloIndex.indexOf('window.LR_SUITE_STARTED = true;'));
+assert.match(disparo, /document\.readyState === "loading"/, 'y funciona aunque el DOM ya esté listo');
+assert.match(disparo, /DOMContentLoaded", arrancarSuite/, 'y el index sigue siendo quien dispara');
 
 // ── 3. Un módulo roto no se lleva la suite por delante ─────────────────────
 const render = extraer('render');

@@ -16,7 +16,12 @@ const raiz = path.resolve(__dirname, '../..');
 // Ver MODULARIDAD.md.
 const html = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8')
   + fs.readdirSync(path.join(raiz, 'src/core'))
-    .map((f) => fs.readFileSync(path.join(raiz, 'src/core', f), 'utf8')).join('\n');
+    .map((f) => fs.readFileSync(path.join(raiz, 'src/core', f), 'utf8')).join('\n')
+  // Y el acceso, que salió a src/modules/acceso/sesion.js en la vigesimoséptima tanda: los roles, los
+  // permisos por módulo y el orden de la barra viven ahí. Re-sangrado de dos a seis, porque
+  // constante() y los extractores de abajo buscan la sangría del index.
+  + fs.readFileSync(path.join(raiz, 'src/modules/acceso/sesion.js'), 'utf8')
+    .replace(/^ {2}/gm, ' '.repeat(6));
 const control = fs.readFileSync(path.join(raiz, 'src/modules/lista-pendientes/control.js'), 'utf8');
 const sqlModulo = path.join(raiz, 'src/modules/usuarios-claves/BBDD/perfiles.sql');
 const sqlMigracion = path.join(raiz, 'supabase/migrations/20261210090000_perfiles_permisos.sql');

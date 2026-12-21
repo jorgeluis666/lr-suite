@@ -14,7 +14,12 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+// recoverSharedSession y registrarCierreDeSesion se quedan en el index; panelSuite, con el campo
+// cerrarSesion, se fue a src/modules/acceso/sesion.js en la vigesimoséptima tanda. La prueba mira
+// los dos: el registro solo vale si las dos mitades casan.
+const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const modulo = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules', 'acceso', 'sesion.js'), 'utf8');
+const html = indexHtml;
 
 function cuerpo(nombre) {
   const m = html.match(new RegExp(`^( *)(?:async )?function ${nombre}\\([^]*?^\\1}`, 'm'));
@@ -48,7 +53,10 @@ test('el registro se declara antes de quien se apunta', () => {
   // se iza. Si la llamada de registro queda por encima de la declaración, el index.html revienta al
   // cargar con un ReferenceError y ninguna prueba de texto lo vería. Ya pasó una vez con el registro
   // de la campana.
-  const declara = html.indexOf('const panelSuite = {');
+  // El objeto vive ahora en el módulo, que el index carga con una etiqueta <script> de la cabecera:
+  // para cuando el index se ejecuta, panelSuite ya existe. Lo que sigue importando es que el registro
+  // no corra antes de que el index recupere el nombre, porque esa const tampoco se iza.
+  const declara = html.indexOf('} = window.LRAcceso;');
   const apunta = html.indexOf('registrarCierreDeSesion(() => signOutSuite())');
   assert.ok(declara !== -1 && apunta !== -1, 'Falta la declaración o el registro');
   assert.ok(
@@ -60,7 +68,7 @@ test('el registro se declara antes de quien se apunta', () => {
 test('el registro empieza sin hacer nada', () => {
   // Hasta que la Suite se apunte, una sesión caducada no debe reventar la sincronización.
   assert.ok(
-    /^ {8}cerrarSesion: async \(\) => \{\},/m.test(html),
+    /^ {4}cerrarSesion: async \(\) => \{\},/m.test(modulo),
     'El valor inicial del registro ya no es una función vacía',
   );
 });

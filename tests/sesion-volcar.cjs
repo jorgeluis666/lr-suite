@@ -13,13 +13,20 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+// El volcado de la sesión se fue a src/modules/acceso/sesion.js en la vigesimoséptima tanda. Se pega
+// RE-SANGRADO de dos espacios a seis —los del index— porque entre() recorta por texto y el contexto
+// de abajo declara las variables con esa sangría. Al final, para que los indexOf del index no se
+// muevan.
+const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const modulo = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules', 'acceso', 'sesion.js'), 'utf8')
+  .replace(/^ {2}/gm, ' '.repeat(6));
+const html = indexHtml + modulo;
 
-function entre(desde, hasta) {
-  const a = html.indexOf(desde);
-  const b = html.indexOf(hasta, a);
+function entre(desde, hasta, texto = html) {
+  const a = texto.indexOf(desde);
+  const b = texto.indexOf(hasta, a);
   assert.ok(a !== -1 && b !== -1, `No encuentro el bloque entre «${desde}» y «${hasta}»`);
-  return html.slice(a, b);
+  return texto.slice(a, b);
 }
 
 const KEY = 'sb-proyecto-auth-token';
@@ -66,7 +73,10 @@ function entorno() {
     // estado de la sesión. Antes eran «let» sueltos y aquí se declaraban uno a uno; ahora basta con
     // el objeto, y los campos que el trozo no use sobran sin molestar.
     'const suiteAuthMemory = new Map(); const panelSuite = {authStorageError: "", authVolcadoPendiente: 0, authVolcando: false};\n' +
-    entre('const SUITE_AUTH_COOKIE_CHUNK', 'function writeStoredJson') +
+    // Las cookies y suiteAuthStorage, del módulo; el volcado y sus oyentes, del index. Antes era un
+    // solo recorte porque estaban contiguos en el mismo archivo.
+    entre('const SUITE_AUTH_COOKIE_CHUNK', 'function normalizeSuiteUser', modulo) +
+    entre('function volcarSesionGuardada', 'function writeStoredJson', indexHtml) +
     '\n;this.suiteAuthStorage = suiteAuthStorage; this.volcarSesionGuardada = volcarSesionGuardada; this.suiteAuthMemory = suiteAuthMemory;' +
     '\nthis.hasStoredSupabaseToken = function () { return /(?:^|;\\s*)lrs_sb[-_][^=]*_0=/.test(document.cookie); };';
   vm.runInContext(codigo, ctx);
