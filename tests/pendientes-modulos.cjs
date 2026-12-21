@@ -251,9 +251,28 @@ for (const tanda of TANDAS) {
     // Al sacar la agenda, agentes-pantalla seguía recibiendo agendaTexto y agendaBadgeVeredicto, que
     // acababan de mudarse al módulo nuevo, y esto no lo vio porque solo buscaba llamadas. Un módulo al
     // que le llega «undefined» no se queja al cargar: se queja el día que dibuja.
-    const llamada = (n) => new RegExp("(?<![\\w.$])" + n + "\\s*\\(").test(resto);
-    const pasadoAOtro = (n) => new RegExp("^\\s*" + n + ",\\s*$", "m").test(resto);
-    const huerfanos = exporta.filter((n) => !recupera.has(n) && (llamada(n) || pasadoAOtro(n)));
+    // Y una TERCERA forma, que es la que se coló al sacar automation: no nombrarlo con paréntesis.
+    // Un objeto, un array o un Set que el index usa por su propiedad, o se lo pasa a una función, no
+    // lleva «(» detrás, así que las dos de arriba no lo ven. automationRerun es justo eso: el index
+    // hace Object.assign(automationRerun, ...) y lee automationRerun.message. Quitarle la línea de la
+    // desestructuración pasaba la guarda sin una queja, y es un ReferenceError en cuanto se usa.
+    //
+    // Esta forma ya no es rara: clientesAbiertas (un Set), automationLoad y automationRerun viajan a
+    // su módulo y el index los recupera porque los MUTA. Son el patrón, no la excepción.
+    //
+    // Se mira sobre el texto sin comentarios, para que nombrarlo en una explicación no cuente como uso:
+    // hay un «(ver gastoPatch)» y un «en SUBTASK_GAUGE_LENGTH, en el guion» que si no, se cuelan.
+    //
+    // Y ojo con el «$»: este archivo es CRLF. «.» no cruza el «\r» y «$» no casa detrás de él, así que
+    // un /\/\/.*$/ NO quita nada. Es el mismo tropiezo que se comió dos comentarios de cola en
+    // agrupar-estado.cjs y que cortó los cuerpos por su primera línea en el comparador. Tercera vez.
+    const sinComentarios = resto.replace(/\/\*[^]*?\*\//g, '').replace(/\/\/[^\r\n]*/g, '');
+    const llamada = (n) => new RegExp("(?<![\\w.$])" + n + "\\s*\\(").test(sinComentarios);
+    const pasadoAOtro = (n) => new RegExp("^\\s*" + n + ",\\s*$", "m").test(sinComentarios);
+    const propiedad = (n) => new RegExp("(?<![\\w.$])" + n + "\\.\\w").test(sinComentarios);
+    const argumento = (n) => new RegExp("(?<![\\w.$])" + n + "\\s*[,)\\]]").test(sinComentarios);
+    const huerfanos = exporta.filter((n) => !recupera.has(n)
+      && (llamada(n) || pasadoAOtro(n) || propiedad(n) || argumento(n)));
     assert.deepStrictEqual(huerfanos, [],
       `El index.html llama a estos y no los recupera de ${tanda.global}, así que son ReferenceError en cuanto se usen: ${huerfanos.join(', ')}`);
   });
