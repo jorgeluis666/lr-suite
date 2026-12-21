@@ -11,7 +11,10 @@ const raiz = new URL('../../', import.meta.url);
 // El <video> de Anuncios ya no esta en el index.html sino en su modulo, que la pagina carga:
 // para lo que comprueba este archivo cuenta igual, asi que se lee a continuacion.
 const html = readFileSync(new URL('index.html', raiz), 'utf8')
-  + readFileSync(new URL('src/modules/anuncios/anuncios.js', raiz), 'utf8');
+  + readFileSync(new URL('src/modules/anuncios/anuncios.js', raiz), 'utf8')
+  // Los avisos push del ACRM (acrmPush*) se fueron a prospeccion/pantalla.js: sin leerlo, esta
+  // prueba creería que ya no hay service worker y daría worker-src por sobrante.
+  + readFileSync(new URL('src/modules/prospeccion/pantalla.js', raiz), 'utf8');
 
 const meta = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/);
 assert.ok(meta, 'no hay meta de CSP');

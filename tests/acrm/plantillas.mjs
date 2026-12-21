@@ -83,7 +83,10 @@ await assert.rejects(api.guardar(client, {nombre: 'Una más', mensaje: 'La que s
 assert.deepEqual(plano(await api.leer({from: () => ({select() { return this; }, eq() { return this; }, async maybeSingle() { return {error: {message: 'sin permiso'}}; }})})), []);
 
 // ── El selector en la ficha y el lead que se toma al abrir ─────────────────
-const html = readFileSync('../../index.html', 'utf8');
+// Las dos marcas que corta trozo() se fueron al módulo del ACRM. Se pega re-sangrado a los seis
+// espacios del index para que sigan donde esta prueba las busca.
+const html = readFileSync('../../index.html', 'utf8')
+  + readFileSync('../../src/modules/prospeccion/pantalla.js', 'utf8').replace(/^  /gm, '      ');
 const trozo = (desde, hasta) => html.slice(html.indexOf(desde), html.indexOf(hasta));
 let aviso = '';
 let pintadas = 0;

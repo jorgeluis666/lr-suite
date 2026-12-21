@@ -99,6 +99,16 @@ const TANDAS = [
       'AUTOMATION_CADENCE', 'AUTOMATION_FINANCIAL_TABS', 'AUTOMATION_DISCOVERY',
       'ensureAutomationLoaded'
     ]},
+  {archivo: 'pantalla.js', global: 'LRACRMPantalla', carpeta: 'prospeccion',
+    inyecta: [
+      'acrmLeadCotizacion','QUOTE_SERVICES','QUOTE_SERVICE_OTHER','quoteServiceName',
+      'quoteContactabilityCell','acrmCotNuevaGuardar','avisoCotizaciones','getSuiteAccessSession',
+      'guardarCotizacion','panelAcrm','acrmLeadsPintar','refrescarCotizaciones','quoteEstado',
+      'cargaDiferida','acrmPerdidasResumen','preguntar','quoteBreakdown','quoteHasBreakdown',
+      'quoteMargin','QUOTE_ESTADOS','quoteGastos','QUOTE_ORIGENES','quoteOrigen','quoteContactSchedule',
+      'quoteContactsDone','quoteCerrada','QUOTE_CONTACT_OFFSETS','leadsVisibles','tablero','acrmAvisosIr',
+      'funcionLlamar','acrmAgenteEnlaces'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían
@@ -126,7 +136,8 @@ for (const tanda of TANDAS) {
     // medio index.html.
     const m = html.match(new RegExp(`const \\{([^{}]*)\\} = window\\.${tanda.global};`));
     assert.ok(m, `El index.html ya no desestructura window.${tanda.global}`);
-    return m[1].split(',').map((s) => s.trim()).filter(Boolean);
+    // Sin los comentarios, por lo mismo que abajo: dentro de una desestructuración son legales.
+    return m[1].replace(/\/\/[^\r\n]*/g, '').split(',').map((x) => x.trim()).filter(Boolean);
   }
 
   test(`${tanda.archivo}: todo lo que el index.html pide, el módulo lo exporta`, () => {
@@ -241,7 +252,11 @@ for (const tanda of TANDAS) {
     const exporta = Object.keys(api).filter((n) => n !== 'configurar');
     const m = html.match(new RegExp(`const \\{([^{}]*)\\} = window\\.${tanda.global};`));
     assert.ok(m, `El index.html ya no desestructura window.${tanda.global}`);
-    const recupera = new Set(m[1].split(',').map((x) => x.trim()).filter(Boolean));
+    // Quitando los comentarios: dentro de una desestructuración son JavaScript legal, y la del
+    // ACRM lleva dos explicando por qué recupera acrmAvisosInstalar. Sin esto, cada trozo entre
+    // comas del comentario entraba como si fuera un nombre. Sin «$»: este archivo es CRLF.
+    const recupera = new Set(m[1].replace(/\/\/[^\r\n]*/g, '').split(',')
+      .map((x) => x.trim()).filter(Boolean));
     // El index sin el bloque de la desestructuración, que si no se cuenta a sí mismo.
     const resto = html.replace(m[0], '');
     // Dos formas de nombrarlo, y la segunda costó un susto de verdad. La primera es una llamada:

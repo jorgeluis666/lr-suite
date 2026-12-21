@@ -17,10 +17,17 @@ const html = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8');
 // Desde la sexta tanda, agenteResumenDiarioInstalar ya no vive en el index.html sino en
 // agente-nucleo.js. El apunte sí se queda en el index, al lado de la lista. Así que para leer un
 // cuerpo hay que mirar donde está el código, no donde estaba.
-const modulos = path.join(raiz, 'src', 'modules', 'lista-pendientes');
+// Y desde la vigesimoprimera, tampoco en lista-pendientes: acrmAvisosInstalar se fue a
+// prospeccion/pantalla.js. Se recorren TODAS las carpetas de módulos, que es lo que la frase de
+// arriba quería decir desde el principio.
+const modulos = path.join(raiz, 'src', 'modules');
 const FUENTES = [['index.html', html]];
-for (const f of fs.readdirSync(modulos).filter((x) => x.endsWith('.js'))) {
-  FUENTES.push([f, fs.readFileSync(path.join(modulos, f), 'utf8')]);
+for (const carpeta of fs.readdirSync(modulos)) {
+  const d = path.join(modulos, carpeta);
+  if (!fs.statSync(d).isDirectory()) continue;
+  for (const f of fs.readdirSync(d).filter((x) => x.endsWith('.js'))) {
+    FUENTES.push([carpeta + '/' + f, fs.readFileSync(path.join(d, f), 'utf8')]);
+  }
 }
 
 function dondeVive(nombre) {
