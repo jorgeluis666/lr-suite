@@ -1236,3 +1236,58 @@ una línea de `index.html` está mal hasta que se demuestre lo contrario.**
 `automationLoad` y `automationRerun` **ya eran objetos** antes de esta tanda: quien escribió la pantalla
 agrupó parte del estado por su cuenta. No entran en `panelAutomation` —no hay por qué mover lo que ya
 está bien— y la guarda los ata para que nadie los deshaga ni los meta dentro pensando que ordena algo.
+
+### El panel de la automatización sale: la mayor, y lo que la sangría cambia
+
+47 declaraciones y **694 líneas** a `src/modules/control-automatizacion/panel.js`. El `index.html` pasa
+de 31.750 a **31.069** líneas. Es la extracción más grande de todas.
+
+**Nada se expulsó, y es la primera vez.** El marco existe —lee `state.active` y `panelClientes.vista`,
+así que se queda en el index como todos los marcos—, pero se llama `rerenderAutomation`, **sin el
+prefijo**, así que ni entró en la semilla. Comprobado antes de sacar nada: ninguna de las 47 lo llama,
+ni toca `state` ni `panelClientes`. Que una familia salga entera es buena señal, pero conviene
+mirarlo: también podría significar que el prefijo no abarca lo que la pantalla necesita.
+
+`automationLoad` y `automationRerun` ya estaban agrupados antes, por quien escribió la pantalla. Viajan
+al módulo y el index los recupera, y eso es seguro por lo mismo que `clientesAbiertas`: el index hace
+`Object.assign(automationLoad, {...})`, los **muta**, no los reasigna. Tres `Object.assign`, cero
+reasignaciones.
+
+### El mismo tropiezo de CRLF, tres veces en una tanda
+
+La tanda anterior encontró que `$` no casa detrás de un `\r`. Aquí volvió a morder **dos veces más**:
+
+1. En **mi comparador de cuerpos**: el `|$)` del lookahead disparaba al final de la primera línea, así
+   que las comprobaciones de «cuerpos idénticos» de las tandas anteriores compararon **una línea por
+   declaración**. Rehechas todas con `(?![^])`, el verdadero fin de cadena: **184/184 cuerpos, 4.322
+   líneas**. Las afirmaciones se sostienen; la prueba detrás era más fina de lo que dije.
+2. En **el arreglo que escribí para la guarda**, veinte minutos después de documentar el primero: un
+   `/\/\/.*$/` que no quitaba ningún comentario, y dejó colarse un «(ver gastoPatch)» como si fuera un
+   uso real.
+
+La regla queda: **en este repositorio, toda regex con `$` sobre una línea de `index.html` está mal
+hasta que se demuestre lo contrario.**
+
+### Lo que la re-sangría cambia, y hasta dónde
+
+`automationSectionHtml` componía **17.008** caracteres antes de salir y **15.792** después. Con el
+mismo estado, el mismo origen y la misma sesión. Perseguirlo costó cinco sondas, tres de ellas mal
+escritas por mí.
+
+No era lógica: `sacar-modulo.cjs` re-sangra los cuerpos **cuatro columnas a la izquierda**, y dentro de
+una plantilla eso sale en el HTML. Comprobado carácter a carácter:
+
+```
+diferencia total:    1.216
+diferencia de espacios: 1.216      <- toda, sin excepción
+mismo DOM: 207 elementos vs 207 | mismas clases | mismo texto
+```
+
+**Pasa en todas las extracciones desde la primera**, y no se había visto porque el comparador de
+cuerpos recorta cada línea antes de comparar: justo lo que lo esconde.
+
+Es inocuo mientras nadie pinte donde el espacio se ve. Hoy hay más de treinta `<textarea>` repartidos
+por los módulos y **ninguno sufre**, porque todos llevan su contenido en la misma línea que las
+etiquetas. Abrir la etiqueta y poner el contenido en la línea siguiente metería la sangría dentro del
+valor, y el usuario vería —y guardaría— espacios de más. Hay una guarda que lo ata, y solo salta en ese
+caso: tenerlo no basta para ser culpable.
