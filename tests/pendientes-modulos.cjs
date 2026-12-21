@@ -90,6 +90,15 @@ const TANDAS = [
       'readStoredJson', 'CLIENTES_ABIERTAS_KEY', 'CLIENTES_MAP_STALE_HOURS',
       'ensureGastoCargado', 'panelGasto'
     ]},
+  {archivo: 'panel.js', global: 'LRAutomation', carpeta: 'control-automatizacion',
+    inyecta: [
+      'panelAutomation', 'suiteUserForEmail', 'AUTOMATION_DEFAULT_COMPONENTS',
+      'AUTOMATION_HEALTH', 'AUTOMATION_MESSAGE_MS', 'AUTOMATION_THRESHOLDS',
+      'AUTOMATION_STAGES', 'modules', 'metric',
+      'AUTOMATION_SOURCES', 'AUTOMATION_RUN_STATUS', 'AUTOMATION_HISTORY',
+      'AUTOMATION_CADENCE', 'AUTOMATION_FINANCIAL_TABS', 'AUTOMATION_DISCOVERY',
+      'ensureAutomationLoaded'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían
@@ -242,10 +251,62 @@ for (const tanda of TANDAS) {
     // Al sacar la agenda, agentes-pantalla seguía recibiendo agendaTexto y agendaBadgeVeredicto, que
     // acababan de mudarse al módulo nuevo, y esto no lo vio porque solo buscaba llamadas. Un módulo al
     // que le llega «undefined» no se queja al cargar: se queja el día que dibuja.
-    const llamada = (n) => new RegExp("(?<![\\w.$])" + n + "\\s*\\(").test(resto);
-    const pasadoAOtro = (n) => new RegExp("^\\s*" + n + ",\\s*$", "m").test(resto);
-    const huerfanos = exporta.filter((n) => !recupera.has(n) && (llamada(n) || pasadoAOtro(n)));
+    // Y una TERCERA forma, que es la que se coló al sacar automation: no nombrarlo con paréntesis.
+    // Un objeto, un array o un Set que el index usa por su propiedad, o se lo pasa a una función, no
+    // lleva «(» detrás, así que las dos de arriba no lo ven. automationRerun es justo eso: el index
+    // hace Object.assign(automationRerun, ...) y lee automationRerun.message. Quitarle la línea de la
+    // desestructuración pasaba la guarda sin una queja, y es un ReferenceError en cuanto se usa.
+    //
+    // Esta forma ya no es rara: clientesAbiertas (un Set), automationLoad y automationRerun viajan a
+    // su módulo y el index los recupera porque los MUTA. Son el patrón, no la excepción.
+    //
+    // Se mira sobre el texto sin comentarios, para que nombrarlo en una explicación no cuente como uso:
+    // hay un «(ver gastoPatch)» y un «en SUBTASK_GAUGE_LENGTH, en el guion» que si no, se cuelan.
+    //
+    // Y ojo con el «$»: este archivo es CRLF. «.» no cruza el «\r» y «$» no casa detrás de él, así que
+    // un /\/\/.*$/ NO quita nada. Es el mismo tropiezo que se comió dos comentarios de cola en
+    // agrupar-estado.cjs y que cortó los cuerpos por su primera línea en el comparador. Tercera vez.
+    const sinComentarios = resto.replace(/\/\*[^]*?\*\//g, '').replace(/\/\/[^\r\n]*/g, '');
+    const llamada = (n) => new RegExp("(?<![\\w.$])" + n + "\\s*\\(").test(sinComentarios);
+    const pasadoAOtro = (n) => new RegExp("^\\s*" + n + ",\\s*$", "m").test(sinComentarios);
+    const propiedad = (n) => new RegExp("(?<![\\w.$])" + n + "\\.\\w").test(sinComentarios);
+    const argumento = (n) => new RegExp("(?<![\\w.$])" + n + "\\s*[,)\\]]").test(sinComentarios);
+    const huerfanos = exporta.filter((n) => !recupera.has(n)
+      && (llamada(n) || pasadoAOtro(n) || propiedad(n) || argumento(n)));
     assert.deepStrictEqual(huerfanos, [],
       `El index.html llama a estos y no los recupera de ${tanda.global}, así que son ReferenceError en cuanto se usen: ${huerfanos.join(', ')}`);
   });
 }
+
+test('ningún módulo extraído pinta donde el espacio en blanco se ve', () => {
+  // sacar-modulo.cjs re-sangra los cuerpos cuatro columnas a la izquierda, y dentro de una plantilla
+  // eso cambia el HTML que sale: al sacar automation, automationSectionHtml pasó de 17.008 a 15.792
+  // caracteres. Comprobado carácter a carácter: los 1.216 de diferencia son 1.216 espacios y nada más.
+  // Mismo DOM —207 elementos—, mismas clases, mismo texto. El navegador colapsa ese espacio.
+  //
+  // Pasa en TODAS las extracciones desde la primera, no solo en esta, y no se había visto porque el
+  // comparador de cuerpos recorta cada línea antes de comparar, que es justo lo que lo esconde.
+  //
+  // Es inocuo mientras nadie pinte dentro de algo donde el espacio SÍ se ve. Ahí dejaría de serlo, y
+  // en silencio: el texto saldría con sangría de más o de menos. Esto lo ata.
+  const culpables = [];
+  for (const tanda of TANDAS) {
+    const ruta = path.join(__dirname, '..', 'src', 'modules', tanda.carpeta || 'lista-pendientes',
+      tanda.archivo);
+    if (!fs.existsSync(ruta)) continue;
+    const texto = fs.readFileSync(ruta, 'utf8');
+    // No basta con que haya un <textarea> o un <pre>: hoy hay treinta y pico y ninguno sufre, porque
+    // TODOS llevan su contenido en la MISMA línea que las etiquetas —«<textarea ...>${escapeHtml(x)}«/
+    // textarea>»— y la re-sangría solo mueve el espacio que hay al principio de una línea.
+    //
+    // Lo que haría daño es abrir la etiqueta y poner el contenido en la línea siguiente: ahí la sangría
+    // entra dentro del valor, y un textarea sale con espacios de más que el usuario ve y guarda.
+    for (const etiqueta of [/<pre[^>]*>[^\S\r\n]*\r?\n/, /<textarea[^>]*>[^\S\r\n]*\r?\n/]) {
+      if (etiqueta.test(texto)) culpables.push(`${tanda.archivo} (${etiqueta})`);
+    }
+  }
+  assert.deepStrictEqual(culpables, [],
+    'Un módulo extraído pinta dentro de algo donde el espacio en blanco se ve, y la re-sangría de '
+    + 'sacar-modulo.cjs se lo mete dentro del valor. Pon el contenido en la misma línea que las '
+    + 'etiquetas, como los otros treinta: ' + culpables.join(', '));
+});
