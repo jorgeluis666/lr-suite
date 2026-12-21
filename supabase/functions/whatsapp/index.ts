@@ -47,7 +47,7 @@ import {
   leerEstandares,
   marcarConversacion,
 } from "../_shared/datos.ts";
-import { responder, type Contexto } from "../_shared/asistente.ts";
+import { hiloDelDemo, responder, type Contexto } from "../_shared/asistente.ts";
 import { agenteApagado } from "../_shared/uso.ts";
 
 // Lo que se responde a lo que no se puede leer. Dice qué llegó, para que no parezca que el
@@ -224,7 +224,8 @@ async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
   // por arriba —sigue por encima del tope—, que es el lado seguro.
   ctx.respuestasDadas = previos.filter((m) => m.rol === "asistente").length;
 
-  const resultado = await responder(ctx, previos);
+  const { origen, plantillaEnHistorial, hilo } = hiloDelDemo(lead, origenes, previos);
+  const resultado = await responder(ctx, hilo);
 
   const waMessageId = await enviarTexto(cliente, entrante.waId, resultado.texto);
   await guardarMensajePropio(cliente, entrante.waId, resultado.texto, "asistente", waMessageId);
@@ -260,6 +261,9 @@ async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
   await anotar("info", "webhook", "respondido", {
     veredicto: resultado.veredicto,
     intentos: resultado.intentos,
+    // Qué origen reconoció y si el primer contacto entró al hilo: sin esto, una respuesta genérica no dice por qué.
+    origen,
+    plantilla_en_historial: plantillaEnHistorial,
     cita: resultado.citaCreada?.etiqueta ?? null,
     ...(observaciones.length ? { observaciones } : {}),
     // Salió con el revisor todavía objetando: la conversación ya quedó marcada para que alguien

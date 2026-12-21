@@ -252,3 +252,22 @@ console.log('PASS el bot por módulos: con los cuatro el prompt sigue entero, ap
   assert.ok(prompt(lead('x', {primerContacto: 'Hola Max'}), []).includes('qué le pareció el demo'), 'respaldo del demo sin tabla');
   assert.ok(!prompt(lead('x [gads]'), []).includes('# Origen de esta conversación'), 'sin tabla, Google Ads es como directo');
 }
+
+// ── El hilo del demo: la plantilla entra como primer mensaje del asistente ──
+{
+  const plantilla = 'Hola Max, te escribe el asistente de Agencia Lima Retail.';
+  const lead = (extra = {}) => ({anuncio: null, consulta: 'demo', etapa: 'contactado', primerContacto: plantilla, ...extra});
+  const previos = [{rol: 'cliente', texto: 'Hola'}];
+  const r = A.hiloDelDemo(lead(), [], previos);
+  assert.equal(r.origen, 'demo_powerkpi');
+  assert.equal(r.plantillaEnHistorial, true);
+  assert.deepEqual(r.hilo[0], {rol: 'asistente', texto: plantilla}, 'la plantilla va primera, como mensaje del asistente');
+  assert.equal(r.hilo.length, 2, 'lo demás queda igual');
+  assert.equal(previos.length, 1, 'no se toca la lista original: las respuestas dadas se cuentan sobre ella');
+  assert.equal(A.hiloDelDemo(lead(), [], [{rol: 'asistente', texto: plantilla}, ...previos]).plantillaEnHistorial, false, 'no se repite');
+  assert.equal(A.hiloDelDemo(lead(), [], Array.from({length: 20}, () => ({rol: 'cliente', texto: 'x'}))).plantillaEnHistorial, false,
+    'con el historial lleno no entra');
+  assert.equal(A.hiloDelDemo(lead({primerContacto: null}), [], previos).plantillaEnHistorial, false, 'sin plantilla no hay nada que poner');
+  assert.equal(A.hiloDelDemo(lead({anuncio: 'A1'}), [], previos).plantillaEnHistorial, false, 'un lead de anuncio no es del demo');
+  assert.equal(A.hiloDelDemo(null, [], previos).hilo, previos, 'sin lead, el hilo es el de siempre');
+}
