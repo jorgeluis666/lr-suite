@@ -89,7 +89,15 @@ for (const st of sf.statements) {
     }
     const linea = src.slice(0, st.getStart(sf)).split('\n').length;
     const texto = src.split('\n')[linea - 1];
-    const comentario = (texto.match(/\s+(\/\/.*)$/) || [])[1] || '';
+    // El comentario que la declaración lleve en SU MISMA LÍNEA. Hay que quitarle el «\r» antes de
+    // mirar: index.html es CRLF, src.split('\n') deja el retorno de carro al final de cada línea, y en
+    // una expresión regular «\r» es un fin de línea —así que «.» no lo cruza y «$» no casa detrás de
+    // él—. Sin esto el comentario no se encuentra y se pierde sin que nadie se entere: la declaración
+    // desaparece con su línea y el campo nuevo nace pelado.
+    //
+    // Estuvo callado ocho agrupaciones, porque hasta automation ninguna de las variables agrupadas
+    // llevaba comentario de cola. La de encima nunca tuvo el problema: usa trim().
+    const comentario = (texto.replace(/\r$/, '').match(/\s+(\/\/.*)$/) || [])[1] || '';
     // Y el comentario que lleve ENCIMA, que también es suyo. Si se queda atrás, apunta a una
     // variable que ya no está ahí: cuatro líneas sueltas explicando algo que se fue. Se las lleva.
     // Ojo con los rótulos de sección —«// ── Pacing de gasto por canal ──»—: esos describen el
