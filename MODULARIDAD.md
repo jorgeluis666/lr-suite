@@ -1041,6 +1041,8 @@ La hizo posible agrupar `panelGasto` en su día: doce variables que abrieron mil
   Saliendo con el módulo, la copia se congelaría y el panel creería que no hay ninguna marca
   archivada. No fallaría nada: **enseñaría datos viejos**. Se queda fuera y se le pasa por
   `configurar()`, para que cada llamada lea el valor de verdad.
+  *(Esto fue verdad hasta la cuadragésima tanda, donde `clientesArchivadas` ya no existía y la
+  función pudo salir. Se deja escrito como estaba porque explica por qué entonces no salió.)*
 - **`gastoModule`** es el marco; llama a render.
 
 **La guarda cerró otro hueco, y esta vez lo buscó una mordida.** La comprobación de orden miraba la
@@ -2951,3 +2953,71 @@ defendía. Prueba nueva: sin la lista, la identidad contesta vacío y no tira. S
 `PERDONADOS`, la lista de excepciones de la guarda de accesores, **se queda vacía**: cero accesores
 que sobran en todo el índice. La propia guarda obligó a borrar la entrada en cuanto se arregló, que
 es para lo que se escribió así.
+
+## Tanda 40: el segundo corte caducó sin que nadie lo mirara
+
+`gastoMarcaArchivada` llevaba desde la extracción del gasto siendo el ejemplo de manual del segundo
+corte: una función que no podía salir con su módulo porque leía `clientesArchivadas`, un `let` suelto
+que el índice reasignaba. Una copia de un `let` reasignado se congela, y el panel habría creído que
+no hay ninguna marca archivada: **no habría fallado nada, habría enseñado datos viejos.**
+
+Era cierto cuando se escribió. Al ir a moverla, el cuerpo decía otra cosa:
+
+```js
+function gastoMarcaArchivada(cuenta) {
+  const marca = gastoMarcaDe(cuenta);
+  return !!marca && panelClientes.archivadas.includes(marca);   // no clientesArchivadas
+}
+```
+
+**`clientesArchivadas` ya no existe en el proyecto.** Lo único que quedaba de ella eran los dos
+comentarios que la nombraban: el del índice y el de la cabecera del módulo. Hoy la lista es
+`panelClientes.archivadas`, un campo de un objeto que el índice declara con `const` y no reasigna
+nadie, así que basta pasar el objeto y la función puede vivir donde se usa.
+
+Los tres sitios que el comentario contaba siguen siendo tres. Lo que cambió es qué son:
+
+```js
+panelClientes.archivadas = Array.isArray(archivadas) ? archivadas.map(String) : [];
+panelClientes.archivadas = siguiente;
+panelClientes.archivadas = anterior;
+```
+
+Escriben el **campo**, no el objeto. **El recuento era exacto; lo que contaba, no.** Es el tercer
+comentario de esta tanda larga que envejece así, después de los dos de `supabase.js`, y los tres
+fallan igual: describían bien un código que después se movió debajo de ellos.
+
+### Dónde vive ahora, y qué se lleva
+
+La función se fue junto a `gastoMarcaDe`, que es lo único que usa aparte de la lista, **sin tocar una
+línea de su cuerpo**. El índice pierde cuatro líneas y pasa a inyectar `panelClientes` en vez de la
+función entera. Una inyección sigue siendo una inyección, pero ahora es de datos y no de
+comportamiento: el módulo tiene la lógica y la aplicación tiene el estado, que es el reparto que
+persigue todo este documento.
+
+### La prueba, sobre el comportamiento y no sobre la implementación
+
+`tests/gasto-archivadas.cjs` no mira el código: llama a `gastoAusentes()`, que es lo que de verdad
+usa la función, y comprueba cuatro cosas.
+
+1. Una marca archivada no pide presupuesto; sin archivar, sí.
+2. **Archivar y desarchivar se nota sin volver a configurar.** Esta es la que prueba la referencia: se
+   cambia el campo del objeto que ya se le pasó, igual que hacen los tres sitios del índice, y el
+   módulo lo ve en la siguiente llamada.
+3. Sin la lista no se cae: es como no tener ninguna archivada.
+4. La comparación sigue siendo exacta, para que archivar una marca no se lleve por delante a otra
+   cuyo nombre la contenga.
+
+La tercera existe por la tanda anterior, donde una mordida igual **se escapó**: nadie vigilaba el
+`|| []` del adaptador de `identidad.js`, y no se supo hasta morder. Escrita de antemano esta vez, las
+seis mordidas se cazaron a la primera, las dos que se habrían escapado incluidas.
+
+### Lo que queda del segundo corte
+
+De los dos que se quedaron en aquella extracción, ahora queda uno: `gastoModule`, que es el marco de
+la pantalla y llama a render. Ese no es un corte de estado, es el borde de la pantalla.
+
+Y conviene no sacar la lección equivocada. **El segundo corte sigue siendo correcto**: una variable
+suelta que alguien reasigna no se puede compartir, y `getSuiteAccessSession` sigue inyectado por eso
+mismo. Lo que caducó no fue la regla, fue el caso. La forma de saberlo es volver a mirar el código,
+no releer el comentario.

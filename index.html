@@ -20422,11 +20422,6 @@
       // Una cuenta cuenta como archivada si la marca que tiene puesta (o la que se le deduce del
       // nombre) está en la lista de Clientes. Sin marca no hay forma de saberlo, y entonces no lo es:
       // más vale pedir un presupuesto de sobra que esconder una cuenta viva.
-      function gastoMarcaArchivada(cuenta) {
-        const marca = gastoMarcaDe(cuenta);
-        return !!marca && panelClientes.archivadas.includes(marca);
-      }
-
       // De peor a mejor, para que la marca que necesita una decisión hoy quede arriba.
       const GASTO_ORDEN_ESTADO = ["sobregirado", "se-pasa", "al-limite", "sin-gasto", "corto", "en-ritmo", "sin-presupuesto"];
 
@@ -22645,15 +22640,16 @@
       // del index. Va AQUÍ, y no más arriba, porque GASTO_AGENTE_MAX_CUENTAS es el último «const» de
       // los 21: un «const» no se iza, así que leerlo antes de su línea lanza «before initialization».
       //
-      // gastoMarcaArchivada se queda en el index a propósito: lee clientesArchivadas, que es un «let»
-      // que el index reasigna tres veces. Si saliera con el módulo, la copia se congelaría y el panel
-      // creería que no hay ninguna marca archivada. Es el segundo corte de MODULARIDAD.md.
+      // gastoMarcaArchivada se fue con el módulo en la cuadragésima tanda: leía clientesArchivadas,
+      // un «let» reasignado, y por eso no podía salir; hoy esa variable es panelClientes.archivadas,
+      // un campo de un objeto «const» que nadie reasigna, así que basta pasar el objeto. Era el
+      // segundo corte de MODULARIDAD.md, y ya no lo es.
       window.LRGasto?.configurar?.({
         panelGasto, GASTO_NOTIF_SALTO, GASTO_NOTIF_SALTO_MINIMO,
         GASTO_NOTIF_SALTO_ALTO, GASTO_DIARIO_TECHO, currentSuiteUserCanAccessModule,
         GASTO_NOTIF_ORDEN, rerenderGasto, getSuiteAccessSession,
         GASTO_INFORME_HORAS, clientesProyectos, GASTO_TOLERANCIA,
-        GASTO_SUBUSO, GASTO_PLATAFORMAS, gastoMarcaArchivada,
+        GASTO_SUBUSO, GASTO_PLATAFORMAS, panelClientes,
         GASTO_ORDEN_ESTADO, ensureGastoCargado, GASTO_MARCA_NUEVA,
         GASTO_AGENTE_MAX_CUENTAS, focusGastoMarca, createPendingTask,
       });

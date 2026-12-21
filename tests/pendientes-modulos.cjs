@@ -75,7 +75,9 @@ const TANDAS = [
       'GASTO_NOTIF_SALTO_ALTO', 'GASTO_DIARIO_TECHO', 'currentSuiteUserCanAccessModule',
       'GASTO_NOTIF_ORDEN', 'rerenderGasto', 'getSuiteAccessSession',
       'GASTO_INFORME_HORAS', 'clientesProyectos', 'GASTO_TOLERANCIA',
-      'GASTO_SUBUSO', 'GASTO_PLATAFORMAS', 'gastoMarcaArchivada',
+      // panelClientes entró en la cuadragésima tanda, cuando gastoMarcaArchivada se fue al módulo:
+      // ya no hace falta inyectar la función, basta el objeto del que lee la lista.
+      'GASTO_SUBUSO', 'GASTO_PLATAFORMAS', 'panelClientes',
       'GASTO_ORDEN_ESTADO', 'ensureGastoCargado', 'GASTO_MARCA_NUEVA',
       'GASTO_AGENTE_MAX_CUENTAS', 'focusGastoMarca', 'createPendingTask'
     ]},
