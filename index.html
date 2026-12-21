@@ -11356,19 +11356,21 @@
         return suiteMonthLabels(extras.filter(Boolean), 6);
       }
 
-      let financialPayload = null;
-      let financialNexus = null;
-      let financialNexusStatus = null;
-      let financialSources = null;
-      let financialLoaded = false;
-      let financialSyncing = false;
-      let financialError = "";
-      let financialModelCache = null;
+      const panelFinancial = {
+        payload: null,
+        nexus: null,
+        nexusStatus: null,
+        sources: null,
+        loaded: false,
+        syncing: false,
+        error: "",
+        modelCache: null,
+        notice: "",
+      };
       // Inversión mensual de Meta Ads (API de Meta, clave "meta-ads") y plantilla de leads y
       // cotizaciones (clave "commercial-indicators"). Se leen junto con la fila "financial".
       let metaAdsPayload = null;
       let commercialData = null;
-      let financialNotice = "";
 
       function parseSheetCsv(text) {
         const rows = [];
@@ -11593,7 +11595,7 @@
           );
         }
 
-        LRFinancialSources.overlay(platforms, year, financialNexus, financialSources, financialNexusStatus);
+        LRFinancialSources.overlay(platforms, year, panelFinancial.nexus, panelFinancial.sources, panelFinancial.nexusStatus);
         const googleConversions = LRFinancialSources.conversions(adsMonths, year);
         // Solo Fecha y Mes: Google exporta estas columnas sin contactos ni teléfonos.
         let quoteRecords = null;
@@ -11681,36 +11683,36 @@
       // porque usa este mismo modelo para la venta del mes. Además el fallo se repetía en cada
       // pintado, porque solo se guardaba en caché el resultado bueno.
       function financialModel() {
-        if (!financialPayload) return null;
+        if (!panelFinancial.payload) return null;
         if (
-          financialModelCache?.payload !== financialPayload ||
-          financialModelCache.ads !== keywordsModel ||
-          financialModelCache.meta !== metaAdsPayload ||
-          financialModelCache.nexus !== financialNexus ||
-          financialModelCache.sources !== financialSources ||
-          financialModelCache.status !== financialNexusStatus
+          panelFinancial.modelCache?.payload !== panelFinancial.payload ||
+          panelFinancial.modelCache.ads !== keywordsModel ||
+          panelFinancial.modelCache.meta !== metaAdsPayload ||
+          panelFinancial.modelCache.nexus !== panelFinancial.nexus ||
+          panelFinancial.modelCache.sources !== panelFinancial.sources ||
+          panelFinancial.modelCache.status !== panelFinancial.nexusStatus
         ) {
           let model = null;
           let error = "";
           try {
-            model = buildFinancialModel(financialPayload, keywordsModel?.months || [], metaAdsPayload);
+            model = buildFinancialModel(panelFinancial.payload, keywordsModel?.months || [], metaAdsPayload);
           } catch (fallo) {
             console.error("No se pudo leer la hoja de Pérdidas y Ganancias:", fallo);
             error = "La hoja tiene un dato que no se pudo leer; revisa la pestaña Ventas. (" + (fallo?.message || fallo) + ")";
           }
-          financialModelCache = {
-            payload: financialPayload,
+          panelFinancial.modelCache = {
+            payload: panelFinancial.payload,
             ads: keywordsModel,
             meta: metaAdsPayload,
-            nexus: financialNexus,
-            sources: financialSources,
-            status: financialNexusStatus,
+            nexus: panelFinancial.nexus,
+            sources: panelFinancial.sources,
+            status: panelFinancial.nexusStatus,
             model,
             error
           };
-          if (error) financialError = error;
+          if (error) panelFinancial.error = error;
         }
-        return financialModelCache.model;
+        return panelFinancial.modelCache.model;
       }
 
       function groupSalesByService(sales) {
@@ -12543,9 +12545,9 @@
               ${origin ? `<p class="small">${escapeHtml(origin)}</p>` : ""}
               ${adsSource ? `<p class="small">${escapeHtml(adsSource)}</p>` : ""}
             </div>
-            <button class="btn primary" type="button" data-financial-sync ${financialSyncing ? "disabled" : ""}>
-              <span class="financial-sync-icon ${financialSyncing ? "spinning" : ""}">${icons.refresh}</span>
-              ${financialSyncing ? "Actualizando…" : "Actualizar"}
+            <button class="btn primary" type="button" data-financial-sync ${panelFinancial.syncing ? "disabled" : ""}>
+              <span class="financial-sync-icon ${panelFinancial.syncing ? "spinning" : ""}">${icons.refresh}</span>
+              ${panelFinancial.syncing ? "Actualizando…" : "Actualizar"}
             </button>
           </div>
         `;
@@ -12553,8 +12555,8 @@
 
       function financialNotices(model) {
         const notices = [];
-        if (financialError) {
-          notices.push(`<div class="financial-notice error" role="alert">${escapeHtml(financialError)}</div>`);
+        if (panelFinancial.error) {
+          notices.push(`<div class="financial-notice error" role="alert">${escapeHtml(panelFinancial.error)}</div>`);
         }
         const syncedAt = model?.syncedAt ? new Date(model.syncedAt).getTime() : 0;
         if (syncedAt && Date.now() - syncedAt > FINANCIAL_STALE_HOURS * 3600000) {
@@ -12956,7 +12958,7 @@
             <button class="btn" type="button" data-meta-upload>${icons.upload} Gasto Meta Ads</button>
             <input type="file" accept=".xls,.xlsx,.csv,.tsv,.html" data-meta-file hidden />
           </div></details>
-        </div>${financialNotice ? `<p class="prospect-aviso" role="status">${escapeHtml(financialNotice)}</p>` : ""}`;
+        </div>${panelFinancial.notice ? `<p class="prospect-aviso" role="status">${escapeHtml(panelFinancial.notice)}</p>` : ""}`;
       }
 
       // Un único indicador por eje: no se mezclan soles y cantidades en la misma escala.
@@ -13052,7 +13054,7 @@
           const amount = period.isTotal ? period.investmentLines.find(line => line.key === normalizeText(platform.name))?.amount : entry?.amount;
           return `<span><strong>${escapeHtml(platform.name)}</strong>: ${amount == null ? (period.isTotal ? "sin importe consolidado" : "sin informe del mes") : fmtMoneyCents(amount)}${entry?.through ? ` · al ${escapeHtml(entry.through)}` : ""}</span>`;
         });
-        return `<section class="panel financial-source-status" aria-label="Fuentes de datos"><div class="financial-month-heading"><div><strong>Tabla madre + Nexus</strong><p class="small">Ventas y cotizaciones: tabla madre · sincronizada ${escapeHtml(String(model.syncedAt || "").slice(0,10))}</p><p class="small">${sources.join(" · ") || "Nexus: pendiente de configurar cuentas"}</p>${period.investmentMissing.length || period.investmentPartial.length ? '<p class="small">Inversión parcial: faltan informes de algunas plataformas o meses.</p>' : ""}</div><button class="btn" type="button" data-financial-sync ${financialSyncing ? "disabled" : ""}>${financialSyncing ? "Actualizando…" : "Actualizar datos"}</button></div></section>`;
+        return `<section class="panel financial-source-status" aria-label="Fuentes de datos"><div class="financial-month-heading"><div><strong>Tabla madre + Nexus</strong><p class="small">Ventas y cotizaciones: tabla madre · sincronizada ${escapeHtml(String(model.syncedAt || "").slice(0,10))}</p><p class="small">${sources.join(" · ") || "Nexus: pendiente de configurar cuentas"}</p>${period.investmentMissing.length || period.investmentPartial.length ? '<p class="small">Inversión parcial: faltan informes de algunas plataformas o meses.</p>' : ""}</div><button class="btn" type="button" data-financial-sync ${panelFinancial.syncing ? "disabled" : ""}>${panelFinancial.syncing ? "Actualizando…" : "Actualizar datos"}</button></div></section>`;
       }
 
       function financialModule() {
@@ -13060,7 +13062,7 @@
         ensureKeywordsLoaded(); // informes de Google Ads: inversión mensual
         const model = financialModel();
         if (!model || (!model.months.length && !model.platforms.length)) {
-          const message = !financialLoaded
+          const message = !panelFinancial.loaded
             ? "Cargando los datos de la hoja de Google…"
             : model
               ? "La hoja se sincronizó, pero no se encontraron las tablas de Ventas, Inversion ni Venta vs Resultados. Revisa que sus encabezados no hayan cambiado."
@@ -13339,7 +13341,7 @@
       }
 
       async function uploadMetaSpend(file) {
-        financialNotice = "";
+        panelFinancial.notice = "";
         try {
           const [headers, ...body] = await spreadsheetRowsFromFile(file);
           const normalized = (headers || []).map(normalizeXlsHeader);
@@ -13386,15 +13388,15 @@
             .upsert({ key: "meta-ads", payload: next, updated_at: next.syncedAt }, { onConflict: "key" });
           if (error) throw new Error(`No se pudo guardar en Supabase: ${error.message}`);
           metaAdsPayload = next;
-          financialNotice = `Gasto de Meta Ads cargado: ${totals.size} ${totals.size === 1 ? "mes" : "meses"} (${currency}).`;
+          panelFinancial.notice = `Gasto de Meta Ads cargado: ${totals.size} ${totals.size === 1 ? "mes" : "meses"} (${currency}).`;
         } catch (error) {
-          financialNotice = error?.message || "No se pudo leer el archivo de Meta Ads.";
+          panelFinancial.notice = error?.message || "No se pudo leer el archivo de Meta Ads.";
         }
         if (state.active === "financial") financialModule();
       }
 
       async function uploadCommercialTemplate(file) {
-        financialNotice = "";
+        panelFinancial.notice = "";
         try {
           const [headers, ...body] = await spreadsheetRowsFromFile(file);
           const normalized = (headers || []).map(normalizeXlsHeader);
@@ -13425,9 +13427,9 @@
             .upsert({ key: "commercial-indicators", payload: next, updated_at: next.updatedAt }, { onConflict: "key" });
           if (error) throw new Error(`No se pudo guardar en Supabase: ${error.message}`);
           commercialData = next;
-          financialNotice = `Plantilla cargada: ${imported.length} ${imported.length === 1 ? "semana" : "semanas"} con datos.`;
+          panelFinancial.notice = `Plantilla cargada: ${imported.length} ${imported.length === 1 ? "semana" : "semanas"} con datos.`;
         } catch (error) {
-          financialNotice = error?.message || "No se pudo leer la plantilla.";
+          panelFinancial.notice = error?.message || "No se pudo leer la plantilla.";
         }
         if (state.active === "financial") financialModule();
       }
@@ -13657,7 +13659,7 @@
                 </div>
               </div>
             </div>
-            ${financialNotice ? `<p class="prospect-aviso">${escapeHtml(financialNotice)}</p>` : ""}
+            ${panelFinancial.notice ? `<p class="prospect-aviso">${escapeHtml(panelFinancial.notice)}</p>` : ""}
             <div class="indicator-charts">${rows.filter((row) => row.chart).map((row) => financialLineChart(row, buckets)).join("")}</div>
             <div class="table-wrap">
               <table class="indicator-table">
@@ -17300,17 +17302,17 @@
           .from(PRIVATE_DATA_TABLE)
           .select("key, payload")
           .in("key", ["financial", "meta-ads", "commercial-indicators", "gasto-alertas", "gasto-status", "financial-sources"]);
-        financialLoaded = true;
+        panelFinancial.loaded = true;
         if (error) {
           console.warn("No se pudo cargar Pérdidas y Ganancias:", error.message);
-          financialError = "No se pudieron leer los datos de Pérdidas y Ganancias desde Supabase. Recarga la página o pulsa «Actualizar».";
+          panelFinancial.error = "No se pudieron leer los datos de Pérdidas y Ganancias desde Supabase. Recarga la página o pulsa «Actualizar».";
         } else {
           const byKey = new Map((data || []).map((row) => [row.key, row.payload]));
-          financialPayload = byKey.get("financial") || null;
+          panelFinancial.payload = byKey.get("financial") || null;
           metaAdsPayload = byKey.get("meta-ads") || null;
-          financialNexus = byKey.get("gasto-alertas") || null;
-          financialNexusStatus = byKey.get("gasto-status") || null;
-          financialSources = byKey.get("financial-sources") || null;
+          panelFinancial.nexus = byKey.get("gasto-alertas") || null;
+          panelFinancial.nexusStatus = byKey.get("gasto-status") || null;
+          panelFinancial.sources = byKey.get("financial-sources") || null;
           commercialData = byKey.get("commercial-indicators") || null;
         }
         if (state.active === "financial") render();
@@ -17330,31 +17332,31 @@
       // Supabase descarga la hoja (RPC sync_lr_suite_financial) y devuelve la fila guardada. A la vez se
       // releen de Drive los informes de Google Ads, de donde sale la inversión mensual en esa plataforma.
       async function syncFinancialFromSheet() {
-        if (financialSyncing) return;
+        if (panelFinancial.syncing) return;
         const client = ensureSharedPendingClient();
         if (!client || !getSuiteAccessSession()) {
-          financialError = "Inicia sesión para actualizar los datos.";
+          panelFinancial.error = "Inicia sesión para actualizar los datos.";
           if (state.active === "financial") render();
           return;
         }
-        financialSyncing = true;
-        financialError = "";
+        panelFinancial.syncing = true;
+        panelFinancial.error = "";
         if (state.active === "financial") render();
         refreshKeywordsFromDrive(KEYWORDS_AGENCY_ID);
 
         try {
           const { data, error } = await client.rpc("sync_lr_suite_financial");
           if (error) {
-            financialError = financialSyncErrorMessage(error);
+            panelFinancial.error = financialSyncErrorMessage(error);
           } else if (data) {
-            financialPayload = data;
-            financialLoaded = true;
+            panelFinancial.payload = data;
+            panelFinancial.loaded = true;
             await loadPrivateFinancial();
           }
         } catch (error) {
-          financialError = financialSyncErrorMessage(error);
+          panelFinancial.error = financialSyncErrorMessage(error);
         } finally {
-          financialSyncing = false;
+          panelFinancial.syncing = false;
           // Dentro del finally: si el render de fuera no llegaba a ejecutarse, el botón se quedaba
           // en «Actualizando…» para siempre.
           if (state.active === "financial") render();
@@ -17367,7 +17369,7 @@
         try {
           const { data, error } = await client.rpc("sync_lr_suite_meta_ads");
           if (error) {
-            financialNotice =
+            panelFinancial.notice =
               error.code === "PGRST202" || /could not find the function/i.test(error.message || "")
                 ? "Meta Ads aún no está conectado: ejecuta src/modules/estado-perdidas-ganancias/BBDD/sincronizacion-meta-ads.sql en Supabase."
                 : `No se pudo actualizar Meta Ads: ${error.message}`;
@@ -17375,7 +17377,7 @@
             metaAdsPayload = data;
           }
         } catch (error) {
-          financialNotice = `No se pudo actualizar Meta Ads: ${error?.message || error}`;
+          panelFinancial.notice = `No se pudo actualizar Meta Ads: ${error?.message || error}`;
         }
         if (state.active === "financial") render();
       }

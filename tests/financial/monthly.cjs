@@ -22,9 +22,10 @@ function setup() {
   const ctx = vm.createContext({
     Date: class extends Date { constructor(...args) { super(...(args.length ? args : ['2026-12-01T03:00:00Z'])); } },
     LRFinancialSources: require('../../src/modules/estado-perdidas-ganancias/financial-sources.js'),
-    financialNexus: null, financialSources: null, financialNexusStatus: null, financialSyncing: false,
+    // Lo financiero guarda su estado en un objeto, igual que en el index.
+    panelFinancial: {nexus: null, sources: null, nexusStatus: null, syncing: false, notice: ''},
     state: { financialMonth: '', financialGrain: '' }, quotes: [], commercialData: null,
-    financialNotice: '', icons: { download: '', upload: '' },
+    icons: { download: '', upload: '' },
     SHEET_MONTH_NAMES: ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'],
     SHEET_MONTH_SHORT: ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'],
     normalizeText: value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(), quoteOrigen: quote => quote.origen,
