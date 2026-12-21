@@ -32,11 +32,8 @@ const ts = require(path.join(RAIZ, 'tests', 'calendar', 'node_modules', 'typescr
 // uno nuevo, y TAMBIÉN si una de estas entradas ya no está: así, cuando alguien lo arregle, esta
 // lista le obliga a borrar su línea en vez de dejarla mintiendo para siempre.
 const PERDONADOS = [
-  // identidad.js no usa la lista directamente: construye «suiteUsers = {find, some}» para que el
-  // cuerpo que salió del index siga escribiendo «suiteUsers.find(...)» igual que cuando era un
-  // array. Pasarle «panelSuite» quitaría el accesor pero no ese adaptador, así que es un cambio
-  // de otra naturaleza que el de supabase.js y va aparte.
-  'LRIdentidad.leerUsuarios',
+  // Vacía, y conviene que siga así. Tuvo una entrada, LRIdentidad.leerUsuarios, y la prueba de
+  // abajo obligó a borrarla en cuanto se arregló: por eso esta lista no puede quedarse mintiendo.
 ];
 
 function scriptDelIndice() {
