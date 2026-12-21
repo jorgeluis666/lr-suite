@@ -1149,3 +1149,41 @@ con prisa, y de hecho engañó a mi propio comparador: `...clientesArchivadas` c
 `.clientesArchivadas`, así que mi regex de puntos lo contó como una propiedad ajena perdida. Era el
 spread. **Tercera vez que un falso positivo sale de mi comparador y no del código**; la lección es no
 escribir una regex de punto que pueda casar dentro de unos puntos suspensivos.
+
+### La pantalla de clientes sale: lo que una agrupación compra
+
+20 declaraciones y **457 líneas** a `src/modules/clientes/pantalla.js`: el árbol de marcas y proyectos,
+los enlaces a Drive y al tablero, las marcas archivadas y las direcciones «en vivo». El `index.html`
+pasa de 32.186 a **31.748** líneas —por debajo de 32 mil por primera vez—.
+
+**Solo una declaración se quedó**: `clientesModule`, el marco de la pantalla, como `gastoModule`,
+`agendaModule` y `financialModule` antes que él. **Cero congelables**, y eso no fue suerte: la tanda
+anterior agrupó los nueve `let clientes*` en `panelClientes` precisamente para esto. Mientras fueron
+variables sueltas, esta extracción estaba bloqueada por el segundo corte.
+
+Es el par más limpio que ha dado este trabajo: una agrupación de 63 usos reescritos, y al día
+siguiente 457 líneas salen sin discusión.
+
+**El `Set` que viaja, y por qué es seguro.** `clientesAbiertas` —qué marcas están desplegadas en el
+árbol— se va con el módulo y el index la recupera por desestructuración. Eso normalmente es el tercer
+corte: una desestructuración es una foto. Aquí no muerde, y la razón es precisa:
+
+> La foto copia la **referencia**, no el contenido. Un `Set` que se **muta** —`.add`, `.delete`,
+> `.has`— se ve igual desde los dos lados. Lo que rompería sería **reasignarlo**:
+> `clientesAbiertas = new Set()` deja al index con el Set viejo, en silencio.
+
+Comprobado en el navegador en las dos direcciones: añadir desde el index lo ve el módulo, y borrar
+desde el módulo lo ve el index. La guarda lo ata —que siga siendo `const` en el módulo y que nadie lo
+reasigne en ninguno de los dos archivos— y la mordida correspondiente la caza.
+
+**Dos guardas avisaron solas** en cuanto el archivo se partió: la que cuenta `clientesAbiertas` y la
+que comprueba dónde viven las funciones `clientes*`. Las dos había que ampliarlas a mirar los dos
+archivos, no cambiarlas de idea. Van ya tres tandas seguidas en que una guarda escrita antes detecta
+el movimiento antes que yo.
+
+`configurar()` va tras `panelGasto`, que es el último `const` de los ocho —**por detrás de
+`CLIENTES_ABIERTAS_KEY`**, que es la que parece ir última si uno mira solo los nombres—. Mirar nombres
+en vez de líneas es justo cómo se cuela un «before initialization».
+
+Y `LRClientesPantalla`, no `LRClientes`, porque `ingreso.js` vive en la misma carpeta y exporta
+`LRClientesIngreso`. Misma lección que `LRFinancialPanel`.
