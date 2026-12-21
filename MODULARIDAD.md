@@ -2625,3 +2625,69 @@ leían **mis propios comentarios** como si fueran código —el ejemplo `= windo
 problema y el «nunca con `innerHTML`» que explica el remedio—. Es la misma lección de la tanda
 anterior, que ya estaba escrita aquí. Una guarda que mira el índice tiene que mirar solo el código,
 siempre, y conviene escribirlo en la propia guarda.
+
+### Seiscientas sesenta y siete líneas que nadie puso
+
+Cada extracción se lleva un bloque de código del índice y deja su hueco. Nadie cuenta los huecos. Al
+cabo de treinta y una tandas eran **2.819 líneas en blanco, el 11% del archivo**, con rachas de 35
+líneas seguidas en dos sitios y de 30, 27, 25 y 23 en otros cuatro.
+
+Conviene mirar el reparto antes de llamarlo un problema:
+
+| rachas | cuántas | líneas |
+|---|---|---|
+| de una sola línea | 2.030 | 2.030 |
+| de dos o más | 122 | 789 |
+
+Las 2.030 de una línea son separación normal y no sobra ninguna. Lo que sobra son **667 líneas**: lo
+que queda al dejar en una sola cada racha de dos o más. No es una cuestión de gusto — son 667 líneas
+que hay que recorrer buscando una función, y que ensucian cada diff que pasa cerca.
+
+### Lo que había que comprobar antes de tocar
+
+Dentro de una cadena de plantilla una línea en blanco **es contenido**: quitarla cambia el HTML que
+se pinta. El índice está lleno de plantillas que arman pantallas, así que la limpieza no se podía
+hacer con un `sed` ni contando líneas. Se sacó con el AST el rango de cada literal del script y se
+comprobó racha por racha.
+
+Resultado: **ninguna** de las 122 caía dentro de una plantilla. La comprobación se queda en el script
+de todos modos, porque mañana puede haber una.
+
+### Cómo se sabe que solo cambiaron los blancos
+
+Quitando las líneas en blanco a los dos lados y comparando lo que queda: **22.769 líneas de contenido
+antes, 22.769 después, 0 distintas**, y el script extraído del índice es **idéntico carácter a
+carácter**. Eso es más fuerte que cualquier prueba de comportamiento: dice que el cambio es
+exactamente lo que dice ser.
+
+Al medir en el navegador, una sola de las catorce comparaciones difirió: el largo de
+`document.body.innerHTML`, por 663 caracteres. No era un fallo — **el `<script>` vive dentro del
+`<body>`, así que su texto cuenta como contenido del body**, y 663 son los saltos quitados dentro del
+script (667 menos los 4 que estaban fuera de él). Midiendo el body **sin** los scripts, que es lo que
+de verdad se pinta, los dos lados dan el mismo largo y el mismo hash.
+
+*Una medición que incluye el código fuente además de lo pintado mide dos cosas a la vez.* Es la misma
+familia de la contaminación del instrumento de tandas anteriores, pero al revés: aquí el instrumento
+no se ensuciaba solo, es que medía de más.
+
+### La guarda, que es la mitad del trabajo
+
+Limpiar sin vigilar es limpiar otra vez dentro de treinta tandas. `tests/lineas-blanco.cjs` exige que
+no haya **ninguna** racha de dos o más, y además que las líneas en blanco no pasen del 10% del
+archivo. Las dos hacen falta y vigilan cosas distintas: una mordida que mete una línea en blanco cada
+tres —muchas, pero nunca dos seguidas— se escapa de la primera y la caza la segunda.
+
+La guarda **no usa el AST**, aunque el script de limpieza sí: `npm ci` de `tests/calendar` corre en el
+**segundo** paso del CI y esta prueba va en el primero, así que typescript no está disponible
+todavía. En su lugar mira el archivo entero sin distinguir plantillas, y lleva escrito encima qué
+hacer si un día falla por una línea en blanco que sí sea contenido: añadir la excepción a mano y
+explicar cuál es, nunca subir el número.
+
+### Comprobado
+
+- **623 pruebas, 0 fallos** en los seis pasos del CI en local (510 + 1 + 16 + 94 + 1 + 1).
+- **5 de 5 mordidas**, incluida la que distingue las dos guardas.
+- **0 líneas de contenido distintas** y el script idéntico carácter a carácter.
+- **14 de 14 medidas iguales** en el navegador contra `e24e3a7` en el mismo puerto, con la de
+  `body.innerHTML` explicada y vuelta a medir sin los scripts: mismo largo y mismo hash.
+- El índice pasa de **25.588 a 24.921 líneas**, y las líneas en blanco del 11% al 8,6%.
