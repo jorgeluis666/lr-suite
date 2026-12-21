@@ -2,7 +2,13 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+  // El panel del ACRM se fue a src/modules/prospeccion/pantalla.js: las funciones que esta prueba
+  // saca por su nombre viven ahí ahora. Se pega RE-SANGRADO de dos espacios a seis, los del index,
+  // para que los extractores de siempre —que buscan «      function x(» y cierran en «\n      }»—
+  // sigan valiendo sin tocarlos. La idea de la prueba no cambia, solo dónde mira.
+  + readFileSync(new URL('../../src/modules/prospeccion/pantalla.js', import.meta.url), 'utf8')
+    .replace(/^  /gm, '      ');
 const fn = (name) => { const i = html.search(new RegExp(`      (?:async )?function ${name}\\(`)); assert.ok(i >= 0, name); return html.slice(i, html.indexOf('\n      }', i) + 8); };
 const c = vm.createContext({
   escapeHtml: v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])),

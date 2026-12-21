@@ -18,6 +18,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const modulo = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules', 'prospeccion',
+  'pantalla.js'), 'utf8');
 
 const CAMPOS = ['leadsEspera', 'cotArchivoPara', 'fichaAuto', 'avisosTimer', 'avisosMirando',
   'pushEscuchando', 'pushEnCurso', 'waVigia'];
@@ -56,11 +58,18 @@ test('ninguna volvió a declararse suelta', () => {
 test('las funciones y las constantes del ACRM siguen fuera del objeto', () => {
   // Comparten prefijo y no son estado: las funciones son el código, y las ACRM_* son valores de
   // arranque que no cambian. El agrupador solo mira «let», pero conviene que quede atado.
+    // acrmLeadCotizacion se quedó en el index —lee panelAcrm y repinta—; las otras dos se fueron a
+    // prospeccion/pantalla.js. Vale cualquiera de los dos sitios: lo que se ata es que sigan siendo
+    // funciones de nivel superior y no campos del objeto.
   for (const f of ['acrmLeadCotizacion', 'acrmOrigenHtml', 'acrmEtapaPuntosHtml']) {
-    assert.ok(new RegExp(`^ {6}(?:async )?function ${f}\\b`, 'm').test(html),
+    assert.ok(new RegExp(`^ {6}(?:async )?function ${f}\\b`, 'm').test(html)
+      || new RegExp(`^ {2}(?:async )?function ${f}\\b`, 'm').test(modulo),
       `${f} dejó de ser una función de nivel superior`);
   }
-  const constantes = (html.match(/^ {6}const ACRM\w*/gm) || []).length;
+    // Se cuentan en los dos archivos: todas menos las siete ACRM_WA_*, que son de acrm-whatsapp.js,
+    // viajaron al módulo. Siguen siendo dos docenas, solo que repartidas.
+  const constantes = (html.match(/^ {6}const ACRM\w*/gm) || []).length
+      + (modulo.match(/^ {2}const ACRM\w*/gm) || []).length;
   assert.ok(constantes >= 20, `Quedan ${constantes} constantes ACRM_* y había dos docenas`);
 });
 

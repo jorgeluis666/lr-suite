@@ -2,10 +2,23 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+  // El panel del ACRM se fue a src/modules/prospeccion/pantalla.js: las funciones que esta prueba
+  // saca por su nombre viven ahí ahora. Se pega RE-SANGRADO de dos espacios a seis, los del index,
+  // para que los extractores de siempre —que buscan «      function x(» y cierran en «\n      }»—
+  // sigan valiendo sin tocarlos. La idea de la prueba no cambia, solo dónde mira.
+  + readFileSync(new URL('../../src/modules/prospeccion/pantalla.js', import.meta.url), 'utf8')
+    .replace(/^  /gm, '      ');
 const a = html.indexOf('      const acrmCotNueva =');
 const b = html.indexOf('      async function acrmSeguimientoCargar()');
-const src = html.slice(a, b);
+// acrmCotNuevaGuardar es una de las doce que NO se fueron al módulo: lee panelAcrm y repinta, así
+// que se quedó en el index. Antes caía dentro de este trozo por estar al lado; ahora hay que ir a
+// buscarla. Se añade su código de verdad y no un muñón, porque lo que esta prueba comprueba es
+// justo lo que le llega a guardarCotizacion al enviar el formulario.
+const iG = html.indexOf('      async function acrmCotNuevaGuardar(form) {');
+assert.ok(iG >= 0, 'no se encontró acrmCotNuevaGuardar');
+const guardar = html.slice(iG, html.indexOf('\n      }', iG) + 8);
+const src = html.slice(a, b) + '\n' + guardar;
 const dom = new JSDOM('<button id="acrmCotNuevaAbrir"></button><div id="acrmCotNueva" hidden></div>', { url: 'https://example.test' });
 const guardadas = [];
 const ctx = vm.createContext({ document: dom.window.document, window: dom.window, setTimeout, clearTimeout,

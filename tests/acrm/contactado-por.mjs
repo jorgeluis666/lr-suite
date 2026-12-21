@@ -27,7 +27,10 @@ await assert.rejects(call(uid(1)),/autorizada/);
 await db.exec('RESET ROLE; SET ROLE anon;');
 await assert.rejects(call(uid(1)),/permission denied/);
 await db.close();
-const html=readFileSync('../../index.html','utf8');
+// El panel del ACRM se fue a su módulo; se pega re-sangrado a los seis espacios del index para que
+// lo que esta prueba busca siga estando donde lo busca.
+const html=readFileSync('../../index.html','utf8')
+  + readFileSync('../../src/modules/prospeccion/pantalla.js','utf8').replace(/^  /gm,'      ');
 const dom=new JSDOM('',{runScripts:'outside-only'});
 dom.window.eval(`const acrmLeads={equipo:[{usuario_id:'a',nombre:'Jorge'},{usuario_id:'b',nombre:'Diego'}]}; const escapeHtml=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'); const acrmMiembroNombre=id=>acrmLeads.equipo.find(m=>m.usuario_id===id)?.nombre||'otro usuario';`+html.slice(html.indexOf('      function acrmCompartidoHtml'),html.indexOf('      function acrmOrigenHtml')));
 assert.equal(dom.window.acrmCompartidoHtml({importadoPor:['a','a']}),'');

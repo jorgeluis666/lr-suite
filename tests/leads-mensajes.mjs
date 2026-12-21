@@ -19,7 +19,11 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 
-const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+// El panel del ACRM se fue a su módulo; re-sangrado a los seis espacios del index para que los
+// extractores de esta prueba sigan valiendo tal cual.
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  + readFileSync(new URL('../src/modules/prospeccion/pantalla.js', import.meta.url), 'utf8')
+    .replace(/^  /gm, '      ');
 
 function extraer(nombre) {
   const marcas = [`async function ${nombre}(`, `function ${nombre}(`];

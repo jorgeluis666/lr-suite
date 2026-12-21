@@ -1291,3 +1291,70 @@ por los módulos y **ninguno sufre**, porque todos llevan su contenido en la mis
 etiquetas. Abrir la etiqueta y poner el contenido en la línea siguiente metería la sangría dentro del
 valor, y el usuario vería —y guardaría— espacios de más. Hay una guarda que lo ata, y solo salta en ese
 caso: tenerlo no basta para ser culpable.
+
+### El ACRM sale entero: lo que vale ensanchar la semilla
+
+110 declaraciones y **2.017 líneas** a `src/modules/prospeccion/pantalla.js`. El `index.html` baja de
+31.069 a **28.940**. Es la mayor extracción de todas, casi tres veces la de automation.
+
+Lo que más valió en esta tanda no fue sacar: fue **mirar la semilla antes de sacar**.
+
+```
+^acrm                     93 decl  1.961 líneas  45 iny  prop 44  cruzan 36
+^(acrm|ACRM_)            117 decl  2.037 líneas  32 iny  prop 64  cruzan 49
+^(acrm|ACRM_(?!WA_))     110 decl  2.017 líneas  32 iny  prop 63  cruzan 42   <- la elegida
+```
+
+Las constantes `ACRM_*` en mayúsculas no entraban en «^acrm» porque **la semilla distingue
+mayúsculas**, así que se inyectaban una a una: **trece de las cuarenta y cinco** que pedía. Son suyas;
+ensanchar la semilla las trae y deja la cuenta en 32. La proporción pasa de 44 a 63 líneas por
+inyección, **la mejor de todas las tandas**.
+
+La tercera deja fuera las siete `ACRM_WA_*`, que son de `acrm-whatsapp.js`: el index se las pasa a su
+`configurar()`, y traerlas aquí solo para devolvérselas sería un rodeo. Cuesta **una línea** de
+proporción y ahorra **siete nombres** cruzando la frontera. Su casa es ese módulo, y ahí deberían
+acabar.
+
+**La lección, para las que queden**: antes de medir un grupo, comprobar si la familia tiene constantes
+en mayúsculas fuera de la semilla. Es gratis mirarlo y aquí valió trece inyecciones.
+
+### Una cuarta razón para que la desestructuración vaya arriba
+
+Hasta ahora iba donde estaba el bloque. Aquí no puede: el index le pasa `acrmLeads` y `acrmLeadsAviso`
+al `configurar()` de `LRACRMWhatsApp`, que es una **llamada de nivel superior** y corre a media carga.
+Una desestructuración más abajo llegaría tarde y reventaría por zona muerta, al cargar, con la pantalla
+en blanco.
+
+La regla queda más simple de lo que era: **la desestructuración, arriba con las demás; el
+`configurar()`, tras el último `const` que recibe.** Los cuerpos de las funciones no se evalúan al
+cargar, así que solo las llamadas de nivel superior mandan sobre el orden.
+
+### Mover pruebas de sitio sin cambiarles la idea: el re-sangrado
+
+Doce pruebas ajenas sacaban funciones del ACRM del `index.html` **por su nombre**, cada una con su
+propio idioma: `indexOf('      function x(')`, `search(/      (?:async )?function x\(/)`, o un rango
+entre dos marcas. Parchear doce extractores habría sido doce sitios donde equivocarse.
+
+En vez de eso se les pega el módulo **re-sangrado de dos espacios a seis**, los del index:
+
+```js
++ readFileSync(... 'pantalla.js'), 'utf8').replace(/^  /gm, '      ')
+```
+
+Con eso los extractores de siempre valen tal cual, incluido el cierre en `'\n      }'`. Diez quedaron
+arregladas con esa línea.
+
+Las **dos que cortan un rango entre dos marcas** necesitaron más, y enseñan por qué ese idioma es
+frágil: `nueva-cotizacion-ui.mjs` se quedó sin `acrmCotNuevaGuardar`, que es de las doce que **no**
+salieron, y que antes caía dentro del trozo solo por estar al lado. Se le añade su código de verdad y
+no un muñón, porque lo que la prueba comprueba es justo lo que le llega a `guardarCotizacion`.
+
+### El huérfano que la guarda volvió a cazar, por el mismo sitio
+
+Al morder, `acrmAvisosInstalar`: el index lo llama dentro de una flecha que le pasa a
+`alAbrirBaseCompartida`, y ahí `cerrar-grupo.cjs` no mira. **Es el punto ciego que esta misma guarda
+documenta desde la sexta tanda**, por el mismo `alAbrirBaseCompartida`. La guarda existe porque aquello
+pasó; hoy ha pagado otra vez.
+
+De paso, su analizador no quitaba comentarios al leer una desestructuración, y como la del ACRM lleva
+dos explicando ese mismo caso, cada trozo entre comas entraba como si fuera un nombre.
