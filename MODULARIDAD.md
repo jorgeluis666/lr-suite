@@ -2410,3 +2410,118 @@ Tres pruebas hubo que adaptar, las tres por la misma razón: montan un entorno f
 lo que la función recortada necesita. Al agrupar, esas funciones nombran el objeto, así que el entorno
 tiene que darles el objeto. Una de ellas, `cierre-seguro.mjs`, tiene **dos** entornos, y el segundo
 —el que recorta `handleTaskModuleClick`— también lo necesitaba.
+
+### El módulo más dependiente de todos
+
+Trigésima tanda, segunda mitad. La lista de pendientes sale a `lista.js`: **71 declaraciones, 1.093
+líneas**, 29 inyecciones, **proporción 29** —la mejor de las once extracciones—, y el índice baja de
+26.450 a **25.492 líneas**. Con las dos mitades, la tanda quita **958 líneas** del índice.
+
+Y aun así este módulo es el que peor se copia a otro proyecto, por una razón que no se ve en ninguna
+de esas cifras: **usa 41 nombres que no declara ni recibe**, de **nueve** módulos distintos. Los
+anteriores tenían trece, de cinco. Funcionan porque el índice los desestructura antes en el ámbito
+global del script, así que nadie los ve y nada los declara. Están listados en la cabecera por su
+origen, agrupados por módulo, que es lo único que convierte «este archivo no arranca» en «faltan
+estos nueve».
+
+La proporción dice cuánto código sale por cada cable que hay que enchufar. No dice cuántos cables hay
+escondidos.
+
+### Un cajón honesto es mejor que cinco módulos inventados
+
+Las 71 declaraciones **no son un asunto**. Son cinco: los catálogos que viven en este navegador
+(categorías, listas, vista del tablero), las copias locales de seguridad, las tres funciones de
+fusión que deciden qué gana cuando la misma tarea cambió aquí y allá, la presencia con su semáforo, y
+los trozos de HTML que no son el tablero.
+
+Lo que las une es **a quién no necesitan**: ninguna llama a `renderTasksIfActive` ni toca `state`, que
+es justo lo que mantiene dentro del índice a las trece que se quedaron. Partirlo en cinco módulos
+sería rediseñar, y una tanda de extracción no rediseña: movería las mismas líneas y además habría que
+inventarse cinco fronteras que nadie ha probado. Se saca como está, y la cabecera dice en su primera
+línea que son cinco cosas, para que el que lo copie sepa lo que se lleva.
+
+### Lo que encontró el cableado, no las pruebas
+
+Al mirar dónde enchufar las 29 inyecciones salieron tres cosas que ninguna prueba vigilaba:
+
+**`applyingPresenceSync` no se pone en `true` en ningún sitio.** Se declara en `false`, hay un
+`if (applyingPresenceSync) return;` que la mira, y nadie la enciende —tampoco antes de esta tanda, así
+que no la rompió la extracción—. La guarda no se dispara jamás: o falta quien la encienda, o sobra.
+Se deja exactamente igual, con el aviso escrito encima, porque cambiarla es cambiar comportamiento y
+esto es una mudanza.
+
+**`manualPendingCategories` se exporta y puede.** El módulo solo la muta —`unshift` y asignación por
+índice—, nunca la reasigna, así que la lista es siempre la misma y la foto que tiene el índice sirve.
+Importa porque el índice se la pasa a `LRPendientesAgente`: si la reasignara, el agente se quedaría
+con las categorías de arranque para siempre.
+
+**`pendingListCatalog` se exporta y no puede.** Esa sí la reasigna, dos veces, al crear y al borrar una
+lista. Nadie de fuera la usa, así que se quitó del `api`. La diferencia entre las dos no se ve en el
+nombre ni en el tipo: **se ve en si alguien la reasigna**.
+
+Y un cuarto, que sí vigilaba una prueba: la guarda escrita ayer —«ningún módulo exporta un `let` que
+él mismo reasigna»— encontró **`pendingConnectivityListenersReady`** y **`ultimaFirmaPresencia`** en el
+`api` de este módulo. Dos trampas más, cargadas y sin disparar, fuera antes de nacer. Eso es lo que
+compra escribir la guarda el día que se entiende el fallo y no el día que explota.
+
+### Una mordida que no cazaba nadie
+
+De las quince mordidas, una se escapó: **declarar en el índice un nombre que el módulo también
+declara**. No falla nada —cada lado trabaja con su copia—, y el daño es que crear una lista en una
+pantalla no aparecería en la otra. Ninguna de las doscientas pruebas lo miraba.
+
+Ahora sí: una guarda nueva compara las declaraciones de cada módulo con las del índice, saltándose los
+muñones, y corre en los treinta y tres. La encontró una mordida, no una prueba, que es exactamente
+para lo que están las mordidas.
+
+Otras dos mordidas fallaron por culpa mía y las dos enseñan algo. La de «alejar el objeto de sus
+vecinas» metía el relleno **del lado equivocado**: la prueba mide la distancia a la más cercana, y yo
+estaba alejando la que estaba lejos. Una mordida que no muerde donde cree da un falso aprobado tan
+engañoso como una prueba que no comprueba. Y la de TANDAS no casaba porque el primer nombre de la
+lista no era el que yo recordaba: **leer el archivo, siempre**.
+
+### Las pruebas que miran un solo archivo se rompen al sacar un módulo
+
+Cuatro pruebas fallaron tras la extracción y **ninguna señalaba un fallo**. Las cuatro buscaban en
+`index.html` una función que acababa de mudarse. Hay dos formas de arreglar eso y solo una aguanta la
+tanda siguiente:
+
+- `campana-avisos.cjs` comprobaba que cuatro funciones prestadas **existen**. Da igual en qué archivo:
+  ahora mira en los dos.
+- `estado-pendientes.cjs` comprobaba que lo dejado fuera sigue **suelto**. Dos de las cinco se fueron
+  al módulo con sus funciones, que era el plan: ahora mira si está suelta en cualquiera de los dos, y
+  lo que de verdad vigila —que no haya acabado dentro de un objeto— no ha cambiado.
+- La prueba de cercanía medía contra **una función concreta**, y las dos se fueron. Ahora mide contra
+  «la más cercana de las que lo usan», que dice lo mismo y sobrevive a la próxima mudanza.
+- La de cerrar la ventana simplemente busca ahora con dos espacios de sangría en vez de seis.
+
+La regla que queda: **una prueba que nombra un archivo está apostando a que ese código no se mueva
+nunca.** Cuando lo que se comprueba es que algo existe o que algo está cerca de quien lo usa, la
+prueba debe preguntar por la propiedad, no por la dirección.
+
+### El instrumento, por cuarta vez
+
+La comparación contra `2ec1734` dio primero «difieren 5 de 35», y las cinco eran mías: el id de sesión
+de presencia lleva la hora y un número al azar, y eso contaminaba tres llamadas. Normalizado, bajó a
+dos. Las dos restantes eran peores: **la lista de presencia tenía dos entradas en un lado y una en el
+otro, porque medir el lado viejo había dejado su propia entrada guardada en el mismo origen**. Cada
+carga de página añade una.
+
+Cuarta vez en cuatro tandas que una medición se mide a sí misma, y la cuarta forma distinta: antes fue
+una versión guardada, un aleatorio y una hora; ahora, una lista que crece con cada visita. Partiendo
+de cero a los dos lados: **35 de 35 idénticas**.
+
+### Comprobado
+
+- **611 pruebas, 0 fallos** en los seis pasos del CI en local (498 + 1 + 16 + 94 + 1 + 1).
+- **71 de 71 piezas idénticas** carácter a carácter, y **0 declaraciones** en los dos archivos a la vez.
+- **15 de 15 mordidas**, con la guarda nueva que hizo falta para la última.
+- **35 de 35 llamadas idénticas** contra `2ec1734` en el mismo puerto.
+- En el navegador: exporta 68, el índice recupera 53, las tres trampas fuera del `api`, los cinco
+  objetos de estado llegando por referencia, 43 globales `LR*`, consola limpia.
+
+Al comparador de piezas le pasó lo mismo que a la guarda de ayer: contaba como muñón todo lo que
+tuviera **forma** de muñón, y `pendingConnectivityListenersReady` —un `let … = false` movido de
+verdad— se le coló, dejando la cuenta en 70 de 71 sin que faltara nada. **Un muñón no es el que tiene
+forma de muñón: es el que `configurar()` recibe.** La lección era de ayer; hoy mordió en la
+herramienta de medir en vez de en la de vigilar.
