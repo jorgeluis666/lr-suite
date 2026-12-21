@@ -27,9 +27,9 @@ const CAMPOS = ['panel', 'dias', 'cargando', 'error', 'pedido', 'abierto', 'irA'
   'waCola', 'waColaError', 'waCorrigiendo', 'waCorreccion', 'waConfig', 'waPrueba',
   'waPruebaMensaje', 'waPruebaRespuestas', 'waSeguimientoLista', 'waError', 'waPedido',
   'waRegistro', 'waRegistroWa', 'waRegistroPedido', 'waRegistroError', 'waFiltroTipo',
-  'waMedidas', 'waCanal', 'waModulos', 'waModulosBorrador'];
+  'waMedidas', 'waCanal', 'waModulos', 'waModulosBorrador', 'waOrigenes', 'waOrigenesError'];
 
-test('el objeto existe y lleva los 41 campos', () => {
+test('el objeto existe y lleva los 43 campos', () => {
   const o = objeto();
   const faltan = CAMPOS.filter((c) => !new RegExp(`^\\s*${c}:`, 'm').test(o));
   assert.deepStrictEqual(faltan, [], `Faltan campos en panelAgentes: ${faltan.join(', ')}`);

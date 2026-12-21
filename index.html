@@ -11169,6 +11169,7 @@
         agentesWaCierreHtml,
         agentesWaConocimientoHtml,
         agentesWaCriterioHtml,
+        agentesWaOrigenesHtml,
         agentesWaDerivacionHtml,
         agentesWaEstandaresHtml,
         agentesWaEventos,
@@ -25628,6 +25629,8 @@
         waConocimiento: null,
         waRevisiones: null,
         waCriterio: null,                                 // los ejemplos de la Afinación de criterio
+        waOrigenes: null,                                 // los guiones por origen del tráfico
+        waOrigenesError: "",
         waCriterioError: "",
         waCola: null,
         waColaError: "",
@@ -25936,6 +25939,15 @@
           // metiera en la cuenta de arriba, mientras su migración no esté aplicada la ficha
           // entera se quedaría en blanco —instrucciones, conocimiento y todo— por una sección.
           panelAgentes.waCriterio = criterio.error ? [] : (criterio.data || []);
+          // Los orígenes también van aparte: si su migración no está aplicada, la sección lo dice y el resto de la ficha sigue.
+          const origenes = await client
+            .from("lr_suite_agenda_origenes")
+            .select("id, clave, nombre, codigo, instrucciones, activo, orden")
+            .order("orden", { ascending: true });
+          panelAgentes.waOrigenes = origenes.error ? [] : (origenes.data || []);
+          panelAgentes.waOrigenesError = origenes.error
+            ? `No se pudieron leer los orígenes: ${origenes.error.message || origenes.error}`
+            : "";
           // La cola va con la ficha: es lo primero que se mira de esta sección, y pedirla aparte
           // obligaría a pulsar un botón para ver lo que hay que hacer.
           const cola = await client.rpc("lr_suite_agenda_criterio_cola", { p_tope: 15 });
@@ -26644,6 +26656,42 @@
           return;
         }
 
+        if (accion === "guardar-origen") {
+          const leer = (campo) =>
+            document.querySelector(`[data-wa-origen-${campo}="${id}"]`)?.value?.trim() || "";
+          const cambios = { instrucciones: leer("instrucciones"), updated_at: new Date().toISOString() };
+          // Los orígenes que se reconocen solos no tienen campo de código: ahí no se toca.
+          if (document.querySelector(`[data-wa-origen-codigo="${id}"]`)) {
+            const codigo = leer("codigo").toLowerCase().replace(/[\[\]\s]/g, "");
+            if (!/^[a-z0-9_-]{0,20}$/.test(codigo)) {
+              panelAgentes.aviso = "El código lleva solo letras, números, guion y guion bajo (máximo 20).";
+              render();
+              return;
+            }
+            cambios.codigo = codigo;
+          }
+          await agentesWaEscribir(
+            `wa-origen:${id}`,
+            (client) => client.from("lr_suite_agenda_origenes").update(cambios).eq("id", id),
+            "Guardado. Entra en la próxima conversación."
+          );
+          return;
+        }
+
+        if (accion === "activar-origen") {
+          const encender = boton.dataset.valor === "on";
+          await agentesWaEscribir(
+            `wa-origen:${id}`,
+            (client) =>
+              client
+                .from("lr_suite_agenda_origenes")
+                .update({ activo: encender, updated_at: new Date().toISOString() })
+                .eq("id", id),
+            encender ? "Activado." : "Apagado: ese origen deja de llevar guion."
+          );
+          return;
+        }
+
         if (accion === "activar-criterio") {
           const encender = boton.dataset.valor === "on";
           await agentesWaEscribir(
@@ -26836,6 +26884,8 @@
             "Solo informativo"],
           // Va al final a propósito: se llena con lo que se ve en el Registro, leyendo una
           // respuesta que salió torcida y escribiendo al lado la que debía salir.
+          ["ag-origenes", "Orígenes del tráfico", "Qué le dice el asistente a cada persona según de dónde llegó",
+            esWa ? agentesWaOrigenesHtml() : "", "Configurable"],
           ["ag-criterio", "Afinación de criterio", "Ejemplos de respuesta con los que aprende la forma",
             esWa ? agentesWaCriterioHtml() : "", "Configurable"]
         ].filter(([, , , cuerpo]) => cuerpo && String(cuerpo).trim());

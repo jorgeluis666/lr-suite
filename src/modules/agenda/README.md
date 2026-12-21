@@ -337,3 +337,20 @@ Nunca» del equipo y se puede apagar por cuenta con `lr_suite_agenda_config.modu
 
 Pruebas: `node tests/acrm/bot-modulos.mjs` y `node tests/acrm/agenda-modulos-reglas.mjs`.
 El router (qué módulos lleva cada mensaje) y el panel para editar las reglas son las siguientes etapas.
+
+## Orígenes del tráfico
+
+El número de WhatsApp es el de toda la agencia, y llegan desde varios sitios. Cada origen lleva su guion en
+`lr_suite_agenda_origenes` (migración `20261221120000`), editable en Agentes IA › WhatsApp › «Orígenes del tráfico».
+El asistente lo resuelve en `origenDe()` (`_shared/asistente.ts`), de lo más seguro a lo menos:
+
+1. **Anuncio de Meta** → `meta_ads` (la captura trae `anuncio_id`).
+2. **Demo** → `demo_powerkpi` (el teléfono está en la tanda del primer contacto, últimos 14 días: `leerPrimerContacto`).
+3. **Web o plugin** → el origen cuyo `codigo` aparezca entre corchetes en su primer mensaje. El botón de WhatsApp de esa
+   web debe llevar el texto precargado, p. ej. `https://wa.me/<número>?text=Hola%2C%20quiero%20informaci%C3%B3n%20%5Bgads%5D`.
+   Códigos de partida: `gads` (Google Ads), `pkweb` (web de Power KPI), `pkplugin` (plugin).
+4. Nada de lo anterior → `directo`, sin guion.
+
+Un guion vacío o un origen apagado no añade nada al prompt. Si la tabla no existe, quedan los guiones de respaldo del código
+para Meta y el demo. El código del cliente nunca entra al prompt. Pruebas: `tests/acrm/bot-modulos.mjs` y
+`tests/agentes-origenes-panel.mjs`.
