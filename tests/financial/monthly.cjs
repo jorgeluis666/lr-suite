@@ -31,7 +31,11 @@ function setup() {
     LRFinancialSources: require('../../src/modules/estado-perdidas-ganancias/financial-sources.js'),
     // Lo financiero guarda su estado en un objeto, igual que en el index.
     panelFinancial: {nexus: null, sources: null, nexusStatus: null, syncing: false, notice: ''},
-    state: { financialMonth: '', financialGrain: '' }, quotes: [], commercialData: null,
+    // Y las cotizaciones también, desde la vigesimocuarta tanda: panelQuotes.lista en vez de la
+    // variable «quotes» suelta. Las pruebas de abajo la llenan MUTANDO el campo, no reemplazando el
+    // objeto, que es justo lo que hace que el estado pueda viajar a un módulo sin congelarse.
+    state: { financialMonth: '', financialGrain: '' }, commercialData: null,
+    panelQuotes: {lista: [], investments: {}},
     icons: { download: '', upload: '' },
     SHEET_MONTH_NAMES: ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'],
     SHEET_MONTH_SHORT: ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'],
@@ -190,7 +194,7 @@ test('mother-sheet quotations use exact dates; undated records count only monthl
   const view=ctx.financialMonthlyModel(model), period=ctx.financialPeriod(view,'2026-11');
   assert.equal(period.quotes,2);
   assert.equal(model.quoteRecords[2].date,'');
-  ctx.quotes=[{fechaEnvio:'2026-11-03'}];
+  ctx.panelQuotes.lista=[{fechaEnvio:'2026-11-03'}];
   ctx.commercialData={rows:[{desde:'2026-11-02',hasta:'2026-11-08',cotizaciones:44}]};
   const daily=ctx.financialDailySeries(view,period).series.find(s=>s.key==='cotizaciones');
   assert.equal(daily.total,2);
@@ -216,7 +220,7 @@ test('leads sum agency campaign conversions once, preserve decimals and distingu
   assert.equal(model.googleConversions['2026-12'],undefined);
   assert.equal(model.googleConversions['2025-11'],undefined);
   ctx.commercialData={rows:[{desde:'2026-11-02',hasta:'2026-11-08',leadsAds:999,leadsReferidos:888}]};
-  ctx.quotes=[{fechaEnvio:'2026-11-03',origen:'Referido'}];
+  ctx.panelQuotes.lista=[{fechaEnvio:'2026-11-03',origen:'Referido'}];
   const view=ctx.financialMonthlyModel(model), period=ctx.financialPeriod(view,'2026-11');
   const rows=ctx.financialIndicatorRows(view,ctx.financialIndicatorBuckets(view,'2026-11','mes'),'mes');
   const leads=rows.find(r=>r.chart&&r.key==='leads');

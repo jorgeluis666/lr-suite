@@ -1532,3 +1532,126 @@ Una cosa que conviene no repetir: la primera versión de esta comparación resol
 `eval(n)` en los dos lados, y en la rama solo 22 de los 65 están en el ámbito global —las otras 43 son
 internas del módulo, que es justo el objetivo—. Daba 33 «is not defined» que parecían un desastre y
 eran el diseño. En el lado del módulo hay que resolver por `LRKeywordsPantalla[n]`.
+
+### Las cotizaciones, en un objeto: el nombre que la herramienta no veía
+
+Vigesimocuarta tanda, la décima agrupación. Dos `let` sueltos, `quotes` y `quoteInvestments`, que eran
+los dos congelables que bloqueaban la salida de la familia `quote`. Quedaron en
+`panelQuotes.lista` y `panelQuotes.investments`.
+
+Lo que se aprende de esta es **cómo se le escapa un nombre a `agrupar-estado.cjs`**. Su filtro es
+`^prefijo[A-Z]`, así que con prefijo `quote` ve `quoteInvestments` y **no ve `quotes`**: el nombre que
+es el prefijo en plural. Sin ruido, sin aviso. Y tampoco basta con meterlo, porque el campo sale de
+quitarle el prefijo: habría quedado `panelQuotes.s`. De ahí la opción nueva:
+
+    node herramientas/agrupar-estado.cjs quote panelQuotes --campo quotes=lista
+
+`--campo <nombre>=<campo>` mete ese nombre en el grupo aunque no case el filtro y le pone nombre a
+mano. Repetible. Y los nombres que entran por ahí hay que sumarlos al patrón con el que la
+herramienta cuenta las apariciones al final; si no, su propia comprobación diría «NO CUADRA» sobre un
+trabajo correcto.
+
+Conviene fijarse en quién avisó de qué: **`cerrar-grupo.cjs` sí contaba `quotes`** entre los
+congelables —su semilla es una regex libre, no un prefijo— mientras `agrupar-estado.cjs`, que es la
+que lo arregla, no lo veía. Una decía que había dos piedras y la otra solo encontraba una.
+
+### El ámbito léxico: la misma enfermedad en dos herramientas
+
+La primera pasada se negó a seguir, y con razón:
+
+    ABREVIADAS: 1 -> quotes
+    CLAVES: 4 -> quotes
+    AJENAS: 9 -> quotes
+    LOCALES: 1 -> quotes
+    TEXTOS: 4 -> quotes
+
+    NO sigo: hay apariciones que un renombrado a secas rompería.
+
+`financialPeriod()` tiene su propio `const quotes` —la suma de cotizaciones del periodo, que sale de
+`month.quotes`— y lo devuelve abreviado como `quotes,`. La herramienta recogía los identificadores
+**sin mirar de quién son**, así que los habría reescrito a `panelQuotes.lista`: un número convertido
+en una lista, y el cierre de ventas roto.
+
+Es el punto ciego de la vigesimotercera, en la otra herramienta: allí `cerrar-grupo.cjs` contó `badge`
+como inyección por un `const badge` local dentro de `keywordMetricCard`. La misma enfermedad —contar
+un nombre sin preguntarse de quién es— con los dos signos: allí inventó un uso que no existía, aquí
+habría pisado uno que sí.
+
+Arreglado en `agrupar-estado.cjs`: si una función declara el nombre dentro, todo su interior se deja
+en paz. Conservador a propósito, sin distinguir bloques. Lo peor que puede pasar así es dejar sin
+reescribir un uso que sí era el global, y **eso no es silencioso**: el index leería un nombre que ya no
+existe y la página revienta al cargar, que es el fallo más fácil de ver que hay.
+
+Después del arreglo: 33 usos reescritos, 3 tapados, y `financialPeriod` **idéntica carácter a
+carácter** antes y después.
+
+### Diecinueve homónimos que no se tocan
+
+`quotes` es una palabra corriente en este dominio, y de sus 60 apariciones solo 35 eran la variable.
+Las otras llevan el mismo nombre y son de otro:
+
+| qué | cuántas | ejemplos |
+|---|---|---|
+| claves de objeto | 4 | `quotes: sheetNumber(...)`, `const cargaDiferida = { quotes: false, ... }` |
+| propiedades ajenas | 9 | `month.quotes`, `cargaDiferida.quotes`, `sheetRow.quotes` |
+| menciones en textos | 4 | `state.active === "quotes"`, `cargarUnaVez("quotes", ...)` |
+| tapadas por la local | 3 | las de dentro de `financialPeriod` |
+
+Una clave de objeto **nunca** es la variable: el nombre está a la izquierda de los dos puntos. Así que
+ya no frena la herramienta; antes sí, y no tenía por qué.
+
+Esto es exactamente lo que costó la quinta tanda con `tasks`: un renombrado por texto se lleva por
+delante `id: "tasks"` y `state.active === "tasks"`. Por eso la mitad de las ocho pruebas de
+`tests/estado-quotes.cjs` no atan el objeto nuevo, sino los homónimos: que la hoja de cálculo siga
+leyendo su columna, que el mapa de módulos cargados siga llamándose igual y que la Suite siga sabiendo
+qué pestaña abrir.
+
+### El `NL` que llevaba nueve agrupaciones declarado y sin usar
+
+`agrupar-estado.cjs` calculaba el final de línea del archivo en un `NL`… y luego armaba el bloque del
+objeto con `'\n'` a pelo. Resultado: siete líneas LF en medio de un index que es CRLF. No rompe nada
+—`core.autocrlf` lo normaliza al hacer el commit— pero mientras tanto **cualquier parche a esas líneas
+falla por no casar el `\r`**, y falla distinto según en qué mitad del archivo caiga. Es lo mismo que
+pasó con los módulos recién sacados en la tanda anterior.
+
+Enchufar `NL` dejó una sola línea suelta, la del cierre: el trozo que inserta el bloque cortaba **en**
+el `\n` de la línea borrada y se quedaba con él, sin su `\r`. Ahora el bloque trae su propio salto y
+los dos casos cortan igual, pasado el `\n`.
+
+Con las dos cosas, el index sale **CRLF puro, cero líneas sueltas**. Quinta mordida del CRLF en este
+repositorio.
+
+### Una prueba que pasaba en el CI y fallaba en casa
+
+`tests/estado-keywords.cjs` buscaba el cierre de `configurar()` con `indexOf('\n  }\n')`. Cuando se
+escribió, el módulo recién salido tenía el andamiaje en LF y casaba. Viniendo de un checkout limpio no:
+git entrega el archivo **en CRLF en Windows y en LF en Linux**, así que la prueba pasaba en el CI y
+reventaba en la máquina de casa, con el archivo del repositorio intacto. Comprobado que falla igual
+sobre `e2a5761` limpio: no lo trajo esta tanda, lo destapó.
+
+La regla, que es nueva y vale para todas las guardas: **una prueba que lee el texto de un archivo no
+puede dar por hecho el final de línea.** `\r?\n` siempre. Sexta mordida.
+
+### Lo que la agrupación compra
+
+| | antes | después |
+|---|---|---|
+| congelables de `uote\|QUOTE` | **2** | **0** |
+| declaraciones del grupo | 36 | 35 |
+| líneas | 363 | 368 |
+| inyecciones | 13 | 13 |
+| proporción | 28 | 28 |
+
+La familia `quote` queda **desbloqueada**: 368 líneas que ya pueden salir a su módulo por trece
+inyecciones. Con la semilla ancha (`uote|QUOTE|cotiz|Cotiz`) son 41 declaraciones y 421 líneas por
+once, proporción 38.
+
+### La prueba del mismo puerto: 57 de 57
+
+57 llamadas con los mismos argumentos contra `e2a5761` y contra la rama, en el **mismo puerto**, y
+comparadas carácter a carácter con los errores incluidos: **57 idénticas, 0 diferencias**. Aquí no hay
+ni el ruido de espacios de la tanda anterior, porque esto es un renombrado y no mueve una sola línea
+de sitio.
+
+Entre ellas, la que importa: `financialPeriod(modelo, 'ytd').quotes` da **108**, un número, en los dos
+lados. Esa es la local que la herramienta estuvo a punto de reescribir.
