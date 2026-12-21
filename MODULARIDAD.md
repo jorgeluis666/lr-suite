@@ -2211,3 +2211,100 @@ Cuatro mordidas de la primera pasada dieron error en vez de resultado: el recort
 **antes** del `};`, así que al último campo le faltaba su salto de línea y una mordida contra él no
 casaba nunca. Son las cuatro primeras de la lista y las cuatro apuntaban al último campo, que era
 justo el recién llegado.
+
+### La sincronización sale del índice
+
+Vigesimonovena tanda, segunda mitad. Treinta y dos declaraciones y 423 líneas salen a
+**`src/modules/lista-pendientes/sincronizacion.js`** (global `LRPendientesSincronizacion`, 584 líneas
+con su cabecera). El índice baja de 26.856 a **26.407 líneas**.
+
+Es el módulo que más depende de otros de todos los sacados hasta ahora, y eso tenía que quedar
+escrito, no descubrirse al copiarlo.
+
+### Trece nombres de cinco módulos que no llegan por configurar()
+
+El contrato de la casa inyecta las dependencias por `configurar(deps)`. Pero un módulo también usa
+nombres que **ya están en el ámbito léxico global** cuando su archivo carga, porque el índice los
+desestructuró antes de `window.LR*`. Esos no aparecen en ningún `configurar()` y no los ve nadie:
+
+| de dónde | qué usa |
+|---|---|
+| `LRSupabase` | `ensureSharedPendingClient` |
+| `LRAcceso` | `getSuiteAccessSession` |
+| `LRIdentidad` | `currentSuiteUserName` |
+| `LRPendientesFormato` | `isSharedAuthError`, `sharedRowStamp`, `isSharedChannelDown`, `isStorageCapacityError` |
+| `LRPendientesCronometro` | `TIMER_STORAGE_KEY`, `sharedTimerPayload`, `mergeTaskTombstones`, `mergedTaskTimerForSharedSave`, `applyTaskTimerSnapshot`, `mergeArchivedTaskTimer` |
+
+En la Suite funciona porque las etiquetas `<script>` van en ese orden. **En otro proyecto, no**: hay
+que llevarse esos cinco módulos o escribir esos trece nombres. La cabecera del módulo los lista por
+origen, y esa lista es la única forma de saber qué más hay que copiar.
+
+Medirlo costó dos intentos. El primero dio **32 nombres**, y diecinueve eran locales: mi recolector de
+variables ligadas miraba solo el nodo, así que un `const { data, error } = await …` de la línea cinco
+no tapaba el `error` de la línea tres del mismo `try`. Hay que recoger **las declaraciones de todo el
+bloque**, no las del nodo que se mira.
+
+### Cinco «let» que no se exportan a propósito
+
+`sharedPendingInitializing`, `sharedPendingSaveTimer`, `sharedPendingRemoteDirty`,
+`sharedLiveRetryDelay` y `sharedPendingResumeListenersReady` son las cinco que la tanda anterior dejó
+fuera de `sincro` por privadas. La herramienta las metió en el `api` igual que a todo lo demás, y ahí
+**exportarlas es el corte 3 del revés**: el índice haría `const {x} = window.LRModulo`, que es una
+foto; el módulo reasignaría su `let` y el índice seguiría mirando el valor de arranque. No falla nada:
+enseña viejo.
+
+Fuera del `api`. Y para que no vuelva a pasar, una guarda nueva: **ningún módulo exporta un «let» que
+él mismo reasigna**. Encontró dos más, en módulos sacados hace tandas: `cronometro.js` exportaba
+`taskTimerInterval` y `agente-nucleo.js` exportaba `agenteResumenTimer`, los dos identificadores de
+temporizador. Hoy no rompen —nadie los desestructura— pero son la trampa cargada. Los dos, fuera.
+
+### Lo que las guardas no vigilaban
+
+Las mordidas de esta tanda destaparon **cuatro huecos**, y tres de ellos eran de guardas que ya
+existían y habían dejado de servir:
+
+- `sacar-modulo.cjs` escribe **«RELLENA AQUÍ»** dentro de cada módulo nuevo para que nadie publique
+  uno sin explicar qué es. Se quita al escribir la cabecera de verdad, pero **nada lo comprobaba**:
+  esta vez sobrevivió a la extracción y lo pilló de rebote el comparador de piezas. Ahora hay guarda.
+- `NO_SE_MUDA`, la lista de estado que un módulo no debe traerse, nombraba `sharedPendingAvailable`,
+  `sharedLiveChannel`, `sharedLiveReady` y `sharedLiveSubscribed`. La tanda anterior los metió dentro
+  de `sincro` y nadie tocó la lista: **llevaba una tanda entera vigilando nombres muertos**, que es no
+  vigilar nada. Ahora nombra `sincro` y `tablero`.
+- Nada comprobaba que `configurar()` **recoja de verdad** cada nombre que el índice le pasa. Quitar un
+  `if (deps.x !== undefined)` deja al módulo con el muñón para siempre: un objeto vacío, una función
+  que no hace nada. No falla; enseña vacío.
+
+Afinar las dos primeras enseñó algo: **un muñón no siempre es `= {};`**. `agente-nucleo.js` declara
+`let tablero = {tareas: [], completadas: []}` para no reventar si alguien lo lee antes de
+`configurar()`, y eso es más seguro, no menos. Lo que separa un muñón de estado mudado no es su forma:
+es **si el módulo lo recibe**. Lo declara y lo recibe, muñón; lo declara y no lo recibe, se lo trajo.
+
+También salió que hay dos contratos conviviendo: las primeras tandas escribieron `if (deps.x)` y las
+de ahora `if (deps.x !== undefined)`. La segunda es la buena —la primera se deja fuera un `0`, un `''`
+o un `false`—, pero para una función o un objeto da igual, así que la guarda acepta las dos en vez de
+reescribir ocho módulos que funcionan.
+
+### Y una atribución mía, mal
+
+Escribí una guarda diciendo que `loadSharedPendingDb` compara el sello remoto. No lo hace: esa
+comparación está dentro de **`saveSharedPendingState`**, y es el «¿cambió la fila mientras yo
+guardaba?» de antes de escribir. La prueba falló y tenía razón.
+
+De paso apareció que `ultimoVistoRemoto` lo escriben **dos** funciones y lo leen **dos**, no una de
+cada: `saveSharedPendingState` tras escribir y `pullSharedPendingState` tras bajar la fila; el sondeo
+corto y la comprobación de antes de guardar. Las cuatro tienen guarda ahora, cada una con su razón de
+ser escrita al lado.
+
+### Comprobado
+
+- **570 pruebas, 0 fallos** en los seis pasos del CI en local (457 + 1 + 16 + 94 + 1 + 1).
+- **32 de 32 piezas idénticas** carácter a carácter contra el índice de antes, sin contar los
+  veinticuatro muñones, y **0 declaraciones** del grupo quedándose en el índice.
+- **15 de 15 mordidas**, con cuatro guardas nuevas y una mordida retirada por no describir un fallo.
+- **21 llamadas** contra `c399928` y contra la rama, en el **mismo puerto**: **21 idénticas**, incluidas
+  las cuatro claves de la tabla, la carga que viaja por el canal, el objeto de salud y encolar un
+  guardado sin cliente.
+- En el navegador: el módulo exporta **28**, el índice recupera **19**, las ocho que se quedaron siguen
+  siendo funciones del índice, los cinco «let» privados no asoman, y `sincro` dentro del módulo es **la
+  misma referencia** que la del índice, no una copia.
+- El 401 de la consola sale **igual en el commit anterior**: es la petición sin sesión de la portada.
