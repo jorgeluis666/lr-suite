@@ -11507,6 +11507,12 @@
           desc: "Captura de prospectos y acciones de seguimiento."
         },
         {
+          id: "whatsapp",
+          icon: icons.whatsapp,
+          title: "Agente WhatsApp",
+          desc: "Las conversaciones y quién las atiende."
+        },
+        {
           id: "agenda",
           icon: icons.calendar,
           title: "Agenda",
@@ -12418,6 +12424,10 @@
       }
 
       function shell(content) {
+        // Salir del Agente WhatsApp apaga su bandeja. El vigía de los 30 segundos pregunta por
+        // «acrmWa.abierto» antes de pedir nada, así que esto es lo que lo deja en silencio; el
+        // temporizador sigue vivo a propósito, como el de antes, para no recrearlo al volver.
+        if (state.active !== "whatsapp") acrmWa.abierto = false;
         window.LRGastoDiario?.unmount();
         window.LRACRM?.unmount();
         window.LRACRMRubros?.unmount();
@@ -22027,21 +22037,23 @@
       // Clic en el aviso: trae la ventana al frente y deja la conversación abierta en la bandeja.
       function acrmAvisosIr(wa) {
         window.focus();
-        if (!currentSuiteUserCanAccessModule("prospeccion")) return;
-        if (state.active !== "prospeccion") {
-          state.active = "prospeccion";
-          saveActiveModule(state.active);
-          render();
-        }
-        acrmWa.abierto = true;
+        if (!currentSuiteUserCanAccessModule("whatsapp")) return;
+        // La conversación se marca ANTES de entrar, que es lo que antes decía «se fija antes de
+        // recargar». La razón es la misma y ahora pesa más: quien recarga ya no es esta función,
+        // es la pantalla al pintarse, y acrmWaCargar() abre la primera de la lista cuando no hay
+        // ninguna marcada. Poner «mensajes» en null es pedirle que abra esta.
         // Sin número —un aviso que no era de una conversación concreta— se abre la bandeja y ya.
-        if (!wa) {
-          void acrmWaCargar();
-          return;
+        if (wa) {
+          acrmWa.wa = wa;
+          acrmWa.mensajes = null;
         }
-        // Se fija antes de recargar: si no, la recarga abre la primera de la lista y no esta.
-        acrmWa.wa = wa;
-        void acrmWaCargar().then(() => acrmWaAbrirChat(wa));
+        if (state.active !== "whatsapp") {
+          state.active = "whatsapp";
+          saveActiveModule(state.active);
+          render();          // whatsappModule() abre la bandeja, la recarga y abre la conversación
+        } else {
+          acrmWaAbrir();     // ya se estaba dentro: una sola recarga, no dos
+        }
       }
 
       // Los avisos de la bandeja no dependen del módulo que esté en pantalla: mientras la Suite
@@ -22102,9 +22114,6 @@
                   <button class="acrm-ico" id="quoteImportButton" type="button" title="Importar cotizaciones desde la hoja" aria-label="Importar cotizaciones desde la hoja">${icons.upload}</button>
                   <button class="acrm-ico" id="quoteExportButton" type="button" title="Exportar todas las cotizaciones" aria-label="Exportar todas las cotizaciones">${icons.download}</button>
                   <button class="acrm-ico" id="acrmLeadsSubir" type="button" title="Cargar el Connections.csv de LinkedIn" aria-label="Cargar el Connections.csv de LinkedIn">${icons.userPlus}</button>
-                  <button class="btn acrm-agente-boton" id="acrmWaBoton" type="button" title="Las conversaciones de los leads que escribieron al WhatsApp de la agencia">
-                    <img src="assets/agentes/whatsapp.png" alt="" loading="lazy" /> Agente Lima Retail
-                  </button>
                 </div>
               </div>
               <div class="acrm-leads-filtros">
@@ -22156,7 +22165,6 @@
                    dibuja src/modules/prospeccion/acrm-mensajes.js. -->
               <div class="acrm-mensajes-vista" id="acrmMensajes" hidden></div>
             </div>
-            <div id="acrmWaPanel" hidden></div>
             <div class="panel" id="lrInvestigacionRoot" hidden></div>
             <details class="panel acrm-equipo-resumen"><summary>Equipo · metas y ranking del mes</summary><div class="acrm-equipo">
               <div id="lrAcrmResumen"></div>
@@ -22250,9 +22258,7 @@
           event.target.value = "";
           if (file) handleQuoteImport(file);
         });
-        // El panel del agente: las conversaciones de WhatsApp, al lado de la cartera.
-        document.getElementById("acrmWaBoton")?.addEventListener("click", acrmWaAbrir);
-        acrmWaPintar();
+
         // La carga de Connections.csv vive en la lista compartida de LinkedIn: aparece al pedirla.
         document.getElementById("acrmLeadsSubir")?.addEventListener("click", () => {
           const lista = document.getElementById("lrInvestigacionRoot");
@@ -22276,6 +22282,29 @@
       // lr_suite_prospectos) dejó de dibujarse cuando llegó el ACRM y se retiró en noviembre de 2026.
       function prospeccionModule() {
         acrmLeadsModule();
+      }
+
+      // ── El Agente WhatsApp, que hasta la cuadragésima segunda tanda vivía dentro del CRM ──
+      // Era un «div» hermano de la tabla de leads y un botón decidía cuál de los dos se veía. El
+      // código ya estaba aparte —src/modules/prospeccion/acrm-whatsapp.js— pero su pantalla no, así
+      // que la bandeja era invisible para quien no entraba al CRM. El nombre y el pie son los que
+      // usa el producto en agente.limaretail.com, para que sea la misma cosa en los dos sitios.
+      //
+      // Sigue leyendo del CRM la ficha del lead y el equipo que atiende, y eso está bien: son las
+      // conversaciones DE LOS LEADS. Lo que se separó es dónde se mira, no de qué se alimenta.
+      function whatsappModule() {
+        shell(`
+          <section class="module">
+            <div class="panel clients-bar">
+              <div class="clients-bar-head">
+                <h1 class="clients-title">Agente WhatsApp</h1>
+                <p class="clients-sub">Las conversaciones y quién las atiende</p>
+              </div>
+            </div>
+            <div id="acrmWaPanel"></div>
+          </section>
+        `);
+        acrmWaAbrir();
       }
 
       // ══ Agente IA del módulo Pendientes ══════════════════════════════════════════════════
@@ -24745,6 +24774,7 @@
             window.LRCobranzas?.mount?.(document.getElementById("cobranzas-root"), ensureSharedPendingClient());
           }
           else if (state.active === "prospeccion") prospeccionModule();
+          else if (state.active === "whatsapp") whatsappModule();
           else if (state.active === "keywords") keywordsModule();
           else if (state.active === "agentes") agentesModule();
           else financialModule();
