@@ -31,14 +31,25 @@ globalThis.fmtNumber = (n) => String(n);
 const acrm = require(path.join(__dirname, '..', 'src', 'modules', 'prospeccion', 'acrm-whatsapp.js'));
 
 const HORA = 60 * 60 * 1000;
-const cliente = (hace) => ({ rol: 'cliente', creado_at: new Date(Date.now() - hace).toISOString() });
+
+// EL RELOJ VA CONGELADO, Y NO ES UN CAPRICHO
+// La primera versión de esto ponía el mensaje «hace una hora» con el reloj de verdad y pedía que
+// quedaran MENOS de 23 horas. Cuando las dos líneas caen en el mismo milisegundo quedan 23 exactas,
+// así que la prueba se contradecía a sí misma una de cada tantas veces. En local pasó por azar y la
+// cazó el CI, que es el peor sitio: una prueba que falla a veces bloquea despliegues al azar y nadie
+// sabe por qué. Con el reloj quieto la cuenta es exacta y la prueba dice lo que quiere decir.
+// node --test da un proceso por archivo, así que esto no toca a nadie más.
+const AHORA = Date.parse('2026-12-21T12:00:00.000Z');
+Date.now = () => AHORA;
+
+const cliente = (hace) => ({ rol: 'cliente', creado_at: new Date(AHORA - hace).toISOString() });
 
 test('la ventana de 24 horas vale 24 horas sin que nadie la configure', () => {
   acrm.acrmWa.mensajes = [cliente(1 * HORA)];
   const abierta = acrm.acrmWaVentana();
   assert.equal(abierta.abierta, true, 'con un mensaje de hace una hora la ventana está abierta');
-  assert.ok(abierta.restan > 22 * HORA && abierta.restan < 23 * HORA,
-    `quedan ${Math.round(abierta.restan / HORA)} h y deberían quedar casi 23`);
+  assert.equal(abierta.restan, 23 * HORA,
+    `quedan ${abierta.restan / HORA} h y tienen que quedar 23 clavadas: 24 menos la que lleva esperando`);
 
   acrm.acrmWa.mensajes = [cliente(25 * HORA)];
   assert.equal(acrm.acrmWaVentana().abierta, false, 'pasadas 24 horas la ventana está cerrada');

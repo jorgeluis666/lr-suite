@@ -3105,6 +3105,31 @@ caerían. Comprueba comportamiento, no código:
 6. Y una guarda estructural: ninguna `ACRM_WA_*` se declara en el `index.html` ni entra por
    `configurar()`.
 
+### La prueba que fallaba sola, y por qué no podía cazarla en local
+
+La primera versión de la primera prueba ponía el mensaje «hace una hora» con el reloj de verdad y
+pedía que quedaran **menos** de 23 horas:
+
+```js
+const cliente = (hace) => ({rol: 'cliente', creado_at: new Date(Date.now() - hace).toISOString()});
+assert.ok(abierta.restan > 22 * HORA && abierta.restan < 23 * HORA);   // falla a veces
+```
+
+Cuando esas dos líneas caen en el **mismo milisegundo**, quedan 23 horas exactas y la prueba se
+contradice a sí misma. En local pasó diez veces seguidas por azar; **la cazó el CI**, y además el
+revisor automático la señaló con el mismo diagnóstico. Comprobado después: con el reloj congelado y
+el límite estricto, falla **siempre** — eran 23 clavadas.
+
+El arreglo no es ensanchar el margen, que solo hace el fallo más raro: el reloj se congela y la
+cuenta se afirma exacta. `node --test` da un proceso por archivo, así que `Date.now` tocado ahí no
+afecta a nadie más.
+
+**Van tres veces en esta tanda larga que el CI encuentra algo que la verificación local no podía
+encontrar**: dos por los saltos de línea —en disco CRLF, en el checkout de Linux LF— y esta por el
+reloj. Las tres son lo mismo: el entorno del CI no es el mío, y una prueba que depende del entorno
+falla donde no se la está mirando. Por eso las guardas se corren ya sobre una copia pasada entera a
+LF, y por eso una prueba no debe depender de cuánto tardan dos líneas seguidas.
+
 ### Lo que queda cruzando la frontera, y de dónde viene
 
 El módulo pasa de recibir dieciocho nombres a once. Mirando de dónde nacen los once, **la mitad no son
