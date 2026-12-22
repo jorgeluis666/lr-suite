@@ -3139,3 +3139,95 @@ agenda. El índice los recupera por desestructuración arriba del todo y se los 
 abajo: **es el mismo rodeo que las constantes, pero entre dos módulos y con el índice de
 intermediario.** Queda anotado, no hecho: mover eso es tocar la frontera entre tres módulos, no
 declarar siete valores donde se usan.
+
+## Tanda 42: la bandeja ya era un módulo; lo que seguía pegado era su pantalla
+
+El encargo pedía separar el CRM del Agente WhatsApp. Lo primero que hizo falta fue mirar, porque la
+palabra «separar» daba por hecho un acoplamiento que a medias no existía: **el código de la bandeja
+llevaba fuera desde la undécima tanda**, en `src/modules/prospeccion/acrm-whatsapp.js`, con su
+estado propio y sus cuarenta y pico funciones. Lo que seguía dentro del CRM era **la pantalla**.
+
+Dentro de `prospeccionModule()` había dos `div` hermanos —`acrmCrmPanel`, la tabla de leads, y
+`acrmWaPanel`, la bandeja— y un botón decidía cuál de los dos se veía. De ahí salían las tres cosas
+que la separación arregla:
+
+- **La bandeja era invisible para quien no entraba al CRM.** No es una cuestión de permisos: el
+  único camino hasta ella pasaba por la tabla de leads.
+- **El aviso del sistema llevaba al CRM** y encendía la bandeja desde fuera, poniéndole
+  `acrmWa.abierto = true` a mano.
+- **`acrmWaAbrir()` alternaba** —`abierto = !abierto`—, que es lo que hace un botón, no lo que hace
+  un módulo. Entrar dos veces seguidas lo apagaba.
+
+Ahora es un módulo de la barra lateral, con su id: `whatsapp`. El nombre y el pie son los que ya
+usa el producto en agente.limaretail.com, para que sea la misma cosa en los dos sitios, y el icono
+ya estaba en `src/core/iconos.js` sin que nadie lo usara. `acrmWaAbrir()` solo enciende; apagar es
+cosa de `shell()`, al pintar otro módulo.
+
+### Lo que NO se separó, a propósito
+
+La bandeja sigue leyendo del CRM la ficha del lead, su nivel y el equipo que atiende, y sigue
+llamando a la agenda para asignar. Eso no es deuda: **son las conversaciones DE LOS LEADS**. Lo que
+se separó es dónde se mira, no de qué se alimenta. Un módulo portátil no es un módulo sin vecinos.
+
+Tampoco se llevó el indicador «Chatbot WhatsApp activo · N agendados hoy». Vive en
+`acrmBotEstadoHtml()`, que lee `acrmLeads`, y entrando directo al módulo nuevo esa lista puede no
+estar cargada: habría pintado un estado falso. Se queda en el CRM hasta que alguien decida si el
+dato es del CRM o de la bandeja.
+
+### Un fallo que se coló al separar, y lo que enseña
+
+`acrmAvisosIr()` hacía dos cosas en orden: fijar la conversación y después pedir la lista. Un
+comentario de la tanda 11 explicaba por qué ese orden: **`acrmWaCargar()` abre la primera
+conversación de la lista cuando no hay ninguna marcada**.
+
+Al separar, quien pide la lista pasó a ser la pantalla al pintarse —antes de que el aviso fijara
+nada—, así que el comentario seguía ahí, correcto palabra por palabra, y la razón que protegía ya
+no se cumplía. Pulsar el aviso de un lead habría abierto la conversación de otro. Sin error, sin
+nada en la consola, sin ninguna prueba en rojo: las 521 de entonces pasaron.
+
+**La lección no es «revisa los comentarios».** Es que un comentario que explica un ORDEN protege
+algo que deja de estar protegido en cuanto el orden lo decide otro. Mover una llamada de sitio es
+mover todas las razones que dependían de cuándo ocurría.
+
+El arreglo no fue restaurar el orden: fue quitarle la decisión a quien ya no la podía tomar.
+`acrmWaCargar()` es quien sabe cuándo acaba de cargar, así que ahora distingue entre «ninguna
+marcada» y «la marcó un aviso», y el aviso solo marca y entra. Una sola carga en vez de dos.
+
+### La base también se entera, y esto ya había pasado una vez
+
+Desde la tanda del 10-12-2026 el permiso por módulo no decide solo lo que se dibuja: lo decide la
+RLS, con `lr_suite_tiene_modulo()`. Las tres tablas de la bandeja —`lr_suite_agenda_config`,
+`_conversaciones` y `_mensajes`— y las dos funciones de asignar estaban abiertas a
+`array['agenda', 'prospeccion']`.
+
+Sin tocarlas, a quien se le marcara `whatsapp` **sin** el CRM ni la Agenda le habría salido la
+bandeja vacía y sin un error que lo explicara. Eso no es una hipótesis: **es exactamente lo que ya
+ocurrió** al acotar esas tablas a «agenda», y está contado en `agenda.sql` y en
+`usuarios-claves/README.md`. El mismo fallo, un módulo más tarde.
+
+El id nuevo va en los dos sitios que manda ese precedente: `agenda.sql`, que es el archivo que se
+reejecuta al reinstalar la Agenda, y una migración para lo que ya está vivo en la base. Si solo
+estuviera en la migración, reinstalar la Agenda devolvería las políticas a la lista vieja y la
+bandeja se vaciaría meses después sin que nadie atara una cosa con la otra.
+
+**Quien tenga el CRM o la Agenda sigue viendo la bandeja aunque el SQL no se haya corrido**, así que
+el despliegue del código no depende de él. Lo que depende es poder dar el módulo nuevo sin dar el
+CRM entero, que es para lo que sirve haberlo separado. Queda una cosa que no arregla ningún SQL: a
+quien tenga una lista explícita en `user.modules` hay que marcarle el módulo a mano; los demás lo
+reciben por `defaultSuiteUserModules()`, que lee de `modules`.
+
+### La guarda
+
+`tests/agente-whatsapp-modulo.cjs`, diez pruebas. Seis de forma —el módulo entero, que la bandeja
+no vuelva a colgar del CRM, que el aviso no vuelva al CRM, que la llave de la base nombre el módulo
+en los dos archivos, que ningún id de `modules` se quede sin quien lo pinte, y que `shell()` siga
+apagando la bandeja— y cuatro de comportamiento sobre qué conversación se abre al entrar, que son
+las que fijan el fallo de arriba.
+
+La de «ningún id sin quien lo pinte» no es solo de este módulo: vale para el siguiente que alguien
+añada y olvide cablear. Es la clase de guarda que esta tanda no tenía y por eso no avisó de nada.
+
+Ocho mordidas, ocho cazadas. La octava —borrar el apagado de `shell()`— se escapó a la primera
+vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no se ve, porque el vigía
+de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
+la pestaña. Nada se rompe; solo se gasta.
