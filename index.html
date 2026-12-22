@@ -22024,47 +22024,6 @@
         cajon.querySelector("[data-ficha-todas]")?.addEventListener("click", () => acrmFichaAplicarTodas(lead.captura));
       }
 
-      // Los emoji de la caja de respuesta. No es un selector completo a propósito: un teclado de
-      // tres mil caracteres con buscador es una librería entera y aquí se escribe a clientes, no
-      // se decora. Son los que de verdad se usan contestando, en el orden en que se usan.
-      const ACRM_WA_EMOJIS = [
-        "🙂", "😀", "😄", "😅", "😉", "😊", "🥰", "😍", "🤗", "🤝", "👍", "👌",
-        "🙌", "👏", "🙏", "💪", "✌️", "👋", "❤️", "🧡", "💙", "✨", "🎉", "🥳",
-        "🔥", "⭐", "💯", "✅", "☑️", "❌", "⚠️", "❗", "❓", "💡", "📌", "📝",
-        "📅", "⏰", "⌛", "📞", "📲", "💬", "📧", "📎", "📄", "📊", "📈", "💰",
-        "💳", "🛒", "🎯", "🚀", "🏆", "🤔", "😂", "😢"
-      ];
-
-      // Los dos botones de la caja van dibujados, no con un emoji. El clip de Windows (📎) es
-      // plateado pálido: sobre el botón blanco casi no se ve, y al lado de una carita de color
-      // parecía que algo no había cargado. Dos iconos de línea del mismo trazo se leen siempre.
-      const ACRM_WA_ICONO_EMOJI = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.6"/><path d="M8.6 14.3a4.3 4.3 0 0 0 6.8 0"/><path d="M9.3 9.8v.6M14.7 9.8v.6"/></svg>`;
-      const ACRM_WA_ICONO_CLIP = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18.4 11.3 12 17.7a4.2 4.2 0 0 1-5.9-5.9l6.9-6.9a2.8 2.8 0 0 1 3.9 3.9l-6.9 6.9a1.4 1.4 0 0 1-2-2l6.4-6.4"/></svg>`;
-
-      // ── La ventana de 24 horas ───────────────────────────────────────────
-      // WhatsApp solo deja escribir texto libre durante las 24 horas siguientes al último mensaje
-      // del cliente. Pasadas, únicamente una plantilla aprobada vuelve a abrir la conversación.
-      //
-      // Hasta ahora la Suite no lo sabía: el equipo escribía, Meta lo rechazaba y el aviso que
-      // salía era el error crudo de Graph, que no explica nada. Ahora se mira antes de ofrecer la
-      // caja de texto, y lo que se ofrece es lo que de verdad se puede enviar.
-      const ACRM_WA_VENTANA = 24 * 60 * 60 * 1000;
-
-      // Lo nuevo: una conversación cuyo último movimiento es posterior a la última vez que ESTE
-      // navegador la abrió. Se guarda aquí y no en la base porque el «visto» es por persona y la
-      // tabla no lo tiene; cuesta cero lecturas. La primera vez no hay nada visto, así que se toma
-      // como línea de partida el día anterior: lo de hoy se ve como nuevo y el historial viejo no.
-      const ACRM_WA_VISTOS = "lr-suite-acrm-wa-vistos";
-
-      const ACRM_WA_CLASE_TEXTO = {
-        imagen: "una imagen",
-        sticker: "un sticker",
-        audio: "una nota de voz",
-        video: "un video",
-        documento: "un documento",
-        otro: "un archivo"
-      };
-
       // Clic en el aviso: trae la ventana al frente y deja la conversación abierta en la bandeja.
       function acrmAvisosIr(wa) {
         window.focus();
@@ -22090,24 +22049,18 @@
       // compartida y no al abrir el ACRM.
       alAbrirBaseCompartida(() => acrmAvisosInstalar());
 
-      // ── Elegir un archivo para enviar ────────────────────────────────────────
-      // El tope de 4 MB es el del bucket y el de esta ida: el archivo viaja en base64 dentro del
-      // JSON de la función, y lo que pase de ahí no llega. Se avisa aquí, antes de subir nada.
-      const ACRM_WA_ADJUNTO_MAX = 4 * 1024 * 1024;
-
-      // Aquí abajo y no arriba: nueve de los dieciséis nombres que recibe son constantes, y esta es
-      // la última. Un «const» no se iza, así que llamar a configurar() antes de esta línea lanza
-      // «Cannot access ... before initialization» y mata el script en línea entero.
+      // Aquí abajo y no arriba: de los once nombres que recibe, «panelAcrm» es un «const», y un
+      // «const» no se iza, así que llamar a configurar() antes de donde se declara lanza «Cannot
+      // access ... before initialization» y mata el script en línea entero.
+      //
+      // Hasta la cuadragésima primera tanda la razón eran otras: siete «ACRM_WA_*» que se
+      // declaraban aquí arriba solo para devolvérselas a su módulo, que es donde ya viven. Lo que
+      // ata esta llamada a este sitio no son ellas, y la cuenta de antes —«nueve de los dieciséis»—
+      // llevaba tiempo sin ser verdad: eran siete de dieciocho.
       // Los dos últimos son la franja con la ficha del lead en la cabecera del chat: el mismo dibujo
       // de contactabilidad que la ficha, y la puerta para abrirla entera desde la bandeja.
       window.LRACRMWhatsApp?.configurar?.({
-        ACRM_WA_VENTANA,
         agendaLlamar,
-        ACRM_WA_EMOJIS,
-        ACRM_WA_CLASE_TEXTO,
-        ACRM_WA_ICONO_EMOJI,
-        ACRM_WA_ICONO_CLIP,
-        ACRM_WA_VISTOS,
         acrmLeads,
         motivoSinLibreria,
         agendaDesdeAhora,
@@ -22115,7 +22068,6 @@
         acrmAvisosEncendidos,
         preguntar,
         acrmAvisosCambiar,
-        ACRM_WA_ADJUNTO_MAX,
         panelAcrm,
         acrmLeadNivelHtml,
         acrmLeadAbrirDesdeFuera,

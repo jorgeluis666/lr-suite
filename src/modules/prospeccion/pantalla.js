@@ -8,9 +8,9 @@
   // distingue mayúsculas, y por eso se inyectaban una a una: trece de las cuarenta y cinco que
   // pedía antes. Ensanchar la semilla las trajo aquí, que es su sitio, y dejó la cuenta en 32.
   //
-  // Quedan FUERA las ACRM_WA_*, que son de acrm-whatsapp.js: el index se las pasa a su
-  // configurar(), y moverlas aquí solo para devolvérselas sería dar un rodeo. Su casa es ese
-  // módulo, y ahí deberían acabar.
+  // Quedan FUERA las ACRM_WA_*, que son de acrm-whatsapp.js: traerlas aquí solo para pasárselas
+  // sería dar un rodeo. Su casa es ese módulo, y en la cuadragésima primera tanda llegaron: ya se
+  // declaran dentro de él y no pasan por el index.
   //
   // Lo que se quedó en el index es el marco y lo que lee el estado del marco: leadsVisibles mira
   // state.active, y acrmLeadsPintar, acrmSeguimientoPintar y acrmMetasPintar repintan. Entran

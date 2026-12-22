@@ -18,7 +18,10 @@
   // partido. Ver MODULARIDAD.md.
   //
   // Solo 8 de los 42 nombres cruzan la frontera; los otros 34 se llaman entre ellos aquí dentro.
-  // Recibe 16: nueve constantes de arranque, el objeto de estado y seis ayudantes del marco.
+  // Recibe 11: el objeto de estado y diez ayudantes. Eran dieciocho hasta la cuadragésima primera
+  // tanda, cuando las siete «ACRM_WA_*» dejaron de dar el rodeo por el index y pasaron a declararse
+  // aquí abajo. No es una idea nueva: la tanda que sacó la pantalla del ACRM ya lo dejó escrito,
+  // «su casa es ese módulo, y ahí deberían acabar», y ahí se quedó hasta que alguien volvió a mirar.
 
   // DEPENDENCIAS IMPLÍCITAS — 3 nombres que este archivo usa sin declararlos y sin
   // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
@@ -31,13 +34,59 @@
   //   LRFormato   escapeHtml (52 veces), fmtNumber (5 veces)
   //   LRSupabase  ensureSharedPendingClient (7 veces)
 
-  let ACRM_WA_VENTANA = [];
+  // ── Los valores de arranque de la bandeja ───────────────────────────────
+  // Las siete «ACRM_WA_*». Vivían en el index.html y entraban por configurar(), que era el rodeo
+  // que MODULARIDAD señaló el día de la extracción. No las lee nadie más —ni el index ni otro
+  // módulo—, así que no hacía falta cable ninguno: son valores fijos, no estado. Los huecos que
+  // dejaron eran además «[]» para un número, un objeto y tres cadenas; aquí tienen su forma.
+
+  // Los emoji de la caja de respuesta. No es un selector completo a propósito: un teclado de
+  // tres mil caracteres con buscador es una librería entera y aquí se escribe a clientes, no
+  // se decora. Son los que de verdad se usan contestando, en el orden en que se usan.
+  const ACRM_WA_EMOJIS = [
+    "🙂", "😀", "😄", "😅", "😉", "😊", "🥰", "😍", "🤗", "🤝", "👍", "👌",
+    "🙌", "👏", "🙏", "💪", "✌️", "👋", "❤️", "🧡", "💙", "✨", "🎉", "🥳",
+    "🔥", "⭐", "💯", "✅", "☑️", "❌", "⚠️", "❗", "❓", "💡", "📌", "📝",
+    "📅", "⏰", "⌛", "📞", "📲", "💬", "📧", "📎", "📄", "📊", "📈", "💰",
+    "💳", "🛒", "🎯", "🚀", "🏆", "🤔", "😂", "😢"
+  ];
+
+  // Los dos botones de la caja van dibujados, no con un emoji. El clip de Windows (📎) es
+  // plateado pálido: sobre el botón blanco casi no se ve, y al lado de una carita de color
+  // parecía que algo no había cargado. Dos iconos de línea del mismo trazo se leen siempre.
+  const ACRM_WA_ICONO_EMOJI = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.6"/><path d="M8.6 14.3a4.3 4.3 0 0 0 6.8 0"/><path d="M9.3 9.8v.6M14.7 9.8v.6"/></svg>`;
+  const ACRM_WA_ICONO_CLIP = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18.4 11.3 12 17.7a4.2 4.2 0 0 1-5.9-5.9l6.9-6.9a2.8 2.8 0 0 1 3.9 3.9l-6.9 6.9a1.4 1.4 0 0 1-2-2l6.4-6.4"/></svg>`;
+
+  // ── La ventana de 24 horas ───────────────────────────────────────────────
+  // WhatsApp solo deja escribir texto libre durante las 24 horas siguientes al último mensaje
+  // del cliente. Pasadas, únicamente una plantilla aprobada vuelve a abrir la conversación.
+  //
+  // Hasta ahora la Suite no lo sabía: el equipo escribía, Meta lo rechazaba y el aviso que
+  // salía era el error crudo de Graph, que no explica nada. Ahora se mira antes de ofrecer la
+  // caja de texto, y lo que se ofrece es lo que de verdad se puede enviar.
+  const ACRM_WA_VENTANA = 24 * 60 * 60 * 1000;
+
+  // Lo nuevo: una conversación cuyo último movimiento es posterior a la última vez que ESTE
+  // navegador la abrió. Se guarda aquí y no en la base porque el «visto» es por persona y la
+  // tabla no lo tiene; cuesta cero lecturas. La primera vez no hay nada visto, así que se toma
+  // como línea de partida el día anterior: lo de hoy se ve como nuevo y el historial viejo no.
+  const ACRM_WA_VISTOS = "lr-suite-acrm-wa-vistos";
+
+  const ACRM_WA_CLASE_TEXTO = {
+    imagen: "una imagen",
+    sticker: "un sticker",
+    audio: "una nota de voz",
+    video: "un video",
+    documento: "un documento",
+    otro: "un archivo"
+  };
+
+  // ── Elegir un archivo para enviar ────────────────────────────────────────
+  // El tope de 4 MB es el del bucket y el de esta ida: el archivo viaja en base64 dentro del
+  // JSON de la función, y lo que pase de ahí no llega. Se avisa aquí, antes de subir nada.
+  const ACRM_WA_ADJUNTO_MAX = 4 * 1024 * 1024;
+
   let agendaLlamar = () => {};
-  let ACRM_WA_EMOJIS = [];
-  let ACRM_WA_CLASE_TEXTO = [];
-  let ACRM_WA_ICONO_EMOJI = [];
-  let ACRM_WA_ICONO_CLIP = [];
-  let ACRM_WA_VISTOS = [];
   let acrmLeads = () => {};
   let motivoSinLibreria = () => {};
   let agendaDesdeAhora = () => {};
@@ -45,19 +94,12 @@
   let acrmAvisosEncendidos = () => {};
   let preguntar = () => {};
   let acrmAvisosCambiar = () => {};
-  let ACRM_WA_ADJUNTO_MAX = [];
   let panelAcrm = () => {};
   let acrmLeadNivelHtml = () => "";
   let acrmLeadAbrirDesdeFuera = () => {};
 
   function configurar(deps) {
-    if (deps.ACRM_WA_VENTANA !== undefined) ACRM_WA_VENTANA = deps.ACRM_WA_VENTANA;
     if (deps.agendaLlamar !== undefined) agendaLlamar = deps.agendaLlamar;
-    if (deps.ACRM_WA_EMOJIS !== undefined) ACRM_WA_EMOJIS = deps.ACRM_WA_EMOJIS;
-    if (deps.ACRM_WA_CLASE_TEXTO !== undefined) ACRM_WA_CLASE_TEXTO = deps.ACRM_WA_CLASE_TEXTO;
-    if (deps.ACRM_WA_ICONO_EMOJI !== undefined) ACRM_WA_ICONO_EMOJI = deps.ACRM_WA_ICONO_EMOJI;
-    if (deps.ACRM_WA_ICONO_CLIP !== undefined) ACRM_WA_ICONO_CLIP = deps.ACRM_WA_ICONO_CLIP;
-    if (deps.ACRM_WA_VISTOS !== undefined) ACRM_WA_VISTOS = deps.ACRM_WA_VISTOS;
     if (deps.acrmLeads !== undefined) acrmLeads = deps.acrmLeads;
     if (deps.motivoSinLibreria !== undefined) motivoSinLibreria = deps.motivoSinLibreria;
     if (deps.agendaDesdeAhora !== undefined) agendaDesdeAhora = deps.agendaDesdeAhora;
@@ -65,7 +107,6 @@
     if (deps.acrmAvisosEncendidos !== undefined) acrmAvisosEncendidos = deps.acrmAvisosEncendidos;
     if (deps.preguntar !== undefined) preguntar = deps.preguntar;
     if (deps.acrmAvisosCambiar !== undefined) acrmAvisosCambiar = deps.acrmAvisosCambiar;
-    if (deps.ACRM_WA_ADJUNTO_MAX !== undefined) ACRM_WA_ADJUNTO_MAX = deps.ACRM_WA_ADJUNTO_MAX;
     if (deps.panelAcrm !== undefined) panelAcrm = deps.panelAcrm;
     if (deps.acrmLeadNivelHtml !== undefined) acrmLeadNivelHtml = deps.acrmLeadNivelHtml;
     if (deps.acrmLeadAbrirDesdeFuera !== undefined) acrmLeadAbrirDesdeFuera = deps.acrmLeadAbrirDesdeFuera;

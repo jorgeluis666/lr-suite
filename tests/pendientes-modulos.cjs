@@ -57,10 +57,8 @@ const TANDAS = [
     ]},
   {archivo: 'acrm-whatsapp.js', global: 'LRACRMWhatsApp', carpeta: 'prospeccion',
     inyecta: [
-      'ACRM_WA_VENTANA', 'agendaLlamar', 'ACRM_WA_EMOJIS', 'ACRM_WA_CLASE_TEXTO',
-      'ACRM_WA_ICONO_EMOJI', 'ACRM_WA_ICONO_CLIP', 'ACRM_WA_VISTOS', 'acrmLeads',
-      'motivoSinLibreria', 'agendaDesdeAhora', 'agendaHora', 'acrmAvisosEncendidos', 'preguntar',
-      'acrmAvisosCambiar', 'ACRM_WA_ADJUNTO_MAX', 'panelAcrm', 'acrmLeadNivelHtml',
+      'agendaLlamar', 'acrmLeads', 'motivoSinLibreria', 'agendaDesdeAhora', 'agendaHora',
+      'acrmAvisosEncendidos', 'preguntar', 'acrmAvisosCambiar', 'panelAcrm', 'acrmLeadNivelHtml',
       'acrmLeadAbrirDesdeFuera'
     ]},
   {archivo: 'pantalla.js', global: 'LRAgenda', carpeta: 'agenda',
