@@ -95,6 +95,10 @@ export type Criterio = {
   criterio: string;
 };
 
+// Verde: lista para cerrar. Amarillo: interesada. Gris: todavía no se sabe. Gris ES un valor y no
+// un hueco, para que la bandeja no tenga que distinguirlo de «sin dato».
+export type Semaforo = "verde" | "amarillo" | "gris";
+
 export type Conversacion = {
   wa_id: string;
   nombre: string | null;
@@ -102,6 +106,13 @@ export type Conversacion = {
   etapa: string;
   resumen: string;
   atencion: string | null;
+  // El semáforo de ventas. Lo pone el asistente con una marca al final de su texto, que el sistema
+  // quita antes de enviar: no es algo que se pueda deducir de la etapa ni del número de mensajes.
+  //
+  // Opcional, y no por comodidad: abrirConversacion() hace «select("*")» y castea lo que venga, así
+  // que contra una base sin la migración esto llega sin definir. Prometer aquí que siempre hay un
+  // color sería mentir en el tipo, y la mentira la pagaría quien lo leyera sin comprobar.
+  semaforo?: Semaforo;
   // Reserva propuesta y aún sin confirmar; vacío cuando no hay ninguna.
   reserva_pendiente?: Record<string, unknown>;
 };
@@ -378,7 +389,10 @@ export async function historial(cliente: Cliente, waId: string, limite = 20): Pr
 export async function marcarConversacion(
   cliente: Cliente,
   waId: string,
-  cambios: Partial<Pick<Conversacion, "etapa" | "resumen" | "atencion" | "estado" | "nombre">>,
+  // semaforo_at no está en Conversacion porque nadie lo lee: se escribe junto al color y solo se
+  // mira desde el panel, para saber si un «verde» ya está rancio.
+  cambios: Partial<Pick<Conversacion, "etapa" | "resumen" | "atencion" | "estado" | "nombre" | "semaforo">>
+    & { semaforo_at?: string },
 ) {
   await db()
     .from("lr_suite_agenda_conversaciones")

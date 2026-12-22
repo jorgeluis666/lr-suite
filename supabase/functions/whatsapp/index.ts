@@ -245,6 +245,10 @@ async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
 
   await marcarConversacion(cliente, entrante.waId, {
     ...(resultado.citaCreada ? { etapa: "agendado" } : {}),
+    // El semáforo solo se escribe cuando el modelo lo dijo en este turno. Si calló, la
+    // conversación conserva el color que tenía: un turno de «¿me repites la dirección?» no
+    // debería borrar el verde que se ganó el anterior.
+    ...(ctx.semaforo ? { semaforo: ctx.semaforo, semaforo_at: new Date().toISOString() } : {}),
     // Frenado: salió la respuesta segura. Con reparos: salió el mensaje del asistente pero el
     // revisor seguía objetando. Los dos casos los mira una persona, por motivos distintos.
     ...(resultado.veredicto === "frenado" || resultado.reparos ? { atencion: "validacion" } : {}),

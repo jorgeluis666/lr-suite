@@ -131,6 +131,7 @@
     carpeta: "todas",  // todas | sin_asignar | mias | <usuario_id>
     cerradas: false,   // abiertas (por defecto) o cerradas
     sinResponder: false,
+    semaforo: "",      // "" (sin filtrar), verde o amarillo
     antiguas: false,   // orden
     busqueda: "",
     seleccion: new Set(), // wa_id marcados con la casilla, para asignar o borrar en masa
@@ -296,6 +297,17 @@
   // señal y no hay que inventarla.
   const acrmWaSinResponder = (chat) => Boolean(chat.atencion);
 
+  // ── El semáforo de ventas ───────────────────────────────────────────────
+  // Lo pone el asistente al responder, leyendo toda la conversación; aquí solo se dibuja. Gris no
+  // pinta punto ninguno y es deliberado: «todavía no se sabe» no es una etiqueta que haya que leer
+  // en cada fila, y si las pintara todas el color dejaría de saltar a la vista, que es para lo
+  // único que sirve. Una conversación sin la columna —base sin la migración— cuenta como gris.
+  const ACRM_WA_SEMAFOROS = {
+    verde: "Listo para cerrar",
+    amarillo: "Interesado",
+  };
+  const acrmWaSemaforo = (chat) => (ACRM_WA_SEMAFOROS[chat.semaforo] ? chat.semaforo : "");
+
   function acrmWaVistosLeer() {
     try {
       return JSON.parse(window.localStorage.getItem(ACRM_WA_VISTOS) || "null") || null;
@@ -350,7 +362,7 @@
       const [chats, config] = await Promise.all([
         client
           .from("lr_suite_agenda_conversaciones")
-          .select("wa_id, nombre, estado, etapa, resumen, atencion, asignado_a, mensajes_count, ultimo_mensaje_at")
+          .select("wa_id, nombre, estado, etapa, resumen, atencion, semaforo, asignado_a, mensajes_count, ultimo_mensaje_at")
           .order("ultimo_mensaje_at", { ascending: false })
           .limit(200),
         client
@@ -554,6 +566,7 @@
         if (!["todas", "sin_asignar", "mias"].includes(acrmWa.carpeta) && chat.asignado_a !== acrmWa.carpeta) return false;
         if (acrmWaCerrada(chat) !== acrmWa.cerradas) return false;
         if (acrmWa.sinResponder && !acrmWaSinResponder(chat)) return false;
+        if (acrmWa.semaforo && chat.semaforo !== acrmWa.semaforo) return false;
         if (texto && !`${acrmWaNombre(chat)} ${chat.wa_id}`.toLowerCase().includes(texto)) return false;
         return true;
       })
@@ -597,7 +610,7 @@
         </label>
         <button class="acrm-wa-item ${chat.wa_id === acrmWa.wa ? "active" : ""} ${acrmWaNueva(chat) && chat.wa_id !== acrmWa.wa ? "nueva" : ""}" type="button" data-acrm-wa-chat="${escapeHtml(chat.wa_id)}">
           <span class="acrm-wa-item-fila">
-            <strong>${escapeHtml(acrmWaNombre(chat))}</strong>
+            <strong>${acrmWaSemaforo(chat) ? `<span class="acrm-wa-semaforo ${acrmWaSemaforo(chat)}" title="${escapeHtml(ACRM_WA_SEMAFOROS[chat.semaforo])}"></span>` : ""}${escapeHtml(acrmWaNombre(chat))}</strong>
             <span class="acrm-wa-cuando">${acrmWaNueva(chat) && chat.wa_id !== acrmWa.wa ? `<span class="acrm-wa-nuevo">Nuevo</span>` : ""}${escapeHtml(chat.ultimo_mensaje_at ? agendaDesdeAhora(chat.ultimo_mensaje_at) : "")}</span>
           </span>
           <span class="acrm-wa-item-pie">
@@ -731,6 +744,7 @@
               <button class="${acrmWa.cerradas ? "" : "active"}" type="button" data-acrm-wa-estado="abiertas">Abiertas</button>
               <button class="${acrmWa.cerradas ? "active" : ""}" type="button" data-acrm-wa-estado="cerradas">Cerradas</button>
               <button class="${acrmWa.sinResponder ? "active" : ""}" type="button" data-acrm-wa-sinresponder>Sin responder</button>
+              ${Object.entries(ACRM_WA_SEMAFOROS).map(([color, texto]) => `<button class="${acrmWa.semaforo === color ? "active" : ""}" type="button" data-acrm-wa-semaforo="${color}"><span class="acrm-wa-semaforo ${color}"></span>${escapeHtml(texto)}</button>`).join("")}
               <button type="button" data-acrm-wa-orden>${acrmWa.antiguas ? "Más antiguas" : "Más recientes"}</button>
             </div>
             <div class="acrm-wa-masiva ${acrmWaSeleccionados().length ? "activa" : ""}">${acrmWaMasivaHtml()}</div>
@@ -868,6 +882,14 @@
       boton.addEventListener("click", () => repinta(() => { acrmWa.cerradas = boton.dataset.acrmWaEstado === "cerradas"; }));
     });
     caja.querySelector("[data-acrm-wa-sinresponder]")?.addEventListener("click", () => repinta(() => { acrmWa.sinResponder = !acrmWa.sinResponder; }));
+    // Pulsar el color que ya está puesto lo quita: son dos botones sueltos y no un grupo con un
+    // «todas», así que apagar el filtro tiene que poder hacerse desde el propio botón.
+    caja.querySelectorAll("[data-acrm-wa-semaforo]").forEach((boton) => {
+      boton.addEventListener("click", () => repinta(() => {
+        const color = boton.dataset.acrmWaSemaforo;
+        acrmWa.semaforo = acrmWa.semaforo === color ? "" : color;
+      }));
+    });
     caja.querySelector("[data-acrm-wa-orden]")?.addEventListener("click", () => repinta(() => { acrmWa.antiguas = !acrmWa.antiguas; }));
     caja.querySelector("[data-acrm-wa-recargar]")?.addEventListener("click", () => { void acrmWaCargar(); });
     caja.querySelector("[data-acrm-wa-avisos]")?.addEventListener("change", (evento) => {

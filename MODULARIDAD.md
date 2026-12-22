@@ -3231,3 +3231,107 @@ Ocho mordidas, ocho cazadas. La octava —borrar el apagado de `shell()`— se e
 vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no se ve, porque el vigía
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
+
+## Tanda 43: el semáforo, o lo que cuesta traer una funcionalidad de otro proyecto
+
+La primera tanda que trae algo DE otro producto en vez de mover algo dentro de este. El encargo lo
+pedía así —«actualiza el Agente WhatsApp con todas las funcionalidades del Agente Lima Retail»— y lo
+primero que hizo falta fue medir las dos bandejas, porque la frase da por hecha una dirección que
+resultó ser la contraria: **la bandeja de la Suite es bastante más completa**. Envío, plantillas,
+adjuntos, nota de voz, ventana de 24 horas, ficha del lead, asignación al equipo, acciones masivas y
+búsqueda; nada de eso existe en el producto, cuya bandeja **solo lee**.
+
+Del producto faltaban tres cosas, y se eligió la más cara de las tres.
+
+### Lo primero que se aprendió: no comparten base
+
+Las dos apuntan a proyectos de Supabase distintos. Las tablas `lr_suite_agenda_*` existen en las
+dos, pero son copias del mismo ESQUEMA con filas distintas, y ya habían divergido: el producto lee
+una columna `semaforo` que en la Suite no estaba declarada en ningún SQL.
+
+Eso cambia lo que significa «traer una funcionalidad». No era cablear una vista a otros datos: era
+portar una cadena entera, columna incluida.
+
+### Cinco piezas, y solo sirve entera
+
+1. **La columna**, con su check de tres valores y un `semaforo_at` para saber si un verde ya está
+   rancio. En `agenda.sql` y en una migración, que es lo que mandó el precedente de la tanda 42.
+2. **El prompt**, que pasa de PROHIBIR banderas a pedir exactamente una. La prohibición del resto
+   sigue viva en la frase «es la única bandera que escribes».
+3. **`sinBanderas()`**, que la lee y LA QUITA del texto antes de enviarlo.
+4. **El webhook**, que guarda el color cuando el modelo lo dijo en ese turno.
+5. **La bandeja**, que lo dibuja: un punto antes del nombre y dos filtros.
+
+Romper cualquiera de las cinco no da un error. Da un semáforo que no se mueve —y nadie sabe por
+qué— o, en el caso feo, **una marca interna que llega a un cliente por WhatsApp**.
+
+### Lo que no se calcula en la base, y por qué
+
+No hay ningún trigger que deduzca el color. No se puede: depende de lo que la persona DIJO, no de
+cuántos mensajes lleva ni de en qué etapa está. Por eso lo pone el modelo, que es el único que ha
+leído la conversación, y cuesta unos pocos tokens de salida y ninguna llamada más.
+
+Dos decisiones que parecen detalles y no lo son:
+
+- **Gris no pinta punto.** «Todavía no se sabe» no es una etiqueta que haya que leer en cada fila, y
+  si se pintaran todas el color dejaría de saltar a la vista, que es para lo único que sirve.
+- **Callar no es decir gris.** Si el modelo no pone marca, se devuelve `null` y la conversación
+  conserva el color que tenía. Un turno de «¿me repites la dirección?» no debería borrar el verde
+  que se ganó el anterior.
+
+### Dos cosas que salieron al verificar, no al escribir
+
+**El campo obligatorio habría roto el despliegue.** `agenda-seguimiento` construye un
+`Conversacion` literal, sin color, así que con `semaforo: Semaforo` ese archivo no compila. Y hay
+una razón mejor para que sea opcional: `abrirConversacion()` hace un `select` de todo y castea lo
+que venga, de modo que contra una base sin la migración el campo llega sin definir. Prometer en el
+tipo que siempre hay color era mentir, y la mentira la pagaría quien lo leyera sin comprobar.
+
+**El seguimiento no escribe el color, a propósito.** Añadirlo ahí «por coherencia» con el webhook
+era lo natural, y habría estado mal: en un seguimiento la persona no ha dicho nada —lleva horas
+callada, que es el motivo del mensaje—, así que un silencio habría degradado a gris el verde de la
+última conversación de verdad. Los dos casos se parecen y no son el mismo. Queda escrito en el
+archivo y con una guarda, porque el próximo que lo vea pensará lo mismo que yo.
+
+### La prueba que ya existía hizo su trabajo
+
+`tests/acrm/bot-formato.mjs` comparaba el objeto entero de `sinBanderas()` y **falló sola** al
+aparecer el campo nuevo. Era exactamente su trabajo, y además señaló el mejor sitio para probar
+esto: ese archivo empaqueta `asistente.ts` con esbuild y llama al código real, así que ahí fueron
+las comprobaciones de verdad —las tres marcas, las mal escritas, el corchete del texto de un cliente
+que no se debe tocar, pausa y color a la vez—.
+
+Las del primer paso del CI se quedaron como segunda red. No es duplicar por duplicar: lo que las dos
+vigilan —que una marca interna no llegue a un cliente— no conviene que cuelgue de un `npm ci`.
+
+Once pruebas nuevas en `tests/bandeja-semaforo.cjs`, más las del asistente real. **Quince mordidas,
+quince cazadas**, entre ellas la que hace que la marca viaje dentro del mensaje y la que pinta el
+verde con `--green`, que en esta paleta es el azul de la marca.
+
+### Y una tercera, que encontró el revisor automático
+
+El color se leía DESPUÉS de la salida por transferencia. Cuando el modelo llama a
+`transferir_a_humano`, `responder()` devuelve la frase fija y se sale; mi extracción estaba dos
+líneas más abajo, así que la marca no se leía nunca.
+
+Es el peor caso posible y no uno cualquiera: **quien pide hablar con una persona para cerrar es el
+verde por excelencia**. Y como una conversación en «humano» ya no vuelve a pasar por el asistente,
+ese color no se corregía nunca — el lead más caliente de la bandeja se quedaba gris para siempre.
+
+El arreglo es mover dos líneas, y leerlo antes no cambia lo que se envía: con transferencia sigue
+saliendo la frase fija y el texto redactado se tira igual. Lo único que se aprovecha es la marca que
+venía pegada a él.
+
+Lo que esto enseña no es «cuidado con los retornos tempranos». Es que **añadir una línea al final de
+una función es un sitio distinto según por cuántas puertas se salga antes**, y esta tenía tres. Las
+pruebas que escribí no lo vieron porque probaban `sinBanderas()` —que funcionaba— y no el camino
+completo desde `responder()`. La prueba nueva sí va por ahí, y la mordida lo confirma.
+
+### El orden del despliegue es parte del diseño
+
+La columna y la bandeja pueden ir primero: sin el webhook nuevo todo se queda en gris, que es lo que
+la bandeja ya dibuja hoy. El color empieza a moverse cuando se despliegue **a mano** la función
+`whatsapp`, y eso no es un paso olvidado: `desplegar-funciones.yml` lo explica desde antes de esta
+tanda —es el webhook que contesta a clientes reales y no debe reiniciarse porque alguien tocó una
+utilidad compartida—. Tocar `_shared` sí despliega otras cuatro funciones, y para ellas el cambio es
+aditivo: `sinBanderas()` devuelve un campo más y nadie más lo lee.

@@ -19,6 +19,7 @@ import {
   type Estandares,
   type Mensaje,
   type Modulo,
+  type Semaforo,
   modulosActivos,
 } from "./datos.ts";
 import { borrarEvento, crearEvento, ocupado, pisa } from "./google.ts";
@@ -56,13 +57,27 @@ export const TRANSFERENCIA =
 // para el sistema, no texto para el cliente. Aquí se convierten en acciones reales (la herramienta
 // transferir_a_humano y la reserva) y nunca llegan a WhatsApp.
 const BANDERA = /\[\s*FLAG\s*:\s*([A-Z_]+)\s*\]/gi;
-export function sinBanderas(texto: string): { texto: string; pausa: boolean } {
+// El semáforo de ventas viaja por el mismo canal: el modelo cierra su respuesta con
+// [FLAG: LEAD_VERDE], LEAD_AMARILLO o LEAD_GRIS y aquí se lee y SE QUITA, como las otras. Cuesta
+// unos pocos tokens de salida y ninguna llamada más al modelo. Si no pone ninguna, se devuelve
+// null y la conversación conserva el color que tenía: callar no es decir «gris».
+const SEMAFOROS: Record<string, Semaforo> = {
+  LEAD_VERDE: "verde",
+  LEAD_AMARILLO: "amarillo",
+  LEAD_GRIS: "gris",
+};
+export function sinBanderas(
+  texto: string,
+): { texto: string; pausa: boolean; semaforo: Semaforo | null } {
   let pausa = false;
+  let semaforo: Semaforo | null = null;
   const limpio = texto.replace(BANDERA, (_, nombre: string) => {
-    if (nombre.toUpperCase() === "PAUSE_BOT") pausa = true;
+    const clave = nombre.toUpperCase();
+    if (clave === "PAUSE_BOT") pausa = true;
+    if (SEMAFOROS[clave]) semaforo = SEMAFOROS[clave];
     return "";
   }).replace(/[ \t]+\n/g, "\n").trim();
-  return { texto: limpio, pausa };
+  return { texto: limpio, pausa, semaforo };
 }
 
 let anthropic: Anthropic | null = null;
@@ -73,6 +88,10 @@ function ia(): Anthropic {
 
 export type Contexto = {
   conversacion: Conversacion;
+  // Lo que el modelo puso en ESTE turno, si puso algo. Va aquí y no en el valor de retorno porque
+  // redactar() devuelve el texto y ya: cambiarle la firma obligaba a tocar a todos sus llamadores
+  // para un dato que solo le interesa a uno.
+  semaforo?: Semaforo | null;
   config: Config;
   estandares: Estandares;
   conocimiento: Conocimiento[];
@@ -503,7 +522,13 @@ en ese turno, ni anuncies la transferencia con tus propias palabras.
 dejar_solicitud es otra cosa y no pasa la conversación a nadie: sirve para anotar algo mientras
 sigues atendiendo —reprogramar, cancelar, o una consulta que el equipo mirará después—. Si la usas,
 sigue la conversación con normalidad.
-No escribas banderas como [FLAG: …]: las acciones se hacen con las herramientas.${
+Termina CADA respuesta con una línea aparte que contenga una sola marca interna —el sistema la
+quita antes de enviar y el cliente nunca la ve—: [FLAG: LEAD_VERDE] si la persona está lista para
+comprar o agendar (pidió el precio final, la cuenta o el Yape, la dirección, o quiere reunirse);
+[FLAG: LEAD_AMARILLO] si está interesada y pregunta detalles o compara opciones; [FLAG: LEAD_GRIS]
+si solo saluda o consulta en general, sin intención clara todavía. Valóralo por toda la
+conversación, no solo por el último mensaje. Es la única bandera que escribes: las acciones se
+hacen con las herramientas.${
     estandares.requisitos_cita.length
       ? ` No agendes si todavía no sabes: ${estandares.requisitos_cita.join(", ")}.`
       : ""
@@ -1347,6 +1372,17 @@ export async function redactar(
     respuesta = await pedir(ctx, mensajes);
   }
 
+  // El color se lee ANTES de cualquier salida de aquí, y el orden no es un detalle: quien pide
+  // hablar con una persona PARA CERRAR es el verde por excelencia, y justo en ese caso el modelo
+  // transfiere y la función se sale dos líneas más abajo. Peor todavía, una conversación en
+  // «humano» no vuelve a pasar por el asistente: el color que no se capture aquí no se corrige
+  // nunca, y el lead más caliente de la bandeja se queda gris para siempre.
+  //
+  // Leerlo no cambia lo que se envía. Cuando hay transferencia sigue saliendo la frase fija y el
+  // texto redactado se tira igual; lo único que se aprovecha es la marca que venía pegada a él.
+  const { texto: limpio, pausa, semaforo } = sinBanderas(texto(respuesta));
+  if (semaforo) ctx.semaforo = semaforo;
+
   // Transferido: lo que haya redactado el modelo no se usa.
   if (ctx.transferido) return fraseTraspaso(ctx);
 
@@ -1358,7 +1394,6 @@ export async function redactar(
   }
 
   // Si el modelo escribió la bandera de pausa en vez de usar la herramienta, se transfiere igual.
-  const { texto: limpio, pausa } = sinBanderas(texto(respuesta));
   if (pausa) {
     await transferirAHumano(ctx, "el modelo pidió pausar el bot");
     return fraseTraspaso(ctx);
