@@ -3308,6 +3308,25 @@ Once pruebas nuevas en `tests/bandeja-semaforo.cjs`, más las del asistente real
 quince cazadas**, entre ellas la que hace que la marca viaje dentro del mensaje y la que pinta el
 verde con `--green`, que en esta paleta es el azul de la marca.
 
+### Y una tercera, que encontró el revisor automático
+
+El color se leía DESPUÉS de la salida por transferencia. Cuando el modelo llama a
+`transferir_a_humano`, `responder()` devuelve la frase fija y se sale; mi extracción estaba dos
+líneas más abajo, así que la marca no se leía nunca.
+
+Es el peor caso posible y no uno cualquiera: **quien pide hablar con una persona para cerrar es el
+verde por excelencia**. Y como una conversación en «humano» ya no vuelve a pasar por el asistente,
+ese color no se corregía nunca — el lead más caliente de la bandeja se quedaba gris para siempre.
+
+El arreglo es mover dos líneas, y leerlo antes no cambia lo que se envía: con transferencia sigue
+saliendo la frase fija y el texto redactado se tira igual. Lo único que se aprovecha es la marca que
+venía pegada a él.
+
+Lo que esto enseña no es «cuidado con los retornos tempranos». Es que **añadir una línea al final de
+una función es un sitio distinto según por cuántas puertas se salga antes**, y esta tenía tres. Las
+pruebas que escribí no lo vieron porque probaban `sinBanderas()` —que funcionaba— y no el camino
+completo desde `responder()`. La prueba nueva sí va por ahí, y la mordida lo confirma.
+
 ### El orden del despliegue es parte del diseño
 
 La columna y la bandeja pueden ir primero: sin el webhook nuevo todo se queda en gris, que es lo que

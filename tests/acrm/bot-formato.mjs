@@ -104,12 +104,17 @@ escrito.length = 0;
 let llamadas = 0;
 globalThis.__claude = async () => (++llamadas === 1
   ? {stop_reason: 'tool_use', content: [{type: 'tool_use', id: 't1', name: 'transferir_a_humano', input: {motivo: 'Pidió hablar con una persona'}}]}
-  : {stop_reason: 'end_turn', content: [{type: 'text', text: 'Claro, ya te paso.'}]});
+  : {stop_reason: 'end_turn', content: [{type: 'text', text: 'Claro, ya te paso.\n[FLAG: LEAD_VERDE]'}]});
 let c = ctx();
 let r = await A.responder(c, [{rol: 'cliente', texto: 'Quiero hablar con una persona'}]);
 assert.deepEqual([r.texto, r.transferido, r.veredicto], [A.TRANSFERENCIA, true, 'aprobado'], 'responde la frase fija de la agencia');
 assert.ok(escrito.some(([t, op, f]) => t === 'lr_suite_agenda_conversaciones' && op === 'update' && f.estado === 'humano'), 'y el bot deja de atender');
 assert.ok(escrito.some(([t, op, f]) => t === 'lr_suite_agenda_solicitudes' && /Pidió hablar con una persona/.test(f.detalle)), 'el motivo queda para el equipo');
+// Y EL COLOR SE CAPTURA IGUAL, aunque la respuesta redactada se tire. Es el caso que más importa y
+// el que se escapaba: quien pide hablar con una persona para cerrar es el verde por excelencia, y
+// ahí el modelo transfiere y responder() se salía antes de leer la marca. Como una conversación en
+// «humano» ya no vuelve a pasar por el asistente, ese color no se corregía nunca.
+assert.equal(c.semaforo, 'verde', 'el color se perdió al transferir: el lead más caliente se queda gris para siempre');
 
 // ── Transferir: la bandera escrita en el texto hace lo mismo ──
 escrito.length = 0;

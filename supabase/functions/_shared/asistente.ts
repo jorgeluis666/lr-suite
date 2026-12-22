@@ -1372,6 +1372,17 @@ export async function redactar(
     respuesta = await pedir(ctx, mensajes);
   }
 
+  // El color se lee ANTES de cualquier salida de aquí, y el orden no es un detalle: quien pide
+  // hablar con una persona PARA CERRAR es el verde por excelencia, y justo en ese caso el modelo
+  // transfiere y la función se sale dos líneas más abajo. Peor todavía, una conversación en
+  // «humano» no vuelve a pasar por el asistente: el color que no se capture aquí no se corrige
+  // nunca, y el lead más caliente de la bandeja se queda gris para siempre.
+  //
+  // Leerlo no cambia lo que se envía. Cuando hay transferencia sigue saliendo la frase fija y el
+  // texto redactado se tira igual; lo único que se aprovecha es la marca que venía pegada a él.
+  const { texto: limpio, pausa, semaforo } = sinBanderas(texto(respuesta));
+  if (semaforo) ctx.semaforo = semaforo;
+
   // Transferido: lo que haya redactado el modelo no se usa.
   if (ctx.transferido) return fraseTraspaso(ctx);
 
@@ -1383,8 +1394,6 @@ export async function redactar(
   }
 
   // Si el modelo escribió la bandera de pausa en vez de usar la herramienta, se transfiere igual.
-  const { texto: limpio, pausa, semaforo } = sinBanderas(texto(respuesta));
-  if (semaforo) ctx.semaforo = semaforo;
   if (pausa) {
     await transferirAHumano(ctx, "el modelo pidió pausar el bot");
     return fraseTraspaso(ctx);
