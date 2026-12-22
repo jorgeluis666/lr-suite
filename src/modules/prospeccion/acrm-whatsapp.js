@@ -373,8 +373,17 @@
     }
     acrmWa.cargando = false;
     acrmWaPintar();
+    // Al entrar se abre una conversación, y cuál depende de si alguien la dejó marcada. Un aviso
+    // del sistema fija «acrmWa.wa» ANTES de entrar al módulo, precisamente para esto: sin esa
+    // distinción se abriría la primera de la lista y el aviso llevaría a la conversación que no
+    // es. «mensajes === null» es «aquí todavía no se ha abierto ninguna»: al volver al módulo sin
+    // avisos de por medio, los mensajes siguen cargados y no se reabre nada.
     const visibles = acrmWaVisibles();
-    if (!acrmWa.wa && visibles.length) await acrmWaAbrirChat(visibles[0].wa_id, true);
+    if (acrmWa.mensajes === null && visibles.length) {
+      const marcada = acrmWa.wa && visibles.some((c) => c.wa_id === acrmWa.wa);
+      // La que vino de un aviso se marca vista; la primera de la lista, que nadie pidió, no.
+      await acrmWaAbrirChat(marcada ? acrmWa.wa : visibles[0].wa_id, !marcada);
+    }
   }
 
   async function acrmWaAbrirChat(wa, sinMarcar) {
@@ -713,9 +722,6 @@
           <button class="btn compacto" type="button" data-acrm-wa-recargar ${acrmWa.cargando ? "disabled" : ""}>
             ${acrmWa.cargando ? "Leyendo…" : "Actualizar"}
           </button>
-          <button class="btn acrm-agente-boton" type="button" data-acrm-wa-cerrar title="Volver a la tabla de leads">
-            <img src="assets/agentes/whatsapp.png" alt="" loading="lazy" /> Agente Lima Retail
-          </button>
         </div>
         ${acrmWa.error ? `<p class="small err" style="padding:0 16px 10px">${escapeHtml(acrmWa.error)}</p>` : ""}
         <div class="acrm-wa-cuerpo">
@@ -866,10 +872,6 @@
     caja.querySelector("[data-acrm-wa-recargar]")?.addEventListener("click", () => { void acrmWaCargar(); });
     caja.querySelector("[data-acrm-wa-avisos]")?.addEventListener("change", (evento) => {
       void acrmAvisosCambiar(evento.target.checked);
-    });
-    caja.querySelector("[data-acrm-wa-cerrar]")?.addEventListener("click", () => {
-      acrmWa.abierto = false;
-      acrmWaPintar();
     });
 
     const buscar = caja.querySelector("#acrmWaBuscar");
@@ -1153,14 +1155,13 @@
     });
   }
 
+  // Entrar en la bandeja. Hasta la cuadragésima segunda tanda esto ALTERNABA, porque la bandeja
+  // y la tabla de leads eran dos «div» hermanos dentro del CRM y un botón decidía cuál se veía.
+  // Ahora el Agente WhatsApp es un módulo de la barra lateral: quien decide si se entra es ella,
+  // y esto solo enciende. Apagar es cosa de shell(), al pintar otro módulo.
   function acrmWaAbrir() {
-    acrmWa.abierto = !acrmWa.abierto;
+    acrmWa.abierto = true;
     acrmWaPintar();
-    // Al cambiar de modo el contenido cambia de alto y la vista se queda donde estaba, que
-    // suele ser por debajo de la cabecera. Se sube para que siga viéndose de qué módulo es
-    // esto: el título, el estado del chatbot y el análisis de rubros no se van a ninguna parte.
-    acrmWaArriba();
-    if (!acrmWa.abierto) return;
     // Siempre se recarga al abrir: la lista se quedaba con lo que había al primer vistazo y un
     // mensaje que llegaba después no subía hasta pulsar Actualizar.
     void acrmWaCargar();
@@ -1191,13 +1192,8 @@
     }, 30000);
   }
 
-  function acrmWaArriba() {
-    const cabecera = document.querySelector(".acrm-leads .clients-bar");
-    if (cabecera?.scrollIntoView) cabecera.scrollIntoView({ behavior: "smooth", block: "start" });
-    else window.scrollTo({ top: 0, behavior: "smooth" });
-  }
 
-  const api = {configurar, acrmWa, acrmWaVentana, acrmWaRestan, acrmWaPlantillasCargar, acrmWaEnviarHtml, acrmWaPrevio, acrmWaSinResponder, acrmWaVistosLeer, acrmWaVistosGuardar, acrmWaMarcarVisto, acrmWaNueva, acrmWaCerrada, acrmWaNombre, acrmWaQuien, acrmWaCargar, acrmWaAbrirChat, acrmWaMediaFirmar, acrmWaMediaFirmarDe, acrmWaPeso, acrmWaMediaHtml, acrmWaTextoMsg, acrmWaVisibles, acrmWaCarpetasHtml, acrmWaListaHtml, acrmWaSeleccionados, acrmWaMasivaHtml, acrmWaAccionesHtml, acrmWaNotaHtml, acrmWaFichaCargar, acrmWaFichaLead, acrmWaFichaHtml, acrmWaFichaRepintar, acrmWaChatHtml, acrmWaPanelHtml, acrmWaListaRepintar, acrmWaMasiva, acrmWaListaEnlazar, acrmWaPintar, acrmWaAdjuntoQuitar, acrmWaClaseDeArchivo, acrmWaAdjuntoElegir, acrmWaBase64, acrmWaAbrir, acrmWaVigilar, acrmWaArriba};
+  const api = {configurar, acrmWa, acrmWaVentana, acrmWaRestan, acrmWaPlantillasCargar, acrmWaEnviarHtml, acrmWaPrevio, acrmWaSinResponder, acrmWaVistosLeer, acrmWaVistosGuardar, acrmWaMarcarVisto, acrmWaNueva, acrmWaCerrada, acrmWaNombre, acrmWaQuien, acrmWaCargar, acrmWaAbrirChat, acrmWaMediaFirmar, acrmWaMediaFirmarDe, acrmWaPeso, acrmWaMediaHtml, acrmWaTextoMsg, acrmWaVisibles, acrmWaCarpetasHtml, acrmWaListaHtml, acrmWaSeleccionados, acrmWaMasivaHtml, acrmWaAccionesHtml, acrmWaNotaHtml, acrmWaFichaCargar, acrmWaFichaLead, acrmWaFichaHtml, acrmWaFichaRepintar, acrmWaChatHtml, acrmWaPanelHtml, acrmWaListaRepintar, acrmWaMasiva, acrmWaListaEnlazar, acrmWaPintar, acrmWaAdjuntoQuitar, acrmWaClaseDeArchivo, acrmWaAdjuntoElegir, acrmWaBase64, acrmWaAbrir, acrmWaVigilar};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LRACRMWhatsApp = api;

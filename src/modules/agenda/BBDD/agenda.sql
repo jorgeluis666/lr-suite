@@ -311,13 +311,17 @@ begin
 
   foreach v_tabla in array v_tablas loop
     -- Las conversaciones, los mensajes y la configuración del bot las lee también la bandeja de
-    -- WhatsApp del CRM (acrmWaCargar y acrmAvisosRevisar), que además apaga y enciende el bot desde
+    -- WhatsApp (acrmWaCargar y acrmAvisosRevisar), que además apaga y enciende el bot desde
     -- lr_suite_agenda_config. Acotarlas a «agenda» dejaba esa bandeja vacía, y sin un error que lo
     -- explicara, a quien tuviera el CRM y no la Agenda. El resto de las tablas sí son solo de aquí.
+    --
+    -- «whatsapp» entró en la cuadragésima segunda tanda, cuando la bandeja dejó de ser un botón
+    -- dentro del CRM y pasó a ser un módulo propio. Si no estuviera, darle ese módulo a alguien
+    -- sin darle el CRM repetiría el mismo vacío sin explicación de la vez anterior.
     v_modulos := case
       when v_tabla in ('lr_suite_agenda_conversaciones', 'lr_suite_agenda_mensajes',
                        'lr_suite_agenda_config')
-        then array['agenda', 'prospeccion']
+        then array['agenda', 'prospeccion', 'whatsapp']
       else array['agenda']
     end;
 
