@@ -108,6 +108,15 @@ create table if not exists public.lr_suite_agenda_conversaciones (
     check (etapa in ('nuevo', 'diagnostico', 'asesoria', 'propuesta', 'datos', 'agendado', 'cerrado')),
   resumen text not null default '',
   atencion text check (atencion in ('validacion', 'solicitud', 'error')),
+  -- El semáforo de ventas: cómo de cerca está esta persona de comprar. Lo pone el asistente al
+  -- responder, con una marca al final de su texto que el sistema quita antes de enviar; no es una
+  -- regla que se pueda calcular aquí, porque depende de lo que la persona dijo. 'gris' es «todavía
+  -- no se sabe», y es el valor con el que nace una conversación: nunca se queda vacío, para que la
+  -- bandeja no tenga que distinguir entre «gris» y «sin dato».
+  semaforo text not null default 'gris' check (semaforo in ('verde', 'amarillo', 'gris')),
+  -- Cuándo se puso ese color. Sirve para saber si está rancio: un «verde» de hace tres semanas
+  -- dice menos que uno de esta mañana.
+  semaforo_at timestamptz,
   mensajes_count integer not null default 0,
   ultimo_mensaje_at timestamptz not null default now(),
   created_at timestamptz not null default now()

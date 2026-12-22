@@ -2549,6 +2549,13 @@
       .acrm-wa-item.nueva .acrm-wa-cuando { color: #2563eb; font-weight: 700; }
       .acrm-wa-nuevo { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 999px; background: #2563eb; color: #fff; font-size: 10px; font-weight: 700; }
       .acrm-wa-punto { width: 7px; height: 7px; border-radius: 50%; background: #2563eb; flex: 0 0 auto; }
+      /* El semáforo de ventas. Va dentro del <strong> del nombre, así que es inline-block y no
+         flex como el punto de arriba. Gris no tiene regla porque no se dibuja: ver acrmWaSemaforo.
+         El verde es --ok y no --green, que en esta paleta es el azul de la marca. */
+      .acrm-wa-semaforo { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: middle; flex: 0 0 auto; }
+      .acrm-wa-semaforo.verde { background: var(--ok); }
+      .acrm-wa-semaforo.amarillo { background: var(--amber); }
+      .acrm-wa-filtros button .acrm-wa-semaforo { margin-right: 4px; }
       .acrm-wa-chat { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; min-width: 0; }
       .acrm-wa-cabeza { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
       .acrm-wa-ficha { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: #f8fafc; font-size: 13px; }
