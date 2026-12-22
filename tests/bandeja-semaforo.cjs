@@ -175,9 +175,13 @@ test('ninguna marca sobrevive al filtro, ni siquiera mal escrita', () => {
   //
   // Se saca la expresión del propio archivo en vez de copiarla aquí: una copia se queda vieja en
   // silencio, y entonces la prueba pasaría mientras lo que corre en producción deja escapar algo.
-  // No se importa el módulo porque arrastra el SDK de Anthropic y medio Deno; y no se usa el
-  // compilador de TypeScript porque este archivo corre en el primer paso del CI, antes de que se
-  // instale ninguna dependencia.
+  // No se importa el módulo porque arrastra el SDK de Anthropic y medio Deno, y este archivo corre
+  // en el primer paso del CI, antes de instalar nada.
+  //
+  // La comprobación sobre el código REAL vive en tests/acrm/bot-formato.mjs, que empaqueta
+  // asistente.ts con esbuild y llama a sinBanderas() de verdad. Esta de aquí no la sustituye: la
+  // dobla en el paso que siempre corre, porque lo que vigilan las dos —que una marca interna no
+  // llegue a un cliente por WhatsApp— no es algo que convenga tener colgando de un npm ci.
   const m = asistente.match(/^const BANDERA = \/(.+)\/gi;$/m);
   assert.ok(m, 'no se encontró la expresión de las banderas: ¿le cambiaron el nombre?');
   const bandera = new RegExp(m[1], 'gi');
@@ -214,4 +218,17 @@ test('las tres marcas del prompt son las tres que el código reconoce', () => {
   assert.deepEqual([...new Set(enElPrompt)].sort(), [...new Set(enElCodigo)].sort(),
     'el prompt y la tabla de colores no dicen las mismas marcas');
   assert.equal(enElCodigo.length, 3, `la tabla tiene ${enElCodigo.length} colores; deberían ser 3`);
+});
+
+test('el seguimiento NO escribe el color', () => {
+  // El color lo decide lo que la persona dice, y en un seguimiento no ha dicho nada: lleva horas
+  // callada, que es el motivo del mensaje. Si esto se guardara, un silencio degradaría a gris el
+  // verde que se ganó la última conversación de verdad. La guarda existe porque es fácil añadirlo
+  // «por coherencia» con el webhook sin ver que los dos casos no son el mismo.
+  const seguimiento = leer('supabase', 'functions', 'agenda-seguimiento', 'index.ts');
+  assert.ok(!/semaforo/.test(seguimiento),
+    'el seguimiento escribe el semáforo: un silencio podría borrar un verde');
+  // Y el tipo tiene que dejar construir una conversación sin color, porque este archivo lo hace.
+  assert.match(datos, /semaforo\?: Semaforo;/,
+    'el campo es obligatorio: agenda-seguimiento no compilaría y el despliegue fallaría');
 });

@@ -62,6 +62,12 @@ async function seguir(p: Pendiente, inicio: number, cliente: Cliente): Promise<"
   if (config.numeros_permitidos.length && !config.numeros_permitidos.includes(suyo)) return "saltado";
 
   const previos = await historial(cliente, p.wa_id, 20);
+  // Aquí no se escribe el semáforo, y es a propósito. El color lo decide lo que la PERSONA dice, y
+  // en un seguimiento la persona no ha dicho nada nuevo: lleva horas callada, que es justo el
+  // motivo de este mensaje. El modelo pondría su marca igual —se borra del texto como siempre— y
+  // guardarla aquí dejaría que un silencio degradara a gris el verde que se ganó la última
+  // conversación de verdad. El color se actualiza en el siguiente turno del webhook, cuando haya
+  // algo nuevo que valorar.
   const conversacion: Conversacion = {
     wa_id: p.wa_id,
     nombre: p.nombre,

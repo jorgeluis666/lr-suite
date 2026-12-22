@@ -65,7 +65,31 @@ for (const palabra of ['transferir', 'asesores', 'humano'])
 assert.match(A.TRANSFERENCIA, /compañero del equipo/, 'dice que lo sigue otro miembro del equipo');
 
 // ── Banderas: fuera del texto ──
-assert.deepEqual(A.sinBanderas('Perfecto, te agendé el jueves a las 15:00. [FLAG: SCHEDULED_SUCCESS]'), {texto: 'Perfecto, te agendé el jueves a las 15:00.', pausa: false});
+assert.deepEqual(A.sinBanderas('Perfecto, te agendé el jueves a las 15:00. [FLAG: SCHEDULED_SUCCESS]'), {texto: 'Perfecto, te agendé el jueves a las 15:00.', pausa: false, semaforo: null});
+
+// ── El semáforo de ventas ──
+// El modelo cierra cada respuesta con una marca de color. Lo que se comprueba aquí es lo que pasa
+// con el código REAL —esto empaqueta asistente.ts de verdad—, y lo primero es lo único que de
+// verdad puede hacer daño: que la marca no llegue al cliente por WhatsApp.
+for (const [marca, color] of [['LEAD_VERDE', 'verde'], ['LEAD_AMARILLO', 'amarillo'], ['LEAD_GRIS', 'gris']]) {
+  const r = A.sinBanderas('Te espero el jueves.\n[FLAG: ' + marca + ']');
+  assert.equal(r.texto, 'Te espero el jueves.', 'la marca ' + marca + ' llegaría al cliente');
+  assert.equal(r.semaforo, color, marca + ' no se traduce a ' + color);
+}
+// Mal escrita por el modelo: se borra igual, y sin color, en vez de viajar dentro del mensaje.
+assert.deepEqual(A.sinBanderas('Hola. [flag:lead_verde]'), {texto: 'Hola.', pausa: false, semaforo: 'verde'}, 'en minúsculas y sin espacio también cuenta');
+assert.deepEqual(A.sinBanderas('Hola. [FLAG: LEAD_INVENTADO]'), {texto: 'Hola.', pausa: false, semaforo: null}, 'una marca que nadie conoce se borra y no pone color');
+assert.equal(A.sinBanderas('El precio es S/ 300 [oferta]').texto, 'El precio es S/ 300 [oferta]', 'un corchete del texto del cliente no se toca');
+// Callar no es decir gris: sin marca se devuelve null y quien guarda conserva el color que había.
+assert.equal(A.sinBanderas('Hola, ¿cómo estás?').semaforo, null, 'sin marca no debe inventarse un color');
+// Y las dos cosas a la vez, que es el caso que mezcla las dos banderas.
+assert.deepEqual(A.sinBanderas('Te paso con alguien. [FLAG: PAUSE_BOT]\n[FLAG: LEAD_VERDE]'), {texto: 'Te paso con alguien.', pausa: true, semaforo: 'verde'}, 'pausa y color conviven');
+
+// El prompt tiene que pedir las tres, o el color no se movería y nada lo explicaría.
+for (const marca of ['LEAD_VERDE', 'LEAD_AMARILLO', 'LEAD_GRIS'])
+  assert.ok(prompt.includes('[FLAG: ' + marca + ']'), 'el prompt no pide ' + marca);
+assert.ok(!prompt.includes('No escribas banderas'), 'sigue la orden vieja de no escribir ninguna');
+assert.match(prompt, /única bandera que escribes/, 'se perdió el límite a una sola');
 assert.equal(A.sinBanderas('Te paso con un asesor [flag: pause_bot]').pausa, true);
 
 // ── Filtro: markdown y horarios ──
@@ -117,4 +141,4 @@ for (const [, , fila] of consumo) {
   assert.equal(fila.wa_id, '51987654321', 'la fila de consumo sabe de qué conversación es');
 }
 
-console.log('PASS bot-formato: el prompt lleva el rol comercial, la llamada de 30 min con Diego, 2 horarios y 2-3 oraciones; las banderas no llegan al cliente; PAUSE_BOT y transferir_a_humano responden la frase fija y callan al bot; el filtro frena markdown y más de 2 horarios.');
+console.log('PASS bot-formato: el prompt lleva el rol comercial, la llamada de 30 min con Diego, 2 horarios y 2-3 oraciones; las banderas no llegan al cliente; PAUSE_BOT y transferir_a_humano responden la frase fija y callan al bot; el filtro frena markdown y más de 2 horarios; el semáforo de ventas se lee y se borra del texto.');

@@ -108,7 +108,11 @@ export type Conversacion = {
   atencion: string | null;
   // El semáforo de ventas. Lo pone el asistente con una marca al final de su texto, que el sistema
   // quita antes de enviar: no es algo que se pueda deducir de la etapa ni del número de mensajes.
-  semaforo: Semaforo;
+  //
+  // Opcional, y no por comodidad: abrirConversacion() hace «select("*")» y castea lo que venga, así
+  // que contra una base sin la migración esto llega sin definir. Prometer aquí que siempre hay un
+  // color sería mentir en el tipo, y la mentira la pagaría quien lo leyera sin comprobar.
+  semaforo?: Semaforo;
   // Reserva propuesta y aún sin confirmar; vacío cuando no hay ninguna.
   reserva_pendiente?: Record<string, unknown>;
 };
