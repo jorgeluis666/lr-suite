@@ -23,6 +23,9 @@ const cotizaciones = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules'
   'cotizaciones.js'), 'utf8');
 const modulo = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules', 'prospeccion',
   'pantalla.js'), 'utf8');
+// Y la bandeja de WhatsApp, que desde la cuadragésima primera declara dentro sus siete ACRM_WA_*.
+const whatsapp = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules', 'prospeccion',
+  'acrm-whatsapp.js'), 'utf8');
 
 const CAMPOS = ['leadsEspera', 'cotArchivoPara', 'fichaAuto', 'avisosTimer', 'avisosMirando',
   'pushEscuchando', 'pushEnCurso', 'waVigia'];
@@ -70,10 +73,13 @@ test('las funciones y las constantes del ACRM siguen fuera del objeto', () => {
       || new RegExp(`^ {2}(?:async )?function ${f}\\b`, 'm').test(modulo + cotizaciones),
       `${f} dejó de ser una función de nivel superior`);
   }
-    // Se cuentan en los dos archivos: todas menos las siete ACRM_WA_*, que son de acrm-whatsapp.js,
-    // viajaron al módulo. Siguen siendo dos docenas, solo que repartidas.
+    // Se cuentan en los TRES archivos: desde la cuadragésima primera tanda las siete ACRM_WA_* se
+    // declaran en acrm-whatsapp.js, que es su casa. Siguen siendo dos docenas, solo que repartidas.
+    // Contar en dos y no en tres es como fallaba esta prueba el día del movimiento: decía que habían
+    // desaparecido siete constantes cuando solo habían cambiado de archivo.
   const constantes = (html.match(/^ {6}const ACRM\w*/gm) || []).length
-      + (modulo.match(/^ {2}const ACRM\w*/gm) || []).length;
+      + (modulo.match(/^ {2}const ACRM\w*/gm) || []).length
+      + (whatsapp.match(/^ {2}const ACRM\w*/gm) || []).length;
   assert.ok(constantes >= 20, `Quedan ${constantes} constantes ACRM_* y había dos docenas`);
 });
 

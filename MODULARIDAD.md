@@ -1317,6 +1317,10 @@ La tercera deja fuera las siete `ACRM_WA_*`, que son de `acrm-whatsapp.js`: el i
 proporción y ahorra **siete nombres** cruzando la frontera. Su casa es ese módulo, y ahí deberían
 acabar.
 
+> **Llegaron en la cuadragésima primera tanda**, catorce después de escribirse esta línea. Ya no se
+> declaran en el index ni entran por `configurar()`. Lo que falló no fue el diagnóstico —era exacto—
+> sino que nadie volvió a leerlo.
+
 **La lección, para las que queden**: antes de medir un grupo, comprobar si la familia tiene constantes
 en mayúsculas fuera de la semilla. Es gratis mirarlo y aquí valió trece inyecciones.
 
@@ -3021,3 +3025,92 @@ Y conviene no sacar la lección equivocada. **El segundo corte sigue siendo corr
 suelta que alguien reasigna no se puede compartir, y `getSuiteAccessSession` sigue inyectado por eso
 mismo. Lo que caducó no fue la regla, fue el caso. La forma de saberlo es volver a mirar el código,
 no releer el comentario.
+
+## Tanda 41: siete constantes que llevaban catorce tandas esperando un permiso que ya tenían
+
+Las siete `ACRM_WA_*` se declaraban en el `index.html` y entraban por el `configurar()` de
+`acrm-whatsapp.js`. **No las leía nadie más**: ni el índice, ni otro módulo. Las catorce apariciones
+que tenían allí eran siete declaraciones y siete líneas de inyección, el viaje de ida y vuelta al
+mismo sitio.
+
+Lo llamativo no es el rodeo. Es que **ya estaba diagnosticado, por escrito y en tres sitios**, desde
+el día de la extracción del ACRM:
+
+> Quedan FUERA las `ACRM_WA_*`, que son de `acrm-whatsapp.js`: el index se las pasa a su
+> `configurar()`, y moverlas aquí solo para devolvérselas sería dar un rodeo. **Su casa es ese
+> módulo, y ahí deberían acabar.**
+
+Estaba en la cabecera de `pantalla.js`, en este documento y en el comentario de una prueba. El
+diagnóstico era exacto y la conclusión, la correcta. Y ahí se quedó catorce tandas.
+
+**La diferencia con las tandas 38, 39 y 40**: allí los comentarios habían caducado —describían bien
+un código que después se movió debajo de ellos— y bloqueaban trabajo porque al releerlos uno se los
+cree. Aquí el comentario era verdad, decía qué había que hacer, y tampoco pasó nada. Un pendiente
+escrito en un comentario no es un pendiente: es una nota que nadie lee dos veces. **Las dos formas de
+fallar son la misma: el comentario se escribe una vez y no se vuelve a mirar.**
+
+### Lo que sí había caducado: las dos cuentas
+
+El comentario que explicaba por qué la llamada a `configurar()` va al final del bloque decía:
+
+> Aquí abajo y no arriba: **nueve de los dieciséis** nombres que recibe son constantes, y esta es la
+> última. Un «const» no se iza, así que llamar a configurar() antes de esta línea lanza «Cannot
+> access ... before initialization» y mata el script en línea entero.
+
+Eran **siete de dieciocho**. La lista creció con los dos de la franja de la ficha —quien los añadió
+escribió una frase para explicarlos y no tocó la cifra— y encogió cuando el ACRM se llevó lo suyo. La
+cabecera del módulo arrastraba la misma cuenta vieja: «Recibe 16». **Cuatro cifras en dos archivos, y
+ninguna cuadraba.** Los recuentos a mano en los comentarios caducan solos; los únicos que aguantan son
+los que una prueba vuelve a contar.
+
+La razón cualitativa, en cambio, sigue viva: `panelAcrm` es un `const` y un `const` no se iza, así
+que la llamada sigue teniendo que ir después de su línea. **No se movió.** Lo que se corrigió es lo
+que decía por qué.
+
+### Los huecos mentían sobre la forma
+
+El generador de la extracción dejó siete huecos iguales:
+
+```js
+let ACRM_WA_VENTANA = [];        // un número: 24 * 60 * 60 * 1000
+let ACRM_WA_CLASE_TEXTO = [];    // un objeto de seis campos
+let ACRM_WA_ICONO_EMOJI = [];    // una cadena con un <svg>
+let ACRM_WA_VISTOS = [];         // una clave de localStorage
+```
+
+Un `[]` para un número, un objeto y tres cadenas. Y **JavaScript no se queja**: `[] - 5` da `-5`, no
+`NaN`, porque el array vacío se convierte en `0`. Sin configurar, la ventana de 24 horas no reventaba
+—se comportaba como una conversación que siempre había caducado—, y la clave de `localStorage` habría
+sido la cadena vacía. Nada de eso llegó a pasar en producción porque el índice siempre configuraba.
+Lo que importa es que **el hueco no avisaba de nada**: ese es el precio de un cable que no hace falta.
+
+Ahora son siete `const` dentro del módulo, con la forma que les toca y con sus comentarios al lado,
+que viajaron enteros desde el índice.
+
+### La prueba, y por qué no llama a configurar()
+
+`tests/acrm-wa-constantes.cjs` carga el módulo en Node y **no llama a `configurar()` en absoluto**.
+Esa es toda la gracia: si una constante volviera al índice, su hueco quedaría vacío y las seis pruebas
+caerían. Comprueba comportamiento, no código:
+
+1. La ventana de 24 horas vale 24 horas: abierta con un mensaje de hace una hora, cerrada con uno de
+   hace veinticinco.
+2. El visto se guarda bajo `lr-suite-acrm-wa-vistos`, la clave de siempre. Cambiarla daría por
+   perdidos los vistos de todos los navegadores que ya la usan.
+3. El tope del adjunto son 4 MB **por los dos lados**: 5 MB rebota y 1 MB entra. El segundo es el que
+   cuenta, porque con el hueco vacío el tope valía 0 y rebotaba todo.
+4. Los nombres de las clases de archivo salen en la burbuja, y una clase desconocida cae en «un
+   archivo».
+5. Los cincuenta y seis emoji y los dos iconos dibujados salen en la caja de respuesta.
+6. Y una guarda estructural: ninguna `ACRM_WA_*` se declara en el `index.html` ni entra por
+   `configurar()`.
+
+### Lo que queda cruzando la frontera, y de dónde viene
+
+El módulo pasa de recibir dieciocho nombres a once. Mirando de dónde nacen los once, **la mitad no son
+del índice**: `acrmLeads`, `acrmLeadNivelHtml`, `acrmAvisosEncendidos` y `acrmAvisosCambiar` los
+exporta `prospeccion/pantalla.js`, y `agendaLlamar`, `agendaHora` y `agendaDesdeAhora` los exporta la
+agenda. El índice los recupera por desestructuración arriba del todo y se los vuelve a pasar aquí
+abajo: **es el mismo rodeo que las constantes, pero entre dos módulos y con el índice de
+intermediario.** Queda anotado, no hecho: mover eso es tocar la frontera entre tres módulos, no
+declarar siete valores donde se usan.
