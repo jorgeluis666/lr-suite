@@ -3232,6 +3232,61 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 45 · Dos pruebas que caducaron solas
+
+`tests/acrm/cotizaciones.mjs` y `cotizacion-proximo.mjs` llevaban en rojo desde el **27/12/2026** sin
+que nadie tocara nada. Sembraban una cotización con `fechaEnvio: 2026-11-01` escrita a mano y
+esperaban que tuviera cola de seguimiento, pero la ventana dura 56 días —`lr_acrm_cadencia()` da
+`[1,3,5,12,19,26,41,56]` y la consulta exige `enviada + 56 días >= hoy`—, así que ese día la
+cotización se salió de su propia ventana y la prueba empezó a pedir algo que la base ya no hacía.
+
+Lo irónico: es el mismo caso que `cotizaciones.mjs` comprueba **a propósito** con `cot-99` («una
+cotización de febrero ya agotó su ventana»). Le pasó sin querer a la que sí debía tener cola.
+
+### Ya había avisado una vez
+
+En el mismo archivo hay un comentario de un arreglo anterior:
+
+> «Pedir las dos cosas al marcador de noviembre hacía que esta prueba solo pasara durante noviembre
+> de 2026; desde el 1 de diciembre lleva roja por esto.»
+
+Es decir: **el archivo ya había caducado antes por lo mismo**, y entonces se arregló solo aquella
+consulta —se calculó el mes de hoy— sin tocar la siembra. Por eso volvió a pasar siete semanas
+después. Arreglar el síntoma en el sitio donde escuece deja la causa intacta.
+
+### El arreglo: desfases, no fechas
+
+Todas las fechas cuelgan ahora de un `dia(n)` contado desde hoy en hora de Lima, con los desfases
+elegidos para que cada caso siga siendo el que la prueba quiere comprobar:
+
+| | | por qué |
+|---|---|---|
+| `ENVIADA` | hoy − 35 | sus toques de los días 1 y 3 ya vencieron y quedan 21 de ventana |
+| `OTRO_MES` | hoy − 75 | cae seguro en otro mes que ENVIADA, que es lo único que de ella se pide |
+| `VIEJA` | hoy − 200 | pasó de largo los 56 días: es el caso de «ya agotó su ventana» |
+
+**Los 35 no son un redondeo, y me costó un intento entenderlo.** Con hoy − 10 la prueba seguía
+fallando, pero por otra cosa: el marcador cuenta las cotizaciones **sin** fecha de envío —`cot-03`—
+en el mes corriente, así que al caer `ENVIADA` en el mes de hoy, `cot-03` se colaba y `cotizados`
+daba 3 en vez de 2. El desfase tiene que pasar de 31 para que `ENVIADA` caiga siempre en un mes
+anterior.
+
+Comprobado que el diseño no vuelve a caducar: los cinco supuestos (ventana viva, toques vencidos,
+`ENVIADA` en otro mes que hoy, `OTRO_MES` en otro mes que `ENVIADA`, `VIEJA` agotada) se cumplen en
+los 800 días siguientes al arreglo.
+
+### Tres patrones para el mismo problema, y cuál toca
+
+Al barrer el resto de pruebas apareció que `cotizacion-perdida.mjs` **ya** estaba resuelto, y de otra
+manera: siembra `fechaEnvio: "2999-01-01"`, una ventana que no se agota nunca. No es peor; es para
+otra cosa:
+
+- **Año 2999** cuando la prueba solo necesita que la fecha sea *válida y viva*. Es lo más simple.
+- **Desfases desde hoy** cuando necesita además que sea *reciente*: toques ya vencidos, agrupación
+  por mes, cualquier cosa que se compare con `now()` en los dos sentidos.
+- **Fecha fija** solo cuando nada la compara con hoy, que es el caso de la mayoría de las pruebas del
+  repo —y por eso tener fechas de 2026 escritas a mano no es, por sí mismo, una bomba—.
+
 ## Tanda 43: el semáforo, o lo que cuesta traer una funcionalidad de otro proyecto
 
 La primera tanda que trae algo DE otro producto en vez de mover algo dentro de este. El encargo lo
