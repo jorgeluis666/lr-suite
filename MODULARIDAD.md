@@ -3286,6 +3286,56 @@ otra cosa:
   por mes, cualquier cosa que se compare con `now()` en los dos sentidos.
 - **Fecha fija** solo cuando nada la compara con hoy, que es el caso de la mayoría de las pruebas del
   repo —y por eso tener fechas de 2026 escritas a mano no es, por sí mismo, una bomba—.
+## Tanda 44 · El borrado de la bandeja se quedó sin su módulo
+
+La cuadragésima segunda tanda sacó el Agente WhatsApp del CRM a su propio módulo y recorrió, para
+darle la llave, las tres tablas y las dos funciones de asignar. Se dejó `lr_suite_agenda_borrar_masivo`,
+que siguió pidiendo `prospeccion` mientras la bandeja que ofrece el botón pasaba a vivir en
+`whatsapp`. A quien tenga solo el módulo nuevo, la bandeja le pinta el botón, le pide confirmación y
+la base le contesta «Cuenta no autorizada». No pierde nada —falla del lado seguro—, pero se le ofrece
+algo que no puede hacer.
+
+### Se escapó por dos motivos, y el segundo es el que vuelve
+
+1. La lista de nombres de aquella migración no la incluía.
+2. Su `replace` buscaba `'{agenda,prospeccion}'`, y esta función no usa la forma de lista: dice
+   `lr_suite_tiene_modulo('prospeccion')`, en singular. **Aunque hubiera estado en la lista, el
+   replace no habría encontrado nada y habría seguido adelante sin decirlo.**
+
+El segundo es el peligroso, porque no deja rastro. Por eso la migración de esta tanda comprueba que
+encontró lo que buscaba y revienta si no:
+
+> Una migración que no hace nada y acaba en verde es peor que una que falla: deja el permiso como
+> estaba y, encima, la sensación de que ya está arreglado.
+
+### Lo que NO se cambió
+
+Borrar sigue fuera del alcance de `agenda`. El archivo que creó estas funciones lo dice expreso
+—«asignar lo hace quien tenga Agenda o Prospección; borrar, solo Prospección»— y ampliarlo sería dar
+un permiso nuevo a quien hoy no lo tiene. Eso es otra decisión, y no la que este arreglo viene a
+tomar. Lo único que entra es el módulo donde la bandeja vive ahora.
+
+### La prueba fija la lista, no el caso
+
+Arreglar solo esta función habría dejado el mismo agujero para la siguiente. La prueba nueva saca del
+módulo **todas** las RPC que la bandeja llama —las de `.rpc("…")` y las que se pasan por nombre a
+`acrmWaMasiva`— y exige que cada una tenga en el repo una migración que la haga nombrar el módulo.
+Quien añada mañana una llamada nueva se encuentra la prueba en rojo y tiene que pensar en el permiso,
+que es exactamente lo que no pasó en la tanda 42. Comprobado con dos mordidas: quitar la migración
+nombra a `borrar_masivo`, y renombrar la RPC a una inventada nombra a la inventada.
+
+### Un hallazgo ajeno, encontrado al correr las pruebas
+
+`tests/acrm/cotizaciones.mjs` y `cotizacion-proximo.mjs` fallan en `main` limpio, sin ningún cambio.
+No es una regresión: es un **test que caduca con el calendario**. Siembra una cotización con
+`fechaEnvio: 2026-11-01` fija y espera que genere un toque pendiente, pero la cadencia
+(`lr_acrm_cadencia()` = `[1,3,5,12,19,26,41,56]` días) se agota el día 56, que para esa fecha cayó
+el **27/12/2026**. Desde ese día el test pide algo que la base ya no hace, y seguirá pidiéndolo.
+
+Es el mismo caso que el propio archivo comprueba a propósito con `cot-99` («una cotización de febrero
+ya agotó su ventana»), solo que ahora le pasa sin querer a la que sí debía tener cola. Queda sin
+arreglar aquí a propósito: tiene decisión de diseño detrás —congelar el reloj de la prueba o sembrar
+las fechas relativas a hoy— y no es lo que esta tanda venía a hacer.
 
 ## Tanda 43: el semáforo, o lo que cuesta traer una funcionalidad de otro proyecto
 
