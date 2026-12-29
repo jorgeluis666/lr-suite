@@ -174,6 +174,8 @@
     ["nuevo", "Sin tocar"],
     ["contactado", "Contactados"],
     ["respondio", "Respondieron"],
+    // Contestaron que no buscan esto: ya no están en juego, pero su respuesta cuenta y se puede reabrir.
+    ["no_interesado", "No interesados"],
     // «cotizados» ya no es una tabla de leads: su botón abre el Seguimiento de Cotizaciones.
     ["cotizados", "Seguimiento de Cotizaciones"],
     ["ganado", "Ganados"],
@@ -244,7 +246,7 @@
   // tiene los ocho contactos de la cadencia).
   function acrmEtapaPuntosHtml(etapa) {
     const pasos = ["contactado", "respondio", "cotizado", "ganado"];
-    const orden = Math.max(-1, pasos.indexOf(etapa === "perdido" ? "" : etapa));
+    const orden = Math.max(-1, pasos.indexOf(etapa === "perdido" ? "" : etapa === "no_interesado" ? "respondio" : etapa));
     return `<div class="quote-contacts"><div class="quote-contact-dots">${pasos
       .map((paso, i) => `<span class="quote-contact-dot ${i <= orden ? "done" : ""}" title="${escapeHtml(window.LRACRMLeads?.ETAPA_TEXTO[paso] || paso)}"></span>`)
       .join("")}</div><span class="small">${escapeHtml(window.LRACRMLeads?.ETAPA_TEXTO[etapa] || etapa)}</span></div>`;
@@ -257,7 +259,7 @@
     const texto = window.LRACRMLeads.ETAPA_TEXTO;
     const telefono = quote?.telefono || (lead.telefono ? `+${lead.telefono}` : "");
     const contacto = [quote?.contacto, telefono].filter(Boolean).join(" · ");
-    const claseEtapa = { ganado: "approved", cotizado: "review", respondio: "review", perdido: "lost" }[lead.etapa] || "";
+    const claseEtapa = { ganado: "approved", cotizado: "review", respondio: "review", no_interesado: "lost", perdido: "lost" }[lead.etapa] || "";
     return `
       <tr data-lead="${escapeHtml(lead.captura)}" class="${acrmLeads.abierto === lead.captura ? "acrm-lead-activo" : ""}">
         <td>${acrmOrigenHtml(lead.canal, lead.subcanal)}${acrmImportadoHtml(lead)}</td>
@@ -1946,6 +1948,7 @@
     nuevo: "sin tocar",
     contactado: "contactado",
     respondio: "respondió",
+    no_interesado: "no interesado",
     cotizado: "cotizado",
     ganado: "ganado",
     perdido: "perdido"

@@ -10,8 +10,8 @@
 //     (la API exige responder cada tool_use antes de seguir).
 (function(){
 "use strict";
-const ETAPAS=['nuevo','contactado','respondio','cotizado','ganado','perdido'];
-const ETAPA_TEXTO={nuevo:'Sin tocar',contactado:'Contactado',respondio:'Respondió',cotizado:'Cotizado',ganado:'Ganado',perdido:'Perdido'};
+const ETAPAS=['nuevo','contactado','respondio','no_interesado','cotizado','ganado','perdido'];
+const ETAPA_TEXTO={nuevo:'Sin tocar',contactado:'Contactado',respondio:'Respondió',no_interesado:'No interesado',cotizado:'Cotizado',ganado:'Ganado',perdido:'Perdido'};
 const ESTADOS=['Enviado','En revisión','Aprobado','Perdido'];
 const SERVICIOS=['Google Ads','Meta Ads','Google Ads + Meta Ads','Diseño de Landing Page','Diseño de Página Web','Diseño de E-Commerce','Otro servicio'];
 const SOLO_CON_COTIZACION=new Set(['estado_cotizacion','contacto','telefono','email','servicio','monto','fecha_envio']);
@@ -92,7 +92,7 @@ function validar(p,{lead,cotizacion,hitos=[],yo=''}){
  if(campo==='etapa'){
   if(!ETAPAS.includes(valor))return 'Etapa desconocida.';
   const actual=lead?.etapa||'nuevo';
-  if(actual!=='perdido'&&ETAPAS.indexOf(valor)<ETAPAS.indexOf(actual))return `El embudo no retrocede: ya está en «${ETAPA_TEXTO[actual]}».`;
+  if(actual!=='perdido'&&!(actual==='no_interesado'&&valor==='respondio')&&ETAPAS.indexOf(valor)<ETAPAS.indexOf(actual))return `El embudo no retrocede: ya está en «${ETAPA_TEXTO[actual]}».`;
   if(valor===actual)return 'Ya está en esa etapa.';
   if(valor==='cotizado'&&!cotizacion)return 'Para pasar a «Cotizado» hay que crear la cotización.';
  }

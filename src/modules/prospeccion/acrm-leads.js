@@ -9,8 +9,8 @@
 // servidor: son más de cuatro mil filas.
 (function(){
 "use strict";
-const ETAPAS=['nuevo','contactado','respondio','cotizado','ganado','perdido'];
-const ETAPA_TEXTO={nuevo:'Sin tocar',contactado:'Contactado',respondio:'Respondió',cotizado:'Cotizado',ganado:'Ganado',perdido:'Perdido'};
+const ETAPAS=['nuevo','contactado','respondio','no_interesado','cotizado','ganado','perdido'];
+const ETAPA_TEXTO={nuevo:'Sin tocar',contactado:'Contactado',respondio:'Respondió',no_interesado:'No interesado',cotizado:'Cotizado',ganado:'Ganado',perdido:'Perdido'};
 const CANALES={linkedin:'LinkedIn',meta_whatsapp:'Meta Ads / WhatsApp',directo:'Directo',ads_library:'Ads Library',nexus_demo:'Demo de la agencia',nexus_auditoria:'Auditoría Google Ads',nexus_powerkpi:'PowerKpi'};
 const POR_PAGINA=50;
 const fallo=e=>Object.assign(new Error(String(e?.message||e)),{causa:e});
@@ -20,6 +20,8 @@ const fallo=e=>Object.assign(new Error(String(e?.message||e)),{causa:e});
 // «perdido» va último en ETAPAS, así que «de la actual en adelante» ya lo incluye.
 function etapasPosibles(actual){
  if(actual==='perdido')return [...ETAPAS];
+ // «No interesado» es una respuesta: quien cambia de opinión vuelve a «Respondió» o pasa a cotizar.
+ if(actual==='no_interesado')return ETAPAS.slice(ETAPAS.indexOf('respondio'));
  return ETAPAS.slice(Math.max(0,ETAPAS.indexOf(actual)));
 }
 
@@ -187,7 +189,7 @@ async function resumen(client){
 // pulsa, con el Origen y el buscador que estén puestos. Son conteos sin filas (head), uno por
 // filtro, así que cuestan lo mismo con cuatro mil leads que con cuarenta y no bajan ninguna fila
 // que nadie va a mirar. 'todos' va primero porque es el botón que está puesto al entrar.
-const FILTROS_CONTEO=['todos','nuevo','contactado','respondio','cotizados','ganado','perdido'];
+const FILTROS_CONTEO=['todos','nuevo','contactado','respondio','no_interesado','cotizados','ganado','perdido'];
 async function conteos(client,{canal:origen='',busqueda=''}={}){
  const {canal,sub}=partirCanal(origen);
  const texto=String(busqueda||'').trim().replace(/[\\%_]/g,m=>'\\'+m);

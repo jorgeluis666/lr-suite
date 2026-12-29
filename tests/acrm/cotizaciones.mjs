@@ -5,6 +5,8 @@
 // entren con su prospecto y su etapa, que haya un solo toque pendiente por cotización (y no los
 // ocho), que completarlo avance el contador y programe el siguiente, y que al aprobarla o
 // perderla el seguimiento se detenga.
+// Las fechas van en 2126 a propósito: la cadencia deja de programar a los 56 días del envío, y con
+// fechas de 2026 estas pruebas se pusieron rojas solas el 28 de diciembre y frenaron la publicación.
 import {PGlite} from '@electric-sql/pglite';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
@@ -25,11 +27,11 @@ CREATE PUBLICATION supabase_realtime;
 CREATE TABLE public.lr_suite_private_data(key text primary key, payload jsonb);
 INSERT INTO public.lr_suite_private_data VALUES('quotes', $q$[
  {"id":"cot-01","cliente":"Oskar Valle","contacto":"Oskar","telefono":"+51 949 037 970","emailContacto":"",
-  "servicio":"Gestión Google Ads","montoCotizado":650,"montoFacturado":0,"fechaEnvio":"2026-11-01",
+  "servicio":"Gestión Google Ads","montoCotizado":650,"montoFacturado":0,"fechaEnvio":"2126-11-01",
   "estado":"Enviada","contactosRealizados":0},
  {"id":"cot-02","cliente":"Juris Group","servicio":"Auditoría Google","montoCotizado":450,
-  "montoFacturado":450,"fechaEnvio":"2026-10-20","estado":"Aprobado","contactosRealizados":3,"cantidadContactos":2,"servicioEstandar":"Auditoría Google",
-  "contactos":[{"tipo":"correo","fecha":"2026-10-21","orden":1,"nota":"Llamada"},{"tipo":"otro","fecha":"2026-10-25","orden":2,"nota":""}]},
+  "montoFacturado":450,"fechaEnvio":"2126-10-20","estado":"Aprobado","contactosRealizados":3,"cantidadContactos":2,"servicioEstandar":"Auditoría Google",
+  "contactos":[{"tipo":"correo","fecha":"2126-10-21","orden":1,"nota":"Llamada"},{"tipo":"otro","fecha":"2126-10-25","orden":2,"nota":""}]},
  {"id":"cot-03","cliente":"Sin fecha","servicio":"Meta Ads","montoCotizado":900,"fechaEnvio":"","estado":"En revisión"},
  {"id":"cot-99","cliente":"De Febrero","servicio":"Google Ads","montoCotizado":300,
   "fechaEnvio":"2026-02-06","estado":"Enviada","contactosRealizados":0}
@@ -75,7 +77,7 @@ assert.equal((await pendientes('co:cot-01')).length, 0, 'todavía no, hasta prep
 await op('preparar');
 const toques = await pendientes('co:cot-01');
 assert.equal(toques.length, 1, 'un solo toque pendiente, no los ocho');
-assert.equal(toques[0].dia, '2026-11-02', 'el primero es un día después de enviada');
+assert.equal(toques[0].dia, '2126-11-02', 'el primero es un día después de enviada');
 assert.match(toques[0].accion, /Contacto 1 de 8/);
 assert.match(toques[0].accion, /Oskar Valle/, 'y dice de quién es');
 
@@ -96,17 +98,17 @@ await op('completar', {id: accion.id, version: accion.version});
 assert.equal((await cot('cot-01')).contactos_hechos, 1, 'el contador avanza solo');
 const siguiente = await pendientes('co:cot-01');
 assert.equal(siguiente.length, 1);
-assert.equal(siguiente[0].dia, '2026-11-04', 'el segundo toque cae en el día 3 de la cadencia');
+assert.equal(siguiente[0].dia, '2126-11-04', 'el segundo toque cae en el día 3 de la cadencia');
 assert.match(siguiente[0].accion, /Contacto 2 de 8/);
 
 // ── Aprobarla detiene el seguimiento ───────────────────────────────────────
 await user(1);
-await op('cotizacion', {id: 'cot-01', cliente: 'Oskar Valle', monto: 650, estado: 'aprobada', enviada: '2026-11-01'});
+await op('cotizacion', {id: 'cot-01', cliente: 'Oskar Valle', monto: 650, estado: 'aprobada', enviada: '2126-11-01'});
 assert.equal((await pendientes('co:cot-01')).length, 0, 'ganada: deja de perseguirse');
 assert.equal((await emb('co:cot-01')).etapa, 'ganado');
 
 // ── Una cotización nueva sin prospecto se lo crea ──────────────────────────
-await op('cotizacion', {id: 'cot-04', cliente: 'Cliente Nuevo', telefono: '999111222', monto: 1200, enviada: '2026-11-05'});
+await op('cotizacion', {id: 'cot-04', cliente: 'Cliente Nuevo', telefono: '999111222', monto: 1200, enviada: '2126-11-05'});
 assert.equal((await fila("SELECT canal FROM public.lr_acrm_capturas WHERE clave='co:cot-04'"))[0].canal, 'directo');
 assert.equal((await emb('co:cot-04')).etapa, 'cotizado');
 assert.equal((await pendientes('co:cot-04')).length, 1, 'y entra a la cola de seguimiento sola');
@@ -124,7 +126,7 @@ const canal = async (mes) => {
 };
 const hoy = new Date().toLocaleDateString('en-CA', {timeZone: 'America/Lima'}).slice(0, 7) + '-01';
 
-const noviembre = await canal('2026-11-01');
+const noviembre = await canal('2126-11-01');
 assert.equal(noviembre.cotizados, 2, 'cot-01 y cot-04: cot-03 no tiene fecha y cot-02 es de octubre');
 
 const esteMes = await canal(hoy);
@@ -147,10 +149,10 @@ assert.equal((await cot('cot-02')).contactos[0].nota, 'Llamada');
 
 const guardadas = (await fila('SELECT public.lr_acrm_cotizaciones_guardar($1) AS n', [JSON.stringify([
   {id: 'cot-03', cliente: 'Sin fecha', servicio: 'Meta Ads', servicio_estandar: 'Meta Ads',
-   monto: 950, gastos: 100, estado: 'revision', enviada: '2026-11-08',
-   contactos: [{tipo: 'correo', fecha: '2026-11-09', orden: 1, nota: 'Primer aviso'}],
+   monto: 950, gastos: 100, estado: 'revision', enviada: '2126-11-08',
+   contactos: [{tipo: 'correo', fecha: '2126-11-09', orden: 1, nota: 'Primer aviso'}],
    contactos_hechos: 1, cantidad_contactos: 1},
-  {id: 'cot-05', cliente: 'Recién llegado', monto: 400, enviada: '2026-11-07'}
+  {id: 'cot-05', cliente: 'Recién llegado', monto: 400, enviada: '2126-11-07'}
 ])]))[0].n;
 assert.equal(guardadas, 2, 'guarda las dos de una sola llamada');
 assert.equal(Number((await cot('cot-03')).monto), 950, 'actualiza la que ya existía');

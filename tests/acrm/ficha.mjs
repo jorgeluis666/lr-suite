@@ -69,6 +69,8 @@ assert.match(api.validar(p('etapa', 'nuevo'), {lead}), /no retrocede/);
 assert.match(api.validar(p('etapa', 'contactado'), {lead}), /Ya está/);
 assert.match(api.validar(p('etapa', 'cotizado'), {lead}), /crear la cotización/, '«Cotizado» sin cotización se crea con su botón');
 assert.equal(api.validar(p('etapa', 'nuevo'), {lead: {...lead, etapa: 'perdido'}}), '', 'un perdido se puede reabrir');
+assert.equal(api.validar(p('etapa', 'respondio'), {lead: {...lead, etapa: 'no_interesado'}}), '', 'un no interesado puede cambiar de opinión');
+assert.match(api.validar(p('etapa', 'contactado'), {lead: {...lead, etapa: 'no_interesado'}}), /no retrocede/);
 assert.match(api.validar(p('servicio', 'SEO'), {lead, cotizacion}), /catálogo/);
 assert.match(api.validar(p('monto', 'mil'), {lead, cotizacion}), /número/);
 assert.match(api.validar(p('fecha_envio', '10/11/2026'), {lead, cotizacion}), /AAAA-MM-DD/);
