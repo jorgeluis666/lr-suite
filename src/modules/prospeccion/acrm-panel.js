@@ -7,8 +7,8 @@ let root,client,channel,timer,epoch=0,loading=false,dirty=false,busy=false,loade
 // El marcador del mes y la etapa de cada prospecto de la cola. El embudo no se lee entero —son
 // miles de contactos de LinkedIn— sino solo el de las acciones que están en pantalla.
 let marcador={canales:[],personas:[]},etapas=new Map(),leads=[];
-const ETAPAS=['nuevo','contactado','respondio','cotizado','ganado','perdido'];
-const ETAPA_TEXTO={nuevo:'Sin tocar',contactado:'Contactado',respondio:'Respondió',cotizado:'Cotizado',ganado:'Ganado',perdido:'Perdido'};
+const ETAPAS=['nuevo','contactado','respondio','no_interesado','cotizado','ganado','perdido'];
+const ETAPA_TEXTO={nuevo:'Sin tocar',contactado:'Contactado',respondio:'Respondió',no_interesado:'No interesado',cotizado:'Cotizado',ganado:'Ganado',perdido:'Perdido'};
 function ordered(items){return [...items].sort((a,b)=>((fresh(b)?b.prioridad_ia:-1)-(fresh(a)?a.prioridad_ia:-1))||new Date(a.vence_en)-new Date(b.vence_en)||a.id.localeCompare(b.id));}
 function render(){
  if(!root?.isConnected)return;
