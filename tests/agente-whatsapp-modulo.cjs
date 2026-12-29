@@ -80,6 +80,34 @@ test('la llave de la base nombra el módulo', () => {
     'las funciones de asignar, que la bandeja llama por RPC, se quedan con la lista vieja');
 });
 
+test('toda RPC que la bandeja llama acepta el módulo whatsapp', () => {
+  // La prueba que faltó en la tanda 42. Aquella migración recorrió las tres tablas y las dos
+  // funciones de asignar, pero lr_suite_agenda_borrar_masivo se quedó pidiendo «prospeccion» a
+  // secas: a quien tenga solo el módulo nuevo, la bandeja le pinta el botón de borrar, le pide
+  // confirmación y la base le contesta «Cuenta no autorizada».
+  //
+  // Lo que se fija aquí no es esa función: es la LISTA. Cualquier RPC que la bandeja llame tiene
+  // que tener en el repo una migración que la haga nombrar el módulo. Así, quien añada mañana una
+  // llamada nueva se encuentra esta prueba en rojo y tiene que pensar en el permiso, que es
+  // exactamente lo que no pasó entonces.
+  const llamadas = new Set([
+    ...[...bandeja.matchAll(/\.rpc\("(\w+)"/g)].map((m) => m[1]),
+    ...[...bandeja.matchAll(/acrmWaMasiva\("(\w+)"/g)].map((m) => m[1]),
+  ]);
+  assert.ok(llamadas.size >= 3,
+    `solo se encontraron ${llamadas.size} RPC en la bandeja: el patrón de búsqueda dejó de valer`);
+
+  const dir = path.join(raiz, 'supabase', 'migrations');
+  const archivos = fs.readdirSync(dir).filter((n) => n.endsWith('.sql'))
+    .map((n) => fs.readFileSync(path.join(dir, n), 'utf8'));
+
+  const huerfanas = [...llamadas].filter(
+    (fn) => !archivos.some((sql) => sql.includes(fn) && sql.includes('whatsapp')),
+  );
+  assert.deepEqual(huerfanas, [],
+    `la bandeja llama a estas y ninguna migración les da el módulo «whatsapp»: ${huerfanas}`);
+});
+
 test('ningún módulo de la barra se queda sin pintar', () => {
   // No es solo del módulo nuevo: cualquier id de «modules» tiene que tener quien lo dibuje. Si
   // alguien añade uno y olvida la rama, su pestaña se queda en blanco sin decir nada.
