@@ -61,7 +61,8 @@ cuadra al céntimo; los días posteriores quedan vacíos. La derecha conserva cu
 gráficos mensuales en cuadrícula 2 × 2. En móvil los bloques se apilan.
 
 Leads Ads son las conversiones de las campañas de búsqueda de Lima Retail, tomadas
-exclusivamente de `keywordsModel` (marca de la agencia). Se suman las filas de
+exclusivamente de `panelKeywords.model` (marca de la agencia). Hasta la tanda 49 esto
+decía `keywordsModel`, que es como se llamaba cuando era un `let` suelto del index. Se suman las filas de
 palabras clave ya filtradas por el lector compartido, conservando atribución decimal;
 no se suman totales de cuenta ni campañas excluidas. El gráfico mensual y el total de
 la pestaña diaria usan el mismo valor y muestran el corte del informe.

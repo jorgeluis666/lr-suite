@@ -2,7 +2,7 @@
 //
 // Eran unas 480 líneas que nadie ejecutaba pero que había que leer en un archivo de 27 mil, y un
 // fondo de login de 1,45 MB que se bajaba hasta en el celular, donde el CSS lo esconde.
-import {readFileSync, statSync} from 'node:fs';
+import {readFileSync, readdirSync, statSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
 const raiz = new URL('../../', import.meta.url);
@@ -12,7 +12,14 @@ const html = readFileSync(new URL('index.html', raiz), 'utf8')
   + readFileSync(new URL('src/modules/prospeccion/pantalla.js', raiz), 'utf8')
   // La portada y el acceso se fueron a src/modules/acceso/sesion.js en la vigesimoséptima tanda: el
   // fondo del login que esta prueba busca se pinta desde ahí.
-  + readFileSync(new URL('src/modules/acceso/sesion.js', raiz), 'utf8');
+  + readFileSync(new URL('src/modules/acceso/sesion.js', raiz), 'utf8')
+  // Y Pérdidas y Ganancias entero a su carpeta en la tanda 49, con la lectura de leads de P&G que
+  // esta prueba comprueba más abajo. Se lee la carpeta y no el archivo, para que la próxima pieza
+  // que se mueva dentro de ella no obligue a volver aquí.
+  + readdirSync(new URL('src/modules/estado-perdidas-ganancias/', raiz))
+    .filter((f) => f.endsWith('.js'))
+    .map((f) => readFileSync(new URL(`src/modules/estado-perdidas-ganancias/${f}`, raiz), 'utf8'))
+    .join('\n');
 
 // ── El módulo de ManyChat ──────────────────────────────────────────────────
 // No lo despachaba render() ni estaba en `modules`: no había forma de abrirlo, y seguía

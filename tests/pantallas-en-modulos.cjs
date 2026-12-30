@@ -189,3 +189,87 @@ test('cerrar la sesión sigue siendo cosa del index', () => {
   assert.match(index, /^      async function signOutSuite\(\) \{$/m, 'signOutSuite ya no está en el index: el marco se quedó sin quien lo limpie');
   assert.doesNotMatch(acceso.texto, /^  async function signOutSuite\(/m, 'signOutSuite se copió al módulo: hay dos y el index limpia con la suya mientras el botón llama a la otra');
 });
+
+// ── La tanda 49: pérdidas y ganancias ──────────────────────────────────────
+// La más grande de la campaña: 1.083 líneas y 35 piezas de una vez. Pudo serlo porque 34 de las 35
+// solo se llamaban entre ellas, así que costó seis inyecciones.
+const financiero = modulos.find((m) => m.modulo === 'estado-perdidas-ganancias' && m.archivo === 'financial-panel.js');
+
+test('la pantalla de pérdidas y ganancias está en su módulo', () => {
+  assert.ok(financiero, 'no encuentro estado-perdidas-ganancias/financial-panel.js');
+  assert.match(financiero.texto, /^  function financialModule\(\) \{$/m, 'financialModule no está en su módulo');
+  assert.doesNotMatch(index, /^      function financialModule\(\) \{$/m, 'financialModule sigue en el index');
+});
+
+test('y recibe del marco las seis piezas que necesita', () => {
+  for (const pieza of ['state', 'shell', 'render', 'normalizeXlsHeader', 'PRIVATE_DATA_TABLE', 'ensureFinancialLoaded']) {
+    assert.match(
+      financiero.texto,
+      new RegExp(`if \\(deps\\.${pieza} !== undefined\\) ${pieza} = deps\\.${pieza};`),
+      `el módulo no recibe ${pieza}`,
+    );
+  }
+  const cfg = index.match(/window\.LRFinancialPanel\?\.configurar\?\.\(\{[^}]*\}/s);
+  assert.ok(cfg, 'no encuentro el configurar del panel financiero en el index');
+  for (const pieza of ['state', 'shell', 'render', 'normalizeXlsHeader', 'PRIVATE_DATA_TABLE', 'ensureFinancialLoaded']) {
+    assert.match(cfg[0], new RegExp(`\\b${pieza}\\b`), `el index no le pasa ${pieza}`);
+  }
+  // Ni panelFinancial ni financialIndicatorRows: el archivo los trae, y una inyección los taparía
+  // con la copia del index, que ya no existe —daría undefined y la pantalla no pintaría nada—.
+  for (const ya of ['panelFinancial', 'financialIndicatorRows']) {
+    assert.doesNotMatch(cfg[0], new RegExp(`\\b${ya}\\b`), `el index sigue inyectando ${ya}, que ahora vive en el módulo`);
+  }
+});
+
+// LA PRUEBA DE ESTA TANDA. El bloque financiero estuvo tres tandas sin poder salir, y por un motivo
+// escrito en tres sitios: «financialModel lee keywordsModel, un let que el index reasigna; si
+// saliera, la copia se congelaría y el panel calcularía con la inversión de Google de antes».
+//
+// Era cierto. Dejó de serlo cuando el análisis de palabras clave se fue a su módulo y aquel «let»
+// se convirtió en panelKeywords.model: un «const» que se MUTA. Nadie actualizó los comentarios, así
+// que el bloque siguió en el index tres tandas de más.
+//
+// Esto ata que el arreglo siga en pie. Si alguien vuelve a hacer de panelKeywords un «let» que se
+// reasigna, el panel financiero vuelve a calcular con la inversión del mes pasado — y no falla
+// nada: leer de un objeto obsoleto devuelve el valor de antes.
+test('panelKeywords sigue siendo un const que se muta, que es lo que dejó salir a finanzas', () => {
+  const keywords = modulos.find((m) => m.modulo === 'analisis-palabras-clave' && m.archivo === 'pantalla.js');
+  assert.ok(keywords, 'no encuentro analisis-palabras-clave/pantalla.js');
+  assert.match(keywords.texto, /^  const panelKeywords = \{/m,
+    'panelKeywords dejó de ser const: el panel financiero lee panelKeywords.model y se quedaría con la foto de arranque');
+  const reasignan = [index, keywords.texto, financiero.texto].flatMap((fuente) => fuente.split(/\r?\n/)
+    .filter((l) => /(?<![.\w])panelKeywords\s*=[^=]/.test(l))
+    .filter((l) => !/^\s*(?:\/\/|\*|const |let |var )/.test(l)));
+  assert.deepEqual(reasignan, [], 'alguien reasigna panelKeywords entero: finanzas calcularía con la inversión de Google de antes');
+  // Y que el nombre viejo no vuelva como variable. En comentarios sí aparece, contando esta historia.
+  assert.doesNotMatch(index, /^\s*(?:let|const|var) keywordsModel\b/m, 'volvió keywordsModel como variable');
+});
+
+// Las 35 piezas salieron del index. Esta lista es la de verdad: si una vuelve, la del módulo queda
+// de adorno y las dos empiezan a divergir sin que nada avise.
+test('ninguna de las 35 piezas de finanzas quedó en el index', () => {
+  const PIEZAS = ['panelFinancial', 'metaAdsPayload', 'commercialData', 'parseSheetCsv', 'sheetNumber',
+    'sheetDate', 'sheetMonthNumber', 'sheetTable', 'buildFinancialModel', 'financialModel',
+    'groupSalesByService', 'financialPeriod', 'financialHeader', 'financialSelectedPeriod',
+    'financialMonthView', 'financialModule', 'wireFinancialModule', 'COMMERCIAL_TEMPLATE_COLUMNS',
+    'COMMERCIAL_TEMPLATE_FIELDS', 'commercialTemplateSegments', 'commercialRows',
+    'downloadCommercialTemplate', 'templateDate', 'templateCount', 'spreadsheetRowsFromFile',
+    'metaUploadMonth', 'metaUploadAmount', 'uploadMetaSpend', 'uploadCommercialTemplate',
+    'financialIndicatorRows', 'financialIndicators', 'fechaLimaCorta', 'loadPrivateFinancial',
+    'syncFinancialFromSheet', 'syncMetaAdsInvestment'];
+  const enElIndex = PIEZAS.filter((n) =>
+    new RegExp(`^      (?:async )?(?:function ${n}\\(|const ${n}\\b|let ${n}\\b)`, 'm').test(index));
+  assert.deepEqual(enElIndex, [], 'estas volvieron al index');
+  const faltan = PIEZAS.filter((n) =>
+    !new RegExp(`^  (?:async )?(?:function ${n}\\(|const ${n}\\b|let ${n}\\b)`, 'm').test(financiero.texto));
+  assert.deepEqual(faltan, [], 'estas no están en el módulo: ReferenceError al abrir la pestaña');
+});
+
+// La carga diferida es del marco: cargarUnaVez y cargaDiferida los comparten diez módulos. Es la
+// misma excepción que signOutSuite en la tanda 48.
+test('la carga diferida sigue siendo cosa del index', () => {
+  assert.match(index, /^      const ensureFinancialLoaded = \(\) =>$/m,
+    'ensureFinancialLoaded ya no está en el index: se llevó al módulo la carga diferida del marco');
+  assert.doesNotMatch(financiero.texto, /^  const ensureFinancialLoaded = \(\) =>/m,
+    'ensureFinancialLoaded se copió al módulo: hay dos y cargaDiferida deja de contar las cargas de verdad');
+});

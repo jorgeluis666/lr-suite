@@ -24,8 +24,12 @@ const path = require('node:path');
 // andamiaje —los muñones y configurar()—, como en la guarda de keywords: un muñón de inyección no es
 // estado, y re-sangrado casa igual que una declaración de nivel superior del index.
 //
-// Lo que se queda en el index y estas pruebas siguen mirando ahí: financialPeriod con su «quotes»
-// local, las claves de la hoja, cargaDiferida y los literales de la pestaña.
+// Lo que se queda en el index y estas pruebas siguen mirando ahí: cargaDiferida y los literales de
+// la pestaña.
+//
+// Y financialPeriod, con su «quotes» local, se fue a estado-perdidas-ganancias/financial-panel.js en
+// la tanda 49. Se pega igual, re-sangrado de dos a seis y sin su andamiaje, por la misma razón: las
+// pruebas de abajo están escritas contra la sangría del index y así ninguna cambia de idea.
 const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const modulo = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules', 'prospeccion',
   'cotizaciones.js'), 'utf8');
@@ -36,7 +40,16 @@ assert.ok(iConf > 0, 'el módulo ya no tiene configurar(): revisa este recorte')
 // la máquina de casa, o al revés.
 const mCuerpo = /\r?\n {2}\}\r?\n/.exec(modulo.slice(iConf));
 assert.ok(mCuerpo, 'no encuentro el cierre de configurar(): revisa este recorte');
-const html = indexHtml + modulo.slice(iConf + mCuerpo.index).replace(/^ {2}/gm, ' '.repeat(6));
+// El mismo recorte para el panel financiero, que desde la tanda 49 trae financialPeriod.
+const financiero = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules',
+  'estado-perdidas-ganancias', 'financial-panel.js'), 'utf8');
+const iConfF = financiero.indexOf('function configurar(deps) {');
+assert.ok(iConfF > 0, 'financial-panel.js ya no tiene configurar(): revisa este recorte');
+const mCuerpoF = /\r?\n {2}\}\r?\n/.exec(financiero.slice(iConfF));
+assert.ok(mCuerpoF, 'no encuentro el cierre de su configurar(): revisa este recorte');
+
+const html = indexHtml + modulo.slice(iConf + mCuerpo.index).replace(/^ {2}/gm, ' '.repeat(6))
+  + financiero.slice(iConfF + mCuerpoF.index).replace(/^ {2}/gm, ' '.repeat(6));
 
 const CAMPOS = ['lista', 'investments'];
 
