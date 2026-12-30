@@ -11,12 +11,18 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {ponerTablero} from './tablero-de-prueba.mjs';
 
-// Se leen también las piezas de Pendientes que ya salieron a su propia carpeta, para que la
-// extracción por nombre las encuentre allí. Ver MODULARIDAD.md.
+// Se leen también las carpetas de los módulos que ya salieron del index, para que la extracción
+// por nombre encuentre las funciones allí. Son carpetas enteras y no archivos sueltos: así, la
+// próxima pieza que se mueva dentro de una de ellas no obliga a volver aquí. Ver MODULARIDAD.md.
+//
+// generador-utm es la de esta prueba desde la tanda 50: sanitizeUtm y utmToken viven dentro de
+// utmModule, que se fue completo a src/modules/generador-utm/pantalla.js.
+const CARPETAS = ['lista-pendientes', 'generador-utm'];
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
-  + readdirSync(new URL('../../src/modules/lista-pendientes/', import.meta.url))
-    .filter((f) => f.endsWith('.js'))
-    .map((f) => readFileSync(new URL(`../../src/modules/lista-pendientes/${f}`, import.meta.url), 'utf8'))
+  + CARPETAS.flatMap((carpeta) =>
+    readdirSync(new URL(`../../src/modules/${carpeta}/`, import.meta.url))
+      .filter((f) => f.endsWith('.js'))
+      .map((f) => readFileSync(new URL(`../../src/modules/${carpeta}/${f}`, import.meta.url), 'utf8')))
     .join('\n');
 
 function extraer(nombre) {

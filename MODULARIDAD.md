@@ -3236,6 +3236,115 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 50 — el generador de UTM, y la primera vez que viajan los estilos
+
+La quinta pantalla, y la más barata de todas: **323 líneas de pantalla y 238 de estilos por dos
+inyecciones**. También la primera que se lleva CSS, lo que abre una pregunta que las cuatro
+anteriores no tuvieron que contestar.
+
+### Por qué cuesta dos y no trece
+
+`utmModule` declara **63 nombres dentro de sí misma** y usa **cuatro de fuera**: `shell` y `header`,
+que llegan por `configurar()`, e `icons` y `escapeHtml`, que ya vivían en módulos.
+
+No toca Supabase. No guarda nada. No lee `state`. Escribe su HTML, engancha sus propios eventos y
+arma texto. Es, de las catorce pantallas, la única que se habría podido mover en la tanda 1.
+
+Eso enseña algo sobre las otras doce: lo que encarecía cada extracción nunca fue el tamaño. Finanzas
+eran 1.083 líneas y costó seis inyecciones; Pendientes son 988 y necesitó agrupar ocho variables en
+dos objetos antes de poder tocarlas. Lo caro es **el estado compartido**, no el código.
+
+### Dónde vive
+
+Carpeta nueva: `src/modules/generador-utm/`, con `pantalla.js` y `utm.css`.
+
+No se metió en `anuncios`, que era la carpeta más parecida de nombre: esa es la pantalla de Anuncios,
+con su Supabase y su tabla de datos privados. El generador de UTM no guarda nada. Dos cosas que se
+nombran parecido no son la misma cosa, y juntarlas obliga a quien copie una a llevarse la otra.
+
+El nombre sigue el patrón del repositorio, que usa español descriptivo para lo que **hace** algo
+—`analisis-palabras-clave`, `seguimiento-cotizaciones`, `alertas-gasto`, `control-roas`— y nombres
+cortos para lo que **es** una entidad —`clientes`, `agenda`, `acceso`, `crm`—.
+
+### Lo que esta tanda añade al método: el CSS también se copia
+
+Hasta aquí «llevarse un módulo» quería decir llevarse un `.js`. Esta pantalla obliga a decir también
+los estilos, y con ellos aparece un modo de fallo nuevo:
+
+**Una pantalla sin su CSS no falla.** Pinta, arma las URL bien, no dice nada en consola. Se ve como
+una lista de campos sueltos, sin la jerarquía de campaña / conjunto / anuncio — que es justo lo que
+explica para qué sirve. Es el mismo silencio de los muñones, en otra capa.
+
+Por eso la prueba de esta tanda no comprueba solo que el archivo exista, sino que el `<link>` esté en
+el index y que **ninguna otra pantalla use una clase `.utm-`**.
+
+Esa segunda mitad viene de una deuda real. `anuncios.css` **no** es solo de Anuncios: Clientes
+reutiliza `.ads-filter` para su botón de sincronizar carpetas, y la cabecera de ese archivo tiene que
+avisar de que el botón se queda sin estilo si el CSS no viaja. Nadie lo decidió: pasó, y se descubrió
+mirando. Con `.utm-` hoy no pasa, y la prueba lo deja atado: si mañana alguien usa
+`.utm-copy-btn` en otra pantalla, salta. La cabecera de `utm.css` dejaría de ser verdad, y quien se
+llevara el generador a su empresa se llevaría estilos que otra pantalla necesita sin saberlo.
+
+### Lo que se queda en el index, a propósito
+
+| | por qué |
+| --- | --- |
+| la entrada del menú (`id: "utm"`) | es el catálogo de pestañas de la Suite; quien instale esto querrá su propio menú |
+| `else if (state.active === "utm") utmModule()` | es el marco decidiendo qué pestaña se pinta |
+
+La misma frontera que `signOutSuite` en la 48 y `ensureFinancialLoaded` en la 49: **la pantalla se va,
+el marco se queda**. Y la prueba comprueba además que el módulo **no** empiece a leer `state.active`,
+porque no se lo pasamos: si alguien lo mete, la pantalla revienta al abrirse.
+
+### Un dato de producto que viaja dentro
+
+La lista `MARCAS` trae «Royal Baby» y dos marcas de ejemplo, «Marca B» y «Marca C». Son de Lima
+Retail, no del mecanismo, y se van con el módulo tal cual. Cambiarlas es decisión de producto; la
+cabecera lo avisa para que quien copie esto sepa que tiene que tocarlas. Es la misma regla que dejó
+quieta la identidad en la tanda 48: **mover la pantalla es estructura, cambiar los datos es
+producto**, y mezclarlas deja las dos sin revisar.
+
+### La cuenta
+
+| | antes | después |
+| --- | --- | --- |
+| `index.html` | 23.122 líneas | 22.568 |
+| `generador-utm/pantalla.js` | — | 377 |
+| `generador-utm/utm.css` | — | 246 (24 reglas) |
+| inyecciones | — | 2 |
+| dependencias implícitas | — | 2 |
+
+### La verificación
+
+685 pruebas en los siete pasos, cero fallos, repetidas sobre copia en LF. **Once mordidas, once
+cazadas**, incluidas las tres nuevas que solo esta tanda podía tener: que el index deje de cargar el
+CSS, que el CSS pierda una regla de la jerarquía, y que otra pantalla empiece a usar sus clases.
+
+En el navegador, además del hash de siempre (`-1771647424`, largo 1704) y de las globales —**47**, una
+más: la nueva `LRUtm`—, se comprobó lo que node no puede ver:
+
+- las **24 reglas llegan desde `utm.css`** y **cero** desde el index;
+- `utmModule()` compone **23.566 caracteres** con los tres bloques (Meta, Google, TikTok), sus
+  conjuntos, sus anuncios y sus botones de copiar;
+- y, pintándolo de verdad fuera de la vista, **los estilos se aplican**: `.utm-campaign-block`
+  resuelve su `2fr 1fr 2fr` a 455 / 227 / 455 px y `.utm-ad-row` sale en `flex`.
+
+Esto último es lo que hay que medir en una tanda con CSS. «El archivo existe» no basta: lo que
+importa es que la regla llegue al elemento.
+
+### Dos cosas que se corrigieron sobre la marcha
+
+**Escribí «33 reglas» en dos cabeceras y en la prueba.** Venía de contar líneas que mencionan
+`.utm-` en vez de selectores: son **24**. La prueba llegó a exigir «al menos 30» y falló, que es
+exactamente para lo que sirve. Se cambió por las seis clases que dibujan la jerarquía, por nombre:
+una cuenta redonda se rompe sola en cuanto alguien añade una regla, y entonces se sube el número sin
+mirar.
+
+**La cabecera traía las dependencias comentadas con texto dentro del paréntesis** —`icons (6 veces:
+la papelera de cada fila)`— y `tests/dependencias/cabeceras.cjs` leyó «la», «papelera», «de» como
+nombres de dependencia. El formato que esa guarda entiende es `nombre (N veces)` y nada más; la
+explicación va en una línea aparte.
+
 ## Tanda 49 — pérdidas y ganancias, y un motivo para no hacerlo que llevaba tres tandas caducado
 
 La más grande de la campaña: **1.083 líneas y 35 piezas** de una vez, por **seis inyecciones**. Es

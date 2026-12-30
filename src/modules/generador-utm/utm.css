@@ -1,0 +1,246 @@
+/* El generador de UTM. Salió del <style> del index.html sin cambiar una sola regla: solo se le
+   quitaron los seis espacios de sangría que llevaba por estar dentro del <style>.
+
+   Estas 24 reglas son solo suyas: ninguna otra pantalla usa una clase .utm-. Si este archivo no
+   viaja con pantalla.js, la pantalla sigue funcionando y sigue armando las URL correctas, pero se
+   ve como una lista de campos sueltos sin la jerarquía de campaña / conjunto / anuncio, que es
+   justo lo que explica para qué sirve. Ver MODULARIDAD.md. */
+
+/* ── UTM Builder v3 ── */
+.utm-campaign-block {
+  display: grid;
+  grid-template-columns: 2fr 1fr 2fr;
+  gap: 12px;
+}
+
+.utm-preview {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px dashed var(--line-soft);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  padding: 7px 12px;
+}
+
+.utm-preview-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.utm-preview-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: var(--green-700);
+  word-break: break-all;
+}
+
+.utm-adset-row {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.utm-adset-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.utm-adset-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--green);
+  white-space: nowrap;
+  min-width: 70px;
+}
+
+.utm-adset-header input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--ink);
+  outline: 0;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+}
+
+.utm-adset-header input:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, .1);
+}
+
+.utm-ads-container {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 12px 8px 36px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.utm-ad-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--white);
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.utm-ad-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--subtle);
+  white-space: nowrap;
+  min-width: 24px;
+}
+
+.utm-ad-name-input {
+  width: 180px;
+  flex-shrink: 0;
+  height: 26px;
+  border: 1px solid var(--line-soft);
+  border-radius: 5px;
+  background: var(--soft);
+  color: var(--ink);
+  outline: 0;
+  padding: 0 8px;
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.utm-ad-name-input:focus {
+  border-color: var(--green);
+  background: var(--white);
+}
+
+.utm-url-output {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  border: 1px solid var(--line-soft);
+  border-radius: 5px;
+  background: var(--soft);
+  color: var(--subtle);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  padding: 0 8px;
+  outline: 0;
+  cursor: default;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: border-color .18s, background .18s, color .18s;
+}
+
+.utm-url-output.has-url {
+  border-color: var(--green-line);
+  background: var(--green-soft);
+  color: var(--green-700);
+}
+
+.utm-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--white);
+  color: var(--ink);
+  cursor: pointer;
+  font-family: inherit;
+  transition: background .18s, border-color .18s, color .18s;
+}
+
+.utm-copy-btn:hover {
+  background: var(--green-soft);
+  border-color: var(--green-line);
+  color: var(--green-700);
+}
+
+.utm-delete-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #cbd5e1;
+  border-radius: 5px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color .18s, background .18s;
+}
+
+.utm-delete-btn:hover {
+  background: #fff1f2;
+  color: #be123c;
+}
+
+.utm-add-ad-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 12px 8px 36px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--subtle);
+  border: 1px dashed var(--line);
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  transition: color .18s, border-color .18s, background .18s;
+}
+
+.utm-add-ad-btn:hover {
+  color: var(--green-700);
+  border-color: var(--green-line);
+  background: var(--green-soft);
+}
+
+.utm-add-adset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  border: 1px dashed var(--line);
+  border-radius: 7px;
+  background: var(--white);
+  cursor: pointer;
+  font-family: inherit;
+  transition: color .18s, border-color .18s, background .18s;
+}
+
+.utm-add-adset-btn:hover {
+  color: var(--green-700);
+  border-color: var(--green-line);
+  background: var(--green-soft);
+}

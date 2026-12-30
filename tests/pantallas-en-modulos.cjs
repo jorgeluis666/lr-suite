@@ -273,3 +273,80 @@ test('la carga diferida sigue siendo cosa del index', () => {
   assert.doesNotMatch(financiero.texto, /^  const ensureFinancialLoaded = \(\) =>/m,
     'ensureFinancialLoaded se copió al módulo: hay dos y cargaDiferida deja de contar las cargas de verdad');
 });
+
+// ── La tanda 50: el generador de UTM, y la primera vez que viajan los estilos ───────────────
+// 323 líneas de pantalla y 238 de CSS por dos inyecciones. La pantalla más independiente de las
+// trece: 63 de sus 67 nombres se declaran dentro de utmModule.
+const utm = modulos.find((m) => m.modulo === 'generador-utm' && m.archivo === 'pantalla.js');
+
+test('la pantalla del generador de UTM está en su módulo', () => {
+  assert.ok(utm, 'no encuentro generador-utm/pantalla.js');
+  assert.match(utm.texto, /^  function utmModule\(\) \{$/m, 'utmModule no está en su módulo');
+  assert.doesNotMatch(index, /^      function utmModule\(\) \{$/m, 'utmModule volvió al index');
+});
+
+test('y recibe del marco las dos piezas que necesita', () => {
+  for (const pieza of ['shell', 'header']) {
+    assert.match(
+      utm.texto,
+      new RegExp(`if \\(deps\\.${pieza} !== undefined\\) ${pieza} = deps\\.${pieza};`),
+      `el módulo no recibe ${pieza}`,
+    );
+  }
+  const cfg = index.match(/window\.LRUtm\?\.configurar\?\.\(\{[^}]*\}/);
+  assert.ok(cfg, 'el index no configura LRUtm: la pantalla se abriría en blanco, sin un solo error');
+  for (const pieza of ['shell', 'header']) {
+    assert.match(cfg[0], new RegExp(`\\b${pieza}\\b`), `el index no le pasa ${pieza}`);
+  }
+});
+
+// Primera tanda que saca CSS del index. Una pantalla sin sus estilos no falla: pinta, arma las URL
+// bien, y se ve como una lista de campos sueltos. Nadie se entera por la consola.
+test('los estilos del generador salieron con él', () => {
+  const css = path.join(raiz, 'src', 'modules', 'generador-utm', 'utm.css');
+  assert.ok(fs.existsSync(css), 'no está utm.css');
+  // Por nombre y no por número: una cuenta redonda se rompe sola en cuanto alguien añade una
+  // regla, y entonces se sube el número sin mirar. Estas seis son las que dibujan los tres
+  // niveles —campaña, conjunto, anuncio— y el recuadro de la URL. Sin ellas la pantalla pierde
+  // justo lo que explica para qué sirve.
+  const texto = fs.readFileSync(css, 'utf8');
+  for (const clase of ['.utm-campaign-block', '.utm-adset-row', '.utm-ad-row', '.utm-url-output',
+    '.utm-preview', '.utm-copy-btn']) {
+    assert.match(texto, new RegExp(`^\\${clase}\\b`, 'm'), `utm.css perdió ${clase}`);
+  }
+  const enElIndex = (index.match(/^      \.utm-[\w-]*/gm) || []);
+  assert.deepEqual(enElIndex, [], 'volvieron reglas .utm- al index: habría dos copias que divergen');
+  assert.match(index, /<link rel="stylesheet" href="\.\/src\/modules\/generador-utm\/utm\.css/,
+    'el index no carga utm.css: la pantalla se vería sin jerarquía y sin avisar de nada');
+});
+
+// LA PRUEBA DE ESTA TANDA. El CSS del generador pudo irse ENTERO porque ninguna otra pantalla usa
+// una clase .utm-. Con anuncios.css no fue así: clientes reutiliza .ads-filter para su botón de
+// sincronizar carpetas, y por eso su cabecera tiene que avisar de que ese botón se queda sin estilo
+// si el archivo no viaja. Es una deuda que solo se descubre mirando.
+//
+// Esto ata que no vuelva a pasar en silencio: si mañana alguien usa .utm-copy-btn en otra pantalla,
+// el CSS deja de ser solo de este módulo, la cabecera de utm.css pasa a mentir, y quien copie el
+// generador a su empresa se lleva estilos que no sabe que otra pantalla necesita.
+test('ninguna otra pantalla usa las clases del generador de UTM', () => {
+  const ajenos = [];
+  for (const m of modulos) {
+    if (m.modulo === 'generador-utm') continue;
+    const usos = [...new Set(m.texto.match(/utm-[\w-]+/g) || [])];
+    if (usos.length) ajenos.push(`${m.modulo}/${m.archivo}: ${usos.join(', ')}`);
+  }
+  // El index puede nombrar la pestaña ("utm"), pero no vestirse con sus clases.
+  const enIndex = [...new Set(index.match(/class="[^"]*\butm-[\w-]+/g) || [])];
+  assert.deepEqual(ajenos, [], 'otro módulo usa clases .utm-: utm.css ya no es solo del generador');
+  assert.deepEqual(enIndex, [], 'el index pinta con clases .utm- fuera de la pantalla');
+});
+
+// El menú y el repintado son del marco, no de la pantalla. Igual que signOutSuite en la 48 y
+// ensureFinancialLoaded en la 49.
+test('el catálogo de pestañas y la llamada siguen en el index', () => {
+  assert.match(index, /id: "utm",/, 'se fue del index la entrada del menú, que es del marco');
+  assert.match(index, /state\.active === "utm"\) utmModule\(\)/,
+    'el index ya no llama a la pantalla: la pestaña se abriría vacía');
+  assert.doesNotMatch(utm.texto, /state\.active/,
+    'el módulo empezó a leer state.active, que es del marco y no se le pasa');
+});
