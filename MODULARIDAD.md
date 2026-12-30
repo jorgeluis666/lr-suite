@@ -3236,6 +3236,119 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 51 — la agenda y el gasto, y cuatro cables que sobraron
+
+Dos pantallas en una tanda: **255 líneas en siete piezas**. Lo interesante no es el tamaño sino que
+el `index.html` salió de aquí **inyectando cuatro nombres menos**.
+
+### El cable que existe solo para rodear la frontera
+
+`agenda/pantalla.js` recibía por `configurar()` cuatro funciones: `agendaModule`,
+`cargarAgendaResumen`, `cargarAgendaChat` y `cargarAgendaConfig`. Las necesitaba de verdad: el módulo
+las llamaba **veintiocho veces** y vivían en el index.
+
+Movidas al módulo, las veintiocho llamadas son locales y los cuatro cables sobran. Es el mismo
+efecto que tuvo `panelFinancial` en la tanda 49, y conviene decirlo como regla:
+
+> Cuando una pantalla vive en el index y su módulo la llama, hay un cable que existe **solo porque
+> la frontera está en el sitio equivocado**. Mover la pantalla no añade una inyección: quita las que
+> había.
+
+Por eso `LRAgenda` pasa de 10 inyecciones a 9 pese a recibir tres nuevas (`shell`, `header`,
+`state`): entran tres y salen cuatro.
+
+### Por qué las dos juntas
+
+Son las dos pantallas pequeñas que quedaban, las dos ya tenían carpeta y ninguna toca a la otra. Y
+las dos enseñaban lo mismo desde el otro lado: su módulo existía desde hacía tandas, con todas las
+piezas dentro, y lo único que faltaba era **la pantalla que las usa**.
+
+| | gasto | agenda |
+| --- | --- | --- |
+| lo que entra | `gastoModule`, `wireGastoModule` | la pantalla, sus tres cargas y `AGENDA_VISTAS` |
+| líneas | 128 | 127 |
+| inyecciones nuevas | `shell`, `state` | `shell`, `header`, `state` |
+| inyecciones que desaparecen | — | 4 |
+
+`wireGastoModule` vino sin discusión: no la llama nadie más que `gastoModule`. Dejarla fuera habría
+obligado a inyectarla, un cable nuevo para unir dos mitades de la misma pantalla.
+
+`AGENDA_VISTAS` —la lista de las cuatro pestañas: Agenda, Conversaciones, Horario y reserva, Alta de
+cliente— se fue con la pantalla porque solo ella la usa, y por eso nunca había hecho falta
+inyectarla. `AGENDA_DIAS_SEMANA`, que está tres líneas más abajo, **se queda**: esa sí se inyecta, y
+sacarla es otra decisión.
+
+### Lo que se queda en el index, a propósito
+
+**El `window.setInterval` que refresca la agenda cada cinco minutos.** Arranca al cargar la página,
+como el resto del arranque, y lee `state.active` y `panelAgenda` antes de llamar a
+`cargarAgendaResumen`. El index lo conserva y recupera del `api` las funciones que necesita. Misma
+frontera que `ensureFinancialLoaded` en la 49 y `signOutSuite` en la 48.
+
+La prueba comprueba las dos mitades: que el temporizador siga en el index **y** que el módulo no
+arranque uno propio. Dos refrescos a la vez no fallarían; solo pedirían a Supabase el doble, para
+nada.
+
+**`panelAgenda` y `panelGasto`** siguen declarados en el index y siguen inyectándose: les quedan
+cinco y veinte usos allí respectivamente. Lo mismo que pasó con `panelFinancial` en la 49, pero al
+revés: allí el objeto de estado se fue porque **nada** de fuera lo usaba. Aquí no se puede, y
+forzarlo sería inventar una inyección en sentido contrario.
+
+### Una cabecera que llevaba seis tandas diciendo lo contrario
+
+`agenda/pantalla.js` explicaba, con estas palabras, por qué la pantalla **no** estaba allí:
+
+>   · agendaModule   — es el marco de la pantalla; llama a render y lo llaman desde fuera
+>   · agendaRerender — repinta: lee state.active, que es del marco
+
+Era el criterio correcto hasta la tanda 45, cuando el objetivo era ordenar el index. Dejó de serlo
+cuando pasó a ser vender la Suite — eso está escrito en la cabecera de
+`tests/pantallas-en-modulos.cjs` desde entonces—, pero este archivo siguió explicándoselo a quien lo
+leyera. **Es el segundo caso de la campaña**, después de `keywordsModel` en la 49, y el patrón ya se
+repite lo bastante para nombrarlo: un motivo escrito para no hacer algo sobrevive al motivo.
+
+La diferencia con la 49: aquel decía algo que había dejado de ser **cierto**; este decía algo que
+había dejado de ser **lo que queremos**. El primero se descubre con `grep`; el segundo, solo
+releyendo con el objetivo nuevo en la cabeza.
+
+### La cuenta
+
+| | antes | después |
+| --- | --- | --- |
+| `index.html` | 22.568 líneas | 22.308 |
+| `agenda/pantalla.js` | 1.057 | 1.211 |
+| `alertas-gasto/gasto-panel.js` | 1.699 | 1.844 |
+| inyecciones de LRAgenda | 10 | 9 |
+| inyecciones de LRGasto | 21 | 23 |
+| dependencias implícitas de la agenda | 7 | 9 |
+
+### La verificación
+
+689 pruebas en los siete pasos, cero fallos, repetidas sobre copia en LF. **Doce mordidas, doce
+cazadas**, incluidas las dos propias de esta tanda: que vuelva una de las cuatro inyecciones que
+sobraron, y que el módulo arranque su propio temporizador.
+
+En el navegador, con el hash de siempre (`-1771647424`, 47 globales, consola limpia) y las dos
+pantallas compuestas con un `shell` espía:
+
+- `agendaModule()` arma **11.613 caracteres** con sus cuatro pestañas —`agenda`, `chats`, `reglas`,
+  `alta`— y el calendario. Las cuatro salen de `AGENDA_VISTAS`, así que eso prueba de paso que la
+  constante movida llega y se usa.
+- `gastoModule()` arma la barra de «Alertas de Gasto». Son solo 481 caracteres porque sin sesión
+  `panelGasto` no tiene datos, que es justo lo que debe pasar.
+- El `api` de `LRAgenda` expone las cinco piezas nuevas y el de `LRGasto` solo `gastoModule`:
+  `wireGastoModule` **no** se exporta, porque nadie de fuera la llama.
+
+### Una aserción que acusó a su propio comentario
+
+La prueba «el módulo no arranca un temporizador propio» buscaba `window.setInterval` en el archivo
+entero, y saltó. No había ningún temporizador: lo que encontró fue **la línea de la cabecera que
+explica por qué no lo hay**.
+
+Es el mismo error que el detector de mordidas de la tanda 48, en pequeño: una herramienta que no
+distingue código de prosa acusa al comentario que documenta la regla. La aserción filtra ahora las
+líneas de comentario antes de mirar.
+
 ## Tanda 50 — el generador de UTM, y la primera vez que viajan los estilos
 
 La quinta pantalla, y la más barata de todas: **323 líneas de pantalla y 238 de estilos por dos

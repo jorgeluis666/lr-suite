@@ -1,6 +1,14 @@
 (function (root) {
   'use strict';
 
+  // LA PANTALLA ENTRÓ EN LA TANDA 51. Hasta entonces este archivo tenía las piezas del gasto pero
+  // no la pantalla que las usa: gastoModule la componía desde el index.html y wireGastoModule
+  // enganchaba sus botones desde allí. Las dos están ahora aquí, y solo pidieron shell y state.
+  //
+  // wireGastoModule vino con ella sin discusión: no la llama nadie más que gastoModule, así que
+  // dejarla fuera habría obligado a inyectarla —un cable nuevo para unir dos mitades de la misma
+  // pantalla—. Ver MODULARIDAD.md.
+  //
   // El panel del gasto: el pacing por marca y por canal, los presupuestos, el informe del agente, las
   // notificaciones de salto y el detalle de cada cuenta. 65 declaraciones y 1.529 líneas que el
   // index.html ya no tiene que cargar: la extracción más grande del proyecto.
@@ -41,6 +49,11 @@
   //   LRIdentidad            currentSuiteUserName
   //   LRPendientesSubtareas  taskDateInputValue
 
+  // La pantalla del gasto y su enganchador de eventos entraron en la tanda 51; estas dos piezas
+  // del marco son lo único que necesitaron. Ver MODULARIDAD.md.
+  let shell = () => {};
+  let state = null;
+
   let panelGasto = {};
   let GASTO_NOTIF_SALTO = 0;
   let GASTO_NOTIF_SALTO_MINIMO = 0;
@@ -67,6 +80,8 @@
 
   function configurar(deps) {
     if (deps.panelGasto !== undefined) panelGasto = deps.panelGasto;
+    if (deps.shell !== undefined) shell = deps.shell;
+    if (deps.state !== undefined) state = deps.state;
     if (deps.GASTO_NOTIF_SALTO !== undefined) GASTO_NOTIF_SALTO = deps.GASTO_NOTIF_SALTO;
     if (deps.GASTO_NOTIF_SALTO_MINIMO !== undefined) GASTO_NOTIF_SALTO_MINIMO = deps.GASTO_NOTIF_SALTO_MINIMO;
     if (deps.GASTO_NOTIF_SALTO_ALTO !== undefined) GASTO_NOTIF_SALTO_ALTO = deps.GASTO_NOTIF_SALTO_ALTO;
@@ -1692,7 +1707,137 @@
     return { ok: false, motivo: "Esa herramienta no existe." };
   }
 
-  const api = {configurar, gastoRitmoPrevio, gastoNotifPacingItems, gastoNotifDiarioItems, gastoNotificationItems, gastoNotificationSummary, gastoNotificationItemHtml, gastoNormalizar, gastoEditando, gastoPatch, gastoFormatos, gastoMonto, gastoMesEtiqueta, gastoMesEnCurso, gastoInformeVejez, gastoDiasDelMes, gastoDiasCubiertos, gastoTipoCambio, gastoMarcasDisponibles, gastoClave, gastoMarcaSugerida, gastoMarcaDe, gastoPresupuesto, gastoEstadoDe, gastoFila, gastoPlataforma, gastoMesVecino, gastoMesesDisponibles, gastoModeloVigente, gastoModelo, gastoCatalogoCuentas, gastoAusentes, gastoSoloPresupuesto, gastoResumen, gastoPorMarca, gastoBadge, gastoMesSelectHtml, gastoSectionHtml, gastoSinInformeHtml, gastoVacioHtml, gastoMarcasHtml, gastoTotalDelMes, gastoMarcasAbiertas, gastoMarcaCanales, gastoMarcaDetalleHtml, gastoMarcaFilaHtml, gastoPacingCanal, gastoPacingCanales, gastoCanalHtml, gastoCanalCardHtml, gastoCanalChartHtml, gastoCuentasHtml, gastoTablasHtml, gastoAusentesHtml, gastoPlataformaVaciaHtml, gastoTablaHtml, gastoMarcaSelectHtml, gastoFilaPresupuestoHtml, gastoFilaHtml, gastoGuardarPresupuesto, gastoGuardarMarca, gastoAgenteMoneda, gastoAgenteInforme, gastoAgenteEtiqueta, gastoAgenteCuenta, gastoAgenteEjecutar};
+  // Pantalla propia desde que dejó de ser una pestaña de Clientes: misma barra que los demás
+  // módulos, con el resumen del informe a la izquierda y el selector de mes y la subida a la
+  // derecha. El contenido es el mismo gastoSectionHtml() de siempre.
+  function gastoModule() {
+    const modelo = gastoModelo();
+    const informe = modelo.informe;
+    const cuentas = informe?.cuentas?.length || 0;
+    // La marca no viene en la cuenta del informe: la pone el emparejado de gastoPorMarca(), que
+    // es el mismo que cuenta el panel de pacing. Se reusa para que los dos digan lo mismo.
+    const marcas = informe ? gastoPorMarca(modelo).length : 0;
+    const resumen = informe
+      ? [
+          `${cuentas} ${cuentas === 1 ? "cuenta" : "cuentas"}`,
+          marcas ? `${marcas} ${marcas === 1 ? "marca" : "marcas"}` : "",
+          // Las cuentas en alerta ya no tienen tarjeta propia: el resumen las sigue diciendo,
+          // y el detalle de cada una está en «Qué revisar».
+          modelo.totales?.enAlerta ? `${modelo.totales.enAlerta} en alerta` : "",
+          gastoMesEtiqueta(modelo.mes),
+          // Sin barra de subida, esto es lo único que dice hasta qué día llegan las cifras que
+          // se están mirando. Sin eso, un informe viejo pasaría por el gasto de hoy.
+          informe.hasta ? `informe al ${fmtDate(informe.hasta)}` : ""
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : modelo.filas.length
+        ? `${gastoMesEtiqueta(modelo.mes)} · sin informe · solo presupuestos`
+        : "Sin informe cargado todavía";
+
+    shell(`
+      <section class="module clients-module">
+        <div class="panel clients-bar">
+          <div class="clients-bar-head">
+            <h1 class="clients-title">Alertas de Gasto</h1>
+            <p class="clients-sub">${escapeHtml(resumen)}</p>
+          </div>
+          ${gastoMesSelectHtml(modelo)}
+        </div>
+        ${gastoSectionHtml()}
+      </section>
+    `);
+
+    wireGastoModule(gastoModule);
+  }
+
+  // `redraw` es cómo se vuelve a dibujar la pantalla que contiene las alertas.
+  function wireGastoModule(redraw) {
+    const diarioRoot = document.querySelector("[data-gasto-diario]");
+    if (diarioRoot) {
+      const modelo = gastoModelo();
+      window.LRGastoDiario?.mount(diarioRoot, {
+        mes: modelo.mes,
+        hasta: modelo.informe?.hasta,
+        marcas: gastoPorMarca(modelo)
+      });
+    }
+    document.querySelectorAll("[data-gasto-presupuesto]").forEach((input) => {
+      input.addEventListener("change", () => gastoGuardarPresupuesto(input.dataset.gastoPresupuesto, input.value));
+    });
+    document.querySelectorAll("[data-gasto-marca]").forEach((select) => {
+      select.addEventListener("change", () => {
+        if (select.value !== GASTO_MARCA_NUEVA) {
+          gastoGuardarMarca(select.dataset.gastoMarca, select.value);
+          return;
+        }
+        // «Otra marca…» no es una marca: es el paso para escribir una. Si se cancela o se deja
+        // en blanco, el desplegable vuelve a lo que tenía en vez de quedarse en esa opción.
+        const anterior = select.dataset.gastoMarcaActual || "";
+        const escrito = window.prompt("Nombre de la marca", anterior);
+        const marca = String(escrito ?? "").trim().slice(0, 60);
+        if (!marca || marca === GASTO_MARCA_NUEVA) {
+          select.value = anterior;
+          return;
+        }
+        gastoGuardarMarca(select.dataset.gastoMarca, marca);
+      });
+    });
+    document.querySelector("[data-gasto-mes]")?.addEventListener("change", (event) => {
+      panelGasto.mes = event.target.value;
+      // Un mes recién elegido no arrastra el «Guardado» del anterior, que ya no viene a cuento.
+      panelGasto.mensaje = "";
+      redraw();
+    });
+    // El bloque de cuentas se recuerda abierto o cerrado mientras dure la pantalla: quien está
+    // escribiendo los presupuestos del mes no quiere volver a abrirlo en cada guardado.
+    document.querySelector("[data-gasto-cuentas]")?.addEventListener("toggle", (event) => {
+      panelGasto.cuentasAbierto = event.target.open;
+    });
+    // Lo mismo con el pacing por canal: quien lo abre para mirar las curvas no quiere volver a
+    // abrirlo cada vez que guarda un presupuesto o cambia de mes.
+    document.querySelector("[data-gasto-canal]")?.addEventListener("toggle", (event) => {
+      panelGasto.canalAbierto = event.target.open;
+    });
+    // El gráfico de cada marca se dibuja la primera vez que se abre y no antes: con catorce
+    // marcas, dibujar de entrada todas las curvas de todas sería llenar la pantalla de SVG que
+    // nadie pidió. Abrir y cerrar no redibuja la tabla, así que no se pierde el sitio donde se
+    // estaba mirando.
+    document.querySelectorAll("[data-gasto-marca-ver]").forEach((boton) => {
+      boton.addEventListener("click", () => {
+        const marca = boton.dataset.gastoMarcaVer || "";
+        const fila = document.querySelector(`[data-gasto-marca-detalle="${CSS.escape(marca)}"]`);
+        if (!fila) return;
+        const abrir = !gastoMarcasAbiertas.has(marca);
+        const celda = fila.firstElementChild;
+        if (abrir) {
+          gastoMarcasAbiertas.add(marca);
+          if (celda && !celda.innerHTML.trim()) {
+            const datos = gastoPorMarca(gastoModelo()).find((item) => item.marca === marca);
+            celda.innerHTML = datos ? gastoMarcaDetalleHtml(datos) : "";
+          }
+        } else {
+          gastoMarcasAbiertas.delete(marca);
+        }
+        fila.hidden = !abrir;
+        boton.setAttribute("aria-expanded", String(abrir));
+        boton.textContent = abrir ? "▴" : "▾";
+      });
+    });
+    // Volver a la pestaña después de un rato es justo cuando la copia de este navegador puede
+    // estar vieja: se relee antes de que nadie escriba sobre cifras muertas. Se registra una sola
+    // vez, y `ensureGastoCargado` decide si de verdad toca releer.
+    if (!panelGasto.visibilidadLista) {
+      panelGasto.visibilidadLista = true;
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState !== "visible") return;
+        if (state.active !== "gasto") return;
+        ensureGastoCargado();
+      });
+    }
+  }
+
+  const api = {configurar, gastoModule, gastoRitmoPrevio, gastoNotifPacingItems, gastoNotifDiarioItems, gastoNotificationItems, gastoNotificationSummary, gastoNotificationItemHtml, gastoNormalizar, gastoEditando, gastoPatch, gastoFormatos, gastoMonto, gastoMesEtiqueta, gastoMesEnCurso, gastoInformeVejez, gastoDiasDelMes, gastoDiasCubiertos, gastoTipoCambio, gastoMarcasDisponibles, gastoClave, gastoMarcaSugerida, gastoMarcaDe, gastoPresupuesto, gastoEstadoDe, gastoFila, gastoPlataforma, gastoMesVecino, gastoMesesDisponibles, gastoModeloVigente, gastoModelo, gastoCatalogoCuentas, gastoAusentes, gastoSoloPresupuesto, gastoResumen, gastoPorMarca, gastoBadge, gastoMesSelectHtml, gastoSectionHtml, gastoSinInformeHtml, gastoVacioHtml, gastoMarcasHtml, gastoTotalDelMes, gastoMarcasAbiertas, gastoMarcaCanales, gastoMarcaDetalleHtml, gastoMarcaFilaHtml, gastoPacingCanal, gastoPacingCanales, gastoCanalHtml, gastoCanalCardHtml, gastoCanalChartHtml, gastoCuentasHtml, gastoTablasHtml, gastoAusentesHtml, gastoPlataformaVaciaHtml, gastoTablaHtml, gastoMarcaSelectHtml, gastoFilaPresupuestoHtml, gastoFilaHtml, gastoGuardarPresupuesto, gastoGuardarMarca, gastoAgenteMoneda, gastoAgenteInforme, gastoAgenteEtiqueta, gastoAgenteCuenta, gastoAgenteEjecutar};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LRGasto = api;

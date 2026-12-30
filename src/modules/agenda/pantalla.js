@@ -1,36 +1,62 @@
 (function (root) {
   'use strict';
 
-  // La pantalla de la agenda: el calendario, los chats del asistente de WhatsApp, el panel de
-  // estándares y el alta de una cuenta nueva. 41 declaraciones y casi mil líneas que el index.html
-  // ya no tiene que cargar.
+  // La pantalla de la agenda, entera: el calendario, los chats del asistente de WhatsApp, el panel
+  // de estándares y el alta de una cuenta nueva, con lo que la pinta y lo que la carga.
   //
-  // Por qué el corte cae donde cae. Tres cosas que empiezan por «agenda» se quedaron en el index:
+  // DONDE CAÍA EL CORTE ANTES, Y POR QUÉ CAMBIÓ. Hasta la tanda 51 este archivo decía que
+  // agendaModule y agendaRerender se quedaban en el index, con este motivo escrito:
   //
-  //   · agendaModule      — es el marco de la pantalla; llama a render y lo llaman desde fuera
-  //   · agendaRerender    — repinta: lee state.active, que es del marco
-  //   · agendarVolcadoDeSesion — no es la agenda. Es «agendar» un volcado de la sesión, otra palabra.
+  //     agendaModule   — es el marco de la pantalla; llama a render y lo llaman desde fuera
+  //     agendaRerender — repinta: lee state.active, que es del marco
   //
-  // La tercera es un falso positivo del prefijo, y la herramienta la expulsó sola al ver que nada del
-  // grupo la nombra. Las otras dos son el primer corte de siempre: lo que repinta se queda.
+  // Era el criterio correcto mientras el objetivo fuese ordenar el index.html. Dejó de serlo en la
+  // tanda 45, cuando pasó a ser vender la Suite: el index es del cliente, lleva su marca y su
+  // configuración, y por eso no se actualiza nunca. Una pantalla que vive allí es una pantalla que
+  // el cliente no puede recibir arreglada. Lo que está atado al marco ya no se queda: recibe el
+  // marco por configurar(), que es lo que hacen ahora shell, header y state.
   //
-  // Las diez cosas de abajo llegan por configurar(). panelAgenda es el objeto de estado que se agrupó
-  // justo antes de esta extracción (ver MODULARIDAD.md): catorce de sus campos se reasignan, y
-  // mientras fueron variables sueltas la copia que el index recupera se habría quedado congelada.
+  // Lo único que sigue fuera, y que de verdad no es de aquí:
+  //
+  //   · agendarVolcadoDeSesion — no es la agenda. Es «agendar» un volcado de la sesión, otra
+  //     palabra. Falso positivo del prefijo; la herramienta lo expulsó sola al ver que nada del
+  //     grupo lo nombra.
+  //   · el window.setInterval que refresca la vista cada cinco minutos — arranca al cargar la
+  //     página, como el resto del arranque. El index lo conserva y recupera del api las dos
+  //     funciones que necesita.
+  //
+  // CUATRO INYECCIONES DESAPARECIERON con esta tanda. El index pasaba agendaModule,
+  // cargarAgendaResumen, cargarAgendaChat y cargarAgendaConfig para que el resto del archivo
+  // pudiera llamarlas; ahora viven aquí y esas llamadas son locales. Es el mismo efecto que tuvo
+  // panelFinancial en la tanda 49: el cable que existía para rodear la frontera sobra en cuanto la
+  // frontera se mueve.
+  //
+  // Las nueve cosas de abajo llegan por configurar(). panelAgenda es el objeto de estado que se
+  // agrupó antes de la primera extracción (ver MODULARIDAD.md): catorce de sus campos se reasignan,
+  // y mientras fueron variables sueltas la copia que el index recupera se habría quedado congelada.
+  // Sigue declarado en el index porque allí quedan cinco usos suyos, el setInterval entre ellos.
 
-  // DEPENDENCIAS IMPLÍCITAS — 7 nombres que este archivo usa sin declararlos y sin
+  // DEPENDENCIAS IMPLÍCITAS — 9 nombres que este archivo usa sin declararlos y sin
   // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
   // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
   // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
   // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
   // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
   // hasta que alguien abre esa pantalla.
-  // Para llevarse este archivo hay que llevarse también estos 5 módulos:
+  // Para llevarse este archivo hay que llevarse también estos 6 módulos:
   //   LRSupabase      ensureSharedPendingClient (3 veces), sharedPendingConfig
-  //   LRACRMWhatsApp  acrmWaMediaHtml, acrmWaTextoMsg
+  //   LRACRMWhatsApp  acrmWaMediaHtml, acrmWaTextoMsg, acrmWaMediaFirmarDe
+  //   LRIdentidad     hasSuiteAccess
   //   LRFormato       escapeHtml (78 veces)
   //   LRIconos        icons
   //   LRFechas        localDayKey
+
+  // La pantalla de la agenda entró en la tanda 51 y con ella sus tres cargas. Estas tres piezas
+  // del marco son lo que necesitaron; a cambio, cuatro inyecciones desaparecieron, porque lo que
+  // el index le pasaba ahora vive aquí. Ver MODULARIDAD.md.
+  let shell = () => {};
+  let header = () => "";
+  let state = null;
 
   let panelAgenda = {};
   let getSuiteAccessSession = () => {};
@@ -38,22 +64,17 @@
   let AGENDA_DIAS_SEMANA = [];
   let AGENDA_ALTA_CAMPOS = [];
   let AGENDA_ALTA_IDENTIDAD = [];
-  let agendaModule = () => {};
-  let cargarAgendaResumen = () => {};
-  let cargarAgendaChat = () => {};
-  let cargarAgendaConfig = () => {};
 
   function configurar(deps) {
     if (deps.panelAgenda !== undefined) panelAgenda = deps.panelAgenda;
+    if (deps.shell !== undefined) shell = deps.shell;
+    if (deps.header !== undefined) header = deps.header;
+    if (deps.state !== undefined) state = deps.state;
     if (deps.getSuiteAccessSession !== undefined) getSuiteAccessSession = deps.getSuiteAccessSession;
     if (deps.AGENDA_VENTANA_MS !== undefined) AGENDA_VENTANA_MS = deps.AGENDA_VENTANA_MS;
     if (deps.AGENDA_DIAS_SEMANA !== undefined) AGENDA_DIAS_SEMANA = deps.AGENDA_DIAS_SEMANA;
     if (deps.AGENDA_ALTA_CAMPOS !== undefined) AGENDA_ALTA_CAMPOS = deps.AGENDA_ALTA_CAMPOS;
     if (deps.AGENDA_ALTA_IDENTIDAD !== undefined) AGENDA_ALTA_IDENTIDAD = deps.AGENDA_ALTA_IDENTIDAD;
-    if (deps.agendaModule !== undefined) agendaModule = deps.agendaModule;
-    if (deps.cargarAgendaResumen !== undefined) cargarAgendaResumen = deps.cargarAgendaResumen;
-    if (deps.cargarAgendaChat !== undefined) cargarAgendaChat = deps.cargarAgendaChat;
-    if (deps.cargarAgendaConfig !== undefined) cargarAgendaConfig = deps.cargarAgendaConfig;
   }
 
   function agendaZona() {
@@ -1050,7 +1071,140 @@
     }
   }
 
-  const api = {configurar, agendaZona, agendaHora, agendaDiaLargo, agendaClaveDia, agendaDesdeAhora, agendaLocalInput, agendaLlamar, agendaConCliente, agendaLineas, agendaTexto, agendaHorarioTexto, agendaHorarioParse, agendaTiposTexto, agendaTiposParse, agendaBadgeEstado, agendaBadgeVeredicto, agendaEstadoHtml, agendaMetricasHtml, agendaCabeceraResumenHtml, agendaCitaHtml, agendaCalendarioFechaLima, agendaCalendarioDesplazar, agendaCalendarioInicio, agendaCalendarioConfigurar, agendaCalendarioEtiqueta, agendaCalendarioMinutos, agendaCalendarioColor, agendaCalendarioEvento, agendaCalendarioMes, agendaCalendarioHoras, agendaVistaAgendaHtml, agendaFormularioCitaHtml, agendaVistaChatsHtml, agendaUltimoDelCliente, agendaVentanaCerrada, agendaVentanaHtml, agendaVistaReglasHtml, agendaAltaCampoHtml, agendaVistaAltaHtml, agendaValor, agendaAccion};
+  const AGENDA_VISTAS = [
+    ["agenda", "Agenda"],
+    ["chats", "Conversaciones"],
+    ["reglas", "Horario y reserva"],
+    ["alta", "Alta de cliente"]
+  ];
+
+  function agendaRerender() {
+    if (hasSuiteAccess() && state.active === "agenda") agendaModule();
+  }
+
+  async function cargarAgendaResumen() {
+    const generacion = ++panelAgenda.generacion;
+    panelAgenda.cargando = true;
+    const datos = await agendaConCliente(async (client) => {
+      try {
+        const sincronizacion = await agendaLlamar("sincronizar_agenda", {desde:panelAgenda.desde || null,dias:panelAgenda.rango});
+        if (sincronizacion.ok && sincronizacion.resumen) return sincronizacion.resumen;
+        throw new Error("No se recibió la agenda sincronizada.");
+      } catch (errorSincronizacion) {
+      const { data, error } = await client.rpc("lr_suite_agenda_resumen", {
+        p_desde: panelAgenda.desde || null,
+        p_dias: panelAgenda.rango,
+        p_chats: 40
+      });
+      if (error) throw error;
+      return {...data,calendarios:[{nombre:"Google Calendar",estado:"pendiente",error:errorSincronizacion.message || "No se pudo sincronizar"}]};
+      }
+    }, "No se pudo leer la agenda");
+    if (generacion !== panelAgenda.generacion) return;
+    panelAgenda.cargando = false;
+    panelAgenda.cargado = true;
+    if (datos) panelAgenda.resumen = datos;
+    agendaRerender();
+  }
+
+  async function cargarAgendaChat(waId) {
+    panelAgenda.chatActivo = waId;
+    panelAgenda.chat = null;
+    agendaRerender();
+    const datos = await agendaConCliente(async (client) => {
+      const { data, error } = await client.rpc("lr_suite_agenda_chat", {
+        p_wa_id: waId,
+        p_limite: 60
+      });
+      if (error) throw error;
+      return data;
+    }, "No se pudo abrir la conversación");
+    if (datos) panelAgenda.chat = datos;
+    agendaRerender();
+    // Los adjuntos del hilo, con el mismo caché que usa la bandeja del CRM: es la misma
+    // conversación vista desde otro módulo y no tiene sentido firmar dos veces lo mismo.
+    if (datos?.mensajes?.length) {
+      await acrmWaMediaFirmarDe(datos.mensajes);
+      agendaRerender();
+    }
+  }
+
+  async function cargarAgendaConfig() {
+    const datos = await agendaConCliente(async (client) => {
+      const { data, error } = await client
+        .from("lr_suite_agenda_config")
+        .select("*")
+        .eq("app_id", "lr-suite-agenda")
+        .maybeSingle();
+      if (error) throw error;
+      return data || {};
+    }, "No se pudo leer la configuración");
+    panelAgenda.config = datos || {};
+    agendaRerender();
+  }
+
+  function agendaModule() {
+    if (!panelAgenda.cargado && !panelAgenda.cargando) { agendaCalendarioConfigurar(); cargarAgendaResumen(); }
+    if (panelAgenda.vista === "reglas" && !panelAgenda.config) cargarAgendaConfig();
+
+    // Como en WhatsApp: la conversación abre en el último mensaje y lo antiguo queda arriba.
+    // Si quien la lee ya subió, un repintado (llega un adjunto, se envía algo) no lo devuelve abajo.
+    const hiloAntes = document.querySelector(".agenda-chat-panel .agenda-mensajes");
+    const hiloPrevio = hiloAntes && hiloAntes.dataset.waHilo === String(panelAgenda.chatActivo)
+      ? { top: hiloAntes.scrollTop, alFinal: hiloAntes.scrollHeight - hiloAntes.scrollTop - hiloAntes.clientHeight < 40 }
+      : null;
+
+    const contadores = panelAgenda.resumen?.contadores || {};
+    const resumen = [
+      `${contadores.citas_hoy ?? 0} citas hoy`,
+      contadores.chats_atencion ? `${contadores.chats_atencion} chats por ver` : "",
+      panelAgenda.resumen?.bot_activo === false ? "asistente apagado" : ""
+    ].filter(Boolean).join(" · ");
+
+    shell(`
+      <section class="module">
+        <div class="panel clients-bar agenda-header">
+          <div class="clients-bar-head">
+            <h1 class="clients-title">Agenda</h1>
+          </div>
+          ${panelAgenda.vista === "agenda" ? agendaCabeceraResumenHtml() : '<p class="clients-sub">'+escapeHtml(resumen)+'</p>'}
+          ${AGENDA_VISTAS.map(([id, nombre]) => `<button class="clients-filter ${panelAgenda.vista === id ? "active" : ""}" type="button" data-agenda-vista="${id}">${nombre}</button>`).join("")}
+        </div>
+        ${panelAgenda.error ? `<div class="panel"><p class="empty">${escapeHtml(panelAgenda.error)}</p></div>` : ""}
+        ${panelAgenda.aviso ? `<div class="panel"><p class="agenda-estado">${escapeHtml(panelAgenda.aviso)}</p></div>` : ""}
+        ${panelAgenda.vista === "chats"
+          ? agendaVistaChatsHtml()
+          : panelAgenda.vista === "reglas"
+            ? agendaVistaReglasHtml()
+            : panelAgenda.vista === "alta"
+              ? agendaVistaAltaHtml()
+              : agendaVistaAgendaHtml()}
+      </section>
+    `);
+
+    const hiloNuevo = document.querySelector(".agenda-chat-panel .agenda-mensajes");
+    if (hiloNuevo) {
+      hiloNuevo.dataset.waHilo = String(panelAgenda.chatActivo);
+      hiloNuevo.scrollTop = !hiloPrevio || hiloPrevio.alFinal ? hiloNuevo.scrollHeight : hiloPrevio.top;
+    }
+
+    document.querySelectorAll("[data-agenda-vista]").forEach((boton) => {
+      boton.addEventListener("click", () => {
+        panelAgenda.vista = boton.dataset.agendaVista;
+        panelAgenda.aviso = "";
+        agendaModule();
+      });
+    });
+
+    document.querySelectorAll("[data-agenda-accion]").forEach((boton) => {
+      boton.addEventListener("click", (event) => { if (boton.classList.contains("agenda-cal-detalle") && event.target !== boton) return; void agendaAccion(boton); });
+    });
+    document.getElementById("agendaDesdeFecha")?.addEventListener("change", (event) => { if(event.target.value) { panelAgenda.calendarioFecha=event.target.value; panelAgenda.eventoAbierto=null; agendaCalendarioConfigurar(); void cargarAgendaResumen(); } });
+    document.getElementById("agendaFuente")?.addEventListener("change", (event) => {panelAgenda.fuente=event.target.value; agendaRerender();});
+
+  }
+
+  const api = {configurar, agendaModule, agendaRerender, cargarAgendaResumen, cargarAgendaChat, cargarAgendaConfig, agendaZona, agendaHora, agendaDiaLargo, agendaClaveDia, agendaDesdeAhora, agendaLocalInput, agendaLlamar, agendaConCliente, agendaLineas, agendaTexto, agendaHorarioTexto, agendaHorarioParse, agendaTiposTexto, agendaTiposParse, agendaBadgeEstado, agendaBadgeVeredicto, agendaEstadoHtml, agendaMetricasHtml, agendaCabeceraResumenHtml, agendaCitaHtml, agendaCalendarioFechaLima, agendaCalendarioDesplazar, agendaCalendarioInicio, agendaCalendarioConfigurar, agendaCalendarioEtiqueta, agendaCalendarioMinutos, agendaCalendarioColor, agendaCalendarioEvento, agendaCalendarioMes, agendaCalendarioHoras, agendaVistaAgendaHtml, agendaFormularioCitaHtml, agendaVistaChatsHtml, agendaUltimoDelCliente, agendaVentanaCerrada, agendaVentanaHtml, agendaVistaReglasHtml, agendaAltaCampoHtml, agendaVistaAltaHtml, agendaValor, agendaAccion};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LRAgenda = api;
