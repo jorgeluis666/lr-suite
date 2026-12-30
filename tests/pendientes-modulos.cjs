@@ -115,12 +115,17 @@ const TANDAS = [
   {archivo: 'pantalla.js', global: 'LRACRMPantalla', carpeta: 'prospeccion',
     inyecta: [
       'acrmLeadCotizacion','QUOTE_SERVICES','QUOTE_SERVICE_OTHER','quoteServiceName',
-      'quoteContactabilityCell','acrmCotNuevaGuardar','avisoCotizaciones','getSuiteAccessSession',
-      'guardarCotizacion','panelAcrm','acrmLeadsPintar','refrescarCotizaciones','quoteEstado',
-      'cargaDiferida','acrmPerdidasResumen','preguntar','quoteBreakdown','quoteHasBreakdown',
+      'quoteContactabilityCell','avisoCotizaciones','getSuiteAccessSession',
+      'guardarCotizacion','panelAcrm','refrescarCotizaciones','quoteEstado',
+      'cargaDiferida','preguntar','quoteBreakdown','quoteHasBreakdown',
       'quoteMargin','QUOTE_ESTADOS','quoteGastos','QUOTE_ORIGENES','quoteOrigen','quoteContactSchedule',
-      'quoteContactsDone','quoteCerrada','QUOTE_CONTACT_OFFSETS','leadsVisibles','tablero','acrmAvisosIr',
-      'funcionLlamar','acrmAgenteEnlaces'
+      'quoteContactsDone','quoteCerrada','QUOTE_CONTACT_OFFSETS','leadsVisibles','tablero',
+      'funcionLlamar',
+      // La tanda 52 trajo la pantalla, y con ella estas nueve. Las cinco que faltan de la lista de
+      // antes —acrmCotNuevaGuardar, acrmLeadsPintar, acrmPerdidasResumen, acrmAvisosIr y
+      // acrmAgenteEnlaces— no se quitaron por limpieza: ya no se inyectan, porque viven dentro.
+      'state','panelAgentes','render','metric','saveActiveModule','motivoSinLibreria','modules',
+      'shell','AGENTES_WA'
     ]},
   {archivo: 'pantalla.js', global: 'LRKeywordsPantalla', carpeta: 'analisis-palabras-clave',
     inyecta: [

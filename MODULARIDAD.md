@@ -3236,6 +3236,112 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 52 — la pantalla del CRM, y la guarda que faltaba
+
+Once piezas y 1.015 líneas: la tabla de leads con sus KPIs, el seguimiento de cotizaciones, el
+resumen de pérdidas, los 528 renglones de enlazado de eventos y el marco que lo monta todo. El
+`index.html` baja de 22.308 a 21292 líneas; `prospeccion/pantalla.js` sube de 2.391 a 3455.
+
+Es la sexta de la campaña y la primera que **falló de verdad** antes de salir de la rama. Eso es lo
+que esta sección cuenta, porque es lo único nuevo que enseña.
+
+### Primero, lo que ya sabíamos: cinco cables que sobran
+
+El módulo recibía por `configurar()` cinco de las once piezas —`acrmCotNuevaGuardar`,
+`acrmLeadsPintar`, `acrmPerdidasResumen`, `acrmAvisosIr` y `acrmAgenteEnlaces`— para poder llamarlas
+mientras vivían en el índice. Las llamaba 38 veces. Movidas, esas llamadas son locales.
+
+Es el mismo efecto que `panelFinancial` en la 49 y las cuatro de la agenda en la 51, y ya es regla:
+cuando una pantalla vive en el índice y su módulo la llama, hay un cable que existe solo porque la
+frontera está en el sitio equivocado.
+
+Del marco entraron nueve: `state`, `panelAgentes`, `render`, `metric`, `saveActiveModule`,
+`motivoSinLibreria`, `modules`, `shell` y `AGENTES_WA`.
+
+### Y el `configurar` tuvo que bajar al final del índice
+
+`panelAgentes` y `AGENTES_WA` se declaran con `const` cerca del final. Un `const` no se iza, así que
+desde donde estaba el `configurar` —unas líneas antes— leerlos daba «Cannot access … before
+initialization». Eso no rompe el CRM: **mata el `<script>` entero**, y la Suite sale en blanco. Ya
+pasó en la cuarta tanda y volvió a estar a punto en la 49, así que esta vez se comprobó antes de
+mover y hay una prueba que ata el orden.
+
+### LO QUE FALLÓ: un segundo `configurar`, cuatrocientas líneas más abajo
+
+Con las 29 pruebas en verde, los siete pasos del CI en verde —689 en CRLF, repetidos en LF— y catorce
+mordidas cazadas, la Suite se abrió **en blanco**:
+
+```
+Uncaught ReferenceError: acrmLeadsPintar is not defined   index.html:19029
+```
+
+`acrmLeadsPintar` no la llamaba solo este módulo. El `configurar()` de **LRCotizaciones** —otro
+módulo, 400 líneas más abajo en el índice— también la recibe, porque repinta la tabla de leads al
+guardar una cotización. Al mover la pantalla, el nombre dejó de existir en el índice y ese
+`configurar` se quedó leyendo una variable que ya no estaba.
+
+El arreglo es de dos líneas: el `api` la exporta y el índice la recupera por desestructuración, como
+`acrmLeadsModule`. Así que el índice recupera **tres** piezas, cada una por un motivo distinto:
+
+| pieza | quién la necesita |
+| --- | --- |
+| `acrmLeadsModule` | `render()`, al abrir la pestaña |
+| `acrmLeadAbrirDesdeFuera` | los avisos del sistema |
+| `acrmLeadsPintar` | **otro módulo**, al que el índice se la pasa |
+
+### Por qué no lo cazó nada, y la guarda que lo arregla
+
+Mi medición de dependencias miró el `configurar` de LRACRMPantalla y no los otros catorce. Las
+guardas comprueban que cada módulo **recoja** lo que el índice le pasa, y `cotizaciones.js` lo
+recogía: su muñón estaba en su sitio. Lo que nadie comprobaba es que el nombre **existiera en el
+índice** en el momento de pasarlo, porque está escrito correctamente — lo que falta es la
+declaración, y eso ninguna prueba de texto lo ve.
+
+La guarda nueva lo mira para **todos** los `configurar()` del índice a la vez:
+
+> Cada nombre que el índice pasa a un módulo tiene que venir de algún sitio: declarado en el índice,
+> o recuperado del `api` de algún módulo. Si no, es una variable que no existe.
+
+Vale para las seis pantallas que quedan y para cualquier extracción futura, que es justo donde este
+fallo vuelve a aparecer. Las dos mordidas que lo reproducen están en la cuenta de abajo.
+
+### Lo que esto enseña sobre el método
+
+El navegador no estaba ahí para confirmar que las pruebas tenían razón: estaba ahí para encontrar lo
+que las pruebas no miran. **Es la primera vez en la campaña que lo hace**, y justifica el paso por sí
+solo — cinco tandas de «hash idéntico, consola limpia» parecían ritual hasta esta.
+
+También cambia qué medir antes de mover una pantalla. No basta con «quién llama a estas funciones»:
+hay que mirar **qué `configurar()` las menciona**, los quince, porque un nombre que viaja a otro
+módulo es una dependencia igual de real que una llamada, y no se ve leyendo el bloque que se mueve.
+
+### Una cabecera que llevaba seis tandas diciendo lo contrario
+
+`prospeccion/pantalla.js` explicaba por qué la pantalla **no** estaba allí: «lo que se quedó en el
+index es el marco y lo que lee el estado del marco… `acrmLeadsPintar`, `acrmSeguimientoPintar` y
+`acrmMetasPintar` repintan». Correcto hasta la tanda 45; dejó de serlo cuando el objetivo pasó de
+ordenar el índice a venderlo. Tercer caso, tras `keywordsModel` en la 49 y la agenda en la 51.
+
+Sus dependencias implícitas se remidieron **con el parser de TypeScript**, no con `grep`: este
+archivo anida `${}` dentro de `${}` y tres patrones distintos dieron tres cuentas de `escapeHtml`
+—30, 34 y 92— antes de que un parser dijera 129. Son 32 nombres en 9 módulos.
+
+### La cuenta
+
+| | antes | después |
+| --- | --- | --- |
+| `index.html` | 22.308 líneas | 21292 |
+| `prospeccion/pantalla.js` | 2.391 | 3455 |
+| inyecciones de LRACRMPantalla | 32 | 36 |
+| piezas que el índice recupera | 0 | 3 |
+| dependencias implícitas | 15 en 7 módulos | 32 en 9 |
+
+**695 pruebas** —la de más es la guarda nueva—, cero fallos, repetidas sobre copia en LF. **Dieciséis mordidas, dieciséis cazadas**,
+incluidas las dos del fallo de arriba. En el navegador, `acrmLeadsModule()` arma 16.706 caracteres
+con los ocho filtros, la tabla y **43 de sus 53 botones con el manejador enganchado** — eso último es
+lo que prueba que los 528 renglones de `acrmLeadsEnlazar` corrieron de verdad, y no solo que el HTML
+salió.
+
 ## Tanda 51 — la agenda y el gasto, y cuatro cables que sobraron
 
 Dos pantallas en una tanda: **255 líneas en siete piezas**. Lo interesante no es el tamaño sino que
@@ -3842,9 +3948,16 @@ Por módulo entero, de menor a mayor enredo, no de menor a mayor tamaño:
 2. `financial` (407, 8) — tiene ya `wireFinancialModule` fuera, igual que tenía keywords.
 3. `utm` (323, 1) — sin carpeta propia en `src/modules`: hay que decidir dónde vive.
 4. `agenda` (68, 3) y `gasto` (40, 1) — pequeñas; `gasto` es el borde de la pantalla, ya anotado.
-5. `acrmLeads` (808, 4) y `acrm` (198, 7) — el CRM, que comparte estado con la bandeja.
+5. ~~`acrmLeads` y `acrm` — el CRM~~ · **hecha en la tanda 52**: 1.006 líneas en 11 piezas, la
+   única cifra de esta lista que resultó estar bien. Es la que encontró el fallo del segundo
+   `configurar`, y de ahí sale la guarda que ahora cubre a las dos siguientes.
 6. `task` (988, 11) y `pending` (455, 3) — la lista de pendientes, la más entretejida.
 7. `agentes` (1.548, 14) — la mayor, y la última a propósito.
+
+**Las cifras de 6 y 7 vienen de la misma medición que dijo «financial 407» (eran 1.083) y
+«agenda + gasto 108» (eran 255).** Acertó con el CRM, así que no es que mida siempre de menos: es que
+no se puede anunciar un tamaño sin remedirlo. Y desde la tanda 52, remedir incluye mirar en qué
+`configurar()` del índice aparece cada nombre, no solo quién lo llama.
 
 Antes de la primera conviene decidir lo que esta tanda no decide: **si cada cliente lleva su propia
 instalación o si se va a multiempresa**. La segunda no es una fase más de esto; son `tenant_id` en 92

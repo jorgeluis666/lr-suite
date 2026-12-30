@@ -52,9 +52,12 @@ test('la bandeja ya no cuelga del CRM', () => {
 });
 
 test('el aviso del sistema lleva al módulo nuevo y no al CRM', () => {
-  const i = html.indexOf('function acrmAvisosIr(wa) {');
-  assert.ok(i > 0, 'no está acrmAvisosIr');
-  const cuerpo = html.slice(i, html.indexOf('\n      }', i));
+  // acrmAvisosIr se fue con la pantalla del CRM en la tanda 52. Se la busca donde vive ahora, con su
+  // sangría de dos: lo que esta prueba vigila es a dónde manda el aviso, y eso no depende del archivo.
+  const pantalla = fs.readFileSync(path.join(raiz, 'src', 'modules', 'prospeccion', 'pantalla.js'), 'utf8');
+  const i = pantalla.indexOf('function acrmAvisosIr(wa) {');
+  assert.ok(i > 0, 'no está acrmAvisosIr en prospeccion/pantalla.js');
+  const cuerpo = pantalla.slice(i, pantalla.indexOf('\n  }', i));
   assert.match(cuerpo, new RegExp(`currentSuiteUserCanAccessModule\\("${ID}"\\)`),
     'el aviso sigue pidiendo el permiso del CRM');
   assert.match(cuerpo, new RegExp(`state\\.active = "${ID}";`),

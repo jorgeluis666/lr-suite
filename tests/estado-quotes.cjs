@@ -30,6 +30,11 @@ const path = require('node:path');
 // Y financialPeriod, con su «quotes» local, se fue a estado-perdidas-ganancias/financial-panel.js en
 // la tanda 49. Se pega igual, re-sangrado de dos a seis y sin su andamiaje, por la misma razón: las
 // pruebas de abajo están escritas contra la sangría del index y así ninguna cambia de idea.
+//
+// Y en la tanda 52 la pantalla del CRM se llevó dos de los cuatro «cargaDiferida.quotes». Ese
+// contador de abajo no mide estado: mide que nadie renombre una propiedad ajena que se llama igual,
+// y para eso da igual en qué archivo viva el uso. Por eso se pega prospeccion/pantalla.js también,
+// en vez de bajar el número a dos, que es lo que habría tapado el agujero sin vigilar nada.
 const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const modulo = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules', 'prospeccion',
   'cotizaciones.js'), 'utf8');
@@ -48,8 +53,17 @@ assert.ok(iConfF > 0, 'financial-panel.js ya no tiene configurar(): revisa este 
 const mCuerpoF = /\r?\n {2}\}\r?\n/.exec(financiero.slice(iConfF));
 assert.ok(mCuerpoF, 'no encuentro el cierre de su configurar(): revisa este recorte');
 
+// El mismo recorte para la pantalla del CRM, que desde la tanda 52 usa dos cargaDiferida.quotes.
+const crm = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules', 'prospeccion',
+  'pantalla.js'), 'utf8');
+const iConfC = crm.indexOf('function configurar(deps) {');
+assert.ok(iConfC > 0, 'prospeccion/pantalla.js ya no tiene configurar(): revisa este recorte');
+const mCuerpoC = /\r?\n {2}\}\r?\n/.exec(crm.slice(iConfC));
+assert.ok(mCuerpoC, 'no encuentro el cierre de su configurar(): revisa este recorte');
+
 const html = indexHtml + modulo.slice(iConf + mCuerpo.index).replace(/^ {2}/gm, ' '.repeat(6))
-  + financiero.slice(iConfF + mCuerpoF.index).replace(/^ {2}/gm, ' '.repeat(6));
+  + financiero.slice(iConfF + mCuerpoF.index).replace(/^ {2}/gm, ' '.repeat(6))
+  + crm.slice(iConfC + mCuerpoC.index).replace(/^ {2}/gm, ' '.repeat(6));
 
 const CAMPOS = ['lista', 'investments'];
 
