@@ -127,7 +127,9 @@ const TANDAS = [
       'freeLocalStorageSpace', 'agendarVolcadoDeSesion', 'modules', 'getStoredModuleOrder',
       'saveModuleOrder', 'writeStoredJson', 'readStoredJson', 'migrateDiegoCredentialsOnce',
       'LEGACY_AUTH_KEYS', 'motivoSinLibreria', 'suiteNotificationsHtml',
-      'wireSuiteNotificationControls', 'bootSuite'
+      'wireSuiteNotificationControls', 'bootSuite',
+      // La pantalla de usuarios y claves, tanda 48.
+      'state', 'shell', 'header', 'signOutSuite'
     ]},
   {archivo: 'sincronizacion.js', global: 'LRPendientesSincronizacion',
     inyecta: [
