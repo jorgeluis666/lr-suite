@@ -3232,6 +3232,108 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 46 — la pantalla de palabras clave, y el criterio que cambió
+
+Esta tanda mueve 61 líneas, y aun así es la más importante de las cuarenta y seis, porque cambia la
+regla que gobierna a las doce que vienen.
+
+### Por qué cambia
+
+Hasta aquí el criterio de la casa era: **«lo que está atado al marco se queda»**. Una pantalla que
+compone con `header()` y pinta con `shell()` —las dos del `index.html`— se quedaba dentro del índice,
+y el índice le inyectaba al módulo la pantalla ya hecha. Era el criterio correcto mientras el
+objetivo fuese **ordenar el índice**: mover una pantalla que depende del marco solo cambia el
+problema de sitio.
+
+El objetivo dejó de ser ese. LR Suite se va a instalar en la empresa de clientes, y allí el
+`index.html` **es suyo**: lleva su CSP con la URL de su Supabase, su `lr-suite-config.js`, su marca.
+Por eso no se actualiza nunca. Y de ahí se sigue una consecuencia que no es de orden sino de
+producto:
+
+> Una pantalla que vive en el `index.html` es una pantalla que el cliente no puede recibir arreglada.
+
+Para actualizarla habría que fusionar en su instalación el archivo que él modificó, 25.000 líneas,
+en cada versión. Con un cliente eso se lleva a mano. Con veinte no se lleva.
+
+Así que el criterio se invierte, y no se relaja: **lo que está atado al marco ya no se queda dentro;
+recibe el marco por `configurar()`.** La dirección cambia, no de quién son las piezas. `shell` y
+`header` siguen siendo del índice; lo que ya no pasa es que el índice componga la pantalla y se la
+inyecte al módulo. Ahora el módulo la compone y pide las dos piezas que necesita.
+
+| | antes | después |
+|---|---|---|
+| define `keywordsModule` | el índice | el módulo |
+| el índice le pasa | `keywordsModule` | `shell`, `header` |
+| el índice la obtiene | la tenía | la desestructura de `LRKeywordsPantalla` |
+| inyecciones del módulo | 4 | 5 |
+
+El número de inyecciones sube, y aun así es mejor: `shell` y `header` son el cascarón que cualquier
+pantalla necesita, no lógica de palabras clave. Lo que baja es lo que de verdad importa, que es
+cuánto del producto vive en el archivo que no se puede actualizar.
+
+### Lo que mide el alcance que queda
+
+Medido sobre `b7b7fb6`, para que las tandas siguientes no tengan que volver a contarlo:
+
+| | cuánto |
+|---|---|
+| pantallas `*Module()` en el índice | 13 de 14 (solo `adsModule` estaba fuera) |
+| lo que suman esas pantallas | 1.931 líneas |
+| funciones de primer nivel en el `<script>` | 288, 11.275 líneas |
+| de ellas, atribuibles a un módulo | unas 5.400 (agentes 1.548, task 988, acrmLeads 808, …) |
+| compartido de verdad (`shell`, `render`, estado) | unas 5.871 |
+
+El dato que corrige la intuición: **las pantallas son lo pequeño.** Mover las 13 son 1.931 líneas; el
+trabajo está en las funciones que cada pantalla usa. Por eso el orden que sigue es por módulo entero
+—su pantalla y sus funciones—, y no «las 13 pantallas primero».
+
+### Qué fija esto, y por qué sin lista a mano
+
+`tests/pantallas-en-modulos.cjs`, cinco pruebas. Las tres primeras **no nombran ningún módulo**: leen
+de `src/modules/` las pantallas que ya viven en un módulo y comprueban, para cada una, que no está
+también en el índice, que su `api` la exporta y que el índice la desestructura. Las doce tandas que
+vienen las heredan sin tocar el archivo, y una pantalla que vuelva al índice las rompe aunque nadie
+se acuerde de esta página.
+
+Es el mismo patrón que la tanda 44: **fijar la lista, no el caso**. Allí nació porque la tanda 42
+había listado las funciones a mano y se le escapó `lr_suite_agenda_borrar_masivo`.
+
+Las dos últimas sí son de palabras clave: que la pantalla está en el módulo y no en el índice, y que
+el índice le pasa `shell` y `header` y **ya no le inyecta la pantalla**. Esa última importa más de lo
+que parece: si el índice siguiera inyectándola, la inyectada taparía a la del módulo y ganaría la
+vieja, en silencio.
+
+### La mordida que enseñó algo
+
+Las cinco mordidas se cazaron. Una merece quedar escrita: **los muñones son silenciosos**. Quitarle
+`shell` al módulo no revienta, porque el muñón es `let shell = () => {}` y devuelve `undefined` sin
+quejarse. En el navegador se vio la diferencia: con la inyección puesta, llamar a la pantalla cambia
+el DOM —pinta el cascarón de la Suite—; con el muñón no habría cambiado nada y la pestaña se habría
+quedado en blanco sin un solo error en consola. Por eso la comprobación del navegador no fue «no
+revienta» sino «el DOM cambió».
+
+Y una consecuencia de esta tanda en `tests/estado-keywords.cjs`: su comentario explicaba el recorte
+del andamiaje con el ejemplo de `let keywordsModule = () => {}`. Ese muñón ya no existe, y los que
+ahora hay —`let shell`, `let header`— hacen el riesgo **mayor**, porque `shell` y `header` sí son
+funciones de nivel superior del índice: sin el recorte, el choque dejaría de ser hipotético.
+
+### El orden de las doce que quedan
+
+Por módulo entero, de menor a mayor enredo, no de menor a mayor tamaño:
+
+1. `clientes` (192 líneas, 1 función) y `access` (219, 1) — pantallas grandes pero solas.
+2. `financial` (407, 8) — tiene ya `wireFinancialModule` fuera, igual que tenía keywords.
+3. `utm` (323, 1) — sin carpeta propia en `src/modules`: hay que decidir dónde vive.
+4. `agenda` (68, 3) y `gasto` (40, 1) — pequeñas; `gasto` es el borde de la pantalla, ya anotado.
+5. `acrmLeads` (808, 4) y `acrm` (198, 7) — el CRM, que comparte estado con la bandeja.
+6. `task` (988, 11) y `pending` (455, 3) — la lista de pendientes, la más entretejida.
+7. `agentes` (1.548, 14) — la mayor, y la última a propósito.
+
+Antes de la primera conviene decidir lo que esta tanda no decide: **si cada cliente lleva su propia
+instalación o si se va a multiempresa**. La segunda no es una fase más de esto; son `tenant_id` en 92
+migraciones y 45 SQL de módulo, y el Agente Lima Retail ya lo resolvió una vez.
+
+---
 ## Tanda 45 · Dos pruebas que caducaron solas
 
 `tests/acrm/cotizaciones.mjs` y `cotizacion-proximo.mjs` llevaban en rojo desde el **27/12/2026** sin

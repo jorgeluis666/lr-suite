@@ -15,11 +15,16 @@
   // vez: si alguien sube el objeto por encima de la constante, revienta al cargar con un ReferenceError
   // y la pantalla sale en blanco. Lo atan dos aserciones separadas de tests/estado-keywords.cjs.
   //
-  // Quedan FUERA dos, las dos por el primer corte de la casa —lo que está atado al marco se queda—:
+  // Queda FUERA una, por el primer corte de la casa —lo que está atado al marco se queda—:
   //   · rerenderKeywords, que lee state.active para saber si la pestaña visible es la suya.
-  //   · keywordsModule, que compone la pantalla con header() del marco y llama a las de aquí.
-  // De ahí que el index recupere 22 nombres: son los que keywordsModule y el configurar() de
-  // LRFinancialPanel necesitan.
+  //
+  // keywordsModule estaba también fuera, y por el mismo criterio: componía la pantalla con header()
+  // del marco. Entró aquí en la tanda 46, cuando ese criterio dejó de valer. El motivo no es de
+  // orden sino de producto: si LR Suite se instala en la empresa de un cliente, el index.html es
+  // SUYO —lleva su CSP, su configuración, su marca— y por eso no se actualiza nunca. Una pantalla
+  // que vive en el index es una pantalla que el cliente no puede recibir arreglada. Así que lo que
+  // está atado al marco ya no se queda dentro: recibe el marco por configurar(), que son las dos
+  // líneas de shell y header de aquí abajo.
   //
   // Y una advertencia sobre las inyecciones: cerrar-grupo.cjs contó «badge» como quinta, y no lo es. En
   // keywordMetricCard hay un «const badge» local, una cadena con el <span class="trend">, que no tiene
@@ -43,13 +48,18 @@
   let PRIVATE_DATA_TABLE = "";
   let getSuiteAccessSession = () => {};
   let rerenderKeywords = () => {};
-  let keywordsModule = () => {};
+  // Las dos piezas del marco que keywordsModule necesita para componer su pantalla. Llegan por
+  // configurar() y no por el ámbito global léxico a propósito: son lo único que este archivo pide
+  // del index, y así quien se lo lleve a otro proyecto lo ve en la firma y no en un comentario.
+  let shell = () => {};
+  let header = () => "";
 
   function configurar(deps) {
     if (deps.PRIVATE_DATA_TABLE !== undefined) PRIVATE_DATA_TABLE = deps.PRIVATE_DATA_TABLE;
     if (deps.getSuiteAccessSession !== undefined) getSuiteAccessSession = deps.getSuiteAccessSession;
     if (deps.rerenderKeywords !== undefined) rerenderKeywords = deps.rerenderKeywords;
-    if (deps.keywordsModule !== undefined) keywordsModule = deps.keywordsModule;
+    if (deps.shell !== undefined) shell = deps.shell;
+    if (deps.header !== undefined) header = deps.header;
   }
 
   // ── Análisis de Palabras Clave ────────────────────────────────────────────
@@ -1149,6 +1159,68 @@
     `;
   }
 
+  function keywordsModule() {
+    const marca = keywordsMarcaActiva();
+    ensureKeywordsLoaded(marca.id);
+    const report = keywordReport();
+    const brand = keywordsBrandState(marca.id);
+    const data = keywordsDataset(brand);
+    const head = header(
+      "Análisis de Palabras Clave",
+      "Comportamiento de las palabras clave de Google Ads por campaña y por marca, leído de los informes mensuales que Nexus deja en Drive.",
+      keywordsSyncPanel()
+    );
+    if (!report || !data || !data.months.length) {
+      const message = !report
+        ? "No se pudo cargar el lector de informes (keyword-report.js). Recarga la página."
+        : brand.load.loading || brand.load.syncing
+          ? "Cargando los informes de palabras clave…"
+          : brand.load.error
+            ? "No hay datos para mostrar todavía."
+            : panelKeywords.status
+              ? `La sincronización no encontró informes de palabras clave de ${marca.nombre} en su carpeta de Drive.`
+              : "Todavía no hay datos sincronizados. Instala la sincronización en Supabase (src/modules/analisis-palabras-clave/BBDD/sincronizacion-drive.sql) y pulsa «Actualizar».";
+      shell(`
+        <section class="module keywords-module">
+          ${head}
+          ${keywordsNotices(null)}
+          ${keywordsMarcasDisponibles().length > 1 ? `<div class="panel keywords-filters">${keywordsMarcaField()}</div>` : ""}
+          <div class="panel financial-empty"><p>${escapeHtml(message)}</p></div>
+        </section>
+      `);
+      wireKeywordsModule();
+      return;
+    }
+
+    const fallbackIndex = Math.max(0, data.months.findIndex((month) => month.id === data.model.defaultMonth));
+    // El mes elegido a mano se guardaba para siempre, así que cuando entraba un informe nuevo
+    // la pantalla seguía abriendo en el viejo y parecía que Drive no se había actualizado. Se
+    // recuerda junto al mes que era el último en ese momento: en cuanto aparece otro más
+    // reciente, la elección caduca sola y vuelve a abrir en el último.
+    const mesPorDefectoCambio =
+      panelKeywords.prefs.monthDefaultAtSave && panelKeywords.prefs.monthDefaultAtSave !== data.model.defaultMonth;
+    const savedIndex = mesPorDefectoCambio
+      ? -1
+      : data.months.findIndex((month) => month.id === panelKeywords.prefs.month);
+    const monthIndex = savedIndex >= 0 ? savedIndex : fallbackIndex;
+    const month = data.months[monthIndex];
+    const previousMonth = data.months[monthIndex - 1] || null;
+    const campaign = panelKeywords.prefs.campaign !== "all" && data.campaigns.some((item) => item.name === panelKeywords.prefs.campaign) ? panelKeywords.prefs.campaign : "all";
+    const indicator = KEYWORD_INDICATORS[panelKeywords.prefs.indicator] ? panelKeywords.prefs.indicator : "clicks";
+
+    shell(`
+      <section class="module keywords-module">
+        ${head}
+        ${keywordsNotices(data)}
+        ${keywordsFilters(data, month, campaign, indicator)}
+        ${keywordsMetrics(keywordScope(month, campaign), keywordScope(previousMonth, campaign), month, previousMonth)}
+        ${keywordsCampaignCards(data, month, monthIndex, campaign, indicator)}
+        ${keywordsFootnote(data)}
+      </section>
+    `);
+    wireKeywordsModule();
+  }
+
   function wireKeywordsModule() {
     document.querySelector("[data-keywords-sync]")?.addEventListener("click", refreshKeywordsFromDrive);
     document.querySelectorAll("[data-keywords-filter]").forEach((select) => {
@@ -1198,7 +1270,7 @@
     });
   }
 
-  const api = {configurar, KEYWORDS_PREFS_KEY, KEYWORDS_CACHE_DB, KEYWORDS_STALE_HOURS, KEYWORDS_MESSAGE_MS, KEYWORD_INDICATORS, KEYWORDS_AGENCY_ID, panelKeywords, keywordsBrands, keywordsBrandState, keywordsMarcasDisponibles, keywordsMarcaAgencia, keywordsMarcaActiva, keywordsMarcaEstado, keywordsMarcaBrand, keywordsAgencyLoad, keywordsStatusMarcas, keywordReport, keywordRound, readKeywordsPrefs, saveKeywordsPrefs, keywordsCacheRequest, keywordsCacheKey, readKeywordsCache, setKeywordsModel, keywordsPublishedDrive, parseKeywordFiles, loadPublishedKeywords, ensureKeywordsStatus, ensureKeywordsLoaded, loadKeywordsMarca, keywordsSyncErrorMessage, refreshKeywordsFromDrive, sumKeywordMetrics, groupKeywordRows, keywordCampaignStatus, keywordsDataset, keywordMetricValue, keywordMoneyFormats, fmtKeywordMoney, keywordPercentFormat, keywordCountFormat, fmtKeywordPercent, fmtKeywordCount, fmtKeywordIndicator, keywordCampaignName, keywordStatusTone, keywordReading, keywordMonthShort, keywordChangeText, keywordSparkline, keywordTrendCell, keywordsSyncPanel, keywordsNotices, keywordsMarcaField, keywordsFilters, keywordMetricCard, keywordsMetrics, keywordScope, keywordsDetailTable, keywordsEvolutionTable, keywordsCampaignCard, keywordsCampaignCards, keywordsFootnote, wireKeywordsModule};
+  const api = {configurar, KEYWORDS_PREFS_KEY, KEYWORDS_CACHE_DB, KEYWORDS_STALE_HOURS, KEYWORDS_MESSAGE_MS, KEYWORD_INDICATORS, KEYWORDS_AGENCY_ID, panelKeywords, keywordsBrands, keywordsBrandState, keywordsMarcasDisponibles, keywordsMarcaAgencia, keywordsMarcaActiva, keywordsMarcaEstado, keywordsMarcaBrand, keywordsAgencyLoad, keywordsStatusMarcas, keywordReport, keywordRound, readKeywordsPrefs, saveKeywordsPrefs, keywordsCacheRequest, keywordsCacheKey, readKeywordsCache, setKeywordsModel, keywordsPublishedDrive, parseKeywordFiles, loadPublishedKeywords, ensureKeywordsStatus, ensureKeywordsLoaded, loadKeywordsMarca, keywordsSyncErrorMessage, refreshKeywordsFromDrive, sumKeywordMetrics, groupKeywordRows, keywordCampaignStatus, keywordsDataset, keywordMetricValue, keywordMoneyFormats, fmtKeywordMoney, keywordPercentFormat, keywordCountFormat, fmtKeywordPercent, fmtKeywordCount, fmtKeywordIndicator, keywordCampaignName, keywordStatusTone, keywordReading, keywordMonthShort, keywordChangeText, keywordSparkline, keywordTrendCell, keywordsSyncPanel, keywordsNotices, keywordsMarcaField, keywordsFilters, keywordMetricCard, keywordsMetrics, keywordScope, keywordsDetailTable, keywordsEvolutionTable, keywordsCampaignCard, keywordsCampaignCards, keywordsFootnote, wireKeywordsModule, keywordsModule};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LRKeywordsPantalla = api;
