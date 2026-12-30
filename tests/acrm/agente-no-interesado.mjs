@@ -103,4 +103,13 @@ const proponer = ficha.slice(ficha.indexOf('name: "proponer_cambio"'), ficha.ind
 assert.ok(proponer.includes('no_interesado'), 'proponer_cambio tiene que ofrecer «no_interesado»');
 assert.match(proponer, /no_interesado[\s\S]{0,400}volver a[\s\S]{0,40}respondio/, 'y decir que puede volver a «Respondió»');
 
+// Y su prompt no puede decir lo contrario que su herramienta: quien dice que no va a «No
+// interesado», nunca a «Perdido», que sumaría una venta caída que no existió.
+const i = ficha.indexOf('si dijo que no');
+assert.ok(i > 0, 'no se encontró la regla del hilo en el prompt de la ficha');
+const regla = ficha.slice(i, ficha.indexOf('\n', i));
+assert.ok(regla.includes('«no interesado»'), 'a quien dice que no se le propone «no interesado»: ' + regla);
+const perdido = regla.indexOf('«perdido»');
+assert.ok(perdido === -1 || perdido > regla.indexOf('«no interesado»'), 'y «perdido» no va primero: ' + regla);
+
 console.log('PASS agente-no-interesado: la función y la pantalla admiten lo mismo, la propuesta se aplica y la ficha la ofrece.');
