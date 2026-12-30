@@ -61,8 +61,11 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
     name: "proponer_cambio",
     description:
       "Propone cambiar UN dato de la ficha. La persona lo ve con tu motivo y decide si se aplica. " +
-      "Valores: etapa = nuevo | contactado | respondio | cotizado | ganado | perdido (el embudo no " +
-      "retrocede salvo desde perdido); estado_cotizacion = Enviado | En revisión | Aprobado | Perdido; " +
+      "Valores: etapa = nuevo | contactado | respondio | no_interesado | cotizado | ganado | perdido " +
+      "(el embudo no retrocede salvo desde perdido, y desde no_interesado, que puede volver a " +
+      "respondio si cambió de opinión). no_interesado es quien contestó que no busca esto: es una " +
+      "respuesta, no una venta caída, así que un «no, gracias» va ahí y nunca a perdido; " +
+      "estado_cotizacion = Enviado | En revisión | Aprobado | Perdido; " +
       "servicio = Google Ads | Meta Ads | Google Ads + Meta Ads | Diseño de Landing Page | Diseño de " +
       "Página Web | Diseño de E-Commerce | Otro servicio; monto = número en soles con IGV, sin símbolo; " +
       "fecha_envio = AAAA-MM-DD. contacto, telefono, email, servicio, monto, fecha_envio y " +

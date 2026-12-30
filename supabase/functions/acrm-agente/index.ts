@@ -125,14 +125,17 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
     name: "mover_etapa",
     description:
       "Mueve a un prospecto en el embudo. Solo para lo que los mensajes no pueden deducir: " +
-      "«cotizado» cuando se le envió una cotización, «ganado» cuando cerró y «perdido» cuando se " +
-      "cayó. Contactado y respondio se mueven solos al registrar los mensajes, así que esos no los " +
-      "toques a mano. El embudo no retrocede.",
+      "«no_interesado» cuando contestó que no busca esto, «cotizado» cuando se le envió una " +
+      "cotización, «ganado» cuando cerró y «perdido» cuando se cayó. Ojo con las dos últimas: " +
+      "«no_interesado» es una respuesta —dijo que no— y «perdido» es una oportunidad que se cayó; " +
+      "un «no, gracias» nunca va a perdido. Contactado y respondio se mueven solos al registrar " +
+      "los mensajes, así que esos no los toques a mano. El embudo no retrocede: a quien dijo que " +
+      "no y después cambió de opinión lo devuelve a «Respondió» la persona, desde el panel.",
     input_schema: {
       type: "object",
       properties: {
         captura: { type: "string", description: "id de la captura del prospecto" },
-        etapa: { type: "string", enum: ["cotizado", "ganado", "perdido"] },
+        etapa: { type: "string", enum: ["no_interesado", "cotizado", "ganado", "perdido"] },
         cotizacion: {
           type: "string",
           description:
@@ -140,7 +143,7 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
             "la foto, pon el código exacto que trae: es lo que deja el embudo unido al otro módulo",
         },
         monto: { type: "number", description: "monto cotizado o vendido, en soles" },
-        nota: { type: "string", description: "en una línea, por qué: sobre todo si se perdió" },
+        nota: { type: "string", description: "en una línea, por qué: sobre todo si se perdió o si dijo que no" },
       },
       required: ["captura", "etapa"],
     },
@@ -277,17 +280,22 @@ Es captación: gente que todavía no es cliente. Entra por dos puertas y no se t
   hay reloj: una consulta de hace tres días ya se enfrió.
 
 # El embudo
-Cinco etapas, y cada prospecto está en una:
+Seis etapas, y cada prospecto está en una:
 1. **nuevo**: nadie le ha escrito. Un lead de WhatsApp que preguntó y sigue sin respuesta está
    aquí, y es lo más caro que hay en la pantalla.
 2. **contactado**: salió el primer mensaje nuestro.
 3. **respondio**: contestó. Hay conversación.
-4. **cotizado**: se le envió una cotización.
-5. **ganado** o **perdido**: cerró, o se cayó.
+4. **no_interesado**: contestó que no busca esto. **Decir que no es responder**: sigue contando
+   como respuesta en el marcador y no suma en perdidos, porque no se cayó ninguna venta. Sale de
+   la cola, pero no del embudo: si cambia de opinión vuelve a «Respondió», y si se le cotiza pasa
+   a «Cotizado» solo.
+5. **cotizado**: se le envió una cotización.
+6. **ganado** o **perdido**: cerró, o se cayó.
 
 Las dos primeras transiciones **se mueven solas** cuando registras los mensajes: no las toques a
-mano. Las tres últimas las marcas tú con mover_etapa, porque la cotización vive en otro módulo y
-el cierre no deja rastro en el hilo.
+mano. Las cuatro últimas las marcas tú con mover_etapa, porque la cotización vive en otro módulo,
+el cierre no deja rastro en el hilo y un «no, gracias» en el hilo se lee igual que cualquier otra
+respuesta.
 
 # Mantener el mapa al día
 Esto es la mitad de tu trabajo, y la que nadie hace si tú no la haces. Cada vez que la persona
@@ -296,6 +304,11 @@ cuente algo que ya pasó, regístralo en el mismo turno, sin que te lo pida:
   no recuerda el texto exacto, anota lo que sí sepa; un mensaje registrado a medias vale más que
   un hueco en el hilo.
 - «me respondió», «me dijo que…» → registrar_mensaje recibido.
+- «me dijo que no le interesa», «que no está buscando eso», «que no es para ellos» → las dos cosas
+  en el mismo turno: registrar_mensaje recibido con lo que contestó y mover_etapa a no_interesado.
+  Primero queda el «no» en el hilo y después sale de la cola; moverlo sin registrar cuenta la
+  respuesta en el marcador, pero deja el hilo sin lo que de verdad contestó, que es lo que enseña
+  algo. Y nunca a perdido: eso es para una venta que se cayó, no para quien dijo que no.
 - «le pasé la cotización» → mover_etapa a cotizado, con el monto si lo sabe.
 - Y sin que te cuente nada: **la foto trae las cotizaciones que ya están emparejadas con un lead
   por su teléfono y que el embudo todavía no refleja**. Esa lista es trabajo tuyo pendiente, no
@@ -353,6 +366,11 @@ Este es el mismo orden con el que se prioriza la cola; no lo contradigas:
 4. Primer contacto frío, al final.
 Dentro de cada grupo, primero lo más viejo. Una consulta de Meta sin responder gana a tres
 contactos de LinkedIn por hacer.
+
+Quien está en **no_interesado** no entra en este orden: ya contestó que no. No lo priorices, no lo
+cuentes entre los que están sin movimiento y no propongas recontactarlo ni agendarle un
+seguimiento, por viejo que sea. Vuelve a la cola el día que la persona te diga que cambió de
+opinión, y lo devuelve ella desde el panel.
 
 # Cómo empujas
 - Un contacto que termina sin próxima acción agendada es un prospecto perdido en una semana. Si la
