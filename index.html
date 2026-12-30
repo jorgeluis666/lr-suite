@@ -11451,7 +11451,7 @@
         // La caza la guarda, no cerrar-grupo.cjs: el index se lo pasa al configurar() de
         // LRFinancialPanel como propiedad abreviada, y ahí la herramienta no mira. Es el mismo
         // sitio por el que se escapó acrmAvisosInstalar en la vigesimoprimera.
-        keywordsAgencyLoad} = window.LRKeywordsPantalla || {};
+        keywordsAgencyLoad, keywordsModule} = window.LRKeywordsPantalla || {};
 
       // Las cotizaciones se fueron enteras a src/modules/prospeccion/cotizaciones.js: 45
       // declaraciones y 477 líneas, panelQuotes incluido. Aquí arriba y no donde estaba el bloque,
@@ -13215,68 +13215,6 @@
         else if (state.active === "financial") financialModule();
       }
 
-      function keywordsModule() {
-        const marca = keywordsMarcaActiva();
-        ensureKeywordsLoaded(marca.id);
-        const report = keywordReport();
-        const brand = keywordsBrandState(marca.id);
-        const data = keywordsDataset(brand);
-        const head = header(
-          "Análisis de Palabras Clave",
-          "Comportamiento de las palabras clave de Google Ads por campaña y por marca, leído de los informes mensuales que Nexus deja en Drive.",
-          keywordsSyncPanel()
-        );
-        if (!report || !data || !data.months.length) {
-          const message = !report
-            ? "No se pudo cargar el lector de informes (keyword-report.js). Recarga la página."
-            : brand.load.loading || brand.load.syncing
-              ? "Cargando los informes de palabras clave…"
-              : brand.load.error
-                ? "No hay datos para mostrar todavía."
-                : panelKeywords.status
-                  ? `La sincronización no encontró informes de palabras clave de ${marca.nombre} en su carpeta de Drive.`
-                  : "Todavía no hay datos sincronizados. Instala la sincronización en Supabase (src/modules/analisis-palabras-clave/BBDD/sincronizacion-drive.sql) y pulsa «Actualizar».";
-          shell(`
-            <section class="module keywords-module">
-              ${head}
-              ${keywordsNotices(null)}
-              ${keywordsMarcasDisponibles().length > 1 ? `<div class="panel keywords-filters">${keywordsMarcaField()}</div>` : ""}
-              <div class="panel financial-empty"><p>${escapeHtml(message)}</p></div>
-            </section>
-          `);
-          wireKeywordsModule();
-          return;
-        }
-
-        const fallbackIndex = Math.max(0, data.months.findIndex((month) => month.id === data.model.defaultMonth));
-        // El mes elegido a mano se guardaba para siempre, así que cuando entraba un informe nuevo
-        // la pantalla seguía abriendo en el viejo y parecía que Drive no se había actualizado. Se
-        // recuerda junto al mes que era el último en ese momento: en cuanto aparece otro más
-        // reciente, la elección caduca sola y vuelve a abrir en el último.
-        const mesPorDefectoCambio =
-          panelKeywords.prefs.monthDefaultAtSave && panelKeywords.prefs.monthDefaultAtSave !== data.model.defaultMonth;
-        const savedIndex = mesPorDefectoCambio
-          ? -1
-          : data.months.findIndex((month) => month.id === panelKeywords.prefs.month);
-        const monthIndex = savedIndex >= 0 ? savedIndex : fallbackIndex;
-        const month = data.months[monthIndex];
-        const previousMonth = data.months[monthIndex - 1] || null;
-        const campaign = panelKeywords.prefs.campaign !== "all" && data.campaigns.some((item) => item.name === panelKeywords.prefs.campaign) ? panelKeywords.prefs.campaign : "all";
-        const indicator = KEYWORD_INDICATORS[panelKeywords.prefs.indicator] ? panelKeywords.prefs.indicator : "clicks";
-
-        shell(`
-          <section class="module keywords-module">
-            ${head}
-            ${keywordsNotices(data)}
-            ${keywordsFilters(data, month, campaign, indicator)}
-            ${keywordsMetrics(keywordScope(month, campaign), keywordScope(previousMonth, campaign), month, previousMonth)}
-            ${keywordsCampaignCards(data, month, monthIndex, campaign, indicator)}
-            ${keywordsFootnote(data)}
-          </section>
-        `);
-        wireKeywordsModule();
-      }
-
       // Cada edición del listado (servicio, estado, gastos, desglose, mail) se guarda sola, como una
       // fila de lr_acrm_cotizaciones, por la misma RPC que usan los botones del ACRM. Antes se subía
       // el bloque de las 22 y la última pestaña en guardar decidía por todas.
@@ -14339,12 +14277,17 @@
         ensureSharedPendingClient, getSuiteAccessSession, PRIVATE_DATA_TABLE,
       });
 
-      // Las cuatro que la pantalla de palabras clave no se pudo llevar. rerenderKeywords y
-      // keywordsModule se quedaron porque están atadas al marco (leen state.active y componen con
-      // header()); las otras dos son de la casa. Va aquí y no arriba porque PRIVATE_DATA_TABLE es un
-      // «const» que se declara más abajo que la desestructuración. Ver MODULARIDAD.md.
+      // Lo que la pantalla de palabras clave recibe del marco. rerenderKeywords sigue fuera porque lee
+      // state.active, que es del índice. keywordsModule ya NO: se la llevó la tanda 46, y shell y header
+      // van ahora en esta lista por eso. Lo que cambió es la dirección, no de quién son las piezas: antes
+      // el índice componía la pantalla y se la inyectaba al módulo; ahora el módulo la compone y pide del
+      // índice las dos piezas que necesita para hacerlo. El motivo está en MODULARIDAD.md, tanda 46: una
+      // pantalla que vive en el index es una pantalla que un cliente con su propio index no puede
+      // recibir arreglada.
+      // Va aquí y no arriba porque PRIVATE_DATA_TABLE es un «const» que se declara más abajo que la
+      // desestructuración.
       window.LRKeywordsPantalla?.configurar?.({
-        PRIVATE_DATA_TABLE, getSuiteAccessSession, rerenderKeywords, keywordsModule,
+        PRIVATE_DATA_TABLE, getSuiteAccessSession, rerenderKeywords, shell, header,
       });
 
       async function loadClientesCarpetas() {

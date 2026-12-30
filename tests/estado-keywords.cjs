@@ -13,10 +13,15 @@ const path = require('node:path');
 // el objeto con ella. Las ocho pruebas de abajo siguen escritas contra la sangría del index (seis
 // espacios), así que el módulo se pega RE-SANGRADO de dos a seis y ninguna cambia de idea.
 //
-// Del módulo se recorta el ANDAMIAJE —los muñones y configurar()—, y no por limpieza: entre los
-// muñones hay un «let keywordsModule = () => {}», que re-sangrado casa igual que un «let keywords…»
-// de nivel superior del index. La prueba de «ninguno volvió a declararse suelto» lo contaría como
-// estado suelto otra vez, y fallaría por un falso positivo. Un muñón de inyección no es estado.
+// Del módulo se recorta el ANDAMIAJE —los muñones y configurar()—, y no por limpieza: un muñón
+// re-sangrado de dos a seis espacios casa igual que una declaración de nivel superior del index, y la
+// prueba de «ninguno volvió a declararse suelto» lo contaría como estado suelto otra vez, fallando por
+// un falso positivo. Un muñón de inyección no es estado.
+//
+// El ejemplo era «let keywordsModule = () => {}», que la tanda 46 se llevó: la pantalla entró en el
+// módulo y dejó de ser una inyección. Ahora los muñones son «let shell» y «let header», y el riesgo
+// es MAYOR que antes, no menor: shell y header sí son funciones de nivel superior del index, así que
+// sin este recorte el choque no sería hipotético.
 const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const modulo = fs.readFileSync(
   path.join(__dirname, '..', 'src', 'modules', 'analisis-palabras-clave', 'pantalla.js'), 'utf8');

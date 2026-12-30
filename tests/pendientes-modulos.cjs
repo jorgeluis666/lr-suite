@@ -112,7 +112,7 @@ const TANDAS = [
     ]},
   {archivo: 'pantalla.js', global: 'LRKeywordsPantalla', carpeta: 'analisis-palabras-clave',
     inyecta: [
-      'PRIVATE_DATA_TABLE', 'getSuiteAccessSession', 'rerenderKeywords', 'keywordsModule'
+      'PRIVATE_DATA_TABLE', 'getSuiteAccessSession', 'rerenderKeywords', 'shell', 'header'
     ]},
   {archivo: 'cotizaciones.js', global: 'LRCotizaciones', carpeta: 'prospeccion',
     inyecta: [
