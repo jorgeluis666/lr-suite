@@ -20,6 +20,12 @@ const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
     + readdirSync(new URL('../../src/modules/lista-pendientes/', import.meta.url))
       .filter((f) => f.endsWith('.js'))
       .map((f) => readFileSync(new URL(`../../src/modules/lista-pendientes/${f}`, import.meta.url), 'utf8'))
+      .join('\n')
+    // Y Pérdidas y Ganancias, que salió entero en la tanda 49: buildFinancialModel, sheetTable y
+    // compañía —las que esta prueba corre contra una hoja de mentira— viven ahí desde entonces.
+    + readdirSync(new URL('../../src/modules/estado-perdidas-ganancias/', import.meta.url))
+      .filter((f) => f.endsWith('.js'))
+      .map((f) => readFileSync(new URL(`../../src/modules/estado-perdidas-ganancias/${f}`, import.meta.url), 'utf8'))
       .join('\n');
 
 function extraer(nombre) {

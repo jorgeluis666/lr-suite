@@ -81,9 +81,13 @@ const TANDAS = [
     ]},
   {archivo: 'financial-panel.js', global: 'LRFinancialPanel', carpeta: 'estado-perdidas-ganancias',
     inyecta: [
-      'suiteUserForEmail', 'keywordsAgencyLoad', 'panelFinancial',
-      'FINANCIAL_STALE_HOURS', 'variation', 'trend',
-      'metric', 'compactMoney', 'financialIndicatorRows'
+      'suiteUserForEmail', 'keywordsAgencyLoad', 'FINANCIAL_STALE_HOURS',
+      'variation', 'trend', 'metric', 'compactMoney',
+      // El bloque financiero entero entró aquí en la tanda 49. panelFinancial y
+      // financialIndicatorRows salieron de esta lista porque ya no se inyectan: el archivo los
+      // trae. ensureFinancialLoaded se queda en el index, que es de quien es la carga diferida.
+      'state', 'shell', 'render', 'normalizeXlsHeader', 'PRIVATE_DATA_TABLE',
+      'ensureFinancialLoaded'
     ]},
   {archivo: 'pantalla.js', global: 'LRClientesPantalla', carpeta: 'clientes',
     inyecta: [

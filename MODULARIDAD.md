@@ -1081,6 +1081,10 @@ el AST en vez del texto, más una prueba que deja dicho por qué ese caso no es 
 estado de cuenta, los gráficos, la tabla de ventas, las métricas, la vista mensual y el aviso de
 sincronización. El `index.html` baja de 32.767 a 32.184 líneas.
 
+> **Caducado desde la tanda 49.** Lo de abajo fue cierto hasta que el análisis de palabras clave se
+> fue a su módulo y `keywordsModel` se convirtió en `panelKeywords.model`, un `const` que se muta.
+> Las ocho salieron en la tanda 49 y hoy no queda ninguna `financial*` en el index.
+
 **Ocho `financial*` se quedaron, y la raíz es una sola.** `financialModel` lee `keywordsModel`, un
 `let` que el index reasigna en dos sitios. Saliendo con el módulo, la copia se congelaría y el panel
 calcularía con la inversión de Google de antes: no fallaría nada, **daría cifras viejas**.
@@ -3231,6 +3235,119 @@ Ocho mordidas, ocho cazadas. La octava —borrar el apagado de `shell()`— se e
 vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no se ve, porque el vigía
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
+
+## Tanda 49 — pérdidas y ganancias, y un motivo para no hacerlo que llevaba tres tandas caducado
+
+La más grande de la campaña: **1.083 líneas y 35 piezas** de una vez, por **seis inyecciones**. Es
+también la que más enseña, y no por el tamaño.
+
+### El comentario que lo tenía parado
+
+Tres archivos decían lo mismo, con estas palabras:
+
+> `financialModel` lee `keywordsModel`, un `let` que el index reasigna en dos sitios. Si saliera, la
+> copia se congelaría y el panel calcularía con la inversión de Google de antes.
+
+Era **verdad cuando se escribió**, y es un motivo excelente: el fallo que describe no rompe nada, da
+cifras viejas en silencio, que es lo peor que puede pasar en un estado de resultados.
+
+Pero `keywordsModel` **ya no existe**. Un `grep` lo encuentra en tres comentarios y en ninguna línea
+de código. Cuando el análisis de palabras clave se fue a su módulo, aquel `let` reasignable se
+convirtió en `panelKeywords.model`: un `const` que se **muta**, que es justo la cura que este
+proyecto lleva diez tandas aplicando. El obstáculo desapareció y nadie volvió a mirar.
+
+Resultado: el bloque financiero se quedó en el `index.html` **tres tandas de más**, y la cabecera de
+su propio módulo seguía explicando a quien la leyera por qué no se podía mover.
+
+**La lección no es «revisa los comentarios».** Es que un motivo escrito para NO hacer algo envejece
+peor que el código, porque nadie vuelve a comprobarlo: el código se ejecuta y falla, un «esto no se
+puede» solo se lee y se obedece. Si en este repositorio lees que algo no se puede mover, búscalo
+primero con `grep`. Puede que lleve tiempo pudiéndose.
+
+Por eso la prueba de esta tanda no comprueba el movimiento sino **el arreglo del que depende**: que
+`panelKeywords` siga siendo un `const` que nadie reasigna. Si alguien lo deshace, finanzas vuelve a
+calcular con la inversión del mes pasado, y sigue sin fallar nada.
+
+### 35 piezas y seis inyecciones
+
+El bloque estaba casi cerrado sobre sí mismo: de las 35, **34 no las llamaba nadie de fuera**. La
+única era `financialModule`, desde `render()`, más `loadPrivateFinancial`, que el index recupera
+porque la llama desde dos sitios.
+
+De ahí que 1.083 líneas costaran seis inyecciones —`state`, `shell`, `render`,
+`normalizeXlsHeader`, `PRIVATE_DATA_TABLE` y `ensureFinancialLoaded`— y que además **se quitaran
+dos**: `panelFinancial` y `financialIndicatorRows` ya no se inyectan, porque el archivo los trae.
+
+`panelFinancial` es el caso bonito: 43 menciones y ninguna fuera del bloque. El objeto de estado que
+la séptima agrupación creó para desbloquear esta salida se fue con lo que desbloqueó.
+
+### Lo que no entró, y por qué
+
+`ensureFinancialLoaded` se queda en el index: llama a `cargarUnaVez` y lee `cargaDiferida`, que son
+del marco y los comparten diez módulos. Entra por `configurar()`, exactamente como `signOutSuite` en
+la tanda 48.
+
+### Dos cosas que el movimiento obligó a cambiar de sitio
+
+**El `configurar()` del panel bajó al final del index.** Estaba junto a `compactMoney`, y su
+comentario explicaba por qué: un `const` no se iza, así que la llamada tenía que ir después del
+último `const` de la lista. Con las piezas nuevas ese razonamiento cambia de respuesta:
+`PRIVATE_DATA_TABLE` y `ensureFinancialLoaded` se declaran **más abajo** que aquel sitio. Leerlos
+desde allí habría dado «before initialization».
+
+**Cuatro guardas tuvieron que aprender a mirar dos archivos**: `estado-financial.cjs` (que vigila
+`panelFinancial`), `estado-quotes.cjs` (que protege el `const quotes` local de `financialPeriod`),
+`codigo-muerto.mjs` y `hoja-pyg.mjs`. Las dos últimas leen ahora la carpeta entera y no un archivo,
+para que la próxima pieza que se mueva dentro de ella no obligue a volver.
+
+### Un cabo suelto que NO se tocó
+
+`syncMetaAdsInvestment` (16 líneas) **no la llama nadie**, ni en el index ni en el módulo, y ya era
+así antes de moverla. Se trajo tal cual en vez de borrarla: borrar código es una decisión aparte, y
+mezclarla con una extracción deja las dos sin revisar. Queda anotada en la cabecera del módulo.
+
+### La cuenta
+
+| | antes | después |
+| --- | --- | --- |
+| `index.html` | 24.214 líneas | 23.123 |
+| `financial-panel.js` | 606 líneas | 1.689 |
+| inyecciones del módulo | 9 | 13 |
+| nombres en su `api` | 18 | 51 |
+| dependencias implícitas | 17 | 32 |
+
+De las quince dependencias implícitas nuevas, las cuatro de `LRKeywordsPantalla` son las que más
+dicen: el estado de resultados necesita la inversión de Google Ads y la lee del panel de palabras
+clave. **Son dos módulos de negocio que se hablan**, no uno que usa una utilidad. Quien se lleve
+Pérdidas y Ganancias a otra empresa se lleva eso con él.
+
+### La verificación, y dos herramientas que fallaron hacia el verde
+
+680 pruebas en los siete pasos, cero fallos, repetidas sobre copia en LF. **Nueve mordidas, nueve
+cazadas.**
+
+Pero el camino hasta ahí dejó dos avisos que valen más que el resultado:
+
+**1. La guarda cazó un error real mío.** Puse `metaAdsPayload` y `commercialData` en el `api`, y son
+`let` que el propio módulo reasigna: quien los importara se quedaría con la foto del valor de
+arranque. Lo cantó `pendientes-modulos.cjs`, que existe exactamente para eso. Salieron del `api`:
+nadie de fuera los necesitaba.
+
+**2. El servidor local servía el `index.html` TRUNCADO.** 979.200 bytes de 1.002.118, sin avisar. Un
+HTML cortado parte el `<script>` grande a media sentencia, el navegador no ejecuta nada y la página
+se queda en «Cargando el proyecto…»: **parecía que la rama estaba rota**. Cinco `curl` seguidos lo
+delataron —una de cada tres peticiones venía corta— y el arreglo es servir con `Content-Length` y
+HTTP/1.1. El `ERR_CONNECTION_RESET` de las tandas 46 y 48 era esto mismo.
+
+Lo que salvó el diagnóstico fue tener un **número de referencia**: el hash de la pantalla de login en
+`main`. Cuando no coincide, algo pasa; cuando coincide, el HTML llegó entero. Sin esa referencia, lo
+más fácil habría sido «arreglar» código que no estaba roto.
+
+Con el servidor ya correcto: hash `-1771647424`, largo 1704, 46 globales, `LR_SUITE_STARTED` en true,
+consola limpia. Y lo que de verdad importa: con un `shell` espía, `financialModule()` compone la
+pantalla —«Estado de Pérdidas y Ganancias», su cabecera y el aviso de carga— y `financialPeriod()`,
+con un modelo de mentira, devuelve la suma correcta del mes dejando fuera el que no reportó
+cotizaciones. Que es la lógica que el comentario caducado declaraba intocable.
 
 ## Tanda 48 — la pantalla de acceso, y el módulo que ya tenía dentro lo que hacía falta
 
