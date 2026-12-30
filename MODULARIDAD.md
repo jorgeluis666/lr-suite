@@ -3232,6 +3232,100 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 48 — la pantalla de acceso, y el módulo que ya tenía dentro lo que hacía falta
+
+Tercera de las trece. Es la más barata de la campaña hasta ahora y conviene entender por qué, porque
+la razón decide dónde va a parar cada una de las diez que faltan.
+
+### La pantalla no entra en un «pantalla.js» nuevo
+
+Las dos anteriores crearon o usaron un `pantalla.js` propio. Esta entra en el `sesion.js` que ya
+existía, y no es desorden: **siete de los nombres que `accessModule` usa viven dentro de ese mismo
+IIFE** — `panelSuite`, los dos roles, `suiteUserModuleIds`, `defaultSuiteUserOrder` y las dos
+funciones de las casillas de módulos.
+
+En un archivo aparte habría que inyectarle los siete. Y uno de ellos, `panelSuite`, es un objeto que
+se **muta** desde los dos lados: inyectarlo funciona, pero suma una referencia más que mantener viva.
+Compartir el IIFE sale gratis.
+
+Por eso `tests/pantallas-en-modulos.cjs` lee **todos los .js de cada módulo** y no solo los que se
+llaman `pantalla.js`. Esa decisión se tomó en la tanda 46 sin saber que haría falta aquí; ahora se
+cobra sola. La regla verdadera no es «cada pantalla en su pantalla.js», es **cada pantalla en el
+archivo donde ya están sus dependencias**.
+
+### Lo que viajó con ella, y por qué eso abarata la tanda
+
+Seis funciones más: `guardarPerfilSuite` y las cinco que escriben en `lr_suite_perfiles`
+(`updateSuiteUserName`, `updateSuiteUserOrder`, `updateSuiteUserModules`, `createSuiteUser`,
+`updateOwnSuitePassword`). **Ninguna la llamaba nadie más que esta pantalla.** Dejarlas en el index
+habría costado seis inyecciones para nada, y ninguna de las seis tiene que ver con el marco: todas
+hablan con Supabase, igual que medio módulo.
+
+Más `MODULOS_DEL_ALTA`, la lista vacía con la que abre el formulario de alta. También era suya sola.
+
+**370 líneas fuera del index por cuatro inyecciones.** La 47 pagó ocho por 266 líneas. La diferencia
+entera está en esto: antes de mover una pantalla hay que mirar qué queda huérfano al sacarla, porque
+las sobras viajan gratis y cada una que se queda es una inyección que se paga.
+
+### signOutSuite es la excepción, y la cabecera decía lo contrario
+
+Hasta hoy la cabecera de `sesion.js` decía que `signOutSuite` «se queda en el index a propósito:
+echar a la persona de la aplicación entera es cosa del marco, no de un módulo». Seguía siendo cierto
+a medias y por eso había que reescribirla, no borrarla: la función **sigue viviendo en el index** y
+sigue siendo del marco. Lo que cambió es que ahora **entra por configurar()**, porque el botón
+«Cerrar sesión» está en esta pantalla.
+
+Es el criterio nuevo de la campaña, el que invirtió la 46: lo que está atado al marco no se queda
+fuera del módulo, **recibe el marco**.
+
+Hay una prueba que lo ata en los dos sentidos: `signOutSuite` tiene que seguir en el index y **no**
+puede aparecer en el módulo. Quien lo «arregle» trayéndolo aquí deja al index limpiando con su copia
+mientras el botón llama a la otra, y el cierre de sesión se queda a medias sin un solo error.
+
+### Lo que esta tanda NO tocó, a propósito
+
+Dentro de esta pantalla viven dos de los bloqueantes del informe de portabilidad: el patrón
+`@limaretail\.com` de `SUITE_EMAIL_PATTERN` y la lista `SUITE_SUPERADMIN_KEYS`. Mover la pantalla es
+estructura; cambiar quién puede entrar es producto. **Mezclarlos en un PR es la forma fácil de que
+ninguno de los dos quede bien revisado**, así que se quedan como estaban.
+
+Lo único que cambió para ellos es la geografía, y a mejor: el dominio de la casa pasó de cinco
+apariciones en el index a cinco en el index y cuatro más dentro de `acceso/sesion.js`, que es donde
+ya estaban las otras cinco. Cuando se arregle, hay un archivo menos que tocar.
+
+### La cuenta
+
+| | antes | después |
+| --- | --- | --- |
+| `index.html` | 24.585 líneas | 24.214 |
+| `acceso/sesion.js` | 765 líneas | 1.150 |
+| inyecciones del módulo | 13 | 17 |
+| nombres en su `api` | 63 | 71 |
+| dependencias implícitas | 5 | 6 |
+
+La sexta dependencia implícita es `currentSuiteUserIsSuperadmin`, y `escapeHtml` pasó de cuatro usos
+a veintiuno. Es lo que cuesta componer HTML dentro de un módulo, y es acoplamiento **invisible**: sin
+`LRFormato` cargado, la pestaña revienta al abrirse y no antes.
+
+### La verificación, y un susto que no era
+
+675 pruebas en los siete pasos, cero fallos, repetidas sobre una copia en LF —476 archivos de texto
+convertidos, 30 binarios copiados tal cual— porque el CI recibe LF aunque en disco sea CRLF.
+
+Siete mordidas, siete cazadas. Pero la primera vuelta dio **«pasó sin castigo» siete veces**, y no
+era verdad: el detector contaba líneas `not ok` del TAP en vez de mirar el código de salida. Una
+herramienta de verificación que falla hacia el verde es peor que no tenerla, y esta falló así.
+
+En el navegador, el hash de la pantalla de login salió **distinto** al de la base y con 45 globales en
+vez de 46. No era el cambio: el servidor local cortó la conexión de
+`src/modules/prospeccion/pantalla.js`, y **el blindaje del #188 lo cantó** en consola con el nombre
+del archivo. Recargando, hash `-1771647424`, largo 1704 y 46 globales, idénticos a la base.
+
+La comprobación que de verdad importa no es esa: es que `accessModule()` **compone su pantalla**. Con
+un `shell` espía y una fila de mentira, compuso 8.101 caracteres con el nombre, el recuento de
+módulos, «Cambiar contraseña» y «Cerrar sesión», sin error. Un muñón habría devuelto una pestaña en
+blanco y ni un solo aviso.
+
 ## Tanda 47 — la pantalla de clientes, y lo que de verdad cuesta mover una
 
 La 46 movió una pantalla que no necesitaba casi nada. Esta movió una normal, y por eso enseña el

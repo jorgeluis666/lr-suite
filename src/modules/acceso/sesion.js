@@ -1,10 +1,11 @@
 (function (root) {
   'use strict';
 
-  // El acceso a LR Suite: quién entra, con qué sesión de Supabase, qué puede ver y en qué orden.
-  // 62 declaraciones y 542 líneas que salieron del index.html en la vigesimoséptima tanda, por trece
-  // inyecciones. Es el módulo más céntrico de los diecinueve y conviene saber por qué antes de
-  // copiarlo a ninguna parte.
+  // El acceso a LR Suite: quién entra, con qué sesión de Supabase, qué puede ver y en qué orden,
+  // y la pantalla donde el superadmin lo reparte. Mil ciento cincuenta líneas en dos viajes: 542 en
+  // la vigesimoséptima tanda y 370 más en la 48, cuando entró «Usuarios y Claves». Diecisiete
+  // inyecciones en total. Es el módulo más céntrico de los diecinueve y conviene saber por qué
+  // antes de copiarlo a ninguna parte.
   //
   // ── Qué NO se trajo, y por qué ───────────────────────────────────────────────────────────────
   //
@@ -17,9 +18,14 @@
   // esta misma familia. La diferencia entre un ayudante propio y uno de la casa no la dice ninguna
   // herramienta; hay que mirar quién lo llama.
   //
-  // signOutSuite, recoverSharedSession y registrarCierreDeSesion se quedan en el index a propósito:
-  // echar a la persona de la aplicación entera es cosa del marco, no de un módulo. Este módulo llega
-  // hasta saber que el token caducó.
+  // recoverSharedSession y registrarCierreDeSesion se quedan en el index a propósito: echar a la
+  // persona de la aplicación entera es cosa del marco, no de un módulo. Por su lógica, este módulo
+  // llega hasta saber que el token caducó.
+  //
+  // signOutSuite era el tercero de esa lista y dejó de serlo en la tanda 48. Sigue siendo del marco
+  // y sigue viviendo en el index; lo que cambió es que ahora entra por configurar(), porque el botón
+  // «Cerrar sesión» está en la pantalla de esta casa. Es el criterio nuevo de la campaña: lo que
+  // está atado al marco no se queda fuera del módulo, recibe el marco.
   //
   // ── Lo que necesita y NO está en configurar() ────────────────────────────────────────────────
   //
@@ -39,12 +45,12 @@
   // últimas cien líneas. Justo debajo del configurar() el index llama a arrancarSuite(), que es de
   // aquí, así que para entonces ya está todo enchufado.
   //
-  // El index recupera 38 de los 63 nombres que esto exporta, y VEINTE de esos 38 no los usa: se los
+  // El index recupera 39 de los 71 nombres que esto exporta, y VEINTE de esos 39 no los usa: se los
   // pasa a los configurar() de otros diez módulos —Finanzas, Anuncios, Keywords, Automatización,
   // Agenda, Gasto, Cotizaciones, el ACRM, la identidad y el cliente compartido—, que necesitan saber
   // quién mira y si puede. Eso es lo que hace a este módulo el centro de la aplicación.
 
-  // DEPENDENCIAS IMPLÍCITAS — 5 nombres que este archivo usa sin declararlos y sin
+  // DEPENDENCIAS IMPLÍCITAS — 6 nombres que este archivo usa sin declararlos y sin
   // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
   // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
   // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
@@ -52,9 +58,13 @@
   // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
   // hasta que alguien abre esa pantalla.
   // Para llevarse este archivo hay que llevarse también estos 3 módulos:
-  //   LRFormato    escapeHtml (4 veces), normalizeText
-  //   LRIdentidad  suitePersonKey, currentSuiteUserKey
-  //   LRSupabase   ensureSharedPendingClient
+  //   LRFormato    escapeHtml (21 veces), normalizeText
+  //   LRIdentidad  suitePersonKey, currentSuiteUserKey, currentSuiteUserIsSuperadmin
+  //   LRSupabase   ensureSharedPendingClient (4 veces)
+  //
+  // Las tres primeras subieron en la tanda 48 con la pantalla: escapeHtml pasó de cuatro usos a
+  // veintiuno y currentSuiteUserIsSuperadmin es nuevo. Es lo que cuesta componer HTML aquí dentro,
+  // y es acoplamiento invisible: sin LRFormato cargado, la pestaña revienta al abrirse y no antes.
 
   let freeLocalStorageSpace = () => {};
   let agendarVolcadoDeSesion = () => {};
@@ -69,6 +79,10 @@
   let suiteNotificationsHtml = () => {};
   let wireSuiteNotificationControls = () => {};
   let bootSuite = () => {};
+  let state = {};
+  let shell = () => {};
+  let header = () => "";
+  let signOutSuite = () => {};
 
   function configurar(deps) {
     if (deps.freeLocalStorageSpace !== undefined) freeLocalStorageSpace = deps.freeLocalStorageSpace;
@@ -84,6 +98,10 @@
     if (deps.suiteNotificationsHtml !== undefined) suiteNotificationsHtml = deps.suiteNotificationsHtml;
     if (deps.wireSuiteNotificationControls !== undefined) wireSuiteNotificationControls = deps.wireSuiteNotificationControls;
     if (deps.bootSuite !== undefined) bootSuite = deps.bootSuite;
+    if (deps.state !== undefined) state = deps.state;
+    if (deps.shell !== undefined) shell = deps.shell;
+    if (deps.header !== undefined) header = deps.header;
+    if (deps.signOutSuite !== undefined) signOutSuite = deps.signOutSuite;
   }
 
   const SUITE_SUPERADMIN_ROLE = "superadmin";
@@ -754,11 +772,388 @@
       .map((input) => input.value);
   }
 
+  // ── La pantalla de «Usuarios y Claves» ──────────────────────────────────────────────────────
+  //
+  // Entró en la tanda 48, con las seis funciones que solo ella llamaba. Lo que escribe en
+  // lr_suite_perfiles vive aquí porque nadie más lo invoca: dejarlo en el index habría costado
+  // seis inyecciones para nada.
+
+  // Dar de alta es dar lo mínimo: el formulario abre sin ninguna casilla marcada y el
+  // superadmin concede lo que quiera conceder. Antes abría con los once módulos marcados, así
+  // que crear a alguien sin tocar nada le daba la Suite entera: lo contrario de repartir
+  // permisos. No se usa defaultSuiteUserModules() a propósito —esa sigue siendo la reserva
+  // permisiva de suiteUserModuleIds() para cuando no se sabe qué tiene alguien, y vaciarla
+  // dejaría a todo el mundo sin pantallas cada vez que Supabase no contestara.
+  const MODULOS_DEL_ALTA = [];
+
+  function accessModule() {
+    // Sin fila de métricas: cuántos entran se ve contando la lista de abajo, y el rol y la
+    // sesión los dice cada fila. Eran tres tarjetas repitiendo lo que ya está a la vista.
+    // El módulo entero es del superadmin. Un usuario normal no lo tiene en la barra y render()
+    // no lo deja abrir, pero si el superadmin se lo marca, ve su propia fila y su contraseña:
+    // nunca el rol ni los permisos de nadie más.
+    const soyAdmin = currentSuiteUserIsSuperadmin();
+    const visibles = soyAdmin
+      ? [...panelSuite.users].sort((izq, der) => (izq.order || 99) - (der.order || 99))
+      : panelSuite.users.filter((user) => user.key === currentSuiteUserKey());
+    const editando = soyAdmin ? String(state.accessEditingUser || "") : "";
+
+    shell(`
+      <section class="module">
+        ${header(
+          "Usuarios y Claves",
+          "Gestión de claves de ingreso y restablecimiento de contraseñas de LR Suite.",
+          `<span aria-hidden="true"></span>`
+        )}
+
+        <div class="panel">
+          <div class="panel-head access-panel-head">
+            <div>
+              <strong>Credenciales de acceso</strong>
+              <p class="small">Clave de usuario, cambio de contraseña y restablecimiento operativo.</p>
+            </div>
+            ${soyAdmin ? `<button class="btn primary" type="button" data-suite-new-user aria-expanded="${state.accessNewUserOpen ? "true" : "false"}">${state.accessNewUserOpen ? "Cancelar alta" : "Nuevo usuario"}</button>` : ""}
+          </div>
+          ${soyAdmin && state.accessNewUserOpen ? `
+          <div class="access-new-user">
+            <p class="small">Empieza sin ningún módulo: ve lo que marques aquí y nada más. Para que pueda entrar, su cuenta tiene que existir en <strong>Supabase &gt; Authentication &gt; Users</strong> con el mismo correo: desde aquí no se crean cuentas ni contraseñas.</p>
+            <div class="access-new-user-fields">
+              <label class="auth-input">Usuario o correo
+                <input type="text" data-new-user-key placeholder="nombre o nombre@limaretail.com" autocomplete="off" />
+              </label>
+              <label class="auth-input">Nombre en el tablero
+                <input type="text" data-new-user-name placeholder="Nombre visible" autocomplete="off" />
+              </label>
+              <label class="auth-input">Orden
+                <input type="number" min="1" value="${escapeHtml(panelSuite.users.length + 1)}" data-new-user-order />
+              </label>
+            </div>
+            <p class="small"><strong>Rol:</strong> Usuario. El de superadmin es de ${escapeHtml(SUITE_SUPERADMIN_KEYS[0])} y la base de datos no acepta otro.</p>
+            ${suiteModuleChoicesHtml("nuevo", MODULOS_DEL_ALTA)}
+            <div class="access-new-user-actions">
+              <button class="btn primary" type="button" data-create-suite-user>Crear usuario</button>
+            </div>
+          </div>
+          ` : ""}
+          <div class="access-recovery">
+            <div>
+              <strong>Recuperación automática</strong>
+              <p class="small">Solicita un enlace en tu correo @limaretail.com y define una nueva contraseña. También puedes hacerlo desde «Olvidé mi contraseña» en la pantalla de ingreso. El enlace es temporal y de un solo uso.</p>
+            </div>
+            <a class="btn primary" href="./recuperar.html">Recuperar mi contraseña</a>
+          </div>
+          ${state.suiteUserMessage ? `<p class="auth-message" style="margin:0 18px 14px">${escapeHtml(state.suiteUserMessage)}</p>` : ""}
+          <div class="access-users">
+            ${visibles
+              .map((user) => {
+                const isMe = user.key === currentSuiteUserKey();
+                const isAdmin = user.role === SUITE_SUPERADMIN_ROLE;
+                const permitidos = suiteUserModuleIds(user);
+                const abierto = editando === user.key;
+                const marcados = abierto && Array.isArray(state.accessDraftModules)
+                  ? state.accessDraftModules
+                  : permitidos;
+                return `
+                  <div class="access-row">
+                    <div class="access-row-id">
+                      <strong>${escapeHtml(user.name)}</strong>
+                      <span class="user-key">${escapeHtml(user.key)}</span>
+                    </div>
+                    <span class="access-role${isAdmin ? " is-admin" : ""}">${isAdmin ? "Superadmin" : "Usuario"}</span>
+                    ${soyAdmin ? `
+                    <label class="access-order">Orden
+                      <input type="number" min="1" value="${escapeHtml(user.order || defaultSuiteUserOrder(user.key))}" data-suite-user-order="${escapeHtml(user.key)}" aria-label="Orden de ${escapeHtml(user.name || user.key)}" />
+                    </label>
+                    <div class="access-row-actions">
+                      <button class="access-link" type="button" data-edit-suite-user="${escapeHtml(user.key)}" aria-expanded="${abierto ? "true" : "false"}" aria-label="Editar permisos de ${escapeHtml(user.name || user.key)}">${abierto ? "Cerrar" : "Editar"}</button>
+                      ${isMe ? `
+                      <button class="access-link" type="button" data-toggle-own-password aria-expanded="${state.accessPasswordOpen ? "true" : "false"}">${state.accessPasswordOpen ? "Cancelar" : "Cambiar contraseña"}</button>
+                      <button class="access-link is-quiet" type="button" data-suite-sign-out>Cerrar sesión</button>
+                      ` : ""}
+                    </div>
+                    ` : `
+                    <span class="access-role">${escapeHtml(String(permitidos.length))} ${permitidos.length === 1 ? "módulo" : "módulos"}</span>
+                    <div class="access-row-actions">
+                      <button class="access-link" type="button" data-toggle-own-password aria-expanded="${state.accessPasswordOpen ? "true" : "false"}">${state.accessPasswordOpen ? "Cancelar" : "Cambiar contraseña"}</button>
+                      <button class="access-link is-quiet" type="button" data-suite-sign-out>Cerrar sesión</button>
+                    </div>
+                    `}
+                  </div>
+                  ${abierto ? `
+                  <div class="access-row-panel">
+                    <div class="access-row-panel-head">
+                      <label class="auth-input">Nombre en el tablero
+                        <input type="text" value="${escapeHtml(user.name)}" data-suite-user-name="${escapeHtml(user.key)}" autocomplete="off" />
+                      </label>
+                      <label class="auth-input">Rol
+                        <select data-suite-user-role disabled aria-describedby="rol-fijo-${escapeHtml(user.key)}">
+                          <option${isAdmin ? " selected" : ""} value="superadmin">Superadmin</option>
+                          <option${isAdmin ? "" : " selected"} value="usuario">Usuario</option>
+                        </select>
+                      </label>
+                    </div>
+                    <p class="small" id="rol-fijo-${escapeHtml(user.key)}">El rol no se edita: el de superadmin es de ${escapeHtml(SUITE_SUPERADMIN_KEYS[0])} y la base de datos rechaza cualquier otra fila con ese rol.</p>
+                    <p class="small"><strong>Panel modular.</strong> Lo que quede marcado es lo que ve esta persona en la barra lateral${isAdmin ? ". El superadmin ve todo por su rol, así que aquí no hay nada que quitarle" : ""}.</p>
+                    ${isAdmin ? "" : suiteModuleChoicesHtml(user.key, marcados)}
+                    <div class="access-row-panel-actions">
+                      <button class="btn primary" type="button" data-save-suite-user="${escapeHtml(user.key)}">Guardar permisos</button>
+                    </div>
+                  </div>
+                  ` : ""}
+                  ${isMe && state.accessPasswordOpen ? `
+                  <div class="access-row-form">
+                    <label class="auth-input">Nueva contraseña
+                      <input type="password" data-own-password autocomplete="new-password" />
+                    </label>
+                    <label class="auth-input">Confirmar
+                      <input type="password" data-own-password-confirm autocomplete="new-password" />
+                    </label>
+                    <button class="btn primary" type="button" data-save-own-password>Guardar</button>
+                  </div>
+                  ` : ""}
+                `;
+              })
+              .join("")}
+          </div>
+          <p class="small" style="padding:0 18px 18px">${soyAdmin
+            ? "Los permisos se guardan en Supabase y se aplican a esa persona en su siguiente entrada o recarga. Las cuentas y las contraseñas se crean en Supabase > Authentication > Users."
+            : "Aquí puedes cambiar tu propia contraseña. Para agregar miembros o cambiar permisos, escríbele al superadmin."}</p>
+        </div>
+      </section>
+    `);
+
+    document.querySelectorAll("[data-edit-suite-user]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const key = button.dataset.editSuiteUser;
+        // Abrir otra fila descarta lo que estuviera marcado sin guardar en la anterior: el
+        // borrador es uno, el de la fila abierta.
+        state.accessEditingUser = state.accessEditingUser === key ? "" : key;
+        state.accessDraftModules = null;
+        state.suiteUserMessage = "";
+        accessModule();
+      });
+    });
+
+    document.querySelectorAll("[data-save-suite-user]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const key = button.dataset.saveSuiteUser;
+        const user = panelSuite.users.find((item) => item.key === key);
+        const nombre = document.querySelector(`[data-suite-user-name="${key}"]`)?.value ?? user?.name ?? "";
+        button.disabled = true;
+        // El nombre primero: si falla, no se tocan los permisos y el aviso explica por qué.
+        let ok = String(nombre).trim() === String(user?.name || "").trim()
+          ? true
+          : await updateSuiteUserName(key, nombre);
+        // Al superadmin no se le listan módulos —los tiene todos por el rol—, así que no hay
+        // casillas que leer y guardarlas vacías lo dejaría sin barra lateral.
+        if (ok && user?.role !== SUITE_SUPERADMIN_ROLE) {
+          ok = await updateSuiteUserModules(key, suiteModuleChoiceValues(key));
+        }
+        if (ok) {
+          state.accessEditingUser = "";
+          state.accessDraftModules = null;
+        } else {
+          // Se conserva lo marcado para no perder el trabajo al repintar con el aviso.
+          state.accessDraftModules = suiteModuleChoiceValues(key);
+        }
+        accessModule();
+      });
+    });
+
+    document.querySelector("[data-suite-new-user]")?.addEventListener("click", () => {
+      state.accessNewUserOpen = !state.accessNewUserOpen;
+      state.suiteUserMessage = "";
+      accessModule();
+    });
+
+    document.querySelector("[data-create-suite-user]")?.addEventListener("click", async (evento) => {
+      evento.currentTarget.disabled = true;
+      const creado = await createSuiteUser({
+        key: document.querySelector("[data-new-user-key]")?.value || "",
+        name: document.querySelector("[data-new-user-name]")?.value || "",
+        order: document.querySelector("[data-new-user-order]")?.value || "",
+        moduleIds: suiteModuleChoiceValues("nuevo")
+      });
+      if (creado) state.accessNewUserOpen = false;
+      accessModule();
+    });
+
+    document.querySelector("[data-toggle-own-password]")?.addEventListener("click", () => {
+      state.accessPasswordOpen = !state.accessPasswordOpen;
+      state.suiteUserMessage = "";
+      accessModule();
+    });
+
+    document.querySelector("[data-save-own-password]")?.addEventListener("click", async () => {
+      const changed = await updateOwnSuitePassword(
+        document.querySelector("[data-own-password]")?.value || "",
+        document.querySelector("[data-own-password-confirm]")?.value || ""
+      );
+      // El formulario solo se cierra cuando la contraseña quedó guardada: si el aviso
+      // dice que es corta o que no coinciden, hay que verlo con los campos delante.
+      if (changed) state.accessPasswordOpen = false;
+      accessModule();
+    });
+
+    document.querySelector("[data-suite-sign-out]")?.addEventListener("click", () => signOutSuite());
+
+    document.querySelectorAll("[data-suite-user-order]").forEach((input) => {
+      input.addEventListener("change", async () => {
+        await updateSuiteUserOrder(input.dataset.suiteUserOrder, input.value);
+        accessModule();
+      });
+    });
+
+  }
+
+  // Solo registra el usuario en la suite (nombre, orden, módulos). La cuenta y su contraseña se
+  // crean en Supabase > Authentication > Users: la clave anónima no puede crear cuentas, así
+  // que sin ese paso la persona aparece en la lista pero todavía no puede entrar.
+  //
+  // Todo lo que se guarda aquí va a lr_suite_perfiles. Antes vivía solo en el localStorage del
+  // navegador donde se escribía: renombrar a alguien no se notaba en el equipo de al lado. Si
+  // Supabase rechaza el cambio —la política solo deja escribir al superadmin— no se toca la
+  // lista en memoria, para que la pantalla no diga que se guardó algo que no se guardó.
+  async function guardarPerfilSuite(userKey, cambios) {
+    const email = String(userKey || "").trim().toLowerCase();
+    if (!email) {
+      state.suiteUserMessage = "Usuario no encontrado.";
+      return false;
+    }
+    const client = ensureSharedPendingClient();
+    if (!client) {
+      state.suiteUserMessage = "No se pudo conectar con Supabase. Revisa tu conexión.";
+      return false;
+    }
+    const { error } = await client
+      .from("lr_suite_perfiles")
+      .upsert({ email, ...cambios }, { onConflict: "email" });
+    if (error) {
+      state.suiteUserMessage = `No se pudo guardar en Supabase: ${error.message || error}`;
+      return false;
+    }
+    return true;
+  }
+
+  async function updateSuiteUserName(userKey, name) {
+    const normalizedKey = String(userKey || "").trim().toLowerCase();
+    const nextName = String(name || "").trim();
+
+    if (!nextName) {
+      state.suiteUserMessage = "Ingresa un nombre de usuario.";
+      return false;
+    }
+
+    const index = panelSuite.users.findIndex((user) => user.key === normalizedKey);
+    if (index < 0) {
+      state.suiteUserMessage = "Usuario no encontrado.";
+      return false;
+    }
+
+    if (!(await guardarPerfilSuite(normalizedKey, { nombre: nextName }))) return false;
+    panelSuite.users[index].name = nextName;
+    state.suiteUserMessage = `Nombre actualizado para ${panelSuite.users[index].key}.`;
+    saveSuiteUsers();
+    return true;
+  }
+
+  async function updateSuiteUserOrder(userKey, order) {
+    const normalizedKey = String(userKey || "").trim().toLowerCase();
+    const nextOrder = Math.max(1, Math.trunc(Number(order) || 1));
+    const index = panelSuite.users.findIndex((user) => user.key === normalizedKey);
+    if (index < 0) {
+      state.suiteUserMessage = "Usuario no encontrado.";
+      return false;
+    }
+
+    if (!(await guardarPerfilSuite(normalizedKey, { orden: nextOrder }))) return false;
+    panelSuite.users[index].order = nextOrder;
+    state.suiteUserMessage = `Orden actualizado para ${panelSuite.users[index].key}.`;
+    saveSuiteUsers();
+    return true;
+  }
+
+  // Los módulos que ve una persona. El rol no es parte de esto: lo decide el correo y la BBDD lo
+  // sostiene con una restricción, así que no hay nada que elegir ni que mandar.
+  async function updateSuiteUserModules(userKey, moduleIds) {
+    const normalizedKey = String(userKey || "").trim().toLowerCase();
+    const index = panelSuite.users.findIndex((user) => user.key === normalizedKey);
+    if (index < 0) {
+      state.suiteUserMessage = "Usuario no encontrado.";
+      return false;
+    }
+    const permitidos = normalizeSuiteModuleIds(moduleIds);
+    if (!(await guardarPerfilSuite(normalizedKey, { modulos: permitidos }))) return false;
+    panelSuite.users[index].modules = permitidos;
+    const persona = panelSuite.users[index].name || panelSuite.users[index].key;
+    state.suiteUserMessage = permitidos.length
+      ? `Permisos guardados para ${persona}: ${permitidos.length} ${permitidos.length === 1 ? "módulo" : "módulos"}.`
+      : `${persona} se queda sin módulos: al entrar no verá ninguna pantalla.`;
+    saveSuiteUsers();
+    return true;
+  }
+
+  // Da de alta a alguien en la Suite con sus módulos ya marcados. La cuenta de Supabase Auth es
+  // un paso aparte y manual; mientras no exista, esta fila no deja entrar a nadie.
+  async function createSuiteUser({ key, name, order, moduleIds }) {
+    const bruto = String(key || "").trim().toLowerCase();
+    const email = bruto && !bruto.includes("@") ? `${bruto}@limaretail.com` : bruto;
+    if (!SUITE_EMAIL_PATTERN.test(email)) {
+      state.suiteUserMessage = "Usa un usuario o un correo @limaretail.com.";
+      return false;
+    }
+    if (panelSuite.users.some((user) => user.key === email)) {
+      state.suiteUserMessage = `${email} ya está en la lista.`;
+      return false;
+    }
+    const nombre = String(name || "").trim();
+    if (!nombre) {
+      state.suiteUserMessage = "Ingresa el nombre con el que saldrá en el tablero.";
+      return false;
+    }
+    const orden = Math.max(1, Math.trunc(Number(order) || 99));
+    const permitidos = normalizeSuiteModuleIds(moduleIds);
+    const guardado = await guardarPerfilSuite(email, {
+      nombre,
+      rol: SUITE_MEMBER_ROLE,
+      modulos: permitidos,
+      orden
+    });
+    if (!guardado) return false;
+    panelSuite.users = mergeSuiteUsers(panelSuite.users, [
+      { key: email, name: nombre, order: orden, modules: permitidos }
+    ]);
+    saveSuiteUsers();
+    state.suiteUserMessage =
+      `${nombre} queda en la lista con ${permitidos.length} ${permitidos.length === 1 ? "módulo" : "módulos"}. ` +
+      "Para que pueda entrar, crea su cuenta en Supabase > Authentication > Users con ese mismo correo.";
+    return true;
+  }
+
+  // Cada usuario cambia solo su propia contraseña, en Supabase Auth. Las de otros usuarios se
+  // restablecen desde Supabase > Authentication (antes se podian resetear a "1234" desde aqui).
+  async function updateOwnSuitePassword(password, confirmPassword) {
+    const nextPassword = String(password || "");
+    if (nextPassword.length < 12) {
+      state.suiteUserMessage = "La contraseña debe tener al menos 12 caracteres.";
+      return false;
+    }
+    if (nextPassword !== String(confirmPassword || "")) {
+      state.suiteUserMessage = "Las contraseñas no coinciden.";
+      return false;
+    }
+    const client = ensureSharedPendingClient();
+    const { error } = client ? await client.auth.updateUser({ password: nextPassword }) : { error: true };
+    state.suiteUserMessage = error
+      ? "No se pudo cambiar la contraseña en Supabase."
+      : "Contraseña actualizada.";
+    return !error;
+  }
   const arrancarSuite = () => bootSuite().catch((error) => {
     console.error("LR Suite no pudo arrancar.", error);
   });
 
-  const api = {configurar, SUITE_SUPERADMIN_ROLE, SUITE_MEMBER_ROLE, SUITE_SUPERADMIN_KEYS, SUITE_ADMIN_ONLY_MODULES, DEFAULT_SUITE_USERS, panelSuite, SUITE_USERS_STORAGE_KEY, SUITE_AUTH_COOKIE, SUITE_AUTH_SESSION_KEY, SUITE_AUTH_PASSWORD_SESSION_KEY, SUITE_AUTH_FALLBACK_KEY, SUITE_CREDENTIALS_MIGRATION_KEY, SUITE_NAMES_MIGRATION_KEY, isCompletedTaskForActiveSuiteUser, suiteAuthMemory, SUITE_AUTH_COOKIE_CHUNK, SUITE_AUTH_COOKIE_MAX_CHUNKS, SUITE_AUTH_COOKIE_MAX_AGE, suiteAuthCookieName, readRawCookie, writeRawCookie, writeSuiteAuthCookie, readSuiteAuthCookie, clearSuiteAuthCookie, suiteSessionExpiresAt, freshestSuiteSession, suiteAuthStorage, normalizeSuiteUser, normalizeSuiteModuleIds, defaultSuiteUserModules, suiteUserModuleIds, orderedSuiteModules, moveSuiteModule, defaultSuiteUserOrder, defaultSuiteUsers, mergeSuiteUsers, saveSuiteUsers, aplicarPerfilesSuite, cargarPerfilesSuite, loadSuiteUsers, SUITE_LEGACY_DEFAULT_NAMES, migrateSuiteUserNamesOnce, clearLegacySuiteSession, suiteUserForEmail, suiteSignInErrorMessage, rememberSuiteClockSkew, suiteClockSkewWarning, suiteSessionDiagnostics, authenticateSuiteUser, saveSuiteAccessSession, getSuiteAccessSession, currentSuiteUser, suiteUserCanAccessModule, currentSuiteUserCanAccessModule, currentSuiteUserModules, SUITE_GATE_BACKGROUND, suiteGate, SUITE_EMAIL_PATTERN, updateSuiteNotificationsDom, suiteModuleChoicesHtml, suiteModuleChoiceValues, arrancarSuite};
+  const api = {configurar, SUITE_SUPERADMIN_ROLE, SUITE_MEMBER_ROLE, SUITE_SUPERADMIN_KEYS, SUITE_ADMIN_ONLY_MODULES, DEFAULT_SUITE_USERS, panelSuite, SUITE_USERS_STORAGE_KEY, SUITE_AUTH_COOKIE, SUITE_AUTH_SESSION_KEY, SUITE_AUTH_PASSWORD_SESSION_KEY, SUITE_AUTH_FALLBACK_KEY, SUITE_CREDENTIALS_MIGRATION_KEY, SUITE_NAMES_MIGRATION_KEY, isCompletedTaskForActiveSuiteUser, suiteAuthMemory, SUITE_AUTH_COOKIE_CHUNK, SUITE_AUTH_COOKIE_MAX_CHUNKS, SUITE_AUTH_COOKIE_MAX_AGE, suiteAuthCookieName, readRawCookie, writeRawCookie, writeSuiteAuthCookie, readSuiteAuthCookie, clearSuiteAuthCookie, suiteSessionExpiresAt, freshestSuiteSession, suiteAuthStorage, normalizeSuiteUser, normalizeSuiteModuleIds, defaultSuiteUserModules, suiteUserModuleIds, orderedSuiteModules, moveSuiteModule, defaultSuiteUserOrder, defaultSuiteUsers, mergeSuiteUsers, saveSuiteUsers, aplicarPerfilesSuite, cargarPerfilesSuite, loadSuiteUsers, SUITE_LEGACY_DEFAULT_NAMES, migrateSuiteUserNamesOnce, clearLegacySuiteSession, suiteUserForEmail, suiteSignInErrorMessage, rememberSuiteClockSkew, suiteClockSkewWarning, suiteSessionDiagnostics, authenticateSuiteUser, saveSuiteAccessSession, getSuiteAccessSession, currentSuiteUser, suiteUserCanAccessModule, currentSuiteUserCanAccessModule, currentSuiteUserModules, SUITE_GATE_BACKGROUND, suiteGate, SUITE_EMAIL_PATTERN, updateSuiteNotificationsDom, suiteModuleChoicesHtml, suiteModuleChoiceValues, MODULOS_DEL_ALTA, guardarPerfilSuite, updateSuiteUserName, updateSuiteUserOrder, updateSuiteUserModules, createSuiteUser, updateOwnSuitePassword, accessModule, arrancarSuite};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LRAcceso = api;

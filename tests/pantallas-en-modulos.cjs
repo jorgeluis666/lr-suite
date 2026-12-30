@@ -135,3 +135,57 @@ test('y recibe del marco las dos piezas que necesita para componerla', () => {
     'el index sigue inyectando la pantalla: si el módulo ya la trae, la inyectada la tapa y gana la vieja',
   );
 });
+
+// ── La tanda 48: usuarios y claves ─────────────────────────────────────────
+// La pantalla no entra en un «pantalla.js» nuevo sino en el sesion.js que ya existía, y es a
+// propósito: siete de los nombres que usa —panelSuite, los dos roles, suiteUserModuleIds,
+// defaultSuiteUserOrder y las dos de las casillas— viven ahí dentro. En un archivo aparte habría
+// que inyectárselos, y panelSuite es un objeto que se MUTA desde los dos lados. Compartir el IIFE
+// sale gratis; inyectar, no. Por eso las comprobaciones de arriba leen todos los .js de cada
+// módulo y no solo los que se llaman pantalla.js.
+const acceso = modulos.find((m) => m.modulo === 'acceso' && m.archivo === 'sesion.js');
+
+test('la pantalla de usuarios y claves está en su módulo', () => {
+  assert.ok(acceso, 'no encuentro acceso/sesion.js');
+  assert.match(acceso.texto, /^  function accessModule\(\) \{$/m, 'accessModule no está en su módulo');
+  assert.doesNotMatch(index, /^      function accessModule\(\) \{$/m, 'accessModule sigue en el index');
+});
+
+test('y recibe del marco las cuatro piezas que necesita', () => {
+  for (const pieza of ['state', 'shell', 'header', 'signOutSuite']) {
+    assert.match(
+      acceso.texto,
+      new RegExp(`if \\(deps\\.${pieza} !== undefined\\) ${pieza} = deps\\.${pieza};`),
+      `el módulo no recibe ${pieza}: accessModule se queda sin eso y la pestaña no pinta`,
+    );
+  }
+  const cfg = index.match(/window\.LRAcceso\?\.configurar\?\.\(\{[^}]*\}/s);
+  assert.ok(cfg, 'no encuentro el configurar del acceso en el index');
+  for (const pieza of ['state', 'shell', 'header', 'signOutSuite']) {
+    assert.match(cfg[0], new RegExp(`\\b${pieza}\\b`), `el index no le pasa ${pieza}`);
+  }
+});
+
+// Las seis funciones que escriben en lr_suite_perfiles se fueron con la pantalla porque NADIE MÁS
+// las llamaba: dejarlas en el index habría costado seis inyecciones para nada. Si alguna vuelve
+// allí, vuelve el acoplamiento que esta tanda quitó.
+test('lo que escribe los perfiles viajó con la pantalla', () => {
+  const mutadoras = ['guardarPerfilSuite', 'updateSuiteUserName', 'updateSuiteUserOrder',
+    'updateSuiteUserModules', 'createSuiteUser', 'updateOwnSuitePassword'];
+  const enElIndex = mutadoras.filter((n) =>
+    new RegExp(`^      (?:async )?function ${n}\\(`, 'm').test(index));
+  assert.deepEqual(enElIndex, [], 'estas volvieron al index: la pantalla las llama desde el módulo y gana la del módulo, así que la del index queda muerta y divergiendo');
+  const enElModulo = mutadoras.filter((n) =>
+    !new RegExp(`^  (?:async )?function ${n}\\(`, 'm').test(acceso.texto));
+  assert.deepEqual(enElModulo, [], 'estas no están en el módulo: accessModule las llama y da ReferenceError al abrir la pestaña');
+});
+
+// signOutSuite es la excepción y conviene que siga siéndolo. Echar a alguien de la aplicación
+// entera toca el marco —limpia el tablero, para los temporizadores, repinta el portal—, así que
+// vive en el index y entra aquí por configurar(). Quien lo «arregle» trayéndolo al módulo deja al
+// index llamando a una copia que no limpia nada, y el cierre de sesión se queda a medias sin un
+// solo error en consola.
+test('cerrar la sesión sigue siendo cosa del index', () => {
+  assert.match(index, /^      async function signOutSuite\(\) \{$/m, 'signOutSuite ya no está en el index: el marco se quedó sin quien lo limpie');
+  assert.doesNotMatch(acceso.texto, /^  async function signOutSuite\(/m, 'signOutSuite se copió al módulo: hay dos y el index limpia con la suya mientras el botón llama a la otra');
+});
