@@ -21,16 +21,28 @@
   // cambiara por «clientesAbiertas = new Set()» —reasignarlo entero— se rompería en silencio, y por eso
   // tests/estado-clientes.cjs lo cuenta en los dos archivos a la vez.
 
-  // DEPENDENCIAS IMPLÍCITAS — 7 nombres que este archivo usa sin declararlos y sin
+  // DEPENDENCIAS IMPLÍCITAS — 13 nombres que este archivo usa sin declararlos y sin
   // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
   // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
   // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
   // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
   // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
   // hasta que alguien abre esa pantalla.
-  // Para llevarse este archivo hay que llevarse también estos 2 módulos:
-  //   LRFormato  escapeHtml (20 veces), normalizeText (7 veces), fmtDateTime, fmtDate
-  //   LRGasto    gastoModeloVigente, gastoPlataforma
+  // Para llevarse este archivo hay que llevarse también estos 6 módulos. Eran 2; la tanda 47 trajo la
+  // pantalla y el archivado, y con ellos cuatro vecinos nuevos. Ese es el precio real de mover una
+  // pantalla, y no se ve hasta que se mide: lo canta tests/dependencias/.
+  //   LRFormato                escapeHtml (20 veces), normalizeText (7 veces), fmtDateTime, fmtDate
+  //   LRGasto                  gastoModeloVigente, gastoPlataforma
+  //   LRSupabase        ensureSharedPendingClient
+  //   LRAutomation      automationToolbar, automationSectionHtml
+  //   LRPendientesAgente agentePeticion
+  //   LRAnuncios        adsSyncErrorMessage
+  //   LRAgentesPantalla panelAgentes
+  //
+  // El último es el cable más incómodo de todos, y conviene saberlo antes de copiar el archivo:
+  // panelAgentes no es una función sino el ESTADO de otro módulo. La pantalla de clientes pinta
+  // cuántos agentes tiene cada marca leyéndolo. Quien se lleve este archivo sin aquel módulo no verá
+  // un error: verá esa columna vacía, que es peor, porque parece un dato y es un hueco.
   //
   // Y usa el objeto global entero de otro módulo, no un nombre suelto suyo:
   //   LRClientesIngreso
@@ -44,6 +56,26 @@
   let ensureGastoCargado = () => {};
   let panelGasto = {};
 
+  // Lo que la pantalla y el archivado necesitan del marco. Son del índice y siguen siéndolo: lo que
+  // cambió en la tanda 47 es la dirección. state llega por referencia, que es como ya lo reciben los
+  // demás módulos de la casa; se lee, nunca se escribe desde aquí.
+  // La ficha abierta en la pantalla de clientes. Vivía en el índice y la tanda 47 la trajo aquí, y no
+  // por orden: este archivo la ESCRIBE (dos veces, al cerrar la ficha y al abrir otra). Una variable
+  // primitiva que se escribe no se puede recibir por configurar(): llegaría una copia, el módulo
+  // escribiría la suya y el índice se quedaría con la de antes, sin un solo error. Mientras estuvo
+  // allí funcionaba solo porque un «let» de nivel superior del índice vive en el ámbito global léxico
+  // que este IIFE alcanza —es decir, por el camino más frágil que tiene la casa—. Aquí dentro es una
+  // variable normal del módulo y deja de ser un cable invisible.
+  let clienteIngresoSeleccionado = '';
+  let state = {};
+  let render = () => {};
+  let shell = () => {};
+  let salirSuave = () => Promise.resolve();
+  let wireAutomationModule = () => {};
+  let ofrecerDeshacer = () => {};
+  let getSuiteAccessSession = () => null;
+  let PRIVATE_DATA_TABLE = "";
+
   function configurar(deps) {
     if (deps.CLIENTES_OWNER !== undefined) CLIENTES_OWNER = deps.CLIENTES_OWNER;
     if (deps.panelClientes !== undefined) panelClientes = deps.panelClientes;
@@ -53,6 +85,14 @@
     if (deps.CLIENTES_MAP_STALE_HOURS !== undefined) CLIENTES_MAP_STALE_HOURS = deps.CLIENTES_MAP_STALE_HOURS;
     if (deps.ensureGastoCargado !== undefined) ensureGastoCargado = deps.ensureGastoCargado;
     if (deps.panelGasto !== undefined) panelGasto = deps.panelGasto;
+    if (deps.state !== undefined) state = deps.state;
+    if (deps.render !== undefined) render = deps.render;
+    if (deps.shell !== undefined) shell = deps.shell;
+    if (deps.salirSuave !== undefined) salirSuave = deps.salirSuave;
+    if (deps.wireAutomationModule !== undefined) wireAutomationModule = deps.wireAutomationModule;
+    if (deps.ofrecerDeshacer !== undefined) ofrecerDeshacer = deps.ofrecerDeshacer;
+    if (deps.getSuiteAccessSession !== undefined) getSuiteAccessSession = deps.getSuiteAccessSession;
+    if (deps.PRIVATE_DATA_TABLE !== undefined) PRIVATE_DATA_TABLE = deps.PRIVATE_DATA_TABLE;
   }
 
   // La ficha de ingreso vive en ./src/modules/clientes/ingreso.js, un archivo aparte. Si ese
@@ -532,7 +572,282 @@
     return `<a class="client-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(url)}">${escapeHtml(label)}</a>`;
   }
 
-  const api = {configurar, clientesIngresoApi, clientesProyectos, clientesRepoUrl, clientesDashboardUrl, clientesClave, clientesDriveUrl, clientesEnVivoUrl, clientesAbiertas, clientesCarpetaHoja, clientesEsArtes, clientesMapCarpetaNodo, clientesArbol, clientesArbolRojos, clientesArbolHtml, clientesArbolPanelHtml, clientesEtiqueta, clientesArchivada, clientesGroups, clientesShortName, clientesLinkHtml};
+  // Archivar no borra nada: la marca sale de la lista y queda en «Archivadas» con sus accesos
+  // y su rama de carpetas. Antes lo preguntaba un confirm() cuyo propio texto acababa en «Se
+  // puede restaurar cuando quieras», que es justo la señal de que la pregunta no hacía falta.
+  // Ahora se archiva y queda el aviso con «Deshacer», que hace lo mismo que el botón de
+  // restaurar de la pestaña «Archivadas».
+  //
+  // Se espera a que Supabase conteste antes de ofrecer el deshacer. La pantalla ya se
+  // actualizó sola —guardarClientesArchivadas cambia la lista y repinta antes de guardar—, así
+  // que la espera no se ve; y si el guardado falla, esa función devuelve la lista a como estaba
+  // y lo dice, de modo que ofrecer «Deshacer» ahí sería ofrecer deshacer algo que no pasó.
+  //
+  // Con nombre y fuera del manejador del botón para que se pueda probar: lo hace
+  // tests/archivar-marca.mjs.
+  async function archivarMarcaDeCliente(marca) {
+    if (!(await guardarClientesArchivadas([...panelClientes.archivadas, marca]))) return false;
+    ofrecerDeshacer({
+      texto: `${marca} está en «Archivadas»`,
+      // La lista se lee al pulsar «Deshacer», no al archivar: entre medias pudo cambiar, y
+      // quitar solo esta marca de la lista de ahora no se lleva por delante lo que haya
+      // archivado alguien más mientras el aviso estaba en pantalla.
+      alDeshacer: () =>
+        guardarClientesArchivadas(panelClientes.archivadas.filter((nombre) => nombre !== marca)),
+      // Más margen que los seis de una tarea interna: que falte una marca se nota más tarde,
+      // cuando se mira la lista y se la echa en falta.
+      segundos: 10
+    });
+    return true;
+  }
+
+  async function guardarClientesArchivadas(siguiente) {
+    const anterior = panelClientes.archivadas;
+    panelClientes.archivadas = siguiente;
+    panelClientes.archivadasError = "";
+    if (state.active === "clientes") clientesModule();
+
+    const client = ensureSharedPendingClient();
+    let fallo = "no hay sesion de Supabase";
+    if (client && getSuiteAccessSession()) {
+      const { error } = await client
+        .from(PRIVATE_DATA_TABLE)
+        .upsert(
+          { key: "clientes-archivadas", payload: siguiente, updated_at: new Date().toISOString() },
+          { onConflict: "key" }
+        );
+      fallo = error ? error.message : "";
+    }
+    if (fallo) {
+      console.warn("No se pudo guardar la lista de marcas archivadas:", fallo);
+      // Si no se guardo, la pantalla no puede decir que si: vuelve a como estaba.
+      panelClientes.archivadas = anterior;
+      panelClientes.archivadasError = "No se pudo guardar el cambio en Supabase. La lista quedó como estaba.";
+      if (state.active === "clientes") clientesModule();
+      return false;
+    }
+    return true;
+  }
+
+  async function syncClientesCarpetas() {
+    if (panelClientes.carpetasSync) return;
+    const client = ensureSharedPendingClient();
+    if (!client || !getSuiteAccessSession()) return;
+    panelClientes.carpetasSync = true;
+    panelClientes.carpetasError = "";
+    if (state.active === "clientes") clientesModule();
+    try {
+      const { data, error } = await client.rpc("sync_lr_suite_clientes_carpetas");
+      if (error) {
+        panelClientes.carpetasError = adsSyncErrorMessage(error).replace(
+          "src/modules/anuncios/BBDD/sincronizacion-anuncios.sql",
+          "src/modules/clientes/BBDD/carpetas-clientes.sql"
+        );
+      } else if (data) {
+        panelClientes.carpetas = data;
+        panelClientes.carpetasCargado = true;
+      }
+    } catch (error) {
+      panelClientes.carpetasError = adsSyncErrorMessage(error);
+    }
+    panelClientes.carpetasSync = false;
+    if (state.active === "clientes") clientesModule();
+  }
+
+  function clientesModule() {
+    // Background catalog refreshes must not replace an open form.
+    if (panelClientes.vista === 'ingreso' && document.getElementById('clientesIngreso')) return;
+    const groups = clientesGroups();
+    // Las marcas archivadas no cuentan como trabajo vivo: se resumen aparte.
+    const activos = groups.flatMap(([,projects]) => projects).filter((project) => !clientesArchivada(project));
+    const marcasArchivadas = groups.filter(([cliente]) => panelClientes.archivadas.includes(cliente)).length;
+    const total = activos.length;
+    const publicados = activos.filter((project) => project.publicado).length;
+    const resumen = [
+      `${publicados} dashboards activos`,
+      total - publicados ? `${total - publicados} sin publicar` : "",
+      marcasArchivadas ? `${marcasArchivadas} archivadas` : ""
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const hayInternos = activos.some((project) => project.cliente === "Lima Retail");
+
+    shell(`
+      <section class="module clients-module">
+        <div class="panel clients-bar stacked">
+          <div class="clients-bar-head">
+            <h1 class="clients-title">Clientes</h1>
+            <p class="clients-sub" id="clientsCount">${total} proyectos · ${resumen}</p>
+          </div>
+          ${panelClientes.vista === "clientes"
+            ? `
+              <input class="clients-search" id="clientsSearch" type="search" placeholder="Buscar cliente o repositorio" autocomplete="off" />
+              <button class="clients-filter active" type="button" data-client-filter="todos">Todos</button>
+              <button class="clients-filter" type="button" data-client-filter="cliente">Clientes</button>
+              ${hayInternos ? `<button class="clients-filter" type="button" data-client-filter="interno">Lima Retail</button>` : ""}
+              ${marcasArchivadas ? `<button class="clients-filter" type="button" data-client-filter="archivadas">Archivadas · ${marcasArchivadas}</button>` : ""}
+            `
+            : ""}
+          <button class="clients-filter ${panelClientes.vista === "clientes" ? "active" : ""}" type="button" data-client-view="clientes">Conexiones</button>
+          <button class="clients-filter ${panelClientes.vista === "automatizacion" ? "active" : ""}" type="button" data-client-view="automatizacion">Automatización</button>
+          <button class="clients-filter ${panelClientes.vista === "ingreso" ? "active" : ""}" type="button" data-client-view="ingreso">Ficha e ingreso</button>
+          ${panelClientes.vista === "automatizacion" ? automationToolbar() : ""}
+        </div>
+
+        ${panelClientes.vista === "automatizacion" ? automationSectionHtml() : panelClientes.vista === "ingreso" ? '<div class="panel" id="clientesIngreso"></div>' : clientesArbolPanelHtml(groups)}
+      </section>
+    `);
+
+    document.querySelectorAll("[data-client-view]").forEach((button) => {
+      button.addEventListener("click", () => {
+        if (document.querySelector('#clientesIngreso[data-saving="true"]')) return;
+        if (document.querySelector('#clientesIngreso[data-dirty="true"]') && !window.confirm('Hay cambios sin guardar. ¿Descartarlos?')) return;
+        panelClientes.vista = button.dataset.clientView;
+        clientesModule();
+      });
+    });
+
+    if (panelClientes.vista === 'ingreso' && !clientesIngresoApi()) {
+      // El archivo no llegó: se dice dónde está el problema en vez de dejar el panel en
+      // blanco, y el resto del módulo sigue a un clic de distancia.
+      const aviso = document.getElementById('clientesIngreso');
+      if (aviso) {
+        aviso.innerHTML =
+          '<p role="alert">No se pudo cargar la ficha de ingreso (falta <code>src/modules/clientes/ingreso.js</code>). ' +
+          'Recarga la página; si sigue igual, revisa que el archivo esté publicado. El resto de Clientes funciona.</p>';
+      }
+      return;
+    }
+    if (panelClientes.vista === 'ingreso') {
+      clientesIngresoApi().mount(document.getElementById('clientesIngreso'), {
+        client: getSuiteAccessSession() ? ensureSharedPendingClient() : null,
+        projects: clientesProyectos,
+        selected: clienteIngresoSeleccionado,
+        review: body => agentePeticion(body, 'clientes-supervisor'),
+        openAgent: async () => {
+          const client = ensureSharedPendingClient();
+          const {data,error} = await client.rpc('lr_suite_agente_ficha',{p_clave:'supervisor',p_dias:7});
+          if (error) { window.alert('No se pudo abrir Agentes IA. Revisa tu sesión.'); return; }
+          state.active = 'agentes'; panelAgentes.ficha = null; panelAgentes.fichaPedida = '';
+          panelAgentes.abierto = data?.agente ? 'supervisor' : '';
+          panelAgentes.nuevoAgente = !data?.agente;
+          panelAgentes.altaSugerida = data?.agente ? {} : {clave:'supervisor',nombre:'Supervisor de ingreso',donde:'Clientes · Ficha e ingreso',funcion:'clientes-supervisor',rol:'Revisa el checklist y propone próximos pasos. No escribe ni envía mensajes.'};
+          render();
+        },
+        onLoad: rows => { panelClientes.ingresos = rows; }
+      });
+      clienteIngresoSeleccionado = '';
+      return;
+    }
+    document.querySelectorAll('[data-client-ficha]').forEach(button => {
+      button.addEventListener('click', () => {
+        clienteIngresoSeleccionado = button.dataset.clientFicha;
+        panelClientes.vista = 'ingreso';
+        clientesModule();
+      });
+    });
+
+    document.querySelectorAll("[data-clientes-carpetas-sync]").forEach((button) => {
+      button.addEventListener("click", syncClientesCarpetas);
+    });
+
+    if (panelClientes.vista === "automatizacion") {
+      // Redibujar el proceso es volver a dibujar Clientes, que es quien lo contiene.
+      wireAutomationModule(clientesModule);
+      return;
+    }
+    // El resto de la pantalla es la vista de tarjetas: en el mapa no hay nada que filtrar.
+    if (panelClientes.vista !== "clientes") return;
+
+    let clientsScope = "todos";
+
+    function applyClientsFilters() {
+      const query = normalizeText(document.getElementById("clientsSearch")?.value || "");
+      let visible = 0;
+
+      document.querySelectorAll("[data-client-group]").forEach((group) => {
+        let groupVisible = 0;
+        group.querySelectorAll("[data-client-card]").forEach((card) => {
+          // Una marca archivada solo sale en su propia pestaña, nunca mezclada con las demás.
+          const archivada = card.dataset.archivada === "1";
+          const matchesScope =
+            clientsScope === "archivadas"
+              ? archivada
+              : !archivada && (clientsScope === "todos" || card.dataset.scope === clientsScope);
+          const matchesQuery = !query || card.dataset.search.includes(query);
+          const show = matchesScope && matchesQuery;
+          card.style.display = show ? "" : "none";
+          if (show) groupVisible += 1;
+        });
+
+        group.style.display = groupVisible ? "" : "none";
+        const counter = group.querySelector("[data-client-group-count]");
+        if (counter) counter.textContent = groupVisible;
+        visible += groupVisible;
+      });
+
+      const count = document.getElementById("clientsCount");
+      if (count) {
+        const sinFiltrar = clientsScope === "todos" && !query;
+        count.textContent = sinFiltrar
+          ? `${total} proyectos · ${resumen}`
+          : `${visible} ${visible === 1 ? "marca" : "marcas"} a la vista · ${resumen}`;
+      }
+
+      const empty = document.getElementById("clientsEmpty");
+      if (empty) empty.style.display = visible ? "none" : "";
+    }
+
+    document.getElementById("clientsSearch")?.addEventListener("input", applyClientsFilters);
+
+    document.querySelectorAll("[data-client-filter]").forEach((button) => {
+      button.addEventListener("click", () => {
+        clientsScope = button.dataset.clientFilter;
+        document.querySelectorAll("[data-client-filter]").forEach((other) => {
+          other.classList.toggle("active", other === button);
+        });
+        applyClientsFilters();
+      });
+    });
+
+    document.querySelectorAll("[data-client-toggle]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const marca = button.dataset.clientToggle;
+        const card = button.closest("[data-client-card]");
+        const abierta = !clientesAbiertas.has(marca);
+        if (abierta) clientesAbiertas.add(marca);
+        else clientesAbiertas.delete(marca);
+        try {
+          localStorage.setItem(CLIENTES_ABIERTAS_KEY, JSON.stringify([...clientesAbiertas]));
+        } catch {
+          // Sin almacenamiento local, la tarjeta igual se abre; solo no se recuerda.
+        }
+        card?.classList.toggle("abierta", abierta);
+        card?.querySelector(".nexus-flow")?.toggleAttribute("hidden", !abierta);
+        button.setAttribute("aria-expanded", String(abierta));
+        button.setAttribute("aria-label", `${abierta ? "Minimizar" : "Desplegar"} ${marca}`);
+      });
+    });
+
+    document.querySelectorAll("[data-client-archive]").forEach((button) => {
+      button.addEventListener("click", () => {
+        // La tarjeta de la marca se apaga mientras se guarda que queda archivada.
+        void salirSuave(button.closest("[data-client-card]")).then(() => archivarMarcaDeCliente(button.dataset.clientArchive));
+      });
+    });
+
+    document.querySelectorAll("[data-client-restore]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const marca = button.dataset.clientRestore;
+        guardarClientesArchivadas(panelClientes.archivadas.filter((nombre) => nombre !== marca));
+      });
+    });
+
+    // Al dibujar, las archivadas ya tienen que estar fuera de la lista.
+    applyClientsFilters();
+  }
+
+  const api = {configurar, clientesIngresoApi, clientesProyectos, clientesRepoUrl, clientesDashboardUrl, clientesClave, clientesDriveUrl, clientesEnVivoUrl, clientesAbiertas, clientesCarpetaHoja, clientesEsArtes, clientesMapCarpetaNodo, clientesArbol, clientesArbolRojos, clientesArbolHtml, clientesArbolPanelHtml, clientesEtiqueta, clientesArchivada, clientesGroups, clientesShortName, clientesLinkHtml, clientesModule, archivarMarcaDeCliente, guardarClientesArchivadas};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LRClientesPantalla = api;

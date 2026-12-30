@@ -15,19 +15,22 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 
-const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+// La tanda 47 se llevó archivarMarcaDeCliente al módulo de clientes, junto con la pantalla y
+// guardarClientesArchivadas. Esta prueba la sigue extrayendo con el mismo recortador, solo que del
+// archivo donde ahora vive: lo que comprueba no cambió, porque el cuerpo de la función es el mismo.
+const fuente = readFileSync(new URL('../src/modules/clientes/pantalla.js', import.meta.url), 'utf8');
 
 function extraer(nombre) {
-  let inicio = html.indexOf(`function ${nombre}(`);
+  let inicio = fuente.indexOf(`function ${nombre}(`);
   assert.notEqual(inicio, -1, `no se encontró la función ${nombre}`);
-  if (html.slice(inicio - 6, inicio) === 'async ') inicio -= 6;
-  let i = html.indexOf('{', html.indexOf('(', inicio));
+  if (fuente.slice(inicio - 6, inicio) === 'async ') inicio -= 6;
+  let i = fuente.indexOf('{', fuente.indexOf('(', inicio));
   let nivel = 0;
-  for (; i < html.length; i++) {
-    if (html[i] === '{') nivel++;
-    else if (html[i] === '}' && --nivel === 0) break;
+  for (; i < fuente.length; i++) {
+    if (fuente[i] === '{') nivel++;
+    else if (fuente[i] === '}' && --nivel === 0) break;
   }
-  return html.slice(inicio, i + 1);
+  return fuente.slice(inicio, i + 1);
 }
 
 // Los arrays nacidos dentro del vm son de otro realm y el deepEqual estricto los rechaza aunque

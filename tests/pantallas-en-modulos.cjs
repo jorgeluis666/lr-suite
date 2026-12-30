@@ -89,6 +89,23 @@ test('y el index la recupera, porque es quien la llama', () => {
   );
 });
 
+// Los módulos que componen su pantalla reciben «state» por referencia, porque necesitan leer
+// state.active para saber si la pestaña visible es la suya. Eso solo es seguro mientras nadie lo
+// reasigne: la referencia que cada módulo guardó en configurar() apuntaría al objeto viejo, los
+// módulos leerían un state congelado y sus pantallas dejarían de repintarse. Sin un solo error en
+// consola, porque leer de un objeto obsoleto no falla: devuelve el valor de antes.
+//
+// Es la misma trampa que tests/estado-clientes.cjs ata para el Set de clientesAbiertas, y aquí vale
+// para toda la campaña: cada tanda que saque una pantalla suma un módulo que depende de esto.
+test('nadie reasigna «state»: los módulos guardan su referencia', () => {
+  assert.match(index, /^      const state = \{/m, 'state dejó de ser const: una reasignación congelaría a los módulos que lo reciben');
+  const reasignan = index.split(/\r?\n/)
+    .map((l, i) => ({l, n: i + 1}))
+    .filter(({l}) => /(?<![.\w])state\s*=[^=]/.test(l))
+    .filter(({l}) => !/^\s*(?:\/\/|\*|const |let |var )/.test(l));
+  assert.deepEqual(reasignan.map(({n}) => n), [], 'alguien reasigna state entero: los módulos se quedan con el objeto de antes');
+});
+
 // ── La tanda 46: palabras clave ────────────────────────────────────────────
 const keywords = modulos.find((m) => m.modulo === 'analisis-palabras-clave' && m.archivo === 'pantalla.js');
 
