@@ -350,3 +350,84 @@ test('el catálogo de pestañas y la llamada siguen en el index', () => {
   assert.doesNotMatch(utm.texto, /state\.active/,
     'el módulo empezó a leer state.active, que es del marco y no se le pasa');
 });
+
+// ── La tanda 51: la agenda y el gasto, y cuatro cables que sobraron ─────────────────────────
+// Dos pantallas de una vez, 255 líneas en siete piezas. Lo que la hace distinta: el index dejó de
+// inyectar CUATRO nombres, porque lo que necesitaban rodear ya no es una frontera.
+const agenda = modulos.find((m) => m.modulo === 'agenda' && m.archivo === 'pantalla.js');
+const gasto = modulos.find((m) => m.modulo === 'alertas-gasto' && m.archivo === 'gasto-panel.js');
+
+test('las pantallas de la agenda y del gasto están en sus módulos', () => {
+  assert.ok(agenda && gasto, 'falta alguno de los dos archivos');
+  assert.match(agenda.texto, /^  function agendaModule\(\) \{$/m, 'agendaModule no está en su módulo');
+  assert.match(gasto.texto, /^  function gastoModule\(\) \{$/m, 'gastoModule no está en su módulo');
+  for (const n of ['agendaModule', 'agendaRerender', 'cargarAgendaResumen', 'cargarAgendaChat',
+    'cargarAgendaConfig', 'gastoModule', 'wireGastoModule']) {
+    assert.doesNotMatch(index, new RegExp(`^      (?:async )?function ${n}\\(`, 'm'),
+      `${n} volvió al index`);
+  }
+  // AGENDA_VISTAS se fue con la pantalla: es la lista de sus cuatro pestañas y solo ella la usa.
+  assert.match(agenda.texto, /^  const AGENDA_VISTAS = \[$/m, 'AGENDA_VISTAS no está en el módulo');
+  assert.doesNotMatch(index, /^      const AGENDA_VISTAS = \[$/m, 'AGENDA_VISTAS sigue en el index');
+});
+
+test('y reciben del marco lo que necesitan', () => {
+  for (const [mod, piezas] of [[agenda, ['shell', 'header', 'state']], [gasto, ['shell', 'state']]]) {
+    for (const pieza of piezas) {
+      assert.match(
+        mod.texto,
+        new RegExp(`if \\(deps\\.${pieza} !== undefined\\) ${pieza} = deps\\.${pieza};`),
+        `${mod.archivo} no recibe ${pieza}`,
+      );
+    }
+  }
+  const cfgA = index.match(/window\.LRAgenda\?\.configurar\?\.\(\{[^}]*\}/s);
+  const cfgG = index.match(/window\.LRGasto\?\.configurar\?\.\(\{[^}]*\}/s);
+  assert.ok(cfgA && cfgG, 'falta algún configurar en el index');
+  for (const pieza of ['shell', 'header', 'state']) {
+    assert.match(cfgA[0], new RegExp(`\\b${pieza}\\b`), `el index no le pasa ${pieza} a la agenda`);
+  }
+  for (const pieza of ['shell', 'state']) {
+    assert.match(cfgG[0], new RegExp(`\\b${pieza}\\b`), `el index no le pasa ${pieza} al gasto`);
+  }
+});
+
+// LA PRUEBA DE ESTA TANDA. El index pasaba agendaModule, cargarAgendaResumen, cargarAgendaChat y
+// cargarAgendaConfig a su propio módulo, para que el resto del archivo pudiera llamarlas. Eran
+// cables que existían solo para rodear una frontera: la pantalla estaba en el index y el módulo la
+// necesitaba. Movida la pantalla, los cuatro sobran y las llamadas son locales.
+//
+// Volver a inyectar una de ellas no rompe nada visible —el módulo recibiría la misma función que ya
+// tiene— pero deja el cable puesto y la siguiente lectura del archivo vuelve a creer que la pantalla
+// vive fuera. Esto lo ata: el módulo ya no puede tener un muñón de ninguna de las cuatro.
+test('las cuatro inyecciones que sobraron no volvieron', () => {
+  const cfgA = index.match(/window\.LRAgenda\?\.configurar\?\.\(\{[^}]*\}/s)[0];
+  for (const n of ['agendaModule', 'cargarAgendaResumen', 'cargarAgendaChat', 'cargarAgendaConfig']) {
+    assert.doesNotMatch(cfgA, new RegExp(`\\b${n}\\b`),
+      `el index vuelve a inyectar ${n}, que ahora vive en el propio módulo`);
+    assert.doesNotMatch(agenda.texto, new RegExp(`^  let ${n} = `, 'm'),
+      `el módulo volvió a tener un muñón de ${n}: taparía a la función de verdad`);
+  }
+  // Y el index sí las recupera cuando las llama: tres de las siete vuelven por el api.
+  for (const n of ['agendaModule', 'agendaRerender', 'cargarAgendaResumen']) {
+    assert.match(index, new RegExp(`\\b${n}\\b[^;]*= window\\.LRAgenda`, 's'),
+      `el index llama a ${n} pero no la recupera del api`);
+  }
+  assert.match(index, /gastoModule,[\s\S]{0,80}= window\.LRGasto/, 'el index no recupera gastoModule');
+});
+
+// El refresco automático se queda fuera: arranca al cargar la página, como el resto del arranque.
+// Es la misma frontera que ensureFinancialLoaded en la 49.
+test('el refresco de cada cinco minutos sigue siendo del index', () => {
+  // Partido en tres comprobaciones y no en un regex largo: uno solo falla por el motivo
+  // equivocado en cuanto alguien reformatea la condición, y entonces se relaja hasta que deja de
+  // comprobar nada.
+  const refresco = index.split(/\r?\n/).findIndex((l) => l.includes('}, 300000);'));
+  assert.notStrictEqual(refresco, -1, 'ya no hay ningún temporizador de cinco minutos en el index');
+  const bloque = index.split(/\r?\n/).slice(refresco - 2, refresco + 1).join('\n');
+  assert.match(bloque, /window\.setInterval/, 'el temporizador de cinco minutos dejó de ser un setInterval');
+  assert.match(bloque, /cargarAgendaResumen/, 'el refresco de la agenda ya no llama a cargarAgendaResumen');
+  const codigo = agenda.texto.split(/\r?\n/).filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+  assert.doesNotMatch(codigo, /window\.setInterval/,
+    'el módulo arrancó un temporizador propio: habría dos refrescos a la vez');
+});

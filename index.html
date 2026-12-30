@@ -11107,6 +11107,7 @@
         agendaVistaAltaHtml, agendaVistaAgendaHtml, agendaAccion,
         agendaValor, agendaLineas, agendaTexto,
         agendaBadgeVeredicto, agendaHora, agendaDesdeAhora,
+        agendaModule, agendaRerender, cargarAgendaResumen,
       } = window.LRAgenda || {};
       const {
         gastoNotificationItems, gastoNotificationSummary, gastoModeloVigente,
@@ -11116,6 +11117,7 @@
         gastoMesSelectHtml, gastoSectionHtml, gastoGuardarPresupuesto,
         gastoGuardarMarca, gastoMarcasAbiertas, gastoMarcaDetalleHtml,
         gastoAgenteInforme, gastoAgenteEtiqueta, gastoAgenteEjecutar,
+        gastoModule,
       } = window.LRGasto || {};
       const {
         financialSyncPanel, financialDailySeries, financialCount,
@@ -18093,50 +18095,6 @@
         { id: "meta", label: "Meta Ads", nota: "el gasto llega por la conexión de Meta; el presupuesto se asigna acá" }
       ];
 
-      // Pantalla propia desde que dejó de ser una pestaña de Clientes: misma barra que los demás
-      // módulos, con el resumen del informe a la izquierda y el selector de mes y la subida a la
-      // derecha. El contenido es el mismo gastoSectionHtml() de siempre.
-      function gastoModule() {
-        const modelo = gastoModelo();
-        const informe = modelo.informe;
-        const cuentas = informe?.cuentas?.length || 0;
-        // La marca no viene en la cuenta del informe: la pone el emparejado de gastoPorMarca(), que
-        // es el mismo que cuenta el panel de pacing. Se reusa para que los dos digan lo mismo.
-        const marcas = informe ? gastoPorMarca(modelo).length : 0;
-        const resumen = informe
-          ? [
-              `${cuentas} ${cuentas === 1 ? "cuenta" : "cuentas"}`,
-              marcas ? `${marcas} ${marcas === 1 ? "marca" : "marcas"}` : "",
-              // Las cuentas en alerta ya no tienen tarjeta propia: el resumen las sigue diciendo,
-              // y el detalle de cada una está en «Qué revisar».
-              modelo.totales?.enAlerta ? `${modelo.totales.enAlerta} en alerta` : "",
-              gastoMesEtiqueta(modelo.mes),
-              // Sin barra de subida, esto es lo único que dice hasta qué día llegan las cifras que
-              // se están mirando. Sin eso, un informe viejo pasaría por el gasto de hoy.
-              informe.hasta ? `informe al ${fmtDate(informe.hasta)}` : ""
-            ]
-              .filter(Boolean)
-              .join(" · ")
-          : modelo.filas.length
-            ? `${gastoMesEtiqueta(modelo.mes)} · sin informe · solo presupuestos`
-            : "Sin informe cargado todavía";
-
-        shell(`
-          <section class="module clients-module">
-            <div class="panel clients-bar">
-              <div class="clients-bar-head">
-                <h1 class="clients-title">Alertas de Gasto</h1>
-                <p class="clients-sub">${escapeHtml(resumen)}</p>
-              </div>
-              ${gastoMesSelectHtml(modelo)}
-            </div>
-            ${gastoSectionHtml()}
-          </section>
-        `);
-
-        wireGastoModule(gastoModule);
-      }
-
       // ── Pacing de gasto por canal y día ───────────────────────────────────────
       // Desplegable debajo del pacing por marca: cada plataforma contra su línea ideal a lo largo de
       // los días del mes. La línea gris es el presupuesto repartido en partes iguales entre los días
@@ -18157,92 +18115,6 @@
       // cuanto se guarda, aparece como una más para las demás cuentas. `data-gasto-marca-actual`
       // guarda lo que había, para poder volver atrás si se cancela.
       const GASTO_MARCA_NUEVA = "__nueva__";
-
-      // `redraw` es cómo se vuelve a dibujar la pantalla que contiene las alertas.
-      function wireGastoModule(redraw) {
-        const diarioRoot = document.querySelector("[data-gasto-diario]");
-        if (diarioRoot) {
-          const modelo = gastoModelo();
-          window.LRGastoDiario?.mount(diarioRoot, {
-            mes: modelo.mes,
-            hasta: modelo.informe?.hasta,
-            marcas: gastoPorMarca(modelo)
-          });
-        }
-        document.querySelectorAll("[data-gasto-presupuesto]").forEach((input) => {
-          input.addEventListener("change", () => gastoGuardarPresupuesto(input.dataset.gastoPresupuesto, input.value));
-        });
-        document.querySelectorAll("[data-gasto-marca]").forEach((select) => {
-          select.addEventListener("change", () => {
-            if (select.value !== GASTO_MARCA_NUEVA) {
-              gastoGuardarMarca(select.dataset.gastoMarca, select.value);
-              return;
-            }
-            // «Otra marca…» no es una marca: es el paso para escribir una. Si se cancela o se deja
-            // en blanco, el desplegable vuelve a lo que tenía en vez de quedarse en esa opción.
-            const anterior = select.dataset.gastoMarcaActual || "";
-            const escrito = window.prompt("Nombre de la marca", anterior);
-            const marca = String(escrito ?? "").trim().slice(0, 60);
-            if (!marca || marca === GASTO_MARCA_NUEVA) {
-              select.value = anterior;
-              return;
-            }
-            gastoGuardarMarca(select.dataset.gastoMarca, marca);
-          });
-        });
-        document.querySelector("[data-gasto-mes]")?.addEventListener("change", (event) => {
-          panelGasto.mes = event.target.value;
-          // Un mes recién elegido no arrastra el «Guardado» del anterior, que ya no viene a cuento.
-          panelGasto.mensaje = "";
-          redraw();
-        });
-        // El bloque de cuentas se recuerda abierto o cerrado mientras dure la pantalla: quien está
-        // escribiendo los presupuestos del mes no quiere volver a abrirlo en cada guardado.
-        document.querySelector("[data-gasto-cuentas]")?.addEventListener("toggle", (event) => {
-          panelGasto.cuentasAbierto = event.target.open;
-        });
-        // Lo mismo con el pacing por canal: quien lo abre para mirar las curvas no quiere volver a
-        // abrirlo cada vez que guarda un presupuesto o cambia de mes.
-        document.querySelector("[data-gasto-canal]")?.addEventListener("toggle", (event) => {
-          panelGasto.canalAbierto = event.target.open;
-        });
-        // El gráfico de cada marca se dibuja la primera vez que se abre y no antes: con catorce
-        // marcas, dibujar de entrada todas las curvas de todas sería llenar la pantalla de SVG que
-        // nadie pidió. Abrir y cerrar no redibuja la tabla, así que no se pierde el sitio donde se
-        // estaba mirando.
-        document.querySelectorAll("[data-gasto-marca-ver]").forEach((boton) => {
-          boton.addEventListener("click", () => {
-            const marca = boton.dataset.gastoMarcaVer || "";
-            const fila = document.querySelector(`[data-gasto-marca-detalle="${CSS.escape(marca)}"]`);
-            if (!fila) return;
-            const abrir = !gastoMarcasAbiertas.has(marca);
-            const celda = fila.firstElementChild;
-            if (abrir) {
-              gastoMarcasAbiertas.add(marca);
-              if (celda && !celda.innerHTML.trim()) {
-                const datos = gastoPorMarca(gastoModelo()).find((item) => item.marca === marca);
-                celda.innerHTML = datos ? gastoMarcaDetalleHtml(datos) : "";
-              }
-            } else {
-              gastoMarcasAbiertas.delete(marca);
-            }
-            fila.hidden = !abrir;
-            boton.setAttribute("aria-expanded", String(abrir));
-            boton.textContent = abrir ? "▴" : "▾";
-          });
-        });
-        // Volver a la pestaña después de un rato es justo cuando la copia de este navegador puede
-        // estar vieja: se relee antes de que nadie escriba sobre cifras muertas. Se registra una sola
-        // vez, y `ensureGastoCargado` decide si de verdad toca releer.
-        if (!panelGasto.visibilidadLista) {
-          panelGasto.visibilidadLista = true;
-          document.addEventListener("visibilitychange", () => {
-            if (document.visibilityState !== "visible") return;
-            if (state.active !== "gasto") return;
-            ensureGastoCargado();
-          });
-        }
-      }
 
       // ── Control de Automatización ─────────────────────────────────────────────
       // Sigue el proceso sobre el que corren (y correrán) las automatizaciones de todas las marcas:
@@ -18577,12 +18449,6 @@
       // agencia. Cómo responde el asistente —tono, qué puede decir, qué no, con qué modelo— se
       // escribe en el módulo Agentes IA, en la ficha del Asistente de WhatsApp, con el resto de
       // los agentes.
-      const AGENDA_VISTAS = [
-        ["agenda", "Agenda"],
-        ["chats", "Conversaciones"],
-        ["reglas", "Horario y reserva"],
-        ["alta", "Alta de cliente"]
-      ];
       const AGENDA_DIAS_SEMANA = [
         ["1", "Lunes"], ["2", "Martes"], ["3", "Miércoles"], ["4", "Jueves"],
         ["5", "Viernes"], ["6", "Sábado"], ["7", "Domingo"]
@@ -18618,10 +18484,6 @@
       window.setInterval(() => {
         if (state.active === "agenda" && panelAgenda.vista === "agenda" && !document.hidden && !panelAgenda.cargando && !panelAgenda.nuevaCita && !panelAgenda.moviendo && !document.activeElement?.matches("input, textarea, select")) void cargarAgendaResumen();
       }, 300000);
-
-      function agendaRerender() {
-        if (hasSuiteAccess() && state.active === "agenda") agendaModule();
-      }
 
       // Llamar a una Edge Function cualquiera con la sesión de quien está delante. agendaLlamar
       // hace lo mismo pero solo contra agenda-panel; esto hacía falta para el agente del CRM.
@@ -18696,67 +18558,6 @@
         throw new Error("Formato no admitido. Usa .txt, .md, .csv, .docx o .pdf.");
       }
 
-      async function cargarAgendaResumen() {
-        const generacion = ++panelAgenda.generacion;
-        panelAgenda.cargando = true;
-        const datos = await agendaConCliente(async (client) => {
-          try {
-            const sincronizacion = await agendaLlamar("sincronizar_agenda", {desde:panelAgenda.desde || null,dias:panelAgenda.rango});
-            if (sincronizacion.ok && sincronizacion.resumen) return sincronizacion.resumen;
-            throw new Error("No se recibió la agenda sincronizada.");
-          } catch (errorSincronizacion) {
-          const { data, error } = await client.rpc("lr_suite_agenda_resumen", {
-            p_desde: panelAgenda.desde || null,
-            p_dias: panelAgenda.rango,
-            p_chats: 40
-          });
-          if (error) throw error;
-          return {...data,calendarios:[{nombre:"Google Calendar",estado:"pendiente",error:errorSincronizacion.message || "No se pudo sincronizar"}]};
-          }
-        }, "No se pudo leer la agenda");
-        if (generacion !== panelAgenda.generacion) return;
-        panelAgenda.cargando = false;
-        panelAgenda.cargado = true;
-        if (datos) panelAgenda.resumen = datos;
-        agendaRerender();
-      }
-
-      async function cargarAgendaChat(waId) {
-        panelAgenda.chatActivo = waId;
-        panelAgenda.chat = null;
-        agendaRerender();
-        const datos = await agendaConCliente(async (client) => {
-          const { data, error } = await client.rpc("lr_suite_agenda_chat", {
-            p_wa_id: waId,
-            p_limite: 60
-          });
-          if (error) throw error;
-          return data;
-        }, "No se pudo abrir la conversación");
-        if (datos) panelAgenda.chat = datos;
-        agendaRerender();
-        // Los adjuntos del hilo, con el mismo caché que usa la bandeja del CRM: es la misma
-        // conversación vista desde otro módulo y no tiene sentido firmar dos veces lo mismo.
-        if (datos?.mensajes?.length) {
-          await acrmWaMediaFirmarDe(datos.mensajes);
-          agendaRerender();
-        }
-      }
-
-      async function cargarAgendaConfig() {
-        const datos = await agendaConCliente(async (client) => {
-          const { data, error } = await client
-            .from("lr_suite_agenda_config")
-            .select("*")
-            .eq("app_id", "lr-suite-agenda")
-            .maybeSingle();
-          if (error) throw error;
-          return data || {};
-        }, "No se pudo leer la configuración");
-        panelAgenda.config = datos || {};
-        agendaRerender();
-      }
-
       // La ventana de 24 horas de WhatsApp. Pasadas 24 horas desde el último mensaje del cliente,
       // Meta solo acepta plantillas aprobadas y nosotros enviamos texto libre: el envío falla con
       // un error suyo. Antes el botón se pulsaba igual y el fallo no se explicaba en ninguna
@@ -18793,70 +18594,8 @@
       window.LRAgenda?.configurar?.({
         panelAgenda, getSuiteAccessSession, AGENDA_VENTANA_MS,
         AGENDA_DIAS_SEMANA, AGENDA_ALTA_CAMPOS, AGENDA_ALTA_IDENTIDAD,
-        agendaModule, cargarAgendaResumen, cargarAgendaChat,
-        cargarAgendaConfig,
+        shell, header, state,
       });
-
-      function agendaModule() {
-        if (!panelAgenda.cargado && !panelAgenda.cargando) { agendaCalendarioConfigurar(); cargarAgendaResumen(); }
-        if (panelAgenda.vista === "reglas" && !panelAgenda.config) cargarAgendaConfig();
-
-        // Como en WhatsApp: la conversación abre en el último mensaje y lo antiguo queda arriba.
-        // Si quien la lee ya subió, un repintado (llega un adjunto, se envía algo) no lo devuelve abajo.
-        const hiloAntes = document.querySelector(".agenda-chat-panel .agenda-mensajes");
-        const hiloPrevio = hiloAntes && hiloAntes.dataset.waHilo === String(panelAgenda.chatActivo)
-          ? { top: hiloAntes.scrollTop, alFinal: hiloAntes.scrollHeight - hiloAntes.scrollTop - hiloAntes.clientHeight < 40 }
-          : null;
-
-        const contadores = panelAgenda.resumen?.contadores || {};
-        const resumen = [
-          `${contadores.citas_hoy ?? 0} citas hoy`,
-          contadores.chats_atencion ? `${contadores.chats_atencion} chats por ver` : "",
-          panelAgenda.resumen?.bot_activo === false ? "asistente apagado" : ""
-        ].filter(Boolean).join(" · ");
-
-        shell(`
-          <section class="module">
-            <div class="panel clients-bar agenda-header">
-              <div class="clients-bar-head">
-                <h1 class="clients-title">Agenda</h1>
-              </div>
-              ${panelAgenda.vista === "agenda" ? agendaCabeceraResumenHtml() : '<p class="clients-sub">'+escapeHtml(resumen)+'</p>'}
-              ${AGENDA_VISTAS.map(([id, nombre]) => `<button class="clients-filter ${panelAgenda.vista === id ? "active" : ""}" type="button" data-agenda-vista="${id}">${nombre}</button>`).join("")}
-            </div>
-            ${panelAgenda.error ? `<div class="panel"><p class="empty">${escapeHtml(panelAgenda.error)}</p></div>` : ""}
-            ${panelAgenda.aviso ? `<div class="panel"><p class="agenda-estado">${escapeHtml(panelAgenda.aviso)}</p></div>` : ""}
-            ${panelAgenda.vista === "chats"
-              ? agendaVistaChatsHtml()
-              : panelAgenda.vista === "reglas"
-                ? agendaVistaReglasHtml()
-                : panelAgenda.vista === "alta"
-                  ? agendaVistaAltaHtml()
-                  : agendaVistaAgendaHtml()}
-          </section>
-        `);
-
-        const hiloNuevo = document.querySelector(".agenda-chat-panel .agenda-mensajes");
-        if (hiloNuevo) {
-          hiloNuevo.dataset.waHilo = String(panelAgenda.chatActivo);
-          hiloNuevo.scrollTop = !hiloPrevio || hiloPrevio.alFinal ? hiloNuevo.scrollHeight : hiloPrevio.top;
-        }
-
-        document.querySelectorAll("[data-agenda-vista]").forEach((boton) => {
-          boton.addEventListener("click", () => {
-            panelAgenda.vista = boton.dataset.agendaVista;
-            panelAgenda.aviso = "";
-            agendaModule();
-          });
-        });
-
-        document.querySelectorAll("[data-agenda-accion]").forEach((boton) => {
-          boton.addEventListener("click", (event) => { if (boton.classList.contains("agenda-cal-detalle") && event.target !== boton) return; void agendaAccion(boton); });
-        });
-        document.getElementById("agendaDesdeFecha")?.addEventListener("change", (event) => { if(event.target.value) { panelAgenda.calendarioFecha=event.target.value; panelAgenda.eventoAbierto=null; agendaCalendarioConfigurar(); void cargarAgendaResumen(); } });
-        document.getElementById("agendaFuente")?.addEventListener("change", (event) => {panelAgenda.fuente=event.target.value; agendaRerender();});
-
-      }
 
       const panelAcrm = {
         leadsEspera: null,
@@ -20279,7 +20018,8 @@
       // un campo de un objeto «const» que nadie reasigna, así que basta pasar el objeto. Era el
       // segundo corte de MODULARIDAD.md, y ya no lo es.
       window.LRGasto?.configurar?.({
-        panelGasto, GASTO_NOTIF_SALTO, GASTO_NOTIF_SALTO_MINIMO,
+        panelGasto, shell, state,
+        GASTO_NOTIF_SALTO, GASTO_NOTIF_SALTO_MINIMO,
         GASTO_NOTIF_SALTO_ALTO, GASTO_DIARIO_TECHO, currentSuiteUserCanAccessModule,
         GASTO_NOTIF_ORDEN, rerenderGasto, getSuiteAccessSession,
         GASTO_INFORME_HORAS, clientesProyectos, GASTO_TOLERANCIA,

@@ -63,9 +63,13 @@ const TANDAS = [
     ]},
   {archivo: 'pantalla.js', global: 'LRAgenda', carpeta: 'agenda',
     inyecta: [
+      // La tanda 51 se llevó la pantalla y sus tres cargas, así que CUATRO inyecciones
+      // desaparecieron de esta lista: agendaModule, cargarAgendaResumen, cargarAgendaChat y
+      // cargarAgendaConfig. El index ya no se las pasa; las recupera del api, porque es él quien
+      // llama a tres de ellas desde render() y desde el refresco automático.
       'panelAgenda', 'getSuiteAccessSession', 'AGENDA_VENTANA_MS', 'AGENDA_DIAS_SEMANA',
-      'AGENDA_ALTA_CAMPOS', 'AGENDA_ALTA_IDENTIDAD', 'agendaModule', 'cargarAgendaResumen',
-      'cargarAgendaChat', 'cargarAgendaConfig'
+      'AGENDA_ALTA_CAMPOS', 'AGENDA_ALTA_IDENTIDAD',
+      'shell', 'header', 'state'
     ]},
   {archivo: 'gasto-panel.js', global: 'LRGasto', carpeta: 'alertas-gasto',
     inyecta: [
@@ -77,7 +81,9 @@ const TANDAS = [
       // ya no hace falta inyectar la función, basta el objeto del que lee la lista.
       'GASTO_SUBUSO', 'GASTO_PLATAFORMAS', 'panelClientes',
       'GASTO_ORDEN_ESTADO', 'ensureGastoCargado', 'GASTO_MARCA_NUEVA',
-      'GASTO_AGENTE_MAX_CUENTAS', 'focusGastoMarca', 'createPendingTask'
+      'GASTO_AGENTE_MAX_CUENTAS', 'focusGastoMarca', 'createPendingTask',
+      // La tanda 51: gastoModule y wireGastoModule entraron aquí y solo pidieron estas dos.
+      'shell', 'state'
     ]},
   {archivo: 'financial-panel.js', global: 'LRFinancialPanel', carpeta: 'estado-perdidas-ganancias',
     inyecta: [
