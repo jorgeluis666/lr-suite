@@ -11,14 +11,21 @@
 --     mismo DELETE que ya hacen las cotizaciones aprobadas o perdidas (20261110010000).
 --   · lr_acrm_operar, rama 'preparar': no se le crea primer contacto a quien está en un cierre.
 --     Sin esto el DELETE de arriba no serviría: la siguiente priorización la volvería a crear.
---   · lr_acrm_tanda, rama 'crear_de_etiqueta': el reenganche por etiqueta los salta.
+--   · lr_acrm_tanda, rama 'crear_de_etiqueta': el reenganche por etiqueta los salta al armarse.
+--   · lr_acrm_tanda_siguiente: y también al enviarse, por si se cerró entre aprobar y mandar.
+--     Queda 'frenado' con su motivo, como los otros seis frenos.
+--   · lr_acrm_cotizaciones_al_dia: a un lead cerrado no se le regenera el toque de su cotización.
+--     Esta es la segunda puerta de atrás: 'preparar' la llama antes que nada, así que sin esto el
+--     toque volvía —y con otro responsable, porque el anterior se acababa de borrar—.
 --   · Y de una vez, las acciones pendientes que hoy cuelgan de un lead ya cerrado.
 --
 -- Lo que NO cambia: el marcador (no_interesado sigue contando como respuesta y sin cierre), la
--- tanda que se arma a mano con una lista de teléfonos, y el primer contacto del demo de Power KPI,
--- que nace de que la persona acaba de dejar sus datos.
+-- tanda que se arma a mano con una lista de teléfonos —pegarla es un acto deliberado, y por eso el
+-- freno del envío solo mira las de segmento—, y el primer contacto del demo de Power KPI, que nace
+-- de que la persona acaba de dejar sus datos.
 --
--- Los dos cuerpos son copia literal de las funciones vigentes (20261229230000 y 20261207140000).
+-- Los cuatro cuerpos son copia literal de las funciones vigentes (20261229230000, 20261207140000
+-- y 20261212150000).
 -- Se puede correr dos veces. Prueba: tests/acrm/cerrados-sin-toque.mjs.
 BEGIN;
 
@@ -163,6 +170,48 @@ BEGIN
  ELSE RAISE EXCEPTION 'Acción inválida';
  END IF;
  RETURN jsonb_build_object('ok',true,'creadas',n,'id',v_id);
+END $fn$;
+
+CREATE OR REPLACE FUNCTION private.lr_acrm_cotizaciones_al_dia() RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE c record; v_owner uuid; v_vence timestamptz; v_texto text; n integer:=0;
+BEGIN
+ DELETE FROM public.lr_acrm_acciones a
+ USING public.lr_acrm_cotizaciones q
+ WHERE a.tipo='cotizacion' AND a.estado='pendiente' AND a.captura=q.captura
+   AND (q.estado IN ('aprobada','perdida') OR q.contactos_hechos>=8 OR q.enviada IS NULL
+        OR EXISTS(SELECT 1 FROM public.lr_acrm_embudo e WHERE e.captura=q.captura AND private.lr_acrm_etapa_sin_toque(e.etapa)));
+
+ FOR c IN
+  SELECT q.*, coalesce(q.proximo_seguimiento::timestamp,
+              q.enviada + ((public.lr_acrm_cadencia())[q.contactos_hechos+1] || ' days')::interval) AS toca
+  FROM public.lr_acrm_cotizaciones q
+  WHERE q.estado NOT IN ('aprobada','perdida') AND q.contactos_hechos<8 AND q.enviada IS NOT NULL
+    AND NOT EXISTS(SELECT 1 FROM public.lr_acrm_embudo e WHERE e.captura=q.captura AND private.lr_acrm_etapa_sin_toque(e.etapa))
+    AND (q.proximo_seguimiento IS NOT NULL
+         OR q.enviada + (((public.lr_acrm_cadencia())[8]) || ' days')::interval
+            >= (now() AT TIME ZONE 'America/Lima')::date)
+ LOOP
+  v_vence := c.toca;
+  v_texto := 'Contacto ' || (c.contactos_hechos+1) || ' de 8 por la cotización de ' || coalesce(nullif(c.cliente,''),'un cliente');
+  IF EXISTS(SELECT 1 FROM public.lr_acrm_acciones a
+            WHERE a.captura=c.captura AND a.tipo='cotizacion' AND a.estado='pendiente' AND a.vence_en=v_vence) THEN
+   CONTINUE;
+  END IF;
+  DELETE FROM public.lr_acrm_acciones a
+  WHERE a.captura=c.captura AND a.tipo='cotizacion' AND a.estado='pendiente';
+  SELECT responsable INTO v_owner FROM public.lr_acrm_acciones
+  WHERE captura=c.captura ORDER BY creado_en DESC LIMIT 1;
+  IF v_owner IS NULL OR NOT EXISTS(SELECT 1 FROM public.lr_pros_colaboradores WHERE usuario_id=v_owner AND activo) THEN
+   SELECT m.usuario_id INTO v_owner FROM public.lr_pros_colaboradores m
+   LEFT JOIN public.lr_acrm_acciones a ON a.responsable=m.usuario_id AND a.estado='pendiente'
+   WHERE m.activo GROUP BY m.usuario_id,m.nombre ORDER BY count(a.id),m.nombre LIMIT 1;
+  END IF;
+  IF v_owner IS NULL THEN CONTINUE; END IF;
+  INSERT INTO public.lr_acrm_acciones(captura,responsable,accion,vence_en,tipo)
+  VALUES(c.captura,v_owner,left(v_texto,240),v_vence,'cotizacion');
+  n:=n+1;
+ END LOOP;
+ RETURN n;
 END $fn$;
 
 CREATE OR REPLACE FUNCTION private.lr_acrm_tanda(p_accion text, p_datos jsonb) RETURNS jsonb
@@ -330,6 +379,61 @@ BEGIN
  END IF;
 
  RAISE EXCEPTION 'Acción inválida';
+END $fn$;
+
+CREATE OR REPLACE FUNCTION private.lr_acrm_tanda_siguiente(p_tanda uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE
+ t public.lr_acrm_tandas%rowtype;
+ d public.lr_acrm_tanda_destinos%rowtype;
+ v_motivo text; v_ultimo timestamptz; v_hoy text; v_es_segmento boolean;
+BEGIN
+ SELECT * INTO t FROM public.lr_acrm_tandas WHERE id = p_tanda;
+ IF t.id IS NULL THEN RAISE EXCEPTION 'Esa tanda no existe'; END IF;
+ v_es_segmento := EXISTS (SELECT 1 FROM public.lr_acrm_etiquetas WHERE id = t.segmento AND activa AND estado = 'envio');
+
+ LOOP
+  SELECT * INTO d FROM public.lr_acrm_tanda_destinos
+  WHERE tanda = p_tanda AND estado = 'aprobado'
+  ORDER BY aprobado_en, id LIMIT 1 FOR UPDATE SKIP LOCKED;
+  IF d.id IS NULL THEN RETURN NULL; END IF;
+
+  v_motivo := '';
+  IF d.huella <> private.lr_acrm_tanda_huella(t.plantilla, d.nombre, d.frase) THEN
+   v_motivo := 'el texto cambió después de aprobarse';
+  ELSIF d.captura IS NOT NULL THEN
+   IF EXISTS (SELECT 1 FROM public.lr_acrm_mensajes
+              WHERE captura = d.captura AND direccion = 'recibido' AND enviado_en > coalesce(d.aprobado_en, t.creada_en)) THEN
+    v_motivo := 'escribió después de aprobarse: lo atiende una persona';
+   ELSIF v_es_segmento AND EXISTS (SELECT 1 FROM public.lr_acrm_embudo b
+              WHERE b.captura = d.captura AND private.lr_acrm_etapa_sin_toque(b.etapa)) THEN
+    v_motivo := 'se cerró después de aprobarse';
+   ELSIF v_es_segmento AND coalesce((SELECT r.etiqueta FROM private.lr_acrm_etiqueta_por_regla(d.captura) r), '') <> t.segmento THEN
+    SELECT r.etiqueta INTO v_hoy FROM private.lr_acrm_etiqueta_por_regla(d.captura) r;
+    v_motivo := 'ya no está en este segmento' || CASE WHEN v_hoy IS NOT NULL THEN ': hoy es «' || v_hoy || '»' ELSE '' END;
+   ELSIF v_es_segmento AND private.lr_acrm_recibio_tramo(d.captura, t.segmento) THEN
+    v_motivo := 'ya recibió el reenganche de este tramo';
+   ELSIF t.tope_intentos > 0 AND private.lr_acrm_tanda_intentos(d.captura) >= t.tope_intentos THEN
+    v_motivo := 'ya lleva ' || t.tope_intentos || ' intentos sin responder';
+   ELSIF t.espera_dias > 0 THEN
+    -- La espera cuenta lo que mandó una persona o un broadcast, no la respuesta automática del
+    -- bot: esa llega justo después de su último mensaje y, contada, el tramo caliente quedaría
+    -- cerrado durante los primeros días.
+    SELECT max(enviado_en) INTO v_ultimo FROM public.lr_acrm_mensajes
+    WHERE captura = d.captura AND direccion = 'enviado' AND origen <> 'agente';
+    IF v_ultimo IS NOT NULL AND v_ultimo > now() - make_interval(days => t.espera_dias) THEN
+     v_motivo := 'se le escribió hace menos de ' || t.espera_dias || ' días';
+    END IF;
+   END IF;
+  END IF;
+
+  IF v_motivo = '' THEN
+   RETURN jsonb_build_object(
+    'destino', d.id, 'telefono', d.telefono, 'nombre', d.nombre, 'frase', d.frase,
+    'plantilla', t.plantilla, 'idioma', t.idioma);
+  END IF;
+  UPDATE public.lr_acrm_tanda_destinos SET estado = 'frenado', motivo = v_motivo WHERE id = d.id;
+ END LOOP;
 END $fn$;
 
 -- Las que ya estaban puestas antes de esta migración.

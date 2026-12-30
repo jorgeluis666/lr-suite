@@ -35,6 +35,7 @@ for (const name of [
   // sin esas tablas no compila al crearse.
   '20261114110000_acrm_telefono.sql', '20261201120000_acrm_tandas.sql', '20261201160000_acrm_etiquetas.sql',
   '20261208030000_acrm_fecha_envio_en_hora_de_lima.sql',
+  '20261212150000_acrm_cotizacion_proximo_seguimiento.sql',
   '20261229230000_acrm_no_interesado.sql'
 ]) await aplicar(name);
 
@@ -104,6 +105,20 @@ const estrenadas = (await db.query(
 assert.ok(estrenadas > 0, 'y a los que siguen libres sí se les prepara trabajo');
 assert.equal(await pendientes(4), 0, 'tampoco al que se perdió');
 
+// ── La otra puerta de atrás: el toque de la cotización ───────────────────
+// «preparar» llama a cotizaciones_al_dia antes que a nada, y esa función reponía el toque de
+// cualquier cotización viva sin mirar el embudo, con otro responsable encima.
+await op('cotizacion', {
+  id: 'COT-8', captura: li(8), cliente: 'Persona 8', monto: 500, estado: 'enviada', enviada: '2026-12-20'
+});
+assert.equal((await fila(8)).etapa, 'cotizado', 'la cotización lo pone en «Cotizado»');
+await op('preparar');
+assert.ok(await pendientes(8) > 0, 'con la cotización viva, su toque existe');
+await mover(8, 'perdido');
+assert.equal(await pendientes(8), 0, 'cerrarlo retira el toque');
+await op('preparar');
+assert.equal(await pendientes(8), 0, 'y preparar no se lo repone aunque la cotización siga «enviada»');
+
 // ── El reenganche por etiqueta ───────────────────────────────────────────
 // La rama crear_de_etiqueta necesita media máquina de segmentos para correr, así que aquí se
 // comprueba sobre el SQL que de verdad se despliega: que su consulta lleva el filtro.
@@ -114,5 +129,11 @@ assert.ok(
   rama.indexOf('lr_acrm_etapa_sin_toque') < rama.indexOf('LIMIT 500'),
   'y el filtro va en la consulta que elige a quién se le escribe'
 );
+// Y al enviar, por si se cerró entre aprobar y mandar: ahí queda «frenado» con su motivo, y solo
+// en las tandas de segmento, porque pegar una lista a mano es un acto deliberado.
+const envio = sql.slice(sql.indexOf('FUNCTION private.lr_acrm_tanda_siguiente'));
+const freno = envio.slice(envio.indexOf('v_es_segmento AND EXISTS'), envio.indexOf("v_motivo := 'ya no está en este segmento'"));
+assert.ok(freno.includes('lr_acrm_etapa_sin_toque'), 'el envío del reenganche tiene que mirar la etapa');
+assert.ok(freno.includes('se cerró después de aprobarse'), 'y dejar dicho por qué se frenó');
 
 console.log('PASS cerrados-sin-toque: los tres cierres salen de la cola, preparar no los repone y el reenganche los salta.');
