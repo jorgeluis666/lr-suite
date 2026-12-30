@@ -96,7 +96,11 @@ test('las vecinas que solo se parecen siguen intactas', () => {
   // distinga el plural se la lleva por delante. «clientesAbiertas» sí va en plural, pero tampoco es del
   // grupo —es un Set que se declara en otro sitio—, y además se usa con spread: «...clientesAbiertas».
   // Ese spread es justo lo que engaña a un «busca y reemplaza» hecho con prisa.
-  assert.strictEqual((html.match(/clienteIngresoSeleccionado/g) || []).length, 4,
+  // Se cuenta en los DOS archivos, no en el index: la tanda 47 se llevó la pantalla al módulo y con
+  // ella tres de las cuatro apariciones. La vecina sigue intacta; lo que cambió es dónde vive. Contar
+  // solo en el index haría que esta prueba se rompiera en cada tanda del corte sin que nadie tocase
+  // el nombre, que es justo lo que no debe pasar.
+  assert.strictEqual(((html + modulo).match(/clienteIngresoSeleccionado/g) || []).length, 4,
     'clienteIngresoSeleccionado (singular) cambió de cuenta: el renombrado se la llevó');
   // clientesAbiertas viajó al módulo con la pantalla y el index la recupera por desestructuración. Que
   // eso sea seguro depende de una cosa: es un Set que se MUTA, nunca se reasigna. La foto copia la
@@ -109,22 +113,31 @@ test('las vecinas que solo se parecen siguen intactas', () => {
     .filter((l) => !/^\s*(?:\/\/|const |let |var )/.test(l));
   assert.deepStrictEqual(reasignan, [],
     'Alguien reasigna clientesAbiertas entero: la copia del index se queda con el Set viejo');
-  assert.ok(/\[\.\.\.clientesAbiertas\]/.test(html),
+  assert.ok(/\[\.\.\.clientesAbiertas\]/.test(html + modulo),
     'El spread de clientesAbiertas quedó tocado');
   assert.ok(/^        clientesArbolPanelHtml, clientesProyectos, clientesAbiertas,$/m.test(html),
     'El index dejó de recuperar clientesAbiertas del módulo');
-  assert.ok(/\[\.\.\.panelClientes\.archivadas, marca\]/.test(html),
+  // Y las tres que se fueron en la tanda 47, por el mismo motivo: si el index deja de recuperarlas,
+  // render() las llama y revienta con ReferenceError al abrir la pestaña de clientes.
+  assert.ok(/^        clientesModule, archivarMarcaDeCliente, guardarClientesArchivadas,$/m.test(html),
+    'El index dejó de recuperar la pantalla de clientes o el archivado');
+  assert.ok(/\[\.\.\.panelClientes\.archivadas, marca\]/.test(html + modulo),
     'El spread de archivadas no se renombró, o se renombró mal');
-  assert.ok(!/panelpanelClientes|panelClientesClientes/.test(html),
+  assert.ok(!/panelpanelClientes|panelClientesClientes/.test(html + modulo),
     'El renombrado entró dentro de un nombre ya renombrado');
 });
 
 test('nadie tapa «panelClientes» en un sitio que lo use', () => {
-  const lineas = html.split('\n');
-  const locales = [];
-  lineas.forEach((l, i) => {
-    if (/^\s{8,}(?:const|let|var) panelClientes\b/.test(l)) locales.push(i);
-  });
-  assert.deepStrictEqual(locales.map((i) => i + 1), [],
+  // Se mira en los dos archivos desde la tanda 47. Y el umbral de sangría cambia con el archivo: en
+  // el index las funciones están a seis espacios, así que un local va a ocho o más; en el módulo están
+  // a dos, así que un local va a cuatro. Con el umbral del index, un «const panelClientes» dentro de
+  // clientesModule pasaría desapercibido justo en el archivo al que acaba de mudarse.
+  const tapan = [
+    ...html.split('\n').map((l, i) => ({l, i, donde: 'index.html'}))
+      .filter(({l}) => /^\s{8,}(?:const|let|var) panelClientes\b/.test(l)),
+    ...modulo.split('\n').map((l, i) => ({l, i, donde: 'pantalla.js'}))
+      .filter(({l}) => /^\s{4,}(?:const|let|var) panelClientes\b/.test(l)),
+  ];
+  assert.deepStrictEqual(tapan.map(({donde, i}) => `${donde}:${i + 1}`), [],
     'Hay un panelClientes local tapando al de arriba: dentro de esa función el estado es otro');
 });

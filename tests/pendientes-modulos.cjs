@@ -89,7 +89,9 @@ const TANDAS = [
     inyecta: [
       'CLIENTES_OWNER', 'panelClientes', 'CLIENTES_DOMINIO',
       'readStoredJson', 'CLIENTES_ABIERTAS_KEY', 'CLIENTES_MAP_STALE_HOURS',
-      'ensureGastoCargado', 'panelGasto'
+      'ensureGastoCargado', 'panelGasto',
+      'state', 'render', 'shell', 'salirSuave', 'wireAutomationModule', 'ofrecerDeshacer',
+      'getSuiteAccessSession', 'PRIVATE_DATA_TABLE'
     ]},
   {archivo: 'panel.js', global: 'LRAutomation', carpeta: 'control-automatizacion',
     inyecta: [

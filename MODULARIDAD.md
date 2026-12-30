@@ -3232,6 +3232,90 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 47 — la pantalla de clientes, y lo que de verdad cuesta mover una
+
+La 46 movió una pantalla que no necesitaba casi nada. Esta movió una normal, y por eso enseña el
+precio real. Tres cosas que conviene saber antes de las once que quedan.
+
+### 1. Una pantalla y la lógica que la repinta se mueven juntas
+
+`guardarClientesArchivadas` llama a `clientesModule()` para repintar cuando cambia la lista. Separarlas
+obligaba a cruzar referencias en los dos sentidos: el índice le pasaría al módulo una función que a su
+vez necesita otra del módulo. Así que se fueron las tres juntas —la pantalla, `archivarMarcaDeCliente`
+y `guardarClientesArchivadas`—, y el resultado es que **ninguna de las ocho inyecciones nuevas es
+lógica de clientes**: `state`, `render`, `shell`, `salirSuave`, `wireAutomationModule`,
+`ofrecerDeshacer`, `getSuiteAccessSession` y `PRIVATE_DATA_TABLE` son del marco o de otros módulos.
+
+La regla que deja: **si una función del índice llama a la pantalla, va con ella.** Mover solo la
+pantalla habría dado siete inyecciones, dos de ellas lógica de clientes, y un cruce circular.
+
+### 2. Hay nombres que NO se pueden inyectar, y no es evidente
+
+El hallazgo de esta tanda. `clienteIngresoSeleccionado` es un `let` del índice que **la pantalla
+escribe** —al cerrar una ficha y al abrir otra—:
+
+```js
+clienteIngresoSeleccionado = '';                          // al cerrar
+clienteIngresoSeleccionado = button.dataset.clientFicha;   // al abrir otra
+```
+
+Una variable primitiva que se escribe **no se puede recibir por `configurar()`**: llegaría una copia,
+el módulo escribiría la suya y el índice se quedaría con la de antes. Sin un error, sin un aviso: la
+ficha simplemente no cambiaría. Mientras vivió en el índice funcionaba solo porque un `let` de nivel
+superior está en el ámbito global léxico que el IIFE del módulo alcanza —el camino más frágil que
+tiene la casa—.
+
+La salida no fue inyectarla: fue **mirar quién más la usaba**. Nadie. Al irse la pantalla, en el
+índice quedó la declaración y ni un solo uso. Lo mismo con `syncClientesCarpetas`. Así que las dos se
+fueron al módulo y dejaron de ser cables.
+
+> Cuando una pantalla se va, mirar qué quedó huérfano en el índice. Esas sobras no son restos: son
+> las piezas que ya solo tienen un dueño, y moverlas es gratis.
+
+### 3. El precio que no se ve: los vecinos
+
+La cabecera de dependencias implícitas de `clientes/pantalla.js` pasó de **2 módulos a 6**, y de 7
+nombres a 13. La pantalla trajo consigo `ensureSharedPendingClient`, `automationToolbar`,
+`automationSectionHtml`, `agentePeticion`, `adsSyncErrorMessage` y `panelAgentes`.
+
+Ese es el coste real de mover una pantalla y **no se ve al hacerlo**: lo cantó
+`tests/dependencias/cabeceras.cjs`, que compara lo que el archivo usa con lo que su cabecera declara,
+y además comprueba que la cifra del encabezado cuadre. Dijo, literalmente, «dice 7 y son 14».
+
+El más incómodo es `panelAgentes`, que no es una función sino el **estado de otro módulo**: la
+pantalla de clientes pinta cuántos agentes tiene cada marca leyéndolo. Quien copie el archivo sin
+`lista-pendientes/agentes-pantalla.js` no verá un error, verá esa columna vacía — peor, porque parece
+un dato y es un hueco.
+
+### Lo que se ató, y una prueba que sirve para toda la campaña
+
+`state` se inyecta **por referencia**, que es como ya lo reciben los demás módulos. Eso solo es
+seguro mientras nadie lo reasigne: la referencia guardada en `configurar()` apuntaría al objeto
+viejo, los módulos leerían un `state` congelado y sus pantallas dejarían de repintarse, sin un error
+en consola, porque leer de un objeto obsoleto no falla — devuelve el valor de antes.
+
+Hoy es `const` y nadie lo toca. La prueba nueva de `tests/pantallas-en-modulos.cjs` lo ata, y vale
+para las once tandas que quedan: cada una suma un módulo que depende de esto.
+
+Y en `tests/estado-clientes.cjs`, lo que se movió se cuenta ahora **en los dos archivos** —el criterio
+que esa misma prueba ya usaba para el Set de `clientesAbiertas`—, porque contar solo en el índice la
+rompería en cada tanda sin que nadie tocase un nombre. También cambió el umbral de sangría del
+tapado de `panelClientes`: en el índice un local va a ocho espacios, en el módulo a cuatro, así que
+con el umbral viejo un `const panelClientes` dentro de `clientesModule` pasaría desapercibido justo
+en el archivo al que acaba de mudarse.
+
+### Cuentas
+
+| | |
+|---|---|
+| líneas que salieron del índice | 266 (pantalla 192, archivado 42, huérfanas 25, comentarios) |
+| el índice | 24.852 → 24.586 |
+| inyecciones del módulo | 8 → 16 |
+| su cabecera de implícitas | 2 módulos / 7 nombres → 6 módulos / 13 |
+| pruebas | 671 en los siete pasos, también en LF |
+| mordidas | 6 de 6 |
+
+---
 ## Tanda 46 — la pantalla de palabras clave, y el criterio que cambió
 
 Esta tanda mueve 61 líneas, y aun así es la más importante de las cuarenta y seis, porque cambia la
