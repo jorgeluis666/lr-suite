@@ -431,3 +431,136 @@ test('el refresco de cada cinco minutos sigue siendo del index', () => {
   assert.doesNotMatch(codigo, /window\.setInterval/,
     'el módulo arrancó un temporizador propio: habría dos refrescos a la vez');
 });
+// ─────────────────────────────────────────────────────────────────────────────
+// TANDA 52 — la pantalla del CRM
+//
+// Once piezas y 1.015 líneas: la tabla de leads con sus KPIs, el seguimiento de cotizaciones, el
+// resumen de pérdidas, los 528 renglones de enlazado de eventos y el marco que lo monta todo.
+//
+// Lo que la hace distinta de las once anteriores: el index pasó a inyectar CINCO nombres menos, y no
+// porque se simplificara nada. Este módulo recibía acrmCotNuevaGuardar, acrmLeadsPintar,
+// acrmPerdidasResumen, acrmAvisosIr y acrmAgenteEnlaces para poder llamarlas —38 veces— mientras
+// vivían en el index. Son cables que existen solo cuando la frontera está en el sitio equivocado.
+const crm = modulos.find((m) => m.modulo === 'prospeccion' && m.archivo === 'pantalla.js');
+
+test('las once piezas del CRM están en su módulo y no en el index', () => {
+  const PIEZAS = ['acrmCotNuevaGuardar', 'acrmSeguimientoLista', 'acrmPerdidasResumen',
+    'acrmSeguimientoPintar', 'acrmLeadsKpisHtml', 'acrmLeadsPintar', 'acrmLeadAbrirDesdeFuera',
+    'acrmLeadsEnlazar', 'acrmAvisosIr', 'acrmLeadsModule', 'acrmAgenteEnlaces'];
+  for (const n of PIEZAS) {
+    assert.match(crm.texto, new RegExp(`^  (?:async )?function ${n}\\(`, 'm'),
+      `${n} no está en prospeccion/pantalla.js`);
+    assert.doesNotMatch(index, new RegExp(`^      (?:async )?function ${n}\\(`, 'm'),
+      `${n} volvió al index.html, que es el archivo que cada cliente personaliza`);
+  }
+});
+
+test('el módulo recibe lo que la pantalla necesitaba del marco', () => {
+  const cfg = index.match(/window\.LRACRMPantalla\?\.configurar\?\.\(\{[^}]*\}/s)[0];
+  for (const n of ['state', 'panelAgentes', 'render', 'metric', 'saveActiveModule',
+    'motivoSinLibreria', 'modules', 'shell', 'AGENTES_WA']) {
+    assert.match(cfg, new RegExp(`\\b${n}\\b`), `el index dejó de inyectar ${n}`);
+    assert.match(crm.texto, new RegExp(`^  let ${n} = `, 'm'), `el módulo perdió el muñón de ${n}`);
+    assert.match(crm.texto, new RegExp(`^    if \\(deps\\.${n} !== undefined\\) ${n} = deps\\.${n};`, 'm'),
+      `configurar() no recoge ${n}: el muñón se queda vacío y la pantalla sale en blanco, sin un error`);
+  }
+});
+
+// LA PRUEBA DE ESTA TANDA, y es la misma idea que la de la 51 con la agenda: el cable que sobra.
+// Volver a inyectar una de las cinco no rompe nada visible —el módulo recibiría la función que ya
+// tiene— pero deja puesto un cable que no va a ninguna parte, y la siguiente lectura del archivo
+// vuelve a creer que la pantalla vive fuera. Dos caras: ni el index la pasa, ni el módulo la espera.
+test('las cinco inyecciones que sobraron no volvieron', () => {
+  const cfg = index.match(/window\.LRACRMPantalla\?\.configurar\?\.\(\{[^}]*\}/s)[0];
+  for (const n of ['acrmCotNuevaGuardar', 'acrmLeadsPintar', 'acrmPerdidasResumen', 'acrmAvisosIr',
+    'acrmAgenteEnlaces']) {
+    assert.doesNotMatch(cfg, new RegExp(`\\b${n}\\b`),
+      `el index vuelve a inyectar ${n}, que ahora vive dentro del propio módulo`);
+    assert.doesNotMatch(crm.texto, new RegExp(`^  let ${n} = `, 'm'),
+      `el módulo volvió a tener un muñón de ${n}: taparía a la de verdad y la pantalla no pintaría`);
+  }
+});
+
+// EL CONFIGURAR DE ESTE MÓDULO ESTÁ ABAJO DEL TODO, Y NO PUEDE SUBIR. panelAgentes y AGENTES_WA se
+// declaran con «const» cerca del final del index, y un const no se iza: leerlos desde donde estaba
+// el configurar antes de esta tanda da «Cannot access … before initialization», y eso mata el
+// <script> entero —la Suite se queda en blanco, no «falla el CRM»—. Ya pasó en la cuarta tanda.
+test('el configurar del CRM va después de lo que lee', () => {
+  const lineas = index.split(/\r?\n/);
+  const donde = (re) => lineas.findIndex((l) => re.test(l));
+  const cfg = donde(/window\.LRACRMPantalla\?\.configurar\?\.\(\{/);
+  assert.notStrictEqual(cfg, -1, 'ya no hay configurar de LRACRMPantalla en el index');
+  for (const [nombre, re] of [['panelAgentes', /^      const panelAgentes = \{/],
+    ['AGENTES_WA', /^      const AGENTES_WA = /]]) {
+    const decl = donde(re);
+    assert.notStrictEqual(decl, -1, `ya no se declara ${nombre} en el index`);
+    assert.ok(decl < cfg,
+      `${nombre} se declara en la línea ${decl + 1} y el configurar está en la ${cfg + 1}: `
+      + 'un const no se iza, así que esto deja la Suite entera en blanco al cargar');
+  }
+});
+
+test('el index recupera las tres piezas que hacen falta fuera, y solo esas', () => {
+  // Tres, y cada una por un motivo distinto:
+  //   · acrmLeadsModule         — la llama render() al abrir la pestaña
+  //   · acrmLeadAbrirDesdeFuera — la llaman los avisos del sistema
+  //   · acrmLeadsPintar         — NO la llama el index: se la pasa a LRCotizaciones, que repinta la
+  //                               tabla al guardar una cotización. Esta tercera es la que faltaba y
+  //                               dejó la Suite en blanco antes de salir de la rama.
+  for (const n of ['acrmLeadsModule', 'acrmLeadAbrirDesdeFuera', 'acrmLeadsPintar']) {
+    assert.match(index, new RegExp(`[{,]\\s*${n}\\s*[,}]`), `el index no recupera ${n}, y le hace falta`);
+  }
+  // Las otras nueve no salen: exportarlas sería ofrecer al index lo que ya no necesita.
+  const api = crm.texto.match(/^  const api = \{[^;]*\};/m)[0];
+  for (const n of ['acrmLeadsEnlazar', 'acrmLeadsKpisHtml', 'acrmSeguimientoLista']) {
+    assert.doesNotMatch(api, new RegExp(`\\b${n}\\b`),
+      `${n} se exporta y nadie de fuera la llama: un nombre más que mantener para nada`);
+  }
+});
+// ─────────────────────────────────────────────────────────────────────────────
+// LA GUARDA QUE FALTABA, Y QUE ESTA TANDA PAGÓ POR DESCUBRIR
+//
+// Al sacar la pantalla del CRM, acrmLeadsPintar dejó de existir en el index. Las 29 pruebas de
+// arriba pasaron, los siete pasos del CI pasaron, y la Suite se quedó EN BLANCO al abrirla: resulta
+// que el configurar() de LRCotizaciones —otro módulo, 400 líneas más abajo— también le pasaba
+// acrmLeadsPintar, y nadie comprobaba que ese nombre siguiera estando.
+//
+// El fallo es de los peores que tiene este archivo: un ReferenceError dentro de un <script> clásico
+// mata el script ENTERO, así que no se rompe el CRM, se rompe la Suite. Y no lo caza ninguna prueba
+// de texto, porque el nombre está escrito correctamente: lo que falta es la declaración.
+//
+// Esto lo mira para TODOS los configurar() del index a la vez, no solo para los de esta tanda. Cada
+// nombre que el index pasa a un módulo tiene que venir de algún sitio: declarado allí, o recuperado
+// del api de algún módulo. Si no, es una variable que no existe.
+test('todo lo que el index inyecta existe en el index', () => {
+  const texto = index
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/^\s*\/\/[^\n]*/gm, ' ');
+
+  // Lo que el index declara en su nivel superior, y lo que recupera de los módulos.
+  const hay = new Set();
+  for (const m of texto.matchAll(/^ {6}(?:async )?(?:function|const|let|var) ([A-Za-z_$][\w$]*)/gm)) {
+    hay.add(m[1]);
+  }
+  for (const m of texto.matchAll(/(?:const|let)\s*\{([\s\S]*?)\}\s*=\s*window\.LR[A-Za-z]*/g)) {
+    for (const n of m[1].split(',')) {
+      const limpio = n.trim().split(':').pop().trim().replace(/=.*$/s, '').trim();
+      if (/^[A-Za-z_$][\w$]*$/.test(limpio)) hay.add(limpio);
+    }
+  }
+  // Y lo que es del navegador o del propio IIFE.
+  for (const n of ['window', 'document', 'console', 'Math', 'JSON', 'Object', 'Array', 'String',
+    'Number', 'Date', 'Promise', 'Set', 'Map', 'localStorage', 'navigator', 'fetch', 'Intl']) hay.add(n);
+
+  const faltan = [];
+  for (const m of texto.matchAll(/window\.(LR[A-Za-z]*)\?\.configurar\?\.\(\{([^}]*)\}/g)) {
+    for (const n of m[2].split(',')) {
+      const nombre = n.trim().split(':')[0].trim();
+      if (!/^[A-Za-z_$][\w$]*$/.test(nombre)) continue;
+      if (!hay.has(nombre)) faltan.push(`${m[1]} recibe «${nombre}», que el index no tiene`);
+    }
+  }
+  assert.deepEqual(faltan, [],
+    'el index pasa a un módulo un nombre que no existe en su ámbito: eso es un ReferenceError al '
+    + 'cargar, y un ReferenceError mata el <script> entero, así que la Suite sale EN BLANCO');
+});

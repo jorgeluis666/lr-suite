@@ -10,7 +10,13 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 
-const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+// La pantalla del CRM —acrmLeadsPintar y la barra de filtros que este test usa— se fue a
+// prospeccion/pantalla.js en la tanda 52. Se pega RE-SANGRADO de dos a seis, como hacen
+// estado-quotes.cjs y las demás guardas desde la tanda 25: así ni source() ni los indexOf de abajo
+// cambian de forma, y lo que el test ejecuta sigue siendo el código de verdad y no una copia.
+const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+  + readFileSync(new URL('../../src/modules/prospeccion/pantalla.js', import.meta.url), 'utf8')
+    .replace(/^ {2}/gm, ' '.repeat(6));
 function source(name) {
   const start = html.indexOf('      function ' + name + '(');
   assert.ok(start >= 0, `no se encontró ${name}`);
