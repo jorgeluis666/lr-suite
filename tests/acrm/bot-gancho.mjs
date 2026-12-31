@@ -82,7 +82,7 @@ assert.equal(
 );
 // Haber ofrecido huecos reales también, aunque el texto no diga la palabra.
 assert.equal(
-  cierreDe(A.reglasDuras('¿El jueves a las 10 o el viernes a las 4?', ctx({tope_respuestas: 3}, {respuestasDadas: 3, huecosOfrecidos: ['2026-12-03T15:00:00Z']}))),
+  cierreDe(A.reglasDuras('¿El jueves a las 10 o el viernes a las 4?', ctx({tope_respuestas: 3}, {respuestasDadas: 3, huecosOfrecidos: ['2037-12-03T15:00:00Z']}))),
   undefined
 );
 // Y con la cita ya hecha no hay nada que cerrar: la conversación sigue con normalidad.
@@ -264,10 +264,10 @@ const loQueRecibeElRedactor = async (entrada = {dias: 7}) => {
   return devuelto;
 };
 
-filasLibres = [{inicio: '2026-12-10T15:00:00.000Z', fin: '2026-12-10T15:30:00.000Z'}];
+filasLibres = [{inicio: '2037-12-10T15:00:00.000Z', fin: '2037-12-10T15:30:00.000Z'}];
 const huecos = await loQueRecibeElRedactor();
 assert.equal(huecos.huecos.length, 1, 'los huecos de la agenda llegan al redactor');
-assert.equal(huecos.huecos[0].inicio, '2026-12-10T15:00:00.000Z');
+assert.equal(huecos.huecos[0].inicio, '2037-12-10T15:00:00.000Z');
 assert.match(huecos.nota, /aunque las hayas propuesto tú/);
 
 // Y cuando la agenda no devuelve nada, la nota dice qué hacer en vez de dejar una lista vacía sin
@@ -290,18 +290,18 @@ assert.deepEqual(A.repartir([], 6), []);
 
 // Una jornada entera de media en media hora, de 9:00 a 18:30 en Lima (14:00 a 23:30 UTC).
 const jornada = Array.from({length: 20}, (_, i) => {
-  const inicio = new Date(Date.UTC(2026, 11, 10, 14, 0) + i * 30 * 60_000);
+  const inicio = new Date(Date.UTC(2037, 11, 10, 14, 0) + i * 30 * 60_000);
   return {inicio: inicio.toISOString(), fin: new Date(inicio.getTime() + 30 * 60_000).toISOString()};
 });
 filasLibres = jornada;
 
-const muestra = await loQueRecibeElRedactor({desde: '2026-12-10', dias: 1});
+const muestra = await loQueRecibeElRedactor({desde: '2037-12-10', dias: 1});
 assert.equal(muestra.huecos.length, 6);
 assert.equal(muestra.huecos[0].inicio, jornada[0].inicio, 'la primera hora del día entra');
 assert.equal(muestra.huecos[5].inicio, jornada[19].inicio, 'y la última también');
 // Lo que importa: la muestra pasa del mediodía. Antes se quedaba en las 11:30.
 assert.ok(
-  muestra.huecos.some((h) => h.inicio >= '2026-12-10T17:00:00'),
+  muestra.huecos.some((h) => h.inicio >= '2037-12-10T17:00:00'),
   'alguna opción cae por la tarde',
 );
 assert.match(muestra.nota, /días más cercanos con hueco, una muestra y no todos los libres/);
@@ -309,24 +309,24 @@ assert.match(muestra.nota, /no le digas que está ocupada/);
 
 // ── Preguntar por una hora concreta ──────────────────────────────────────
 // Es la respuesta al «quiero el jueves a las 12»: se mira la lista entera, no la muestra.
-const mediodia = await loQueRecibeElRedactor({desde: '2026-12-10', hora: '12:00'});
+const mediodia = await loQueRecibeElRedactor({desde: '2037-12-10', hora: '12:00'});
 assert.equal(mediodia.libre, true, 'el mediodía está libre y se dice que sí');
-assert.equal(mediodia.hueco.inicio, '2026-12-10T17:00:00.000Z', 'las 12:00 de Lima son las 17:00 UTC');
+assert.equal(mediodia.hueco.inicio, '2037-12-10T17:00:00.000Z', 'las 12:00 de Lima son las 17:00 UTC');
 assert.match(mediodia.nota, /Confírmasela y reserva/);
 
 // Y si esa hora no está, se dice que no y se ofrecen alternativas del mismo día: un «no» a secas
 // deja al cliente sin siguiente paso.
-filasLibres = jornada.filter((h) => h.inicio !== '2026-12-10T17:00:00.000Z');
-const ocupada = await loQueRecibeElRedactor({desde: '2026-12-10', hora: '12:00'});
+filasLibres = jornada.filter((h) => h.inicio !== '2037-12-10T17:00:00.000Z');
+const ocupada = await loQueRecibeElRedactor({desde: '2037-12-10', hora: '12:00'});
 assert.equal(ocupada.libre, false);
 assert.equal(ocupada.huecos.length, 6, 'con el no van alternativas, no una lista vacía');
 assert.match(ocupada.nota, /no está libre/);
 
 // La hora se acepta también sin minutos, que es como la escribe el modelo la mitad de las veces.
 filasLibres = jornada;
-assert.equal((await loQueRecibeElRedactor({desde: '2026-12-10', hora: '12'})).libre, true);
+assert.equal((await loQueRecibeElRedactor({desde: '2037-12-10', hora: '12'})).libre, true);
 // Y una hora con formato imposible no rompe nada: se trata como si no la hubiera pedido.
-const comoSiNada = await loQueRecibeElRedactor({desde: '2026-12-10', hora: 'al mediodía'});
+const comoSiNada = await loQueRecibeElRedactor({desde: '2037-12-10', hora: 'al mediodía'});
 assert.equal(comoSiNada.libre, undefined);
 assert.equal(comoSiNada.huecos.length, 6);
 
@@ -343,8 +343,8 @@ globalThis.__claude = async (p) => { visto = p.system; return {stop_reason: 'end
 
 const cerrandoLaCita = ctx();
 cerrandoLaCita.conversacion.reserva_pendiente = {
-  ofrecidos: ['2026-12-10T17:00:00.000Z'],
-  inicio: '2026-12-10T17:00:00.000Z',
+  ofrecidos: ['2037-12-10T17:00:00.000Z'],
+  inicio: '2037-12-10T17:00:00.000Z',
 };
 await A.revisar('Listo, te mando la invitación para el jueves al mediodía.', cerrandoLaCita, []);
 assert.match(visto, /# Horas reales que están sobre la mesa/);

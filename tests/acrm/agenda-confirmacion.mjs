@@ -34,8 +34,8 @@ globalThis.__db = {
 };
 const A = await import(pathToFileURL(salida).href);
 
-const LUNES = '2026-12-07T21:30:00.000Z';   // lunes 7, 4:30 pm en Lima
-const LUNES_TARDE = '2026-12-07T22:30:00.000Z'; // la otra opción que se ofreció
+const LUNES = '2037-12-07T21:30:00.000Z';   // lunes 7, 4:30 pm en Lima
+const LUNES_TARDE = '2037-12-07T22:30:00.000Z'; // la otra opción que se ofreció
 const ahora = () => new Date().toISOString();
 const haceRato = (minutos) => new Date(Date.now() - minutos * 60_000).toISOString();
 
