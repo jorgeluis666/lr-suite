@@ -1015,3 +1015,49 @@ test('el núcleo no reasigna el marco que recibe', () => {
       `el módulo reasigna ${n}: su copia cambia y la del index no, y el fallo es callado`);
   }
 });
+
+// ── La tanda 58: el agente del tablero ────────────────────────────────────────────────────
+// Lo que el agente puede hacer sobre los pendientes (tasksAgenteEjecutarExtendido) y la foto del
+// tablero que le pasa de contexto (tasksAgenteInforme). Fue al archivo de su núcleo, que es quien
+// las llamaba: el index le inyectaba las dos, y ahora las tiene al lado.
+test('el agente del tablero vive en el núcleo, no en el index', () => {
+  for (const n of ['tasksAgenteInforme', 'tasksAgenteEjecutarExtendido']) {
+    assert.match(nucleo(), new RegExp(`^  (?:async )?function ${n}\\(`, 'm'),
+      `${n} no está en agente-nucleo.js`);
+    assert.doesNotMatch(index, new RegExp(`^      (?:async )?function ${n}\\(`, 'm'),
+      `${n} sigue en el index: es lógica de producto, y en el index es lógica que el cliente `
+      + 'no puede recibir actualizada');
+  }
+});
+
+test('el index ya no inyecta las dos que el núcleo tiene al lado', () => {
+  const reparto = index.match(/window\.LRPendientesAgente\?\.configurar\?\.\(\{[\s\S]*?\n      \}\);/)[0];
+  for (const n of ['tasksAgenteInforme', 'tasksAgenteEjecutarExtendido']) {
+    assert.doesNotMatch(reparto, new RegExp(`^        ${n},$`, 'm'),
+      `el index sigue inyectando ${n}, que el núcleo ya declara: el muñón ganaría a la función `
+      + 'de verdad y el agente se quedaría sin contexto, sin un solo error');
+  }
+});
+
+test('lo que el agente del tablero necesita del index sí se le pasa', () => {
+  const reparto = index.match(/window\.LRPendientesAgente\?\.configurar\?\.\(\{[\s\S]*?\n      \}\);/)[0];
+  // Las nueve que entraron con la 58: la sincronización de destinos y el histórico de
+  // completadas, que siguen en el index. Si algún día salen, estas entradas se van solas.
+  for (const n of ['sincro', 'criticalRoutePalette', 'canCurrentUserControlTask',
+    'loadArchivedCompletedTasks', 'syncBoardTargets', 'restoreCompletedTask',
+    'openCompletedTaskHistory', 'downloadCompletedTasksTable', 'syncBoardFromDestino']) {
+    assert.match(reparto, new RegExp(`^        ${n},$`, 'm'),
+      `el index no le pasa ${n}: el muñón no se queja, así que la acción del agente devuelve `
+      + 'vacío y la persona ve que «no hay nada», no un error');
+    assert.match(nucleo(), new RegExp(`^    if \\(deps\\.${n} !== undefined\\) ${n} = deps\\.${n};$`, 'm'),
+      `el núcleo no recoge ${n} en configurar()`);
+  }
+});
+
+test('el agente del tablero no se evalúa al cargar', () => {
+  // Las dos se llaman en ejecución, nunca al montar el archivo. Si alguien las moviera a un let
+  // de arranque, leerían const declarados más abajo y el módulo no llegaría a registrarse.
+  const t = nucleo();
+  assert.doesNotMatch(t, /^  (?:const|let) \w+ = tasksAgente(?:Informe|EjecutarExtendido)\(/m,
+    'alguien llama al agente del tablero al cargar el archivo: leería const que aún no existen');
+});

@@ -3236,6 +3236,102 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 58 — el agente del tablero, y la primera tanda que sube los cables
+
+Lo que el agente puede hacer sobre los pendientes (`tasksAgenteEjecutarExtendido`, 191 líneas) y la
+foto del tablero que le pasa de contexto (`tasksAgenteInforme`). El `index.html` baja de **16.439 a
+16.185 líneas**.
+
+### El intercambio, dicho sin adornos
+
+Esta es la **primera tanda de la campaña que empeora una cifra**: `agente-nucleo.js` pasa de **30
+inyecciones a 37**, y sus dependencias implícitas de **41 a 87**.
+
+Se hizo a sabiendas, y conviene dejar escrito el razonamiento porque la próxima vez habrá que
+repetirlo. `tasksAgenteEjecutarExtendido` es un ejecutor de acciones: crea pendientes, los cambia de
+estado, restaura del histórico, descarga la tabla, consulta los destinos de sincronización. Por eso
+necesita nueve nombres que siguen en el index —cuatro del histórico de completadas, tres de la
+sincronización, más `criticalRoutePalette` y `canCurrentUserControlTask`—.
+
+Lo que se compra con esos nueve: **lo que el agente puede hacer sobre el tablero es lógica de
+producto**, y en el index era lógica que el cliente no podía recibir actualizada. Si algún día sale
+el histórico de completadas, cuatro de las nueve se van solas.
+
+Y el salto de 41 a 87 dependencias implícitas no es que el archivo empeorara: **esas dependencias ya
+existían, pero vivían en el index, donde nadie las contaba.** La cuenta que sube es la cuenta que
+por fin se ve. Esa es, al final, toda la campaña.
+
+A cambio desaparecen dos cables más: el index le inyectaba al núcleo `tasksAgenteInforme` y
+`tasksAgenteEjecutarExtendido`, porque el núcleo las llamaba desde el otro lado. Con las tandas 57 y
+58, once cables en total.
+
+### Por qué no se eligió el histórico de completadas
+
+Se midió antes de decidir. El histórico son 13 piezas y 384 líneas, pero **17 inyecciones y 11
+nombres de vuelta**, y está entrelazado con el guardado del estado (`saveTaskState`, `loadTaskState`,
+`applySharedPendingRow`). El agente del tablero son 2 piezas, 14 inyecciones y **cero** nombres de
+vuelta. Se eligió el limpio.
+
+### El fallo que cometí, y la guarda que lo cazó
+
+Al reescribir la cabecera del núcleo corté el texto desde el comentario hasta el primer muñón, y usé
+como final `let tasksAgenteInforme` — que **esa misma tanda acababa de borrar**. El corte cayó en el
+siguiente muñón y se llevó por delante los tres que la tanda 57 había puesto: `state`,
+`saveActiveModule` y `render`.
+
+Lo cazó «recibe lo que no se pudo llevar», con el diagnóstico exacto: *«agente-nucleo.js recibe state
+y no lo declara: configurar() lanzaría ReferenceError al arrancar y la Suite entera se quedaría en
+blanco»*. Hay una mordida nueva que reproduce justo ese borrado.
+
+La lección de método: **un ancla de corte que la propia tanda ha borrado no es un ancla**. Y la
+segunda: las mordidas se habían pasado con el árbol ya roto, así que **todas podían estar cazando el
+fallo de base y no la mordida**. Hubo que repetirlas enteras con el árbol sano; al hacerlo, tres
+cambiaron de guarda delatora, lo que confirma que la primera pasada no valía. Una batería de
+mordidas sobre un árbol que ya falla no mide nada.
+
+### Tres fuentes de no determinismo, por fin identificadas
+
+Comparar el agente contra `main` costó cuatro intentos, y cada fallo fue del procedimiento, no del
+código. Quedan aquí porque van a repetirse:
+
+1. **La sesión se cae sola.** Supabase responde 401 a la sesión inventada y la Suite vacía
+   `accessSession`. A partir de ahí `currentSuiteUserName()` devuelve «Usuario» en vez del nombre
+   real, y el contexto del agente encoge de 1.725 a 1.645 caracteres. Hay que **reafirmar la sesión
+   justo antes de cada medición**, no solo al montar.
+2. **`createdAt` de las categorías creadas al vuelo.** Marca de tiempo de longitud fija: el largo
+   coincide y el hash no. Se normaliza con `replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'FECHA')`.
+3. **El color de las tareas nuevas rota.** Cada `crear_pendiente` toma el siguiente color de la
+   paleta, así que crear una tarea de más en una copia desplaza todos los colores siguientes. Para
+   comparar, mejor **no crear nada**.
+
+Y la trampa de la tanda 56, repetida por mí mismo: `localStorage.clear()` actúa sobre **el origen de
+la pestaña en ese momento**. Lanzarlo antes de navegar limpia el puerto equivocado.
+
+### Cómo se verificó
+
+Los siete pasos del CI en CRLF y en LF: **765 pruebas, 0 fallos**. Cuatro guardas nuevas y **13 de 13
+mordidas cazadas** con el árbol sano.
+
+Y las seis llamadas del agente contra una copia de `main`, con el mismo procedimiento en las dos:
+
+| | la 58 | `main` |
+|---|---|---|
+| Contexto del tablero | 1.725 car., hash `1078096203` | igual |
+| `consultar_pendientes` | 1.404 car., `-504571479` | igual |
+| `consultar_pendiente` | `1799137006` | igual |
+| `consultar_organizacion` | `2040753514` | igual |
+| `consultar_historial` | `-1250578407` | igual |
+| `consultar_funciones` | 20.423 car., `-1098748356` | igual |
+
+El catálogo de funciones que el agente anuncia —20.423 caracteres— sale carácter por carácter igual,
+que es la prueba más fuerte de que no se perdió ninguna acción por el camino.
+
+### Qué queda en el index
+
+El marco y nada más: `shell`, `render`, `modules`, las notificaciones de la Suite, la sesión
+compartida, el guardado del estado, el histórico de completadas y las constantes de configuración
+que el index reparte a los módulos.
+
 ## Tanda 57 — el dock del agente, y la segunda vez que el bloqueo se deshizo solo
 
 La ventana flotante desde la que se habla con el agente. El `index.html` baja de **16.758 a 16.439

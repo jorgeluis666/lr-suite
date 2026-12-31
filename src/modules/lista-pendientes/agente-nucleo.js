@@ -1,65 +1,98 @@
 (function (root) {
   'use strict';
 
-  // El cerebro del agente y su dock: lo que entiende una orden, la ejecuta sobre los pendientes,
-  // arma el resumen diario, redacta el cierre, y la ventana flotante desde la que se habla con él.
+  // El cerebro del agente, su dock y lo que el agente puede hacer sobre el tablero: lo que
+  // entiende una orden, la ejecuta, arma el resumen diario, redacta el cierre, y la ventana
+  // flotante desde la que se habla con él.
   //
-  // El núcleo salió en la sexta tanda. El dock se quedó entonces, y esta cabecera lo explicaba así:
-  // «un let que alguien reasigna NO puede salir si el index lo recupera por desestructuración,
-  // porque la copia del index se queda congelada». El let era «agente», y lo reasigna
-  // agenteSincronizarDock al cambiar de módulo. El razonamiento era correcto y hoy ya no aplica:
-  // de los 24 usos que «agente» tenía fuera del dock, los 24 eran de la pantalla de agentes, que
-  // se fue en la tanda 55. Ahora sus 45 usos están todos aquí dentro, así que «agente» viaja con
-  // el dock y nadie se queda una copia. No hizo falta agrupar nada: hizo falta vaciar alrededor.
+  // El núcleo salió en la sexta tanda, el dock en la 57 y el adaptador del tablero en la 58.
+  // Las tres piezas estaban cableadas entre sí a través del index: él le inyectaba al núcleo las
+  // funciones del dock, y al dock las del núcleo. Juntarlas borró once cables de un tirón.
   //
-  // Por eso el dock vino a ESTE archivo y no a uno nuevo: de los 24 nombres que usaba, 14 los
-  // declara el núcleo. Juntarlos borró nueve cables —el index le inyectaba agentePerfil,
-  // agenteResponsables, agenteAbrir, agenteResolver, agenteTurno, agenteEnviar, agenteIrAlAviso,
-  // agenteSincronizarDock y agenteDibujar— a cambio de tres nuevos. Ver MODULARIDAD.md.
+  // La 58 es la PRIMERA tanda de la campaña que sube los cables de un módulo, de 30 a 37, y se
+  // hizo a sabiendas. tasksAgenteEjecutarExtendido llama al histórico de completadas y a la
+  // sincronización de destinos, que siguen en el index; mientras sigan allí, esas nueve entradas
+  // son el precio. Lo que se compra con ellas: lo que el agente puede hacer sobre el tablero es
+  // lógica de producto, y en el index era lógica que el cliente no podía recibir actualizada.
+  // Si algún día sale el histórico, cuatro de las nueve se van solas. Ver MODULARIDAD.md.
   //
-  // Recibe 30 nombres: 3 objetos que viajan por referencia (tablero, taskTimer, state),
-  // 1 «const» de arranque y el resto funciones. Ningún «let» vivo, a propósito.
+  // Recibe 37 nombres: 4 objetos que viajan por referencia (tablero, taskTimer, state, sincro),
+  // 2 «const» de arranque y el resto funciones. Ningún «let» vivo, a propósito.
   //
   // agenteResumenTimer y agente sí viven aquí dentro, y son los dos únicos «let» vivos del
   // archivo: nadie fuera los menciona, así que nadie se queda con una copia congelada.
 
-  // DEPENDENCIAS IMPLÍCITAS — 41 nombres que este archivo usa sin declararlos y sin
+  // DEPENDENCIAS IMPLÍCITAS — 87 nombres que este archivo usa sin declararlos y sin
   // recibirlos por configurar(). No llegan por ningún cable visible: el index.html los declara
   // con «const» al desestructurar los módulos, y un const de nivel superior vive en el ámbito
   // global léxico, que la cadena de ámbitos de este IIFE alcanza. NO están en window, así que
   // no se ven con window.X. Copiar este archivo a otro proyecto sin llevarse lo de abajo da
   // ReferenceError AL LLAMAR a la función que los usa, no al cargar: el fallo queda callado
   // hasta que alguien abre esa pantalla.
-  // Para llevarse este archivo hay que llevarse también estos 11 módulos:
-  //   LRPendientesCronometro   activeTimerEntry (4 veces), timerSecondsForTask (4 veces),
-  //                            isTaskLockedByOtherUser (2 veces), activeTimerWorkerName,
+  //
+  // Eran 41 antes de la 58 y son 87 ahora. No es que el archivo empeorara: esas dependencias ya
+  // existían, pero vivían en el index, donde nadie las contaba. La cuenta que sube es la cuenta
+  // que por fin se ve.
+  // Para llevarse este archivo hay que llevarse también estos 14 módulos:
+  //   LRPendientesOperaciones  addPendingSubtaskChecklistItem, addPendingSubtaskFollowUp,
+  //                            addPendingSubtaskLink, createPendingSubtask, deletePendingSubtask,
+  //                            deletePendingSubtaskChecklistItem, deletePendingSubtaskLink,
+  //                            nextSubtaskStamp, propagateSubtaskSync, renamePendingSubtask,
+  //                            renamePendingSubtaskChecklistItem, reorderPendingSubtaskByDrop,
+  //                            togglePendingSubtask, togglePendingSubtaskChecklistItem,
+  //                            togglePendingSubtaskClaude, togglePendingSubtaskDaily
+  //   LRPendientesFormato      taskId (11 veces), formatTimer (6 veces), isSyncedSubtask (3 veces),
+  //                            completedTaskKey (2 veces), setSubtasksExpanded (2 veces),
+  //                            taskMatchesMonth (2 veces), isClaudeSubtask, isPendingTaskViewFixed,
+  //                            setSubtaskChecklistExpanded, setSubtaskFollowUpExpanded,
+  //                            setSubtaskLinksExpanded, timerDailySegments
+  //   LRPendientesCronometro   activeTimerEntry (6 veces), timerSecondsForTask (5 veces),
+  //                            isTaskLockedByOtherUser (3 veces), activeTimerWorkerName (2 veces),
   //                            currentUserActiveTaskId, elapsedSecondsForTask, finalizeTaskTimer,
-  //                            timerEntryMatchesUser
-  //   LRPendientesSubtareas    taskDateInputValue (12 veces), pendingSubtasks (11 veces),
-  //                            pendingTaskList, pendingTaskView, subtaskChecklist, subtaskLinks
-  //   LRPendientesFormato      taskId (5 veces), formatTimer (4 veces), completedTaskKey,
-  //                            isSyncedSubtask, timerDailySegments
-  //   LRIdentidad              currentSuiteUserName (12 veces), suitePersonKey (12 veces),
-  //                            isSameSuitePerson (5 veces), hasSuiteAccess (3 veces),
-  //                            suitePendingOwnerName
-  //   LRFechas                 localDayKey (7 veces), parseDayKey (3 veces), sumarDias (3 veces),
+  //                            forceUnlockTaskTimer, saveTimerState, timerEntryMatchesUser
+  //   LRPendientesLista        isPendingBoardView (2 veces), createPendingList, deletePendingList,
+  //                            duplicatePendingTask, forcePendingSync, pendingBoardViews,
+  //                            renamePendingCategory, savePendingBoardView, sendPendingTaskToList,
+  //                            updatePendingCategoryResponsible
+  //   LRPendientesSubtareas    pendingSubtasks (18 veces), taskDateInputValue (14 veces),
+  //                            isDailySubtask (3 veces), pendingTaskView (3 veces),
+  //                            pendingTaskList (2 veces), subtaskChecklist (2 veces),
+  //                            generatedTaskId, setSubtaskDatesExpanded, subtaskLinks,
+  //                            subtaskSyncId
+  //   LRIdentidad              currentSuiteUserName (13 veces), suitePersonKey (12 veces),
+  //                            isSameSuitePerson (8 veces), hasSuiteAccess (3 veces),
+  //                            currentSuiteUserIsSuperadmin, suitePendingOwnerName
+  //   LRPendientesTableroPantalla
+  //                            tasksModule (4 veces), deleteTask, setPendingTaskColor,
+  //                            taskMonthOptions, updatePendingTaskView
+  //   LRFechas                 localDayKey (9 veces), parseDayKey (3 veces), sumarDias (3 veces),
   //                            localMonthKey
-  //   LRPendientesOperaciones  createPendingSubtask, renamePendingSubtask, togglePendingSubtask
-  //   LRFormato                escapeHtml (8 veces), normalizeText (3 veces)
+  //   LRPendientesSubtareasPantalla
+  //                            applySubtaskBoardSync, findSyncedSubtaskPartner,
+  //                            restoreDeletedSubtask
+  //   LRPendientesOrden        compareTasksByManualOrder, setCriticalRouteHeading,
+  //                            setCriticalRouteResponsible
   //   LRAcceso                 currentSuiteUserCanAccessModule, panelSuite
   //   LRSupabase               ensureSharedPendingClient, sharedPendingConfig
+  //   LRFormato                normalizeText (9 veces), escapeHtml (8 veces)
   //   LRIconos                 icons
-  //   LRPendientesTableroPantalla
-  //                            taskMonthOptions, tasksModule
   //
   // Y usa el objeto global entero de otro módulo, no un nombre suelto suyo:
   //   LRPendientesCatalogo
 
-  let tasksAgenteInforme = () => {};
   let state = {active: ""};
   let saveActiveModule = () => {};
   let render = () => {};
   let gastoAgenteInforme = () => {};
+  let sincro = {destinos: []};
+  let criticalRoutePalette = [];
+  let canCurrentUserControlTask = () => true;
+  let loadArchivedCompletedTasks = () => [];
+  let syncBoardTargets = () => [];
+  let restoreCompletedTask = () => {};
+  let openCompletedTaskHistory = () => {};
+  let downloadCompletedTasksTable = () => {};
+  let syncBoardFromDestino = () => {};
   let gastoAgenteEjecutar = () => {};
   let gastoAgenteEtiqueta = () => {};
   let acrmAgenteInforme = () => {};
@@ -73,7 +106,6 @@
   let TASK_COLOR_INDEX = 10;
   let manualPendingCategories = () => [];
   let pendingListById = () => {};
-  let tasksAgenteEjecutarExtendido = () => {};
   let createPendingTask = () => {};
   let toggleTaskTimer = () => {};
   let completeTask = () => {};
@@ -87,11 +119,19 @@
   let taskTimer = {};
 
   function configurar(deps) {
-    if (deps.tasksAgenteInforme !== undefined) tasksAgenteInforme = deps.tasksAgenteInforme;
     if (deps.state !== undefined) state = deps.state;
     if (deps.saveActiveModule !== undefined) saveActiveModule = deps.saveActiveModule;
     if (deps.render !== undefined) render = deps.render;
     if (deps.gastoAgenteInforme !== undefined) gastoAgenteInforme = deps.gastoAgenteInforme;
+    if (deps.sincro !== undefined) sincro = deps.sincro;
+    if (deps.criticalRoutePalette !== undefined) criticalRoutePalette = deps.criticalRoutePalette;
+    if (deps.canCurrentUserControlTask !== undefined) canCurrentUserControlTask = deps.canCurrentUserControlTask;
+    if (deps.loadArchivedCompletedTasks !== undefined) loadArchivedCompletedTasks = deps.loadArchivedCompletedTasks;
+    if (deps.syncBoardTargets !== undefined) syncBoardTargets = deps.syncBoardTargets;
+    if (deps.restoreCompletedTask !== undefined) restoreCompletedTask = deps.restoreCompletedTask;
+    if (deps.openCompletedTaskHistory !== undefined) openCompletedTaskHistory = deps.openCompletedTaskHistory;
+    if (deps.downloadCompletedTasksTable !== undefined) downloadCompletedTasksTable = deps.downloadCompletedTasksTable;
+    if (deps.syncBoardFromDestino !== undefined) syncBoardFromDestino = deps.syncBoardFromDestino;
     if (deps.gastoAgenteEjecutar !== undefined) gastoAgenteEjecutar = deps.gastoAgenteEjecutar;
     if (deps.gastoAgenteEtiqueta !== undefined) gastoAgenteEtiqueta = deps.gastoAgenteEtiqueta;
     if (deps.acrmAgenteInforme !== undefined) acrmAgenteInforme = deps.acrmAgenteInforme;
@@ -105,7 +145,6 @@
     if (deps.TASK_COLOR_INDEX !== undefined) TASK_COLOR_INDEX = deps.TASK_COLOR_INDEX;
     if (deps.manualPendingCategories !== undefined) manualPendingCategories = deps.manualPendingCategories;
     if (deps.pendingListById !== undefined) pendingListById = deps.pendingListById;
-    if (deps.tasksAgenteEjecutarExtendido !== undefined) tasksAgenteEjecutarExtendido = deps.tasksAgenteEjecutarExtendido;
     if (deps.createPendingTask !== undefined) createPendingTask = deps.createPendingTask;
     if (deps.toggleTaskTimer !== undefined) toggleTaskTimer = deps.toggleTaskTimer;
     if (deps.completeTask !== undefined) completeTask = deps.completeTask;
@@ -1892,6 +1931,267 @@
       // objetivos, se piden ahora y no en el próximo minuto.
       agenteObjetivosRevisar();
     }
+  }
+
+  // ── Lo que el agente ve del tablero ──────────────────────────────────────────────────
+  // Texto plano, acotado: los pendientes del mes que está mirando la persona, los suyos
+  // primero, con el id exacto que necesitan las herramientas.
+  function tasksAgenteInforme() {
+    const yo = currentSuiteUserName();
+    const delMes = tablero.tareas.filter((task) => taskMatchesMonth(task, state.taskMonth));
+    const ordenadas = [...delMes].sort(
+      (izquierda, derecha) =>
+        (isSameSuitePerson(derecha[1], yo) ? 1 : 0) - (isSameSuitePerson(izquierda[1], yo) ? 1 : 0) ||
+        compareTasksByManualOrder(izquierda, derecha)
+    );
+    const corriendo = agenteCronometro();
+    const grupos = agenteGruposDelTablero();
+    const lineas = [
+      `Quien te escribe: ${agenteLimpio(yo, 80)}`,
+      `Fecha de hoy: ${localDayKey()}`,
+      `Mes abierto en el tablero: ${agenteMesTexto()}`,
+      "Este contexto es parcial. Usa consultar_pendientes para otros meses o tareas omitidas; consultar_pendiente para IDs de internas, hitos y enlaces; consultar_organizacion para listas, grupos y destinos; consultar_historial para restaurar; consultar_funciones para tus capacidades.",
+      `Tiempo trabajado hoy por esta persona: ${agenteDuracion(dailyWorkedSecondsForUser(yo))}`,
+      corriendo
+        ? `Cronómetro: corriendo en «${agenteLimpio(corriendo.titulo)}» (id ${corriendo.id}), ${agenteDuracion(corriendo.tramo)} en este tramo, ${formatTimer(corriendo.segundos)} acumulado en total.`
+        : "Cronómetro: ninguno corriendo ahora mismo.",
+      "",
+      "Control de lo que cierra cada persona (el mismo que les llega por correo a la 1 y a las 5 p. m.):",
+      ...agenteMarcadorLineas(),
+      "",
+      // Las cifras de los dos mensajes del día (el resumen de la mañana y el cierre de las
+      // 7:30 p. m.), para que el agente pueda hablar de ellas sin inventar nada.
+      ...agenteResumenLineasContexto(),
+      "",
+      `Pendientes del mes: ${delMes.length}${delMes.length > AGENTE_MAX_TAREAS ? ` (se listan los ${AGENTE_MAX_TAREAS} primeros)` : ""}`
+    ];
+
+    ordenadas.slice(0, AGENTE_MAX_TAREAS).forEach((task, posicion) => {
+      const id = taskId(task, tablero.tareas.indexOf(task));
+      const internas = pendingSubtasks(task);
+      const hechas = internas.filter((interna) => normalizeText(interna.status) === "completado").length;
+      // El grupo es la pista más fuerte de a qué objetivo sirve el pendiente (una marca, una
+      // tanda de prospección): sin él, el agente solo puede adivinar por el título.
+      const grupo = grupos.get(id);
+      lineas.push(
+        `${posicion + 1}. [${id}] «${agenteLimpio(task[0])}»` +
+          (grupo ? ` · grupo «${grupo}»` : "") +
+          ` · responsable ${agenteLimpio(task[1], 80) || "sin asignar"}` +
+          ` · ${task[3] || "Pendiente"} · prioridad ${task[4] || "Media"}` +
+          ` · inicio ${taskDateInputValue(task[5]) || "sin fecha"} · fin ${taskDateInputValue(task[2]) || "sin fecha"}` +
+          ` · tiempo ${formatTimer(timerSecondsForTask(id))}` +
+          (internas.length ? ` · tareas internas ${hechas}/${internas.length}` : "") +
+          (isTaskLockedByOtherUser(id)
+            ? ` · BLOQUEADA: ${agenteLimpio(activeTimerWorkerName(id), 80)} la está trabajando`
+            : "")
+      );
+      internas.slice(0, AGENTE_MAX_INTERNAS).forEach((interna) => {
+        lineas.push(
+          `    - [${interna.id}] «${agenteLimpio(interna.title)}» ` +
+            (normalizeText(interna.status) === "completado" ? "(hecha)" : "(pendiente)") +
+            (interna.owner ? ` · ${agenteLimpio(interna.owner, 80)}` : "") +
+            (interna.endDate ? ` · fin ${interna.endDate}` : "")
+        );
+      });
+      if (internas.length > AGENTE_MAX_INTERNAS) {
+        lineas.push(`    - (y ${internas.length - AGENTE_MAX_INTERNAS} tareas internas más)`);
+      }
+    });
+
+    if (!delMes.length) lineas.push("(No hay pendientes en este mes.)");
+    return lineas.join("\n");
+  }
+
+  async function tasksAgenteEjecutarExtendido(nombre, entrada) {
+    const texto = (campo) => String(entrada[campo] ?? "").trim();
+    const bien = (nota, datos = {}) => ({ ok: true, nota, ...datos });
+    const mal = (motivo) => ({ ok: false, motivo });
+    const resultado = (valor, nota) => valor === true || valor === "ok" ? bien(nota) : mal(`No se aplicó el cambio (${valor || "sin cambio o acción no permitida"}). Consulta el estado actual.`);
+    switch (nombre) {
+      case "consultar_funciones": return bien("Catálogo de funciones disponible.", { funciones: LRPendientesCatalogo.herramientas, consultas: LRPendientesCatalogo.consultas });
+      case "consultar_pendientes": {
+        const filas = tablero.tareas.filter((task) => (!entrada.buscar || normalizeText(task[0]).includes(normalizeText(entrada.buscar))) && (!entrada.mes || taskMatchesMonth(task, entrada.mes)) && (!entrada.vista || pendingTaskView(task) === entrada.vista) && (!entrada.responsable || isSameSuitePerson(task[1], entrada.responsable)) && (!entrada.estado || task[3] === entrada.estado) && (!entrada.prioridad || task[4] === entrada.prioridad)).map(tasksAgenteDatosPendiente);
+        return bien("Pendientes consultados.", agentePagina(filas, entrada.desde));
+      }
+      case "consultar_historial":
+        await loadArchivedCompletedTasks();
+        return bien("Historial disponible en esta sesión; la consulta incluye el archivo remoto si hay conexión.", agentePagina(tablero.completadas.map((item, i) => ({ historial_id: completedTaskKey(item, i), tarea_id: item.id, titulo: item.title, responsable: item.owner, accion: item.action, fecha: item.completedAt, segundos: item.totalSeconds })).filter((item) => !entrada.buscar || normalizeText(item.titulo).includes(normalizeText(entrada.buscar))), entrada.desde));
+      case "consultar_organizacion": return bien("Organización consultada.", { responsables: agenteResponsables(), vistas: pendingBoardViews(), grupos: tasksAgenteGrupos(), colores: criticalRoutePalette, destinos: syncBoardTargets().map((item) => ({ destino: item.key, titulo: item.task?.[0] || item.label })), filtros: { mes: state.taskMonth, vista: state.taskView, responsable: state.taskOwner, estado: state.taskStatus, prioridad: state.taskPriority } });
+      case "consultar_control": {
+        const dia = entrada.fecha || localDayKey();
+        const mes = entrada.mes || dia.slice(0, 7);
+        return bien("Control consultado.", { fecha: dia, mes, personas: agenteResponsables().map((persona) => ({ persona, ...pendingScoreForUser(persona, dia, mes), segundos: dailyWorkedSecondsForUser(persona, dia) })) });
+      }
+      case "restaurar_pendiente": {
+        const antes = new Set(tablero.tareas.map((task, i) => taskId(task, i)));
+        if (!await restoreCompletedTask(texto("historial_id"))) return mal("No se restauró el pendiente; revisa el historial o su respaldo.");
+        const nueva = tablero.tareas.find((task, i) => !antes.has(taskId(task, i)));
+        return bien("Pendiente restaurado con sus tareas y tiempo.", { tarea_id: nueva?.[6] });
+      }
+      case "restaurar_tarea_interna": {
+        const eliminacion = agenteEliminaciones.get(texto("eliminacion_id"));
+        if (!eliminacion) return mal("Esa eliminación no está disponible para deshacer en esta sesión.");
+        const { task } = findPendingTaskById(eliminacion.tarea_id);
+        if (!task || !canCurrentUserControlTask(eliminacion.tarea_id)) return mal("El pendiente no existe o está bloqueado.");
+        const anteriores = new Set(pendingSubtasks(task).map((item) => item.id));
+        restoreDeletedSubtask(eliminacion.tarea_id, eliminacion.subtask, eliminacion.index);
+        const nueva = pendingSubtasks(task).find((item) => !anteriores.has(item.id));
+        if (!nueva) return mal("No se pudo restaurar la tarea interna.");
+        agenteEliminaciones.delete(texto("eliminacion_id"));
+        return bien("Tarea interna restaurada sin compartir.", { tarea_id: eliminacion.tarea_id, tarea_interna_id: nueva.id });
+      }
+      case "crear_lista": {
+        for (const id of entrada.tareas_ids || []) {
+          if (!findPendingTaskById(id).task || !canCurrentUserControlTask(id)) return mal("Uno de los pendientes no existe o está bloqueado. No se creó la lista.");
+        }
+        const salida = createPendingList(texto("titulo"), entrada.tareas_ids || []);
+        return ["creada", "repetida"].includes(salida.estado) ? bien(`Lista ${salida.estado}.`, { lista_id: salida.list.id, movidos: salida.movidos || 0 }) : mal("No se pudo crear la lista.");
+      }
+      case "eliminar_lista": {
+        if (tablero.tareas.some((task, i) => pendingTaskList(task)?.id === entrada.lista_id && !canCurrentUserControlTask(taskId(task, i)))) return mal("La lista tiene pendientes bloqueados; no se eliminó.");
+        const salida = deletePendingList(texto("lista_id"));
+        return resultado(salida.estado === "borrada", "Lista eliminada; los pendientes se conservaron.");
+      }
+      case "editar_grupo": {
+        const grupo = tasksAgenteGrupos().find((item) => item.grupo_id === entrada.grupo_id);
+        if (!grupo) return mal("Ese grupo ya no existe; consulta la organización.");
+        if (!("titulo" in entrada) && !("responsables" in entrada)) return mal("Falta el título o la etiqueta de responsables.");
+        if (grupo.tipo === "categoria") {
+          if (tablero.tareas.some((task, i) => pendingTaskCategory(task)?.id === entrada.grupo_id && !canCurrentUserControlTask(taskId(task, i)))) return mal("El grupo incluye un pendiente bloqueado.");
+          if ("titulo" in entrada) renamePendingCategory(entrada.grupo_id, texto("titulo"));
+          if ("responsables" in entrada) updatePendingCategoryResponsible(entrada.grupo_id, texto("responsables"));
+        } else {
+          if ("titulo" in entrada) setCriticalRouteHeading(entrada.grupo_id, texto("titulo"));
+          if ("responsables" in entrada) setCriticalRouteResponsible(entrada.grupo_id, texto("responsables"));
+        }
+        return bien("Cabecera actualizada; no se reasignaron tareas.");
+      }
+      case "filtrar_tablero": {
+        if (entrada.vista && !isPendingBoardView(entrada.vista)) return mal("La vista no existe.");
+        const campos = { mes: "taskMonth", vista: "taskView", responsable: "taskOwner", estado: "taskStatus", prioridad: "taskPriority" };
+        for (const [campo, clave] of Object.entries(campos)) if (entrada[campo]) state[clave] = entrada[campo];
+        if (entrada.vista) savePendingBoardView(entrada.vista);
+        tasksModule();
+        return bien("Filtros del tablero actualizados.");
+      }
+      case "abrir_historial": openCompletedTaskHistory(); return bien("Historial abierto.");
+      case "exportar_historial":
+        await loadArchivedCompletedTasks();
+        if (!tablero.completadas.length) return mal("No hay registros para exportar.");
+        downloadCompletedTasksTable(); return bien("Descarga del historial solicitada al navegador.");
+      case "sincronizar_tablero":
+        await forcePendingSync();
+        return sincro.disponible && !sincro.error ? bien("Tablero sincronizado.") : mal(sincro.error || "No se pudo confirmar la sincronización.");
+    }
+    const { task, taskIndex } = findPendingTaskById(texto("tarea_id"));
+    if (!task) return null; // El ejecutor existente comunica el ID inexistente.
+    const id = taskId(task, taskIndex);
+    if (nombre === "consultar_pendiente") return bien("Detalle consultado.", { pendiente: tasksAgenteDatosPendiente(task), tareas_internas: agentePagina(pendingSubtasks(task), entrada.desde) });
+    if (nombre === "desbloquear_pendiente") {
+      if (!currentSuiteUserIsSuperadmin()) return mal("Solo un superadministrador puede destrabar el cronómetro de otra persona.");
+      forceUnlockTaskTimer(id);
+      return resultado(!activeTimerEntry(id), "Cronómetro desbloqueado conservando su tiempo.");
+    }
+    if (!canCurrentUserControlTask(id)) return mal("El pendiente está bloqueado por el cronómetro de otra persona.");
+    switch (nombre) {
+      case "eliminar_pendiente":
+        deleteTask(id);
+        return resultado(!findPendingTaskById(id).task, "Pendiente eliminado y conservado en Terminados.");
+      case "duplicar_pendiente": {
+        const ids = new Set(tablero.tareas.map((item) => item[6]));
+        if (!duplicatePendingTask(id)) return mal("No se pudo duplicar.");
+        return bien("Pendiente duplicado.", { tarea_id: tablero.tareas.find((item) => !ids.has(item[6]))?.[6] });
+      }
+      case "ajustar_tiempo":
+        if (activeTimerEntry(id)) return mal("Pausa primero el cronómetro para corregir su duración.");
+        taskTimer.elapsedById[id] = entrada.segundos;
+        taskTimer.elapsedEditedAt = taskTimer.elapsedEditedAt || {};
+        taskTimer.elapsedEditedAt[id] = Date.now();
+        delete taskTimer.presetById[id];
+        delete taskTimer.durationById[id];
+        saveTimerState();
+        return bien("Tiempo acumulado corregido; el registro diario no cambia.");
+      case "asignar_lista": {
+        const salida = sendPendingTaskToList(id, texto("lista_id"));
+        return resultado(["movido", "quitado", "ya-esta-ahi"].includes(salida.estado), "Lista del pendiente actualizada.");
+      }
+      case "cambiar_vista":
+        if (!isPendingBoardView(entrada.vista) || entrada.vista === "todos") return mal("Elige Día a día, Proyectos o una lista existente.");
+        if (isPendingTaskViewFixed(task)) return mal("Este tablero tiene una vista fija.");
+        updatePendingTaskView(taskIndex, entrada.vista);
+        return resultado(pendingTaskView(task) === entrada.vista, "Vista del pendiente actualizada.");
+      case "cambiar_color":
+        if (!criticalRoutePalette.includes(texto("color").toLowerCase())) return mal("Ese color no está en la paleta.");
+        setPendingTaskColor(id, texto("color")); return bien("Color actualizado.");
+      case "mostrar_detalle":
+        if (entrada.panel === "tareas") { setSubtasksExpanded(id, entrada.abierto); tasksModule(); return bien("Panel de tareas actualizado."); }
+    }
+    let interna = pendingSubtasks(task).find((item) => item.id === texto("tarea_interna_id"));
+    if (!interna) return entrada.tarea_interna_id ? mal("La tarea interna ya no está en este pendiente.") : null;
+    const internaId = interna.id;
+    const pareja = isSyncedSubtask(interna) ? findSyncedSubtaskPartner(subtaskSyncId(interna), interna.id) : null;
+    if (pareja && !canCurrentUserControlTask(pareja.taskIdValue)) return mal("El tablero de la copia compartida está bloqueado.");
+    // Buscar la pareja normaliza las listas: vuelve a tomar la referencia vigente.
+    interna = pendingSubtasks(task).find((item) => item.id === internaId);
+    switch (nombre) {
+      case "eliminar_tarea_interna": {
+        if (isDailySubtask(interna)) return mal("Primero quita la marca diaria de esta tarea.");
+        const snapshot = JSON.parse(JSON.stringify(interna));
+        const index = pendingSubtasks(task).findIndex((item) => item.id === internaId);
+        if (!deletePendingSubtask(id, internaId)) return mal("No se pudo borrar la tarea interna.");
+        const clave = generatedTaskId("eliminacion");
+        agenteEliminaciones.set(clave, { tarea_id: id, subtask: snapshot, index });
+        return bien("Tarea interna eliminada; puedes deshacer en esta sesión.", { eliminacion_id: clave });
+      }
+      case "cambiar_tarea_interna": {
+        const campos = { responsable: "owner", inicio: "startDate", fin: "endDate", hora_inicio: "startTime", hora_fin: "endTime" };
+        const cambios = Object.fromEntries(Object.entries(campos).filter(([campo]) => campo in entrada).map(([campo, clave]) => [clave, texto(campo)]));
+        if (!Object.keys(cambios).length) return mal("No indicaste qué campo cambiar.");
+        const siguiente = { ...interna, ...cambios };
+        if (siguiente.startDate && siguiente.endDate && siguiente.endDate < siguiente.startDate) return mal("El fin no puede ser anterior al inicio.");
+        if ((!siguiente.startDate || !siguiente.endDate || siguiente.startDate === siguiente.endDate) && siguiente.startTime && siguiente.endTime && siguiente.endTime < siguiente.startTime) return mal("La hora de fin no puede ser anterior al inicio en el mismo día.");
+        Object.assign(interna, cambios, { updatedAt: nextSubtaskStamp(interna) });
+        propagateSubtaskSync(interna);
+        saveTaskState({ reason: "agente-subtarea-campos" });
+        return bien("Responsable, fechas u horario actualizados.");
+      }
+      case "mover_tarea_interna": return resultado(reorderPendingSubtaskByDrop(id, internaId, texto("referencia_id"), entrada.posicion === "antes" ? "before" : "after"), "Tarea interna reordenada con sus seguimientos.");
+      case "configurar_tarea_diaria": return resultado(isDailySubtask(interna) === entrada.diaria || togglePendingSubtaskDaily(id, internaId), entrada.diaria ? "Tarea diaria activada." : "Marca diaria quitada.");
+      case "marcar_claude": return resultado(isClaudeSubtask(interna) === entrada.activa || togglePendingSubtaskClaude(id, internaId), "Marca de Claude actualizada.");
+      case "compartir_tarea_interna": {
+        if (Boolean(pareja) === entrada.compartir && !isSyncedSubtask(interna)) {
+          return bien("La tarea ya está sin compartir.");
+        }
+        if (pareja && entrada.compartir) {
+          if (entrada.compartir && entrada.destino && pareja && syncBoardFromDestino(entrada.destino)?.taskIdValue !== pareja.taskIdValue) return mal("Ya está compartida con otro tablero; deja de compartir antes de cambiar el destino.");
+          return bien("La tarea ya tiene ese estado de compartición.");
+        }
+        if (entrada.compartir && !syncBoardTargets(id).some((item) => item.key === entrada.destino)) return mal("Selecciona un destino de consultar_organizacion.");
+        if (interna.followUpOf || isDailySubtask(interna)) return mal("Las diarias y los seguimientos no se comparten.");
+        const salida = applySubtaskBoardSync(id, internaId, entrada.compartir ? entrada.destino : "dia");
+        if (salida.estado === "quitada") return bien("Tarea desvinculada. Si querías compartirla, vuelve a elegir el destino.");
+        return resultado(salida.estado === "compartida", "Tarea compartida.");
+      }
+      case "crear_seguimiento": return resultado(addPendingSubtaskFollowUp(id, internaId, texto("titulo"), texto("responsable")), "Seguimiento agregado.");
+      case "agregar_enlace": return resultado(addPendingSubtaskLink(id, internaId, texto("url"), texto("etiqueta")), "Enlace agregado.");
+      case "eliminar_enlace": return resultado(deletePendingSubtaskLink(id, internaId, texto("enlace_id")), "Enlace eliminado.");
+      case "agregar_hito": return resultado(addPendingSubtaskChecklistItem(id, internaId, texto("titulo")), "Hito agregado.");
+      case "editar_hito": return resultado(renamePendingSubtaskChecklistItem(id, internaId, texto("hito_id"), texto("titulo")), "Hito actualizado.");
+      case "marcar_hito": {
+        const hito = subtaskChecklist(interna).find((item) => item.id === entrada.hito_id);
+        if (!hito) return mal("El hito no existe.");
+        return resultado(hito.done === entrada.hecho || togglePendingSubtaskChecklistItem(id, internaId, entrada.hito_id), "Estado del hito actualizado.");
+      }
+      case "eliminar_hito": return resultado(deletePendingSubtaskChecklistItem(id, internaId, texto("hito_id")), "Hito eliminado.");
+      case "mostrar_detalle": {
+        const paneles = { fechas: setSubtaskDatesExpanded, enlaces: setSubtaskLinksExpanded, hitos: setSubtaskChecklistExpanded, seguimiento: setSubtaskFollowUpExpanded };
+        paneles[entrada.panel](id, internaId, entrada.abierto);
+        setSubtasksExpanded(id, true);
+        tasksModule();
+        return bien("Detalle actualizado.");
+      }
+    }
+    return null;
   }
 
   const api = {configurar, AGENTE_MAX_TAREAS, AGENTE_MAX_INTERNAS, AGENTE_LARGO_MENSAJE, AGENTE_ESTADOS, AGENTE_PRIORIDADES, AGENTE_EN_SERVIDOR, AGENTE_PERFILES, agenteUI, agenteEstados, agenteEstado, agenteLimpio, agenteDuracion, agenteHoyTexto, agenteFechaHora, agenteMensajeError, agenteResponsable, agenteCronometro, agenteMarcador, agenteMarcadorLineas, agenteGruposDelTablero, agenteDominio, agenteCopiar, agenteEliminaciones, agentePagina, tasksAgenteDatosPendiente, tasksAgenteGrupos, agenteValidarEntrada, tasksAgenteEtiquetaExtendida, tasksAgenteEtiqueta, tasksAgenteEjecutar, agenteEntregarTarea, agenteEjecutarSeguro, agentePeticion, agenteAgenda, agenteEnfasis, agenteTextoHtml, agenteTiempoHtml, agenteTiempoDom, agenteBurbuja, agenteEtiqueta, agenteClick, agenteMontar, agenteCabeceraDom, tasksAgenteResolverPendiente, agenteAvisar, AGENTE_RESUMEN_CLAVE, AGENTE_CIERRE_MINUTOS, AGENTE_RESUMEN_DIAS_ATRAS, AGENTE_RESUMEN_MAX_FILAS, AGENTE_RESUMEN_VE_TODO, agenteResumenMarcas, agenteResumenMarcado, agenteResumenMarcar, agenteResumenPersonas, agenteDiasEntre, agenteDiaTexto, agenteSegundosDelDia, agenteTrabajoDePersona, agenteDiaConTrabajo, agenteDiaDelResumen, agenteResumenAperturaTexto, agenteCierreFilas, agenteCierrePromedioMes, agenteCierreTexto, agenteResumenLineasContexto, AGENTE_OBJETIVOS_PETICION, agenteObjetivosRevisar, agenteResumenDiarioRevisar, agenteResumenDiarioInstalar, agenteAvisoPendiente, agenteMesTexto, agenteResponsables, agenteSincronizarDock};
