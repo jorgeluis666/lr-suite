@@ -58,6 +58,24 @@ const sinLeer = (que: string) =>
 
 // inicio: el reloj de esta atención. Con él se miden las corridas que ve el Control de
 // Automatización y se sabe qué errores de la bitácora son de este mensaje y no de otro.
+const ESPERA_TANDA_MS = 7000;
+
+// ¿Hay un mensaje de texto suyo posterior a este? Los adjuntos que no se leen («(audio)») no
+// cuentan: esos solo contestan que no se pueden leer y dejarían el texto sin respuesta.
+async function llegoOtroDespues(cliente: Cliente, waId: string, waMessageId: string): Promise<boolean> {
+  const { data, error } = await db()
+    .from("lr_suite_agenda_mensajes")
+    .select("wa_message_id, texto")
+    .eq("tenant_id", cliente.tenantId)
+    .eq("wa_id", waId)
+    .eq("rol", "cliente")
+    .order("creado_at", { ascending: false })
+    .limit(5);
+  if (error) return false;
+  const ultimo = (data ?? []).find((m) => !/^\((audio|video|documento|document|ubicacion|location|contacts?)\)$/i.test(m.texto));
+  return Boolean(ultimo && ultimo.wa_message_id !== waMessageId);
+}
+
 async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
   const conversacion = await abrirConversacion(cliente, entrante.waId, entrante.nombre);
 
@@ -163,6 +181,12 @@ async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
   // de que le contestemos.
   await asegurarLeadAcrm(cliente, entrante.waId, entrante.nombre, entrante.texto);
 
+  // La gente escribe en varios mensajes seguidos y cada uno llega como un aviso aparte: se
+  // contestaban por separado y salían respuestas dobles (30-12-2026). Se espera un momento y, si ya
+  // escribió algo más, responde el aviso del último, que ve todos en el historial.
+  await new Promise((listo) => setTimeout(listo, ESPERA_TANDA_MS));
+  if (await llegoOtroDespues(cliente, entrante.waId, entrante.waMessageId)) return;
+
   const [config, estandares, conocimiento, criterios, lead, origenes] = await Promise.all([
     leerConfig(cliente),
     leerEstandares(cliente),
@@ -227,11 +251,14 @@ async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
   const { origen, plantillaEnHistorial, hilo } = hiloDelDemo(lead, origenes, previos);
   const resultado = await responder(ctx, hilo);
 
-  const waMessageId = await enviarTexto(cliente, entrante.waId, resultado.texto);
-  await guardarMensajePropio(cliente, entrante.waId, resultado.texto, "asistente", waMessageId);
-  // En el hilo del lead del ACRM, con la reunión como hito si la agendó.
-  // Si lo transfirió a una persona, la tarea de responder queda abierta para el equipo.
-  await anotarEnAcrm(cliente, entrante.waId, resultado.texto, waMessageId, resultado.citaCreada, resultado.transferido);
+  // Sin texto es que el asistente decidió callar (ya había dicho la frase segura): no se envía nada.
+  if (resultado.texto) {
+    const waMessageId = await enviarTexto(cliente, entrante.waId, resultado.texto);
+    await guardarMensajePropio(cliente, entrante.waId, resultado.texto, "asistente", waMessageId);
+    // En el hilo del lead del ACRM, con la reunión como hito si la agendó.
+    // Si lo transfirió a una persona, la tarea de responder queda abierta para el equipo.
+    await anotarEnAcrm(cliente, entrante.waId, resultado.texto, waMessageId, resultado.citaCreada, resultado.transferido);
+  }
   await anotarRevision(
     cliente,
     entrante.waId,

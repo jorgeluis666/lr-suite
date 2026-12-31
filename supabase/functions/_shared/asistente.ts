@@ -759,32 +759,12 @@ async function pedirFinDeSemana(ctx: Contexto, fecha: string) {
   ctx.efectos ??= {};
   if (ctx.efectos["finde"] || ctx.prueba) return { ok: false, motivo: "fin_de_semana", nota };
   ctx.efectos["finde"] = true;
-  const detalle = `Pidió reunión en fin de semana (${fecha}): validar con el cliente. Solo se agenda de lunes a viernes.`;
-  try {
-    await db().from("lr_suite_agenda_solicitudes").insert({
-      wa_id: ctx.conversacion.wa_id,
-      tipo: "consulta",
-      detalle,
-    });
-    await db().from("lr_suite_agenda_conversaciones").update({ atencion: "solicitud" })
-      .eq("wa_id", ctx.conversacion.wa_id);
-    await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/push-avisos`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
-      },
-      body: JSON.stringify({
-        accion: "avisar",
-        wa: ctx.conversacion.wa_id,
-        nombre: ctx.conversacion.nombre || "",
-        texto: "Pide reunión en fin de semana: hay que validarlo con el cliente.",
-      }),
-      signal: AbortSignal.timeout(15000),
-    }).catch((e) => anotar("error", "push", "no se pudo avisar del fin de semana", { error: String(e) }));
-  } catch (error) {
-    await anotar("error", "agenda", "no se pudo dejar el pedido de fin de semana", { error: String(error) });
-  }
+  await avisarEquipo(
+    ctx,
+    "consulta",
+    `Pidió reunión en fin de semana (${fecha}): validar con el cliente. Solo se agenda de lunes a viernes.`,
+    "Pide reunión en fin de semana: hay que validarlo con el cliente.",
+  );
   return { ok: false, motivo: "fin_de_semana", nota };
 }
 
@@ -1099,15 +1079,59 @@ async function cancelarAnteriores(ctx: Contexto, nuevaId: string) {
   }
 }
 
+// El modelo deja el pedido en cada intento, y el segundo borrador lo repetía: el 25-12-2026 una
+// consulta quedó cuatro veces. Si hay uno abierto del mismo tipo de las últimas dos horas, se
+// actualiza en vez de sumar otro.
+async function anotarSolicitud(waId: string, tipo: string, detalle: string) {
+  try {
+    const { data } = await db()
+      .from("lr_suite_agenda_solicitudes")
+      .select("id")
+      .eq("wa_id", waId)
+      .eq("tipo", tipo)
+      .eq("estado", "abierta")
+      .gte("creado_at", new Date(Date.now() - 2 * 3600_000).toISOString())
+      .limit(1);
+    if (data?.[0]) {
+      await db().from("lr_suite_agenda_solicitudes").update({ detalle }).eq("id", data[0].id);
+      return;
+    }
+  } catch {
+    // Si la búsqueda falla, mejor un pedido repetido que uno perdido.
+  }
+  await db().from("lr_suite_agenda_solicitudes").insert({ wa_id: waId, tipo, detalle });
+}
+
+async function avisarEquipo(ctx: Contexto, tipo: string, detalle: string, aviso: string) {
+  if (ctx.prueba) return;
+  try {
+    await anotarSolicitud(ctx.conversacion.wa_id, tipo, detalle);
+    await db().from("lr_suite_agenda_conversaciones").update({ atencion: "solicitud" })
+      .eq("wa_id", ctx.conversacion.wa_id);
+    await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/push-avisos`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+      },
+      body: JSON.stringify({
+        accion: "avisar",
+        wa: ctx.conversacion.wa_id,
+        nombre: ctx.conversacion.nombre || "",
+        texto: aviso,
+      }),
+      signal: AbortSignal.timeout(15000),
+    }).catch((e) => anotar("error", "push", "no se pudo avisar al equipo", { error: String(e) }));
+  } catch (error) {
+    await anotar("error", "agenda", "no se pudo dejar el pedido al equipo", { error: String(error) });
+  }
+}
+
 async function dejarSolicitud(ctx: Contexto, entrada: Record<string, any>) {
   const tipo = ["reprogramar", "cancelar", "consulta", "otro"].includes(entrada.tipo)
     ? entrada.tipo
     : "otro";
-  await db().from("lr_suite_agenda_solicitudes").insert({
-    wa_id: ctx.conversacion.wa_id,
-    tipo,
-    detalle: String(entrada.detalle || "").slice(0, 2000),
-  });
+  await anotarSolicitud(ctx.conversacion.wa_id, tipo, String(entrada.detalle || "").slice(0, 2000));
   await db()
     .from("lr_suite_agenda_conversaciones")
     .update({ atencion: "solicitud" })
@@ -1405,6 +1429,13 @@ export async function redactar(
 const SIN_TILDES = (valor: string) =>
   valor.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+// El largo: el de los estándares, o el del modo gancho si está encendido, que es más corto. El
+// mensaje de cierre se rige por el largo normal aunque el gancho esté encendido.
+function largoMaximo(ctx: Contexto): number {
+  const { gancho, cerrando } = etapaDeCierre(ctx);
+  return gancho && !cerrando ? Math.min(ctx.estandares.largo_max, ctx.config.largo_gancho) : ctx.estandares.largo_max;
+}
+
 export function reglasDuras(borrador: string, ctx: Contexto): string[] {
   const observaciones: string[] = [];
   const plano = SIN_TILDES(borrador);
@@ -1420,9 +1451,7 @@ export function reglasDuras(borrador: string, ctx: Contexto): string[] {
   // cierre bien escrito por 19 caracteres—. El gancho acorta las respuestas que informan, que es
   // de lo que se trata; la que cierra no informa de nada.
   const { gancho, cerrando } = etapaDeCierre(ctx);
-  const largoMax = gancho && !cerrando
-    ? Math.min(estandares.largo_max, ctx.config.largo_gancho)
-    : estandares.largo_max;
+  const largoMax = largoMaximo(ctx);
   if (borrador.length > largoMax) {
     observaciones.push(
       `El mensaje tiene ${borrador.length} caracteres y el máximo es ${largoMax}` +
@@ -1498,7 +1527,8 @@ export function reglasDuras(borrador: string, ctx: Contexto): string[] {
   }
 
   // Confirmar una cita que no existe es el error más caro: alguien se presenta y no hay reunión.
-  const confirma = /(qued[oó]|est[aá]|ya la)\s+(agendad|reservad|confirmad)|te espero el|nos vemos el/i;
+  // Negado no confirma nada: «la llamada no quedó reservada» se frenaba como cita dada por hecha.
+  const confirma = /(?<!\bno\s)(?<!\bno\sse\s)(qued[oó]|est[aá]|ya la)\s+(agendad|reservad|confirmad)|te espero el|nos vemos el/i;
   if (confirma.test(borrador) && !ctx.citaCreada) {
     observaciones.push("Da la cita por confirmada y no se reservó ninguna.");
   }
@@ -1763,7 +1793,43 @@ export function cierreTrasReserva(ctx: Contexto, previos: Mensaje[]): string | n
     : "¡Gracias a ti! Nos vemos en la reunión.";
 }
 
+// «No se realizó la reunión», «nadie se conectó». No hay nada que consultar: se pide disculpas, se
+// ofrece reprogramar y se avisa al equipo. Dejado al modelo acabó dos veces en la respuesta segura
+// (30-12-2026), y el borrador frenado además afirmaba que la cita no había quedado reservada.
+const RE_REUNION_FALLIDA = /(?:reuni[oó]n|llamada|conferencia|videollamada|meet)\b[^.\n]{0,40}?\bno se (?:realiz|llev|concret|hizo|dio)|\bno se (?:realiz[oó]|llev[oó] a cabo|hizo|dio|concret[oó])\s+(?:la\s+)?(?:reuni[oó]n|llamada|conferencia|videollamada)|\bnadie (?:se )?(?:conect[oó]|entr[oó])|\bme dejaron (?:plantad|esperando)/i;
+
+export const DISCULPA_REUNION_FALLIDA =
+  "Te pido disculpas por eso. Ya avisé al equipo. ¿Qué día y hora te queda mejor para reprogramarla? " +
+  "Atendemos de lunes a viernes.";
+
+export function reunionFallida(ctx: Contexto, previos: Mensaje[]): boolean {
+  // Solo lo último que escribió la persona: todos sus mensajes desde nuestra última respuesta.
+  let desde = previos.length;
+  while (desde > 0 && previos[desde - 1].rol === "cliente") desde--;
+  const tanda = previos.slice(desde).map((m) => m.texto).join("\n");
+  if (!RE_REUNION_FALLIDA.test(tanda)) return false;
+  return ctx.conversacion.etapa === "agendado" ||
+    previos.some((m) => m.rol === "asistente" && RE_RESERVA_DICHA.test(m.texto));
+}
+
 export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resultado> {
+  if (!ctx.seguimiento && reunionFallida(ctx, previos)) {
+    await avisarEquipo(
+      ctx,
+      "reprogramar",
+      "Dice que la reunión no se realizó: hay que reprogramarla y revisar qué pasó.",
+      "La reunión no se realizó: pide reprogramar.",
+    );
+    return {
+      texto: DISCULPA_REUNION_FALLIDA,
+      borrador: DISCULPA_REUNION_FALLIDA,
+      veredicto: "aprobado",
+      observaciones: [],
+      intentos: 1,
+      citaCreada: ctx.citaCreada,
+      transferido: false,
+    };
+  }
   const cierre = cierreTrasReserva(ctx, previos);
   if (cierre) {
     return {
@@ -1849,8 +1915,29 @@ export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resu
     };
   }
 
+  // Pasarse de largo no es motivo para dejar a alguien sin respuesta: el 25-12-2026 un borrador
+  // correcto de 323 caracteres, con el tope en 320, acabó en la respuesta segura. Si es lo único
+  // que falla y no es desmedido, sale y queda marcado para que alguien lo mire.
+  if (segundo && segundo.length <= largoMaximo(ctx) * 1.5 && duras.every((o) => o.startsWith("El mensaje tiene "))) {
+    return {
+      texto: segundo,
+      borrador: primero,
+      veredicto: "corregido",
+      observaciones: [...new Set([...observaciones, ...restantes])],
+      intentos: 2,
+      citaCreada: ctx.citaCreada,
+      transferido: false,
+      reparos: true,
+    };
+  }
+
+  // La frase segura no se dice dos veces seguidas: ya se le prometió que le escribirán. La segunda
+  // vez el asistente calla y la conversación queda marcada para el equipo.
+  const ultimoNuestro = [...previos].reverse().find((m) => m.rol !== "cliente");
+  const yaDicha = ultimoNuestro?.texto.trim() === ctx.estandares.respuesta_segura.trim();
+
   return {
-    texto: ctx.estandares.respuesta_segura,
+    texto: yaDicha ? "" : ctx.estandares.respuesta_segura,
     borrador: segundo || primero,
     veredicto: "frenado",
     // Sin repetidas: lo que el filtro objeta en los dos intentos es casi siempre lo mismo, y
