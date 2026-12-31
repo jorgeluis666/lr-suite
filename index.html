@@ -67,6 +67,7 @@
     <script src="./src/modules/lista-pendientes/subtareas-pantalla.js?v=1"></script>
       <script src="./src/modules/lista-pendientes/tablero-pantalla.js?v=1"></script>
       <script src="./src/modules/lista-pendientes/completadas.js?v=1"></script>
+      <script src="./src/modules/lista-pendientes/asignaciones.js?v=1"></script>
       <script src="./src/modules/suite/avisos.js?v=1"></script>
     <!-- Anuncios: primer modulo que sale entero del index.html, con su estado y su CSS. Va despues
          del nucleo porque lee de el sus formateadores y sus iconos; lo que necesita de la
@@ -10896,6 +10897,7 @@
         LRPendientesSubtareasPantalla: ["src/modules/lista-pendientes/subtareas-pantalla.js", "Pendientes"],
         LRPendientesTableroPantalla: ["src/modules/lista-pendientes/tablero-pantalla.js", "Pendientes"],
         LRPendientesCompletadas: ["src/modules/lista-pendientes/completadas.js", "Pendientes"],
+        LRPendientesAsignaciones: ["src/modules/lista-pendientes/asignaciones.js", "Pendientes"],
         LRSuiteAvisos: ["src/modules/suite/avisos.js", "Suite"],
         LRPendientesAgente: ["src/modules/lista-pendientes/agente-nucleo.js", "Pendientes"],
         LRAgentesPantalla: ["src/modules/lista-pendientes/agentes-pantalla.js", "Pendientes"],
@@ -10955,6 +10957,10 @@
         document.body.appendChild(caja);
       })();
 
+      // La tanda 62: los avisos de asignación de tareas.
+      const {
+        applyAssignmentNotificationPayload, assignmentNotificationsHtml,
+        wireAssignmentNotificationButtons, notifyTaskAssignment} = window.LRPendientesAsignaciones || {};
       // La tanda 61: la campana de la Suite, sus ajustes y el aviso en vivo.
       const {
         suiteNotificationsHtml, wireSuiteNotifications, wireSuiteNotificationControls,
@@ -11604,7 +11610,6 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
       const TASKS_STORAGE_KEY = "lr-suite-standalone-tasks-v4";
       const TASK_BACKUP_STORAGE_KEY = "lr-suite-standalone-task-backups-v1";
       const TASK_STATE_VERSION_STORAGE_KEY = "lr-suite-standalone-task-state-version-v1";
-      const ASSIGNMENT_NOTICE_STORAGE_KEY = "lr-suite-standalone-assignment-notices-v1";
       const PRESENCE_STORAGE_KEY = "lr-suite-standalone-presence-v1";
       const editingState = {
         taskId: null,
@@ -12668,11 +12673,6 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
         renderPresenceFromSync();
       }
 
-      function applyAssignmentNotificationPayload(payload) {
-        if (!payload || payload.sourceId === pendingSyncSourceId || !payload.notice?.id) return;
-        receiveAssignmentNotification(payload.notice);
-      }
-
       function presenceCardHtml({ name, activePresence }) {
         // El control del día de esta persona: lo que cerró y lo que marcó, al lado del tiempo.
         const score = pendingScoreForUser(name);
@@ -12713,88 +12713,6 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
           element.innerHTML = taskLiveEditHtml(id, editorsByTask);
           element.closest(".task")?.classList.toggle("remote-editing", editorsByTask.has(id));
         });
-      }
-
-      function readAssignmentNotifications() {
-        const notices = readStoredJson(ASSIGNMENT_NOTICE_STORAGE_KEY, []);
-        return Array.isArray(notices) ? notices : [];
-      }
-
-      function saveAssignmentNotifications(notices) {
-        localStorage.setItem(
-          ASSIGNMENT_NOTICE_STORAGE_KEY,
-          JSON.stringify(notices.slice(0, 20))
-        );
-      }
-
-      function visibleAssignmentNotifications() {
-        return readAssignmentNotifications()
-          .filter((notice) => !notice.dismissed)
-          .slice(0, 3);
-      }
-
-      function assignmentNotificationsHtml() {
-        return visibleAssignmentNotifications()
-          .map(
-            (notice) => `
-              <article class="assignment-notice">
-                <div>
-                  <strong>${escapeHtml(notice.taskTitle || "Nuevo pendiente asignado")}</strong>
-                  <p>${escapeHtml(notice.assignedBy || "Otro usuario")} te asignó esta tarea · ${notice.createdAt ? fmtDateTime(notice.createdAt) : "Ahora"}</p>
-                </div>
-                <button class="btn" type="button" data-dismiss-assignment-notice="${escapeHtml(notice.id)}">Entendido</button>
-              </article>
-            `
-          )
-          .join("");
-      }
-
-      function wireAssignmentNotificationButtons() {
-        document.querySelectorAll("[data-dismiss-assignment-notice]").forEach((button) => {
-          button.addEventListener("click", () => dismissAssignmentNotification(button.dataset.dismissAssignmentNotice));
-        });
-      }
-
-      function updateAssignmentNotificationsOnly() {
-        const container = document.getElementById("assignmentNotifications");
-        if (!container) return false;
-        const html = assignmentNotificationsHtml();
-        container.hidden = !html;
-        container.innerHTML = html;
-        wireAssignmentNotificationButtons();
-        return true;
-      }
-
-      function dismissAssignmentNotification(id) {
-        const notices = readAssignmentNotifications().map((notice) =>
-          notice.id === id ? { ...notice, dismissed: true } : notice
-        );
-        saveAssignmentNotifications(notices);
-        updateAssignmentNotificationsOnly();
-      }
-
-      function receiveAssignmentNotification(notice) {
-        if (!notice?.id || !isSameSuitePerson(notice.assignedTo, currentSuiteUserName())) return;
-        const notices = readAssignmentNotifications();
-        if (notices.some((entry) => entry.id === notice.id)) return;
-        const nextNotice = {
-          ...notice,
-          dismissed: false,
-          receivedAt: new Date().toISOString()
-        };
-        saveAssignmentNotifications([nextNotice, ...notices]);
-        showLiveActivity(`${nextNotice.assignedBy || "Otro usuario"} te asignó: ${nextNotice.taskTitle}`);
-        updateAssignmentNotificationsOnly();
-        // El agente de Pendientes lo cuenta en el chat y, si es el que está a la vista, se abre
-        // solo. El aviso de arriba se va al rato; esto queda en la conversación.
-        agenteAvisar("tasks", nextNotice.id, textoAvisoAsignacion(nextNotice));
-      }
-
-      function notifyTaskAssignment(task, id, assignedTo) {
-        if (!assignedTo || isSameSuitePerson(assignedTo, currentSuiteUserName())) return;
-        const notice = createAssignmentNotice(task, id, assignedTo);
-        publishAssignmentNotification(notice);
-        showLiveActivity(`Asignaste "${notice.taskTitle}" a ${assignedTo}.`);
       }
 
       // Una subida del gasto diario frente al mes anterior que ya es noticia, y la que es urgente.
@@ -14606,6 +14524,11 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
       // constantes y diez funciones del marco. Ninguno es un «let» que el módulo reasigne.
       // La tanda 59: el histórico de completadas. Cinco objetos de estado que se mutan, dos
       // índices y seis funciones del marco.
+      window.LRPendientesAsignaciones?.configurar?.({
+        readStoredJson, escapeHtml, fmtDateTime, isSameSuitePerson, currentSuiteUserName,
+        showLiveActivity, pendingSyncSourceId, agenteAvisar, textoAvisoAsignacion,
+        createAssignmentNotice, publishAssignmentNotification,
+      });
       window.LRSuiteAvisos?.configurar?.({
         state, tablero, panelGasto, panelSuite, icons, saveActiveModule, metric,
         assignmentNotificationsHtml, presenceCardHtml, render, focusGastoMarca,

@@ -234,6 +234,17 @@ const TANDAS = [
       'dialogoListas', 'TASK_UPDATED_AT_INDEX', 'nextTaskStamp', 'criticalRouteColor',
       'createPendingTask'
     ]},
+  {archivo: 'asignaciones.js', global: 'LRPendientesAsignaciones',
+    inyecta: [
+      // La tanda 62: el grupo más barato de la campaña, once cables para once piezas, y no por
+      // mérito propio sino por llegar tarde: sus dependencias ya estaban repartidas en siete
+      // módulos que existían. pendingSyncSourceId entra como VALOR y aquí es seguro, porque es un
+      // const que lista.js calcula una vez; si pasara a ser un «let» reasignado, este módulo
+      // compararía contra el valor viejo y tomaría por ajenos sus propios avisos, sin un error.
+      'readStoredJson', 'escapeHtml', 'fmtDateTime', 'isSameSuitePerson', 'currentSuiteUserName',
+      'showLiveActivity', 'pendingSyncSourceId', 'agenteAvisar', 'textoAvisoAsignacion',
+      'createAssignmentNotice', 'publishAssignmentNotification'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían
