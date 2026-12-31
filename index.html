@@ -11197,13 +11197,16 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
         agenteLimpio,
         agenteMarcadorLineas,
         agenteMensajeError,
+        agenteMesTexto,
         agenteMontar,
         agenteObjetivosRevisar,
         agentePagina,
         agentePeticion,
         agenteResponsable,
+        agenteResponsables,
         agenteResumenDiarioInstalar,
         agenteResumenLineasContexto,
+        agenteSincronizarDock,
         agenteTiempoDom,
         agenteUI,
         tasksAgenteDatosPendiente,
@@ -14439,14 +14442,15 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
       // initialization» y mata el script en línea entero. tests/pendientes-modulos.cjs lo vigila.
       window.LRPendientesAgente?.configurar?.({
         tasksAgenteInforme,
+        state,
+        saveActiveModule,
+        render,
         gastoAgenteInforme,
         gastoAgenteEjecutar,
         gastoAgenteEtiqueta,
         acrmAgenteInforme,
         acrmAgenteEjecutar,
         acrmAgenteEtiqueta,
-        agentePerfil,
-        agenteResponsables,
         findPendingTaskById,
         pendingScoreForUser,
         dailyWorkedSecondsForUser,
@@ -14462,13 +14466,6 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
         reorderTaskByDrop,
         saveTaskState,
         updatePendingTaskOwner,
-        agenteAbrir,
-        agenteResolver,
-        agenteTurno,
-        agenteEnviar,
-        agenteIrAlAviso,
-        agenteSincronizarDock,
-        agenteDibujar,
         readStoredJson,
         writeStoredJson,
         openTasksDailySecondsForUser,
@@ -15687,27 +15684,6 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
       // una ayuda de trabajo, no un registro, y así no compite por el almacenamiento del
       // navegador ni viaja a Supabase.
 
-      // El perfil del módulo abierto, o nada si ese módulo no tiene agente.
-      function agentePerfil() {
-        return AGENTE_PERFILES[state.active] || null;
-      }
-
-      // El estado del agente que está a la vista. Se reapunta al cambiar de módulo.
-      let agente = agenteEstado("tasks");
-
-      function agenteMesTexto() {
-        const opcion = taskMonthOptions().find(([id]) => id === state.taskMonth);
-        return opcion ? opcion[2] : state.taskMonth;
-      }
-
-      function agenteResponsables() {
-        return [
-          ...new Set(
-            [...panelSuite.users].map((usuario) => suitePendingOwnerName(usuario)).filter(Boolean)
-          )
-        ];
-      }
-
       // ── Lo que el agente ve del tablero ──────────────────────────────────────────────────
       // Texto plano, acotado: los pendientes del mes que está mirando la persona, los suyos
       // primero, con el id exacto que necesitan las herramientas.
@@ -16013,303 +15989,8 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
         cargaDiferida, spreadsheetRowsFromText, normalizeXlsHeader, cargarUnaVez,
       });
 
-      function agenteLlamar() {
-        const perfil = agentePerfil();
-        if (!perfil) throw new Error("Este módulo no tiene agente.");
-        return agentePeticion(
-          {
-            mensajes: agente.mensajes,
-            // El contexto lo arma el perfil: el de Pendientes manda el tablero y el de gasto el
-            // informe. Ninguno ve lo del otro.
-            tablero: perfil.contexto(),
-            usuario: currentSuiteUserName(),
-            hoy: agenteHoyTexto()
-          },
-          perfil.funcion
-        );
-      }
-
-      async function agenteTurno() {
-        agente.ocupado = true;
-        agente.error = "";
-        agenteDibujar();
-        try {
-          // Las consultas se responden solas y se vuelve a preguntar; el tope evita que una
-          // cadena de consultas se quede dando vueltas.
-          for (let vuelta = 0; vuelta < 6; vuelta += 1) {
-            const salida = await agenteLlamar();
-            const contenido = Array.isArray(salida?.contenido) ? salida.contenido : [];
-            if (!contenido.length) throw new Error("El agente devolvió una respuesta vacía.");
-            agente.mensajes.push({ role: "assistant", content: contenido });
-
-            // Buscar y calcular corren en el servidor de Anthropic. Si ese lado llega a su tope de
-            // vueltas devuelve el turno en pausa: se vuelve a pedir sin añadir nada, porque la API
-            // ve la búsqueda a medias y la retoma sola. Un mensaje nuestro aquí la cortaría.
-            if (salida?.stop_reason === "pause_turn") {
-              agenteDibujar();
-              continue;
-            }
-
-            const usos = contenido.filter((bloque) => bloque?.type === "tool_use");
-            if (!usos.length) {
-              agente.propuesta = null;
-              return;
-            }
-            const sinConfirmar = agentePerfil()?.sinConfirmar || new Set();
-            if (!usos.every((uso) => sinConfirmar.has(uso.name))) {
-              agente.propuesta = { usos };
-              return;
-            }
-            agente.mensajes.push({ role: "user", content: await agenteResultados(usos, true) });
-            agenteDibujar();
-          }
-          agente.error = "El agente se quedó consultando en círculos. Pregúntale de nuevo.";
-        } catch (error) {
-          agente.error = agenteMensajeError(error);
-        } finally {
-          agente.ocupado = false;
-          agenteDibujar();
-        }
-      }
-
-      // Las acciones rechazadas también vuelven al modelo: necesita saber que no se hicieron
-      // para no seguir conversando como si el tablero hubiera cambiado.
-      async function agenteResultados(usos, aceptar) {
-        const resultados = [];
-        for (const uso of usos) {
-          const salida = aceptar
-            ? await agenteEjecutarSeguro(uso)
-            : { ok: false, motivo: "La persona no autorizó esta acción." };
-          agente.notas[uso.id] = {
-            ok: Boolean(salida.ok),
-            texto: salida.nota || salida.motivo || (salida.ok ? "Hecho." : "No se hizo.")
-          };
-          resultados.push({
-            type: "tool_result",
-            tool_use_id: uso.id,
-            content: JSON.stringify(salida),
-            is_error: Boolean(salida.error)
-          });
-        }
-        return resultados;
-      }
-
-      async function agenteResolver(aceptar) {
-        if (!agente.propuesta || agente.ocupado) return;
-        const usos = agente.propuesta.usos;
-        agente.propuesta = null;
-        agente.ocupado = true;
-        agenteDibujar();
-        const resultados = await agenteResultados(usos, aceptar);
-        agente.ocupado = false;
-        agente.mensajes.push({ role: "user", content: resultados });
-        if (aceptar && state.active === "tasks") tasksModule();
-        await agenteTurno();
-      }
-
-      async function agenteEnviar(valor) {
-        const mensaje = agenteLimpio(valor, AGENTE_LARGO_MENSAJE);
-        if (!mensaje || agente.ocupado) return;
-        // Si había una acción esperando y la persona sigue escribiendo, esa acción queda sin
-        // hacer: se le dice al modelo antes de pasarle el mensaje nuevo.
-        if (agente.propuesta) {
-          const usos = agente.propuesta.usos;
-          agente.propuesta = null;
-          agente.mensajes.push({ role: "user", content: await agenteResultados(usos, false) });
-        }
-        agente.mensajes.push({ role: "user", content: mensaje });
-        await agenteTurno();
-      }
-
-      function agentePropuestaHtml() {
-        return `
-          <div class="agente-accion">
-            <p>${agente.propuesta.usos.length > 1 ? "Acciones propuestas" : "Acción propuesta"}</p>
-            <ul>${agente.propuesta.usos.map((uso) => `<li>${escapeHtml(agenteEtiqueta(uso))}</li>`).join("")}</ul>
-            <div class="agente-accion-botones">
-              <button class="btn primary" type="button" data-agente-confirmar>Hazlo</button>
-              <button class="btn" type="button" data-agente-rechazar>Ahora no</button>
-            </div>
-          </div>
-        `;
-      }
-
-      function agenteMensajesHtml() {
-        const piezas = [];
-        agente.mensajes.forEach((mensaje) => {
-          const contenido = mensaje.content;
-          if (mensaje.role === "user") {
-            if (typeof contenido === "string") {
-              piezas.push(agenteBurbuja("usuario", contenido));
-              return;
-            }
-            (Array.isArray(contenido) ? contenido : []).forEach((bloque) => {
-              if (bloque?.type === "text") piezas.push(agenteBurbuja("usuario", bloque.text));
-              if (bloque?.type !== "tool_result") return;
-              const nota = agente.notas[bloque.tool_use_id];
-              if (!nota) return;
-              piezas.push(
-                `<div class="agente-nota ${nota.ok ? "hecho" : ""}">${nota.ok ? "✓" : "✗"} ${escapeHtml(nota.texto)}</div>`
-              );
-            });
-            return;
-          }
-          (Array.isArray(contenido) ? contenido : []).forEach((bloque) => {
-            if (bloque?.type === "text" && String(bloque.text || "").trim()) {
-              piezas.push(agenteBurbuja("agente", bloque.text));
-            }
-            // Buscar y calcular tardan unos segundos y no se piden: se dice que pasaron, para que
-            // la espera tenga nombre y se sepa de dónde salió el dato.
-            if (bloque?.type === "server_tool_use") {
-              const consulta = agenteLimpio(bloque.input?.query || "", 70);
-              const detalle =
-                bloque.name === "web_search"
-                  ? `Buscó en la web${consulta ? `: «${consulta}»` : ""}`
-                  : "Hizo las cuentas con código";
-              piezas.push(`<div class="agente-nota hecho">✓ ${escapeHtml(detalle)}</div>`);
-            }
-          });
-        });
-
-        if (!piezas.length) {
-          const perfil = agentePerfil();
-          piezas.push(
-            agenteBurbuja(
-              "agente",
-              perfil?.id === "prospeccion"
-                ? `Hola ${currentSuiteUserName()}. Veo la cola de prospección que tienes en pantalla.\n` +
-                    "Puedo decirte a quién le toca respuesta hoy, dónde se está rompiendo el embudo y qué se puede cerrar.\n" +
-                    "Lo que mueva el marcador no se guarda sin que lo confirmes."
-                : perfil?.id === "gasto"
-                ? `Hola ${currentSuiteUserName()}. Veo el informe de gasto que tienes en pantalla.\n` +
-                    "Puedo decirte qué marca se va a pasar, quién va a dejar presupuesto sin usar y qué tocar hoy.\n" +
-                    "Nada se cambia sin que lo confirmes."
-                : `Hola ${currentSuiteUserName()}. Veo tu tablero de ${agenteMesTexto()} y el tiempo que llevas hoy.\n` +
-                    "Puedo ayudarte a elegir por dónde seguir, partir un pendiente en tareas internas, llevar el cronómetro y cerrar lo que ya terminaste.\n" +
-                    "Nada se mueve sin que lo confirmes."
-            )
-          );
-        }
-        // Los avisos de la suite van al final: son lo último que pasó.
-        (agente.avisos || []).forEach((aviso) => piezas.push(agenteBurbuja("agente", aviso.texto)));
-        if (agente.propuesta) piezas.push(agentePropuestaHtml());
-        if (agente.ocupado) piezas.push('<div class="agente-escribiendo">Pensando…</div>');
-        return piezas.join("");
-      }
-
-      function agenteDibujar() {
-        if (!agenteUI.montado) return;
-        agenteCabeceraDom();
-        agenteTiempoDom();
-        const lista = document.getElementById("agenteMensajes");
-        if (lista) {
-          lista.innerHTML = agenteMensajesHtml();
-          lista.scrollTop = lista.scrollHeight;
-        }
-        const aviso = document.getElementById("agenteAviso");
-        if (aviso) {
-          // Si lo último fue un mensaje de la persona, se puede volver a pedir la respuesta sin
-          // que tenga que escribirlo de nuevo.
-          const reintentable =
-            Boolean(agente.error) && !agente.ocupado && agente.mensajes[agente.mensajes.length - 1]?.role === "user";
-          aviso.innerHTML = `${escapeHtml(agente.error)}${
-            reintentable ? ' <button class="agente-chip" type="button" data-agente-reintentar>Reintentar</button>' : ""
-          }`;
-          aviso.hidden = !agente.error;
-        }
-        const chips = document.getElementById("agenteChips");
-        if (chips) {
-          // Se quedan a la vista durante la apertura (pregunta + resumen) y se van en cuanto la
-          // conversación arranca de verdad.
-          const sugerencias = agentePerfil()?.sugerencias || [];
-          chips.hidden = agente.mensajes.length > 2;
-          chips.innerHTML = agente.mensajes.length > 2
-            ? ""
-            : sugerencias.map(
-                (sugerencia) => `<button class="agente-chip" type="button" data-agente-chip="${escapeHtml(sugerencia)}">${escapeHtml(sugerencia)}</button>`
-              ).join("");
-        }
-        const enviar = document.querySelector("#agenteForma button[type=submit]");
-        if (enviar) enviar.disabled = agente.ocupado;
-      }
-
-      // conApertura: false lo abre sin lanzar la pregunta inicial al modelo. Lo usan los avisos
-      // automáticos, que abren el chat solos: cobrar una llamada a Claude cada vez que alguien
-      // asigna un pendiente no tiene sentido, y además taparía el aviso con otra respuesta.
-      function agenteAbrir(abrir = true, { conApertura = true } = {}) {
-        agenteMontar();
-        agenteUI.abierto = abrir;
-        agenteSincronizarDock();
-        if (!abrir) return;
-        window.setTimeout(() => document.querySelector("#agenteForma textarea")?.focus(), 240);
-        if (!conApertura) return;
-        // Al abrirlo no espera a que le pregunten: entra con la foto de su módulo y una propuesta.
-        const apertura = agentePerfil()?.apertura;
-        if (apertura && !agente.mensajes.length && !agente.ocupado) void agenteEnviar(apertura);
-      }
-
       // Con el historial ya en memoria, el agente puede dar el resumen del día anterior.
       alAbrirBaseCompartida(() => agenteResumenDiarioInstalar());
-
-      // Llevar a la persona al módulo del agente que la está esperando. No abre nada por su
-      // cuenta: al dibujarse ese módulo, el aviso sin leer abre la tarjeta como siempre.
-      function agenteIrAlAviso(perfilId) {
-        if (!currentSuiteUserCanAccessModule(perfilId)) return;
-        state.active = perfilId;
-        saveActiveModule(perfilId);
-        render();
-      }
-
-      function agenteSincronizarDock() {
-        const perfil = hasSuiteAccess() ? agentePerfil() : null;
-        // Donde hay agente, el icono flotante está siempre: es la puerta del chat aunque nunca se
-        // haya abierto en esta sesión. Y donde no lo hay, aparece igual si otro agente tiene algo
-        // sin leer: si no, el saludo de la mañana se queda esperando en Pendientes sin que nada
-        // lo diga, que es justo lo que pasaba al abrir la app en otro módulo.
-        const esperando = agenteAvisoPendiente();
-        if (perfil || esperando) agenteMontar();
-        if (!agenteUI.montado) return;
-        // Cambiar de módulo cambia de agente: se reapunta el estado antes de dibujar nada, así
-        // cada conversación se queda en la suya.
-        if (perfil && agenteUI.perfil !== perfil.id) {
-          agenteUI.perfil = perfil.id;
-          agente = agenteEstado(perfil.id);
-        }
-        // Un aviso que nadie ha visto abre la tarjeta al entrar al módulo. El resumen del día y
-        // las asignaciones llegan casi siempre con la persona en otra pantalla —la app abre en el
-        // último módulo que usó—, y ahí se quedaban dentro del icono sin que nada avisara.
-        if (perfil && agente.avisos?.some((aviso) => !aviso.visto)) agenteUI.abierto = true;
-        const visible = agenteUI.abierto && Boolean(perfil);
-        const zona = document.getElementById("agenteFlotante");
-        if (zona) {
-          zona.hidden = !perfil && !esperando;
-          zona.classList.toggle("abierto", visible);
-        }
-        document.getElementById("agenteDock")?.classList.toggle("abierto", visible);
-        if (perfil) agenteCabeceraDom();
-
-        // El punto de la burbuja: lo que espera en OTRA conversación. El título dice cuál, porque
-        // un punto rojo sin explicación solo sirve para inquietar.
-        const punto = document.getElementById("agenteBurbujaPunto");
-        if (punto) punto.hidden = !esperando;
-        const burbuja = document.getElementById("agenteBurbuja");
-        if (burbuja && esperando) {
-          burbuja.title = `${esperando.perfil.titulo}: tienes un mensaje sin leer`;
-          burbuja.setAttribute("aria-label", burbuja.title);
-        }
-
-        if (visible) {
-          // Ya está en pantalla: queda leído, así que minimizar la tarjeta no la vuelve a abrir en
-          // el siguiente redibujo.
-          agente.avisos?.forEach((aviso) => {
-            aviso.visto = true;
-          });
-          agenteDibujar();
-          // El chat acaba de quedar a la vista: si es el de Pendientes y hoy todavía no hay
-          // objetivos, se piden ahora y no en el próximo minuto.
-          agenteObjetivosRevisar();
-        }
-      }
 
       const AGENTES_TIPOS = [
         ["prompt", "Prompt", "Instrucciones. Van al final del prompt de sistema, tal cual."],

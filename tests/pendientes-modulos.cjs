@@ -37,15 +37,21 @@ const TANDAS = [
     ]},
   {archivo: 'agente-nucleo.js', global: 'LRPendientesAgente',
     inyecta: [
-      'tasksAgenteInforme', 'gastoAgenteInforme', 'gastoAgenteEjecutar',
+      // La tanda 57 trajo el dock del agente a este mismo archivo, y con él NUEVE inyecciones
+      // desaparecieron de esta lista: agentePerfil, agenteResponsables, agenteAbrir,
+      // agenteResolver, agenteTurno, agenteEnviar, agenteIrAlAviso, agenteSincronizarDock y
+      // agenteDibujar. El núcleo ya no las pide por cable: las tiene al lado. A cambio entraron
+      // tres que el dock necesita del marco: state (un objeto que se muta), saveActiveModule y
+      // render. Treinta en total, seis menos que antes.
+      'tasksAgenteInforme', 'state', 'saveActiveModule', 'render',
+      'gastoAgenteInforme', 'gastoAgenteEjecutar',
       'gastoAgenteEtiqueta', 'acrmAgenteInforme', 'acrmAgenteEjecutar', 'acrmAgenteEtiqueta',
-      'agentePerfil', 'agenteResponsables', 'findPendingTaskById', 'pendingScoreForUser',
+      'findPendingTaskById', 'pendingScoreForUser',
       'dailyWorkedSecondsForUser', 'tablero', 'pendingTaskCategory', 'TASK_COLOR_INDEX',
       'manualPendingCategories', 'pendingListById', 'tasksAgenteEjecutarExtendido',
       'createPendingTask', 'toggleTaskTimer', 'completeTask', 'reorderTaskByDrop',
-      'saveTaskState', 'updatePendingTaskOwner', 'agenteAbrir', 'agenteResolver',
-      'agenteTurno', 'agenteEnviar', 'agenteIrAlAviso', 'agenteSincronizarDock',
-      'agenteDibujar', 'readStoredJson', 'writeStoredJson', 'openTasksDailySecondsForUser',
+      'saveTaskState', 'updatePendingTaskOwner',
+      'readStoredJson', 'writeStoredJson', 'openTasksDailySecondsForUser',
       'activeDailySecondsForUser', 'taskTimer'
     ]},
   {archivo: 'agentes-pantalla.js', global: 'LRAgentesPantalla',
