@@ -3236,6 +3236,138 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 53 — el orden del tablero, y la pantalla que no se pudo mover
+
+Diecinueve funciones y 413 líneas salen a `src/modules/lista-pendientes/orden.js`, un archivo nuevo:
+el orden manual del tablero —lo que el usuario arrastra o mueve con las flechas— y la ruta crítica
+—el grupo que el algoritmo sugiere a partir de las palabras del título, y que el orden manual puede
+desobedecer—. El `index.html` baja de 21.292 a 20.878 líneas.
+
+**Esta tanda iba a ser otra.** El plan era llevarse `tasksModule` con ellas. No se pudo, y por qué no
+se pudo es lo que vale la pena contar.
+
+### Medir antes de prometer, otra vez — y esta vez sirvió
+
+La lista del orden decía «`task` (988, 11) y `pending` (455, 3)». Al medir, el grupo de pendientes
+resultó ser:
+
+| bloque | funciones | líneas |
+| --- | --- | --- |
+| la pantalla y su enlazado | 5 | **1.392** |
+| las subtareas | 13 | 745 |
+| el dock del agente de IA | 14 | 291 |
+| el orden manual y el arrastre | 12 | 290 |
+| la ruta crítica | 7 | 83 |
+
+Unas 2.800 líneas en 51 funciones, el cuádruple de lo anunciado. Y la pantalla **sola** ya es más
+grande que la del CRM entera.
+
+Medirlo costó tres intentos y los tres dieron cosas distintas:
+
+1. El cierre transitivo desde `tasksModule` tocó **138 funciones y el 27% del índice**. Culpa mía:
+   `tasksModule` llama a `render()`, y `render()` llama a todas las demás pantallas.
+2. Con el corte en el marco, 93 funciones. Seguía colándose el dock del agente.
+3. Con los bloques separados a mano, el mapa de arriba.
+
+Y las inyecciones del grupo «pantalla + ruta + orden» salieron **46** con un regex y **18** con otro.
+El parser de TypeScript zanjó que eran **48**. Es la segunda tanda seguida en que dos regex míos se
+contradicen y el parser decide; a partir de aquí, para contar identificadores en este archivo se usa
+el parser y no `grep`.
+
+### Por qué la pantalla no se puede mover todavía: un «let»
+
+`lastTasksRenderSignature` es un `let` que `tasksModule` **reasigna** al terminar de pintar, y que
+`renderTasksIfActive` **lee** para decidir si hace falta repintar. Esa segunda se queda en el índice,
+porque la llaman ocho sitios del índice y la mencionan dos módulos: es el repintado central de la
+sincronización, no parte de la pantalla.
+
+Un `let` reasignado no sobrevive a `configurar()`. El módulo se quedaría con la foto del valor de
+arranque —la cadena vacía— y la comparación de firmas daría siempre «cambió»: **la pantalla se
+repintaría en cada sincronización, perdiendo el foco y lo que el usuario estuviera escribiendo**. O al
+revés, según qué lado guarde la copia. Y sin un error en consola.
+
+Es la misma trampa que `metaAdsPayload` en la tanda 49, pero más cara: allí bastó con no exportar el
+nombre, aquí bloquea la extracción entera. Antes de mover la pantalla hay que **agrupar ese estado en
+un objeto**, que es el paso que ya se dio diez veces en este repositorio (`panelAcrm`, `panelQuotes`,
+`panelAgenda`…). Son tres tandas, no una: ruta y orden · agrupar el estado · la pantalla.
+
+### Por qué estas diecinueve sí salen
+
+No tocan `state` —el criterio que la cabecera de `lista.js` lleva explicando desde su tanda— y los
+tres nombres que no se podrían inyectar **viajan dentro**:
+
+| nombre | qué es | por qué viaja |
+| --- | --- | --- |
+| `draggedTaskId` | `let` | el arrastre lo reasigna 7 veces, y solo él lo usa |
+| `criticalRouteDefinitions` | `const` | el catálogo de rutas; solo lo lee `suggestedCriticalRoutes` |
+
+Y los dos `criticalRoute*Overrides` **se mutan**, no se reasignan: se les cambian las claves de
+dentro. La referencia que el módulo guarda sigue siendo la buena, así que esos sí se pueden inyectar.
+Es lo mismo que `panelKeywords` en la tanda 49, y la diferencia entre los dos casos es exactamente de
+lo que va esta tanda.
+
+Quedan 13 inyecciones y el `api` exporta 11: diez que llama el índice y `reorderTaskByDrop`, que no
+la llama nadie del índice pero **viaja a `LRPendientesAgente`**. Esa undécima es la lección de la
+tanda 52 aplicada antes de romper nada.
+
+### La guarda de la 52 ya pagó, y la de cabeceras también
+
+Al medir el grupo, la comprobación de los `configurar()` avisó de que **tres de las piezas viajan en
+otros módulos**: `reorderTaskByDrop` a LRPendientesAgente, `criticalRouteColor` y `hasManualOrder` a
+LRPendientesLista. En la tanda 52 eso costó abrir el navegador y ver la Suite en blanco; aquí salió
+de una lista, antes de tocar un archivo.
+
+Y en la cabecera del módulo escribí **«DEPENDENCIAS IMPLÍCITAS — ninguna»**. Era mentira: son nueve,
+todas de `LRPendientesFormato`. No las vi porque mi medición solo buscaba nombres declarados en el
+índice, y estas vienen de otro módulo, así que ni aparecían en la lista. Lo cazó
+`tests/dependencias/cabeceras.cjs`, que no se fía de lo que diga la cabecera y vuelve a contar.
+
+Dos guardas, dos fallos cazados, ninguno llegó a `main`. Es lo que la campaña lleva seis tandas
+construyendo.
+
+### La verificación
+
+**590 pruebas** en el primer paso, cero fallos, repetidas sobre copia en LF. Y un dato que conviene
+anotar: cuando se movieron las diecinueve piezas, **las 573 pruebas de entonces pasaron sin tocar
+ninguna**. Ninguna guarda miraba este bloque. Las cinco pruebas nuevas son las primeras que lo vigilan.
+
+En el navegador no se compone una pantalla, porque esto no pinta: **calcula**. Así que se le dieron
+cuatro pendientes de mentira y se miró la cuenta:
+
+- `suggestedCriticalRoutes()` agrupó y devolvió «Medicion -> Leads -> Contenido», o sea que
+  `criticalRouteDefinitions` —que viajó dentro— se está leyendo.
+- `criticalRouteColor()` devolvió los cuatro colores inyectados, y `taskManualOrder()` leyó el
+  índice 11 de cada fila (3, 1, 2): las constantes llegan.
+- `compareTasksByManualOrder()` ordenó bien, `criticalRouteHeading()` dio su encabezado y
+  `reorderTaskByDrop()` corrió sin reventar.
+- `draggedTaskId` no aparece en el `api`, que es lo que esta tanda protege.
+
+Hash `-1771647424`, largo 1704, **48 globales** (la nueva), consola limpia.
+
+### Lo que las mordidas enseñaron esta vez: dos mitades que faltaban
+
+Catorce mordidas, y dos «pasaron sin castigo». Al mirarlas una por una resultaron ser cosas
+distintas, y la diferencia importa:
+
+**La primera era un fallo de la mordida, no del repositorio.** Quitar `orden.js` del catálogo de
+pestañas sí lo caza `tests/arranque-sin-un-archivo.cjs`, pero **ese archivo no estaba en la lista de
+guardas que el script de mordidas ejecuta**. La mordida no probó nada. Queda anotado en el script:
+una mordida solo prueba algo si la guarda que la cazaría está en su lista, y «pasó sin castigo» puede
+significar «nadie miró».
+
+**La segunda era un hueco de verdad.** Borrar el muñón `let tablero = …` del módulo no lo cazaba
+nadie. La guarda de `pendientes-modulos.cjs` comprobaba que el índice **inyecte** cada dependencia,
+pero no que el módulo tenga **dónde guardarla**. Sin la declaración, el `tablero = deps.tablero` de
+`configurar()` es una asignación a un nombre que no existe: en modo estricto, `ReferenceError`. Y
+como `configurar()` se llama al arrancar, no falla ese módulo: **mata el `<script>` del índice y deja
+la Suite en blanco**, igual que la tanda 52. Ahora la guarda mira las dos mitades, para los 26
+módulos de la lista, no solo para este.
+
+También escribí una tercera guarda y la borré: duplicaba «la tabla nombra todos los módulos de los
+que el index depende», y encima con una definición peor —leí el `Map` de la tabla como si fuera un
+objeto y acusé a ocho módulos de pendientes que estaban perfectamente—. Queda dicho porque conviene:
+antes de añadir una guarda, leer las que ya hay.
+
 ## Tanda 52 — la pantalla del CRM, y la guarda que faltaba
 
 Once piezas y 1.015 líneas: la tabla de leads con sus KPIs, el seguimiento de cotizaciones, el
@@ -3951,7 +4083,12 @@ Por módulo entero, de menor a mayor enredo, no de menor a mayor tamaño:
 5. ~~`acrmLeads` y `acrm` — el CRM~~ · **hecha en la tanda 52**: 1.006 líneas en 11 piezas, la
    única cifra de esta lista que resultó estar bien. Es la que encontró el fallo del segundo
    `configurar`, y de ahí sale la guarda que ahora cubre a las dos siguientes.
-6. `task` (988, 11) y `pending` (455, 3) — la lista de pendientes, la más entretejida.
+6. `task` y `pending` — la lista de pendientes, la más entretejida. **No son 1.443 líneas en 14
+   piezas: son unas 2.800 en 51**, y van en tres tandas, no en una:
+   - ~~el orden manual y la ruta crítica~~ · **hecha en la tanda 53**: 413 líneas en 19 piezas.
+   - **agrupar el estado**: `lastTasksRenderSignature` y `tasksRerenderPending` en un objeto que se
+     mute, como las diez agrupaciones anteriores. Sin esto la pantalla no se puede mover.
+   - **la pantalla** (1.392 líneas), y detrás las subtareas (745) y el dock del agente (291).
 7. `agentes` (1.548, 14) — la mayor, y la última a propósito.
 
 **Las cifras de 6 y 7 vienen de la misma medición que dijo «financial 407» (eran 1.083) y

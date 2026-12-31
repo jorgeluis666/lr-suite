@@ -564,3 +564,100 @@ test('todo lo que el index inyecta existe en el index', () => {
     'el index pasa a un módulo un nombre que no existe en su ámbito: eso es un ReferenceError al '
     + 'cargar, y un ReferenceError mata el <script> entero, así que la Suite sale EN BLANCO');
 });
+// ─────────────────────────────────────────────────────────────────────────────
+// TANDA 53 — el orden del tablero y la ruta crítica
+//
+// No es una pantalla: son las diecinueve funciones que deciden en qué orden y en qué grupo sale
+// cada pendiente. Salen antes que la pantalla, y el motivo está escrito en la cabecera de orden.js:
+// tasksModule pedía 48 inyecciones porque lastTasksRenderSignature es un «let» que ella reasigna y
+// que renderTasksIfActive lee desde fuera. Estas diecinueve no tienen ese problema.
+//
+// Lo que las pruebas de aquí vigilan es justo eso: que la frontera siga donde se puso, y sobre todo
+// que los tres nombres que no se pueden inyectar NO vuelvan a inyectarse nunca.
+const orden = modulos.find((m) => m.modulo === 'lista-pendientes' && m.archivo === 'orden.js');
+
+test('las diecinueve piezas del orden están en su módulo', () => {
+  const PIEZAS = ['pinVisibleTasksToTheirGroups', 'reorderTaskByDrop', 'moveTaskWithArrow',
+    'ensureTaskManualOrder', 'hasManualOrder', 'reordenarSoloLaMovida', 'topTaskManualOrder',
+    'taskManualOrder', 'taskRoutePin', 'adoptGroupFromNeighbour', 'compareTasksByManualOrder',
+    'beginTaskPointerDrag', 'setCriticalRouteHeading', 'setCriticalRouteResponsible',
+    'criticalRouteColor', 'suggestedCriticalRoutes', 'criticalTaskRouteMap', 'criticalRouteHeading',
+    'responsibleSummaryForTasks'];
+  assert.strictEqual(PIEZAS.length, 19, 'la lista de esta prueba dejó de tener diecinueve');
+  for (const n of PIEZAS) {
+    assert.match(orden.texto, new RegExp(`^  (?:async )?function ${n}\\(`, 'm'),
+      `${n} no está en lista-pendientes/orden.js`);
+    assert.doesNotMatch(index, new RegExp(`^      (?:async )?function ${n}\\(`, 'm'),
+      `${n} volvió al index.html, que es el archivo que cada cliente personaliza`);
+  }
+});
+
+// LA PRUEBA DE ESTA TANDA. draggedTaskId es un «let» que el arrastre reasigna siete veces. Si se
+// quedara en el index y se inyectara, el módulo recibiría el valor del arranque —null— y se
+// quedaría con él: el arrastre creería que no hay nada arrastrándose y soltar un pendiente no
+// haría nada. NO FALLA NADA VISIBLE, simplemente el tablero deja de poderse reordenar.
+//
+// Es el mismo fallo que la guarda de pendientes-modulos.cjs caza en los api (metaAdsPayload en la
+// tanda 49), pero por el otro lado: allí era exportar un let, aquí sería inyectarlo.
+test('los tres nombres que no se pueden inyectar viajaron dentro', () => {
+  for (const n of ['draggedTaskId', 'criticalRouteDefinitions']) {
+    assert.match(orden.texto, new RegExp(`^  (?:let|const) ${n}\\b`, 'm'),
+      `${n} no está declarado dentro del módulo`);
+    assert.doesNotMatch(index, new RegExp(`^      (?:let|const) ${n}\\b`, 'm'),
+      `${n} sigue declarado en el index: si además se inyecta, el módulo se queda con la foto del arranque`);
+  }
+  const cfg = index.match(/window\.LRPendientesOrden\?\.configurar\?\.\(\{[^}]*\}/s)[0];
+  assert.doesNotMatch(cfg, /\bdraggedTaskId\b/,
+    'el index inyecta draggedTaskId: el módulo recibiría null y se quedaría con él, así que soltar '
+    + 'un pendiente no lo movería y no saltaría ningún error');
+  // Y el muñón tampoco: un muñón de un nombre que el archivo declara lo taparía.
+  assert.doesNotMatch(orden.texto, /^  let draggedTaskId = null;[\s\S]*^  let draggedTaskId/m,
+    'draggedTaskId está declarado dos veces en el módulo');
+});
+
+// Los dos …Overrides sí se inyectan, y la diferencia con draggedTaskId es la razón de la tanda: a
+// estos se les cambian las claves de dentro, no se les reasigna el objeto. La referencia que el
+// módulo guarda sigue siendo la buena. Es lo mismo que panelKeywords en la tanda 49.
+test('los dos overrides se mutan, no se reasignan', () => {
+  for (const n of ['criticalRouteHeadingOverrides', 'criticalRouteResponsibleOverrides']) {
+    assert.match(index, new RegExp(`^      let ${n} = `, 'm'), `${n} dejó de declararse en el index`);
+    const reasignado = new RegExp(`(?<![.\\w$])${n}\\s*=[^=]`, 'g');
+    const veces = (index.match(reasignado) || []).length;
+    assert.strictEqual(veces, 1,
+      `${n} se reasigna ${veces} veces y solo debería ser su declaración: en cuanto alguien le pone `
+      + 'un objeto nuevo, la copia del módulo se queda vieja y la ruta crítica deja de guardarse');
+  }
+});
+
+test('el index recupera las once que hacen falta fuera', () => {
+  // Diez las llama el propio index; reorderTaskByDrop no, pero se la pasa a LRPendientesAgente, que
+  // es quien la necesita. Esa undécima es la lección de la tanda 52: un nombre que viaja a otro
+  // módulo es una dependencia igual de real que una llamada.
+  const ONCE = ['criticalRouteColor', 'suggestedCriticalRoutes', 'criticalTaskRouteMap',
+    'criticalRouteHeading', 'responsibleSummaryForTasks', 'ensureTaskManualOrder', 'hasManualOrder',
+    'taskManualOrder', 'compareTasksByManualOrder', 'moveTaskWithArrow', 'reorderTaskByDrop'];
+  for (const n of ONCE) {
+    assert.match(index, new RegExp(`[{,]\\s*${n}\\s*[,}]`), `el index no recupera ${n}`);
+    assert.match(orden.texto, new RegExp(`const api = \\{[^;]*\\b${n}\\b`),
+      `${n} no sale en el api del módulo`);
+  }
+  // Y las ocho que no salen: nadie de fuera las llama, así que exportarlas sería ruido.
+  const api = orden.texto.match(/^  const api = \{[^;]*\};/m)[0];
+  for (const n of ['reordenarSoloLaMovida', 'taskRoutePin', 'adoptGroupFromNeighbour',
+    'beginTaskPointerDrag', 'topTaskManualOrder', 'pinVisibleTasksToTheirGroups']) {
+    assert.doesNotMatch(api, new RegExp(`\\b${n}\\b`),
+      `${n} se exporta y nadie de fuera la llama`);
+  }
+});
+
+// Y lo que esta tanda deja preparado: que nadie se lleve la pantalla sin resolver antes el «let»
+// que la bloquea. Si alguien mueve tasksModule mientras lastTasksRenderSignature siga siendo un let
+// del index que ella reasigna, la pantalla deja de repintarse en silencio.
+test('la pantalla sigue en el index, y su «let» sigue siendo el motivo', () => {
+  assert.match(index, /^      function tasksModule\(\)/m,
+    'tasksModule se fue del index: comprueba antes que lastTasksRenderSignature ya no sea un «let» '
+    + 'que ella reasigne y que renderTasksIfActive lea, o la pantalla dejará de repintarse sin avisar');
+  assert.match(index, /^      let lastTasksRenderSignature = /m,
+    'lastTasksRenderSignature dejó de ser un let del index: si se agrupó en un objeto, esta prueba '
+    + 'ya no tiene sentido y la pantalla puede moverse; bórrala entonces, no la relajes');
+});
