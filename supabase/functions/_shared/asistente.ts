@@ -1877,7 +1877,48 @@ async function hayReunionPorDelante(waId: string): Promise<boolean> {
   }
 }
 
+// Pedir la reunión en sábado o domingo no se niega ni se cambia por otro día: se consulta con el
+// equipo y se le avisa. Dejado al modelo contestó «los sábados no tenemos reuniones» sin llamar a
+// la herramienta, así que nadie se enteró (31-12-2026).
+export function pideFinDeSemana(previos: Mensaje[]): "sábado" | "domingo" | null {
+  let desde = previos.length;
+  while (desde > 0 && previos[desde - 1].rol === "cliente") desde--;
+  const tanda = previos.slice(desde).map((m) => m.texto).join("\n").trim();
+  const dia = tanda.match(/\b(s[aá]bado|domingo)s?\b/i)?.[1];
+  if (!dia || /\b(s[aá]bado|domingo)s?\s+no\b|\bno (?:puedo|podr[ií]a|me (?:va|queda))[^.\n]{0,20}\b(s[aá]bado|domingo)/i.test(tanda)) {
+    return null;
+  }
+  // Tiene que estar hablando de la reunión, no de que su tienda abre los sábados.
+  const antes = previos[desde - 1]?.texto ?? "";
+  const deReunion = /reuni[oó]n|llamada|agend|\bcita\b|meet|\ba las \d/i.test(tanda) ||
+    (tanda.length <= 60 && /reuni[oó]n|llamada|horario/i.test(antes));
+  if (!deReunion) return null;
+  return /domingo/i.test(dia) ? "domingo" : "sábado";
+}
+
+export const respuestaFinDeSemana = (dia: string) =>
+  `Las reuniones son de lunes a viernes. Voy a validar con el equipo si es posible el ${dia} y te ` +
+  "escribimos por aquí.";
+
 export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resultado> {
+  const finde = ctx.seguimiento ? null : pideFinDeSemana(previos);
+  if (finde) {
+    await avisarEquipo(
+      ctx,
+      "consulta",
+      `Pide reunión en ${finde}: validar con el cliente. Solo se agenda de lunes a viernes.`,
+      "Pide reunión en fin de semana: hay que validarlo con el cliente.",
+    );
+    return {
+      texto: respuestaFinDeSemana(finde),
+      borrador: respuestaFinDeSemana(finde),
+      veredicto: "aprobado",
+      observaciones: [],
+      intentos: 1,
+      citaCreada: ctx.citaCreada,
+      transferido: false,
+    };
+  }
   if (!ctx.seguimiento && reunionFallida(ctx, previos)) {
     await avisarEquipo(
       ctx,
