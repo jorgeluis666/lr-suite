@@ -11,12 +11,18 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {ponerTablero} from './tablero-de-prueba.mjs';
 const html=readFileSync(new URL('../../index.html',import.meta.url),'utf8');
+// La tanda 56 se llevó deleteTask con la pantalla del tablero. Esta prueba no vigila en qué archivo
+// vive cada función —eso cambia cada tanda— sino qué hacen al cerrar y deshacer, así que las busca
+// donde estén. Si una no está en ninguno de los dos, sigue fallando, que es lo que debe hacer.
+const tableroP=readFileSync(new URL('../../src/modules/lista-pendientes/tablero-pantalla.js',import.meta.url),'utf8');
 function extract(name){
- let start=html.indexOf(`function ${name}(`);assert.notEqual(start,-1);
- if(html.slice(start-6,start)==='async ')start-=6;
- let i=html.indexOf('{',start),depth=0;
- for(;i<html.length;i++){if(html[i]==='{')depth++;else if(html[i]==='}'&&--depth===0)break;}
- return html.slice(start,i+1);
+ const fuente=[html,tableroP].find(t=>t.includes(`function ${name}(`));
+ assert.ok(fuente,`no encuentro ${name} ni en el index ni en tablero-pantalla.js`);
+ let start=fuente.indexOf(`function ${name}(`);
+ if(fuente.slice(start-6,start)==='async ')start-=6;
+ let i=fuente.indexOf('{',start),depth=0;
+ for(;i<fuente.length;i++){if(fuente[i]==='{')depth++;else if(fuente[i]==='}'&&--depth===0)break;}
+ return fuente.slice(start,i+1);
 }
 const original=['Nexus','Jorge Luis','2026-11-25','En proceso','Alta','2026-11-21','nexus-id','2026-11-01T00:00:00Z',null,[{id:'internal',title:'Preparar lanzamiento',status:'Pendiente',links:[{id:'doc',url:'https://example.com'}],checklist:[{id:'step',title:'Validar',done:true}]}],'#2563eb',2,null,123,'proyectos',{id:'list-1',title:'Lanzamientos'}];
 const clone=x=>JSON.parse(JSON.stringify(x));
