@@ -20,8 +20,9 @@ const path = require('node:path');
 // RE-SANGRADO de dos espacios a seis y ninguna cambia de idea. Del módulo se recorta el andamiaje
 // —los muñones y configurar()—: un muñón de inyección no es estado.
 //
-// Lo que sigue en el index y estas pruebas miran ahí: signOutSuite, recoverSharedSession y
-// registrarCierreDeSesion, que son del marco, más los homónimos de CSS y las claves de la hoja.
+// Lo que sigue en el index y estas pruebas miran ahí: signOutSuite y registrarCierreDeSesion, que
+// son del marco, más los homónimos de CSS y las claves de la hoja. recoverSharedSession se fue a
+// sincronizacion.js en la tanda 60, así que ese archivo entra también en el texto que se mira.
 const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const modulo = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules', 'acceso', 'sesion.js'), 'utf8');
 const iConf = modulo.indexOf('function configurar(deps) {');
@@ -30,7 +31,11 @@ assert.ok(iConf > 0, 'el módulo ya no tiene configurar(): revisa este recorte')
 // pase en el CI y falle en casa, o al revés.
 const mCuerpo = /\r?\n {2}\}\r?\n/.exec(modulo.slice(iConf));
 assert.ok(mCuerpo, 'no encuentro el cierre de configurar(): revisa este recorte');
-const html = indexHtml + modulo.slice(iConf + mCuerpo.index).replace(/^ {2}/gm, ' '.repeat(6));
+const sincronizacion = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'modules', 'lista-pendientes', 'sincronizacion.js'), 'utf8')
+  .replace(/^ {2}/gm, ' '.repeat(6));
+const html = indexHtml + modulo.slice(iConf + mCuerpo.index).replace(/^ {2}/gm, ' '.repeat(6))
+  + sincronizacion;
 
 const CAMPOS = ['users', 'accessSession', 'authStorageError', 'authVolcadoPendiente', 'authVolcando',
   'clockSkewSeconds', 'sessionSavedAtLogin', 'sessionAtFailure', 'lastRefreshError', 'cerrarSesion',
@@ -114,18 +119,23 @@ test('el registro de cierre de sesión sigue en pie', () => {
     'nadie llama a panelSuite.cerrarSesion: la sesión caducada no echaría a nadie');
 });
 
-test('las funciones que se quedan en el index siguen tocando el objeto', () => {
-  // Estas tres son el motivo de la tanda: viven en el index y tocan el estado. Si alguna dejara de
-  // usar panelSuite —porque alguien le devolvió un «let» propio— volvería el problema de la foto sin
-  // que ninguna otra prueba se enterara.
-  for (const [fn, campo] of [['signOutSuite', 'accessSession'], ['recoverSharedSession', 'lastRefreshError'],
-                             ['registrarCierreDeSesion', 'cerrarSesion']]) {
-    // En el index A SECAS, no en el concatenado: estas tres se quedan aquí a propósito y lo que la
-    // prueba vigila es justamente eso. Contra el concatenado no distinguiría «sigue en el index» de
-    // «se fue al módulo», que es la diferencia que importa.
-    const i = indexHtml.indexOf(`function ${fn}(`);
-    assert.ok(i > 0, `ya no existe ${fn}()`);
-    const cuerpo = indexHtml.slice(i, indexHtml.indexOf('\n      }', i));
+test('las que tocan el objeto lo siguen tocando, vivan donde vivan', () => {
+  // Estas tres son el motivo de la tanda 27: tocan el estado de la Suite. Si alguna dejara de usar
+  // panelSuite —porque alguien le devolvió un «let» propio— volvería el problema de la foto sin que
+  // ninguna otra prueba se enterara.
+  //
+  // Cada una se mira en el archivo donde vive, Y SE DICE CUÁL: contra un texto concatenado esta
+  // prueba no distinguiría «sigue donde debe» de «se fue a otro sitio», que es media prueba. La
+  // tanda 60 movió recoverSharedSession al módulo de sincronización; las otras dos son del marco.
+  const DONDE = [
+    ['signOutSuite', 'accessSession', indexHtml, 'el index', 6],
+    ['registrarCierreDeSesion', 'cerrarSesion', indexHtml, 'el index', 6],
+    ['recoverSharedSession', 'lastRefreshError', sincronizacion, 'sincronizacion.js', 6],
+  ];
+  for (const [fn, campo, texto, donde, sangria] of DONDE) {
+    const i = texto.indexOf(`function ${fn}(`);
+    assert.ok(i > 0, `ya no existe ${fn}() en ${donde}`);
+    const cuerpo = texto.slice(i, texto.indexOf('\n' + ' '.repeat(sangria) + '}', i));
     assert.ok(cuerpo.includes(`panelSuite.${campo}`),
       `${fn}() dejó de tocar panelSuite.${campo}: revisa si le devolvieron un «let» suelto`);
   }

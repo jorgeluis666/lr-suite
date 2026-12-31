@@ -28,7 +28,7 @@ const DEL_ENTORNO = new Set(('window document console setTimeout clearTimeout se
   + 'Set WeakMap WeakSet Symbol Proxy Reflect parseInt parseFloat isNaN isFinite encodeURIComponent '
   + 'decodeURIComponent encodeURI decodeURI btoa atob structuredClone crypto Intl URL URLSearchParams FormData '
   + 'Blob File FileReader Image Audio CustomEvent Event AbortController IntersectionObserver MutationObserver '
-  + 'ResizeObserver getComputedStyle matchMedia globalThis undefined NaN Infinity arguments Function Uint8Array '
+  + 'ResizeObserver getComputedStyle matchMedia BroadcastChannel globalThis undefined NaN Infinity arguments Function Uint8Array '
   + 'ArrayBuffer TextEncoder TextDecoder performance queueMicrotask DOMParser XMLHttpRequest Node Element '
   + 'HTMLElement CSS Notification indexedDB IDBKeyRange ClipboardItem Option Range Selection AudioContext '
   + 'MediaRecorder SpeechRecognition webkitSpeechRecognition ResizeObserverEntry '

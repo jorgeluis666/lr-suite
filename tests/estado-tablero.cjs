@@ -18,6 +18,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+// La tanda 60 se llevó taskSyncPayload —y con él la carga que viaja serializada— al módulo de
+// sincronización. Esta guarda vigila que las claves no se renombren, no en qué archivo están.
+const sincronizacion = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'modules', 'lista-pendientes', 'sincronizacion.js'), 'utf8');
 
 function objeto() {
   const m = html.match(/const tablero = \{[^]*?\n {6}\};/);
@@ -110,8 +114,8 @@ test('«tasks» como texto sigue siendo el identificador del módulo', () => {
 test('las cargas que viajan serializadas conservan su clave', () => {
   // currentPendingBackup y pendingTasksDigest arman objetos que se guardan y se comparan fuera.
   // Si la clave pasara a llamarse «tareas», las copias viejas dejarían de leerse.
-  assert.ok(/tasks: tablero\.tareas,/.test(html),
+  assert.ok(/tasks: tablero\.tareas,/.test(html + sincronizacion),
     'La carga de respaldo perdió la clave «tasks»: las copias viejas no se leerían');
-  assert.ok(/completedTasks: tablero\.completadas,/.test(html),
+  assert.ok(/completedTasks: tablero\.completadas,/.test(html + sincronizacion),
     'La carga de respaldo perdió la clave «completedTasks»');
 });
