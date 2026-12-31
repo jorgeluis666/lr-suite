@@ -179,6 +179,16 @@ const TANDAS = [
       'canCurrentUserControlTask', 'showLiveActivity', 'saveTaskState', 'nextTaskStamp',
       'taskEditStamp', 'syncBoardTargets', 'ensureSyncBoardForList'
     ]},
+  {archivo: 'tablero-pantalla.js', global: 'LRPendientesTableroPantalla',
+    inyecta: [
+      // La tanda 56, la última pantalla: cuatro objetos de estado que se mutan, dos constantes de
+      // arranque y diez funciones del marco. Ningún «let» que el módulo reasigne: los tres que
+      // tenía (lastTasksRenderSignature, tasksRerenderPending, salidaDeFocoLista) viajaron dentro.
+      'state', 'tablero', 'taskTimer', 'editingState', 'criticalRoutePalette', 'TASK_COLOR_INDEX',
+      'showLiveActivity', 'setEditingPresence', 'saveTaskState', 'canCurrentUserControlTask',
+      'updateTaskTimerDom', 'salirSuave', 'renderPresenceFromSync', 'updateLiveActivityNotice',
+      'shell', 'header'
+    ]},
   {archivo: 'lista.js', global: 'LRPendientesLista',
     inyecta: [
       'taskEditStamp', 'TASK_CATEGORY_INDEX', 'TASK_COLOR_INDEX', 'hasManualOrder',

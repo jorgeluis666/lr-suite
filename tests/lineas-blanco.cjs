@@ -41,11 +41,24 @@ test('ninguna racha de dos o más líneas en blanco seguidas', () => {
     `Hay ${r.length} rachas de líneas en blanco seguidas: ${donde}. Déjalas en una sola.`);
 });
 
-test('las líneas en blanco no pasan de la décima parte del archivo', () => {
-  // La cifra no vigila el estilo, vigila que no se acumule: si un día vuelve a subir al 11% es que
-  // los huecos de las extracciones han dejado de limpiarse, aunque ninguno llegue a dos seguidos.
+// EL TOPE ERA UN PORCENTAJE, Y LA CAMPAÑA LO ROMPIÓ SIN ENSUCIAR NADA
+//
+// Hasta la tanda 56 esto medía «menos del 10% del archivo». Esa cifra suponía un archivo de tamaño
+// más o menos estable, y dejó de serlo: sacar la pantalla del tablero se llevó 1.756 líneas, casi
+// todas de cuerpo de función. Una función de 675 líneas aporta 675 de código y una sola en blanco,
+// así que al sacarla el porcentaje SUBE aunque el archivo quede más limpio. Y quedó más limpio: de
+// 1.818 líneas en blanco a 1.711, mientras el porcentaje pasaba del 9,8% al 10,2%.
+//
+// Así que el tope es ahora absoluto, que es lo que de verdad se quería vigilar: que no se acumulen.
+// Un hueco nuevo lo rompe, saque quien saque lo que saque. Al vaciar más el index esta cifra baja;
+// bájala entonces, nunca la subas: subirla es justo lo que esta guarda existe para impedir.
+const TOPE_BLANCAS = 1711;
+
+test('las líneas en blanco no se acumulan', () => {
   const blancas = lineas.filter((l) => l.trim() === '').length;
-  const parte = blancas / lineas.length;
-  assert.ok(parte < 0.10,
-    `Las líneas en blanco son el ${(parte * 100).toFixed(1)}% del index (${blancas} de ${lineas.length}).`);
+  assert.ok(blancas <= TOPE_BLANCAS,
+    `El index tiene ${blancas} líneas en blanco y el tope es ${TOPE_BLANCAS}: alguien dejó huecos.`);
+  assert.ok(blancas >= TOPE_BLANCAS - 60,
+    `Ahora son ${blancas}, bastantes menos que el tope de ${TOPE_BLANCAS}: baja TOPE_BLANCAS a `
+    + `${blancas} en esta misma tanda, o el margen se convierte en sitio para ensuciar.`);
 });

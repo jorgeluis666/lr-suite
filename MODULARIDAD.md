@@ -3236,6 +3236,122 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 56 — la pantalla del tablero, y por qué no hizo falta agrupar nada
+
+La última pantalla de Pendientes, y la que llevaba tres tandas bloqueada. El `index.html` baja de
+**18.513 a 16.758 líneas**.
+
+### El bloqueo se deshizo solo, y eso es lo que conviene aprender
+
+La tanda 53 dejó escrita aquí una prueba que decía que esta pantalla no podía moverse:
+
+> `tasksModule` reasigna `lastTasksRenderSignature`, y `renderTasksIfActive` lo lee. Un `let` que el
+> módulo reasigna no se puede inyectar: la copia del módulo cambia y la del index no. Si alguien
+> mueve la pantalla, deja de repintarse en silencio.
+
+Esa prueba terminaba diciendo: *«si se agrupó en un objeto, esta prueba ya no tiene sentido; bórrala
+entonces, no la relajes»*. Dejó de tener sentido, pero **no por agruparlo**. Las tandas 53 y 54 se
+llevaron a los lectores de fuera —el orden del tablero y la pantalla de las subtareas—, y con ellos
+el motivo. Hoy los tres `let` del repintado (`lastTasksRenderSignature`, `tasksRerenderPending`,
+`salidaDeFocoLista`) no los lee nadie más, así que **viajan dentro** y el problema desaparece.
+
+La medición lo dice mejor que cualquier explicación:
+
+| | tras la 53 | hoy |
+|---|---|---|
+| Nombres que pide la pantalla | 32 | 16 |
+| Bloqueada por un `let` | sí | no |
+
+Dieciséis de los treinta y dos no es que se hayan resuelto: es que **se los llevaron las tandas
+anteriores**. Un grupo caro se abarata vaciando lo que tiene alrededor, no atacándolo de frente. Y
+el corolario incómodo: una lista de pendientes escrita hace tres tandas miente, siempre. Ésta decía
+«32 nombres y un let que lo bloquea», y las dos cosas eran falsas al ir a mirar.
+
+### Lo que entró
+
+Veinticinco piezas y **1.755 líneas**: las siete declaradas (`tasksModule` con sus 675,
+`handleTaskModuleClick` con 363, `wireTaskInteractions`, `wirePendingListControls`,
+`categoryTaskFormHtml`, `renderTasksIfActive`, `tasksRenderSignature`), catorce funciones que nadie
+más usa, el objeto `dialogoListas` y los tres `let`.
+
+Dieciséis inyecciones: cuatro objetos de estado que se mutan (`state`, `tablero`, `taskTimer`,
+`editingState`), dos constantes y diez funciones del marco.
+
+Dos se quedaron a propósito, inyectadas: `agenteAbrir` es del dock del agente y
+`openCompletedTaskHistory` del histórico de completadas. Nadie más las usa, así que podrían haber
+viajado; llevárselas habría partido sus grupos. Hay una prueba que lo fija.
+
+### El fallo que cazó una guarda, y que no se veía
+
+`dialogoListas` viajó al módulo. Pero `LRPendientesLista` lo recibe por `configurar()`, así que el
+index seguía pasando un nombre que ya no existía en su ámbito. Eso es un `ReferenceError` **al
+cargar**, y un `ReferenceError` mata el `<script>` entero: la Suite habría salido EN BLANCO.
+
+Lo cazó «todo lo que el index inyecta existe en el index», la guarda que la tanda 51 escribió para
+exactamente esto. El arreglo: el módulo lo exporta, el index lo recupera del api —arriba, antes de
+repartirlo— y se lo pasa a quien lo necesite. Hay una prueba nueva que comprueba también el ORDEN,
+porque recuperarlo después de repartirlo falla igual.
+
+### Tres guardas que medían lo que ya no era
+
+- **`estado-pendientes.cjs`** vigilaba `dialogoListas` en el `index.html`. Ahora mira donde el objeto
+  viva, entre los tres archivos. Sigue exigiendo lo mismo: que sea un objeto, que nadie lo reasigne
+  y que cada campo conserve su `// antes`. De paso aprendió que `X = deps.X` dentro de un
+  `configurar()` es un muñón recogiendo su inyección, no una reasignación.
+- **`cierre-seguro.mjs`** recortaba `deleteTask` del índice para ejecutarla. Ahora la busca en los
+  dos archivos. Es la tercera prueba de la campaña que hace falta reapuntar al mover su código, y
+  las tres avisaron al romperse, que es lo que deben hacer.
+- **`lineas-blanco.cjs`** exigía que las líneas en blanco fueran menos del 10% del archivo. Esa cifra
+  suponía un archivo de tamaño estable, y la campaña lo está vaciando: una función de 675 líneas
+  aporta 675 de código y **una sola** en blanco, así que al sacarla el porcentaje sube aunque el
+  archivo quede más limpio. Y quedó más limpio: de 1.818 líneas en blanco a 1.711, mientras el
+  porcentaje pasaba del 9,8% al 10,2%. El tope es ahora **absoluto** (1.711) y tiene suelo: si al
+  vaciar más sobra margen, la propia guarda pide que se baje el número en esa misma tanda, para que
+  el margen no se convierta en sitio donde ensuciar.
+
+### La sesión de prueba cambia con esta tanda
+
+La receta de la tanda 54 llamaba a `window.renderTasksIfActive()`. **Ya no existe**: ahora es un
+`const` del index recuperado del módulo, y los `const` no están en `window`. Desde aquí se llama
+`LRPendientesTableroPantalla.renderTasksIfActive()`.
+
+Y una trampa que costó dos medidas erróneas: **hay que limpiar `localStorage` y RECARGAR antes de
+montar**. Limpiarlo sin recargar no sirve, porque los datos ya están en memoria; y cada puerto es un
+origen distinto, con su propio `localStorage`, así que la copia nueva y la de referencia arrancan
+con tableros distintos y los hashes no se parecen en nada. La primera comparación dio 12 filas
+contra 8 y pareció una regresión. No lo era: era el procedimiento.
+
+### Cómo se verificó
+
+Los siete pasos del CI en CRLF y en LF: **755 pruebas, 0 fallos** (633 + 1 + 8 + 16 + 95 + 2). Ocho
+pruebas nuevas y **15 de 15 mordidas cazadas**, entre ellas devolver un `let` al index, repartir
+`dialogoListas` sin recuperarlo, llevarse el dock de rebote y dejar un hueco doble.
+
+Y el tablero abierto con la sesión de prueba, contra una copia de `main` en otro puerto, con el
+mismo procedimiento en las dos:
+
+| | la 56 | `main` |
+|---|---|---|
+| Filas y subtareas | 8 · 24 | 8 · 24 |
+| Tarea `t-1` | 19.415 car., hash `-1070610821` | igual |
+| Tareas `t-2`, `t-3`, `t-4` | hashes `1192573445`, `1904919279`, `-1023904211` | iguales |
+| Subtareas `sub-1`, `sub-3`, `sub-4`, `sub-5` | `40735906`, `1873242814`, `472481965`, `-1029834187` | iguales |
+
+Ejercitado sobre el tablero real: un clic en una fila (que pasa por `handleTaskModuleClick`), el
+cronómetro —que cambia el DOM—, `updatePendingTaskView`, `setPendingTaskColor` y `taskMonthOptions`.
+La consola, solo los 401 de Supabase sin sesión, iguales en las dos copias.
+
+### Qué queda en el index
+
+Ninguna pantalla. Dos envoltorios: `prospeccionModule`, que son tres líneas delegando en el CRM, y
+`whatsappModule`, que dibuja el marco de la bandeja y llama al módulo. Hay una prueba que lista los
+`xModule` que quedan y falla si aparece uno nuevo: si una pantalla vuelve al archivo que el cliente
+personaliza, se sabrá en el acto.
+
+Lo demás que sigue dentro no es pantalla: el marco (`shell`, `render`, las notificaciones, la
+sesión compartida) y el dock del agente, que espera a que alguien agrupe `agente` con un contenedor
+y un puntero —y no con `Object.assign`, por lo que explica la tanda 55—.
+
 ## Tanda 55 — la pantalla de agentes, entera, y lo que el plan tenía mal
 
 La lista de tandas pendientes decía que lo siguiente era **el dock del agente de IA**, «unas catorce

@@ -799,16 +799,111 @@ test('el index recupera la pantalla de agentes del módulo y la llama', () => {
   assert.match(index, /agentesModule\(\)/, 'nadie llama a agentesModule desde el index');
 });
 
-// Y lo que esta tanda deja preparado: que nadie se lleve la pantalla sin resolver antes el «let»
-// que la bloquea. Si alguien mueve tasksModule mientras lastTasksRenderSignature siga siendo un let
-// del index que ella reasigna, la pantalla deja de repintarse en silencio.
-test('la pantalla sigue en el index, y su «let» sigue siendo el motivo', () => {
-  assert.match(index, /^      function tasksModule\(\)/m,
-    'tasksModule se fue del index: comprueba antes que lastTasksRenderSignature ya no sea un «let» '
-    + 'que ella reasigne y que renderTasksIfActive lea, o la pantalla dejará de repintarse sin avisar');
-  assert.match(index, /^      let lastTasksRenderSignature = /m,
-    'lastTasksRenderSignature dejó de ser un let del index: si se agrupó en un objeto, esta prueba '
-    + 'ya no tiene sentido y la pantalla puede moverse; bórrala entonces, no la relajes');
+// ── La tanda 56: la pantalla del tablero, la última de las trece ─────────────────────────────
+// La tanda 53 dejó aquí una prueba que decía que esta pantalla no podía moverse mientras
+// lastTasksRenderSignature fuera un «let» del index que tasksModule reasigna y renderTasksIfActive
+// lee. Decía también: «si deja de serlo, bórrala, no la relajes». Dejó de serlo, y no por agruparlo
+// en un objeto, que era lo que se esperaba: las tandas 53 y 54 se llevaron a los lectores de fuera
+// —el orden del tablero y las subtareas— y con ellos el motivo. El «let» ahora viaja dentro.
+
+const TABLERO_PIEZAS = ['tasksModule', 'handleTaskModuleClick', 'wireTaskInteractions',
+  'wirePendingListControls', 'categoryTaskFormHtml', 'renderTasksIfActive', 'tasksRenderSignature',
+  'escucharSalidaDeFoco', 'toggleTaskTimer', 'deleteTask', 'updatePendingTaskView',
+  'openTaskBadgeSelect', 'beginInlineTaskEdit', 'finishInlineTaskEdit', 'updatePendingTaskOwner',
+  'finishRouteHeadingEdit', 'finishRouteResponsibleEdit', 'finishTaskTimerDurationEdit',
+  'taskMonthOptions', 'editableTaskBadgeHtml', 'setPendingTaskColor'];
+
+const tableroPantalla = () => fs.readFileSync(
+  path.join(raiz, 'src/modules/lista-pendientes/tablero-pantalla.js'), 'utf8');
+
+test('las veintiuna piezas del tablero están en su módulo y no en el index', () => {
+  const modulo = tableroPantalla();
+  for (const n of TABLERO_PIEZAS) {
+    assert.match(modulo, new RegExp(`^  (?:async )?function ${n}\\(`, 'm'), `${n} no está en el módulo`);
+    assert.doesNotMatch(index, new RegExp(`^      (?:async )?function ${n}\\(`, 'm'),
+      `${n} sigue en el index: una pantalla vive en UN sitio`);
+  }
+});
+
+// Los tres «let» que tuvieron la pantalla dentro trece tandas. Ahora no los lee nadie de fuera, así
+// que viajan. Si alguno vuelve al index, la pantalla deja de repintarse sin avisar de nada.
+test('los tres «let» del repintado viajaron con la pantalla', () => {
+  const modulo = tableroPantalla();
+  for (const n of ['lastTasksRenderSignature', 'tasksRerenderPending', 'salidaDeFocoLista']) {
+    assert.match(modulo, new RegExp(`^  let ${n} = `, 'm'), `${n} no viajó al módulo`);
+    assert.doesNotMatch(index, new RegExp(`^      let ${n} = `, 'm'),
+      `${n} sigue siendo un «let» del index: el módulo lo reasigna y el index no se enteraría`);
+  }
+});
+
+test('el módulo del tablero recibe del marco sus dieciséis piezas', () => {
+  const llamada = index.match(/window\.LRPendientesTableroPantalla\?\.configurar\?\.\(\{[\s\S]*?\n      \}\);/);
+  assert.ok(llamada, 'no encuentro el configurar de LRPendientesTableroPantalla');
+  for (const n of ['state', 'tablero', 'taskTimer', 'editingState', 'criticalRoutePalette',
+    'TASK_COLOR_INDEX', 'showLiveActivity', 'setEditingPresence', 'saveTaskState',
+    'canCurrentUserControlTask', 'updateTaskTimerDom', 'salirSuave', 'renderPresenceFromSync',
+    'updateLiveActivityNotice', 'shell', 'header']) {
+    assert.ok(llamada[0].includes(n), `el index no le pasa ${n}`);
+  }
+});
+
+// dialogoListas viaja con la pantalla, pero LRPendientesLista lo recibe por configurar(): el index
+// tiene que recuperarlo del api ANTES de pasárselo. Sin eso es un ReferenceError al cargar, que
+// mata el <script> entero y deja la Suite en blanco. Lo cazó la guarda de inyecciones.
+test('dialogoListas viaja, se exporta y el index lo recupera antes de repartirlo', () => {
+  assert.match(tableroPantalla(), /^  const dialogoListas = \{/m, 'dialogoListas no viajó');
+  assert.doesNotMatch(index, /^      const dialogoListas = \{/m, 'dialogoListas sigue en el index');
+  const recupera = index.search(/window\.LRPendientesTableroPantalla \|\| \{\}; \/\/ la 56/);
+  const reparte = index.search(/window\.LRPendientesLista\?\.configurar/);
+  assert.ok(recupera > 0, 'el index no recupera dialogoListas del módulo');
+  assert.ok(recupera < reparte,
+    'el index se lo pasa a LRPendientesLista antes de recuperarlo: eso es un ReferenceError al cargar');
+});
+
+test('el index recupera del tablero los nueve nombres que usa', () => {
+  const desest = index.match(/const \{[\s\S]*?\} = window\.LRPendientesTableroPantalla \|\| \{\}; \/\/ la 56/);
+  assert.ok(desest, 'no encuentro la desestructuración de la 56');
+  for (const n of ['dialogoListas', 'renderTasksIfActive', 'tasksModule', 'toggleTaskTimer',
+    'updatePendingTaskOwner', 'taskMonthOptions', 'deleteTask', 'updatePendingTaskView',
+    'setPendingTaskColor']) {
+    assert.ok(desest[0].includes(n), `el index no recupera ${n}`);
+  }
+  assert.match(index, /tasksModule\(\)/, 'nadie llama a tasksModule desde el index');
+  assert.match(index, /renderTasksIfActive\(\)/, 'nadie llama a renderTasksIfActive desde el index');
+});
+
+// Dos que parecían del tablero y son de otros grupos: agenteAbrir es del dock del agente y
+// openCompletedTaskHistory del histórico de completadas, que sigue entero en el index. Se quedan e
+// inyectadas; si alguien se las lleva, que sea a sabiendas de que parte su grupo.
+test('el dock y el histórico no se van de rebote con el tablero', () => {
+  for (const n of ['agenteAbrir', 'openCompletedTaskHistory']) {
+    assert.match(index, new RegExp(`^      function ${n}\\(`, 'm'),
+      `${n} se fue con el tablero, y es de otro grupo`);
+  }
+});
+
+test('ninguna de las veintiuna reasigna un nombre del index', () => {
+  const cuerpo = tableroPantalla().slice(tableroPantalla().indexOf('function configurar'));
+  for (const n of ['state', 'tablero', 'taskTimer', 'shell', 'header', 'saveTaskState',
+    'editingState']) {
+    assert.doesNotMatch(cuerpo, new RegExp(`^\\s{4,}${n} = (?!deps\\.)`, 'm'),
+      `el módulo reasigna ${n}: un let reasignado aquí no se ve en el index, y el fallo es callado`);
+  }
+});
+
+// El estado de la campaña, medido y no recordado: en el index ya no queda ninguna pantalla, solo
+// dos envoltorios que delegan en su módulo. Si aparece una función «xModule» nueva ahí, es una
+// pantalla que volvió al archivo que el cliente personaliza, y esta prueba lo dice.
+test('en el index solo quedan los dos envoltorios, no pantallas', () => {
+  // wireAutomationModule queda fuera de la cuenta a propósito: no dibuja una pantalla, cablea los
+  // controles de una que ya está dibujada.
+  const dentro = [...index.matchAll(/^      (?:async )?function ([a-zA-Z]+Module)\(/gm)]
+    .map((m) => m[1]).filter((n) => !n.startsWith('wire')).sort();
+  assert.deepEqual(dentro, ['prospeccionModule', 'whatsappModule'],
+    'apareció una pantalla en el index, o se fue uno de los dos envoltorios sin actualizar esto');
+  const envoltorio = index.match(/^      function prospeccionModule\(\)[^]*?^      \}/m);
+  assert.ok(envoltorio[0].split('\n').length <= 4,
+    'prospeccionModule dejó de ser un envoltorio de una línea: si ya tiene pantalla, sácala');
 });
 // LA GUARDA QUE ESTA TANDA PAGÓ POR DESCUBRIR, Y LA PAGÓ EN EL PULL REQUEST
 //
