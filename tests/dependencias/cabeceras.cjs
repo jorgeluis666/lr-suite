@@ -135,7 +135,9 @@ function enLaCabecera(rel) {
     // lista empieza por el nombre del módulo y sigue con los suyos separados por espacios
     // («//   LRFormato    escapeHtml (23 veces), normalizeText»), así que partir por comas deja
     // «LRFormato    escapeHtml» pegado en un solo trozo y la guarda no reconoce ninguno.
-    const nombres = [...m[1].replace(/\(\d+ veces\)/g, ' ').matchAll(/[A-Za-z_$][\w$]*/g)].map((x) => x[0]);
+    // «1 vez» en singular es tan válido como «23 veces», y si no se descarta aquí la guarda lee
+    // «vez» como una dependencia más. Pasó en la tanda 55, con monthLabelFor.
+    const nombres = [...m[1].replace(/\(\d+ (?:veces|vez)\)/g, ' ').matchAll(/[A-Za-z_$][\w$]*/g)].map((x) => x[0]);
     // Y en una línea de grupo ese primer LR* es la ETIQUETA del módulo de origen, no una
     // dependencia: hay que saltarlo. Pero bajo «usa el objeto global entero» el LR* SÍ es la
     // dependencia. Sin distinguir los dos casos, la guarda acusa de sobrar a todos los módulos
