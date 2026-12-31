@@ -195,6 +195,16 @@ const TANDAS = [
       'canCurrentUserControlTask', 'showLiveActivity', 'saveTaskState', 'nextTaskStamp',
       'taskEditStamp', 'syncBoardTargets', 'ensureSyncBoardForList'
     ]},
+  {archivo: 'completadas.js', global: 'LRPendientesCompletadas',
+    inyecta: [
+      // La tanda 59, el histórico de completadas. Trece, y son pocas para lo que el archivo hace
+      // porque el grupo se llevó su propio estado dentro: cierreTarea, closingTaskIds,
+      // restoringTaskKeys y las tres constantes de almacenamiento solo las leía él, así que
+      // inyectarlas habría sido pasarle lo que ya era suyo. De 17 cables a 13.
+      'tablero', 'state', 'taskTimer', 'sincro', 'editingState', 'TASK_UPDATED_AT_INDEX',
+      'TASK_MANUAL_ORDER_INDEX', 'refreshPendingSurfaces', 'saveTaskState', 'readStoredJson',
+      'writeStoredJson', 'setEditingPresence', 'nextTaskStamp',
+    ]},
   {archivo: 'tablero-pantalla.js', global: 'LRPendientesTableroPantalla',
     inyecta: [
       // La tanda 56, la última pantalla: cuatro objetos de estado que se mutan, dos constantes de

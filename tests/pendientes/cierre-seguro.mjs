@@ -15,9 +15,11 @@ const html=readFileSync(new URL('../../index.html',import.meta.url),'utf8');
 // vive cada función —eso cambia cada tanda— sino qué hacen al cerrar y deshacer, así que las busca
 // donde estén. Si una no está en ninguno de los dos, sigue fallando, que es lo que debe hacer.
 const tableroP=readFileSync(new URL('../../src/modules/lista-pendientes/tablero-pantalla.js',import.meta.url),'utf8');
+// La tanda 59: el ciclo de completar y restaurar vive en el módulo del histórico.
+const completadas=readFileSync(new URL('../../src/modules/lista-pendientes/completadas.js',import.meta.url),'utf8');
 function extract(name){
- const fuente=[html,tableroP].find(t=>t.includes(`function ${name}(`));
- assert.ok(fuente,`no encuentro ${name} ni en el index ni en tablero-pantalla.js`);
+ const fuente=[html,tableroP,completadas].find(t=>t.includes(`function ${name}(`));
+ assert.ok(fuente,`no encuentro ${name} en el index, tablero-pantalla.js ni completadas.js`);
  let start=fuente.indexOf(`function ${name}(`);
  if(fuente.slice(start-6,start)==='async ')start-=6;
  let i=fuente.indexOf('{',start),depth=0;

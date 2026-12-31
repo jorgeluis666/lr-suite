@@ -872,12 +872,27 @@ test('el index recupera del tablero los nueve nombres que usa', () => {
   assert.match(index, /renderTasksIfActive\(\)/, 'nadie llama a renderTasksIfActive desde el index');
 });
 
-// La tanda 56 dejó aquí dos nombres que parecían del tablero y eran de otros grupos. El dock del
-// agente ya salió, entero y en su propia tanda (la 57), así que de aquellos dos solo sigue en pie
-// openCompletedTaskHistory: el histórico de completadas está todavía en el index.
-test('el histórico no se va de rebote con el tablero', () => {
-  assert.match(index, /^      function openCompletedTaskHistory\(/m,
-    'openCompletedTaskHistory se fue con el tablero, y es del histórico de completadas');
+// La tanda 56 dejó aquí dos nombres que parecían del tablero y eran de otros grupos. Los dos
+// salieron después en su propia tanda: el dock del agente en la 57 y el histórico de completadas
+// en la 59. Lo que esta guarda vigila ahora es que el histórico saliera ENTERO y a su archivo, no
+// repartido entre el del tablero y el del agente, que es como se vuelve a enredar.
+test('el histórico de completadas salió entero y a su propio archivo', () => {
+  const completadas = () => fs.readFileSync(
+    path.join(raiz, 'src', 'modules', 'lista-pendientes', 'completadas.js'), 'utf8');
+  for (const n of ['moveTaskToCompleted', 'restoreCompletedTask', 'openCompletedTaskHistory',
+    'downloadCompletedTasksTable', 'archiveCompletedTask', 'completedTaskSnapshot',
+    'loadArchivedCompletedTasks', 'migrateCompletedFromTasks', 'mergeCompletedTaskHistory',
+    'recoverLegacyCompletedTasks', 'completedDailySecondsForUser']) {
+    assert.match(completadas(), new RegExp(`^  (?:async )?function ${n}\\(`, 'm'),
+      `${n} no está en completadas.js: el histórico salió a medias`);
+    assert.doesNotMatch(index, new RegExp(`^      (?:async )?function ${n}\\(`, 'm'),
+      `${n} sigue en el index: quedó una copia y las dos se van a separar`);
+    for (const otro of ['tablero-pantalla.js', 'agente-nucleo.js']) {
+      const t = fs.readFileSync(path.join(raiz, 'src', 'modules', 'lista-pendientes', otro), 'utf8');
+      assert.doesNotMatch(t, new RegExp(`^  (?:async )?function ${n}\\(`, 'm'),
+        `${n} acabó en ${otro}: el histórico es de completadas.js`);
+    }
+  }
 });
 
 test('ninguna de las veintiuna reasigna un nombre del index', () => {
@@ -1041,8 +1056,9 @@ test('el index ya no inyecta las dos que el núcleo tiene al lado', () => {
 
 test('lo que el agente del tablero necesita del index sí se le pasa', () => {
   const reparto = index.match(/window\.LRPendientesAgente\?\.configurar\?\.\(\{[\s\S]*?\n      \}\);/)[0];
-  // Las nueve que entraron con la 58: la sincronización de destinos y el histórico de
-  // completadas, que siguen en el index. Si algún día salen, estas entradas se van solas.
+  // Las nueve que entraron con la 58. Cuatro de ellas —las del histórico— ya no viven en el
+  // index desde la 59: el index las recupera de completadas.js y las sigue repartiendo igual.
+  // Por eso la guarda no cambia: lo que vigila es que al agente le lleguen, no de dónde salen.
   for (const n of ['sincro', 'criticalRoutePalette', 'canCurrentUserControlTask',
     'loadArchivedCompletedTasks', 'syncBoardTargets', 'restoreCompletedTask',
     'openCompletedTaskHistory', 'downloadCompletedTasksTable', 'syncBoardFromDestino']) {
@@ -1060,4 +1076,56 @@ test('el agente del tablero no se evalúa al cargar', () => {
   const t = nucleo();
   assert.doesNotMatch(t, /^  (?:const|let) \w+ = tasksAgente(?:Informe|EjecutarExtendido)\(/m,
     'alguien llama al agente del tablero al cargar el archivo: leería const que aún no existen');
+});
+
+
+// ---------------------------------------------------------------------------------------------
+// La tanda 59: el histórico de completadas, a su propio módulo.
+
+const completadas = () => fs.readFileSync(
+  path.join(raiz, 'src', 'modules', 'lista-pendientes', 'completadas.js'), 'utf8');
+
+test('el estado del cierre viaja con el histórico, no se queda de inyección', () => {
+  // Los tres los leía SOLO este grupo, así que llevárselos dentro bajó las inyecciones de 17 a 13.
+  // Si alguien los devuelve al index, vuelven los tres cables y el módulo pierde su estado propio.
+  for (const n of ['cierreTarea', 'closingTaskIds', 'restoringTaskKeys', 'HISTORY_WATERMARK_KEY',
+    'COMPLETED_STORAGE_KEY', 'LEGACY_COMPLETED_STORAGE_KEYS']) {
+    assert.match(completadas(), new RegExp(`^  const ${n} = `, 'm'),
+      `${n} no se declara en completadas.js`);
+    assert.doesNotMatch(index, new RegExp(`^      const ${n} = `, 'm'),
+      `${n} volvió al index: o es una copia, o el módulo lo recibe inyectado otra vez`);
+  }
+});
+
+test('cierreTarea se recupera antes de repartirlo', () => {
+  // El index se lleva cierreTarea del módulo Y se lo pasa a otro. Si la desestructuración quedara
+  // DEBAJO del reparto, el otro módulo recibiría undefined y nadie se quejaría: el muñón es mudo.
+  const recupera = index.indexOf('} = window.LRPendientesCompletadas || {}; // la 59');
+  assert.ok(recupera > 0, 'el index ya no recupera nada de completadas.js');
+  // El reparto, no la propia desestructuración: se busca DENTRO del bloque de configurar.
+  const bloque = index.match(/\?\.configurar\?\.\(\{[\s\S]*?\n      \}\);/g)
+    .find((t) => /^        cierreTarea,$/m.test(t));
+  assert.ok(bloque, 'el index ya no reparte cierreTarea a nadie');
+  const reparte = index.indexOf(bloque);
+  assert.ok(recupera < reparte,
+    'el index reparte cierreTarea antes de recuperarlo: el otro módulo recibiría undefined');
+});
+
+test('lo que el histórico necesita del index sí se le pasa', () => {
+  const reparto = index.match(/window\.LRPendientesCompletadas\?\.configurar\?\.\(\{[\s\S]*?\n      \}\);/)[0];
+  for (const n of ['tablero', 'state', 'taskTimer', 'sincro', 'editingState',
+    'TASK_UPDATED_AT_INDEX', 'TASK_MANUAL_ORDER_INDEX', 'refreshPendingSurfaces', 'saveTaskState',
+    'readStoredJson', 'writeStoredJson', 'setEditingPresence', 'nextTaskStamp']) {
+    assert.match(reparto, new RegExp(`(?:^|[ {])${n},`, 'm'),
+      `el index no le pasa ${n} al histórico: el muñón no se queja y la tarea se cierra a medias`);
+    assert.match(completadas(), new RegExp(`^    if \\(deps\\.${n} !== undefined\\) ${n} = deps\\.${n};$`, 'm'),
+      `completadas.js no recoge ${n} en configurar()`);
+  }
+});
+
+test('el histórico no se evalúa al cargar', () => {
+  // Todas se llaman en ejecución. Un let de arranque aquí leería los muñones vacíos y guardaría
+  // un archivo de completadas en blanco encima del de la persona.
+  assert.doesNotMatch(completadas(), /^  (?:const|let) \w+ = (?:loadArchivedCompletedTasks|migrateCompletedFromTasks|recoverLegacyCompletedTasks)\(/m,
+    'alguien lee el histórico al cargar el archivo: los muñones aún están vacíos');
 });
