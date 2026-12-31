@@ -20,7 +20,12 @@ const lista = fs.readFileSync(
 // reasigne y que cada campo conserve su rastro. Así que mira donde esté.
 const tableroP = fs.readFileSync(
   path.join(__dirname, '..', 'src', 'modules', 'lista-pendientes', 'tablero-pantalla.js'), 'utf8');
-const FUENTES = {index: html, 'lista.js': lista, 'tablero-pantalla.js': tableroP};
+// Y la tanda 59 se llevó cierreTarea al módulo del histórico, que es quien lo usa: once de sus
+// doce lecturas estaban en moveTaskToCompleted y restoreCompletedTask.
+const completadas = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'modules', 'lista-pendientes', 'completadas.js'), 'utf8');
+const FUENTES = {index: html, 'lista.js': lista, 'tablero-pantalla.js': tableroP,
+  'completadas.js': completadas};
 
 const OBJETOS = {
   dialogoListas: {

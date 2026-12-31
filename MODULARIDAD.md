@@ -3236,6 +3236,91 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 59 — el histórico de completadas, y un grupo que se abarata llevándose su estado
+
+Qué pasa cuando una tarea se cierra, cómo se recupera, el archivo que se guarda aparte del tablero
+y la tabla que la persona se descarga. **17 piezas, 414 líneas.** El `index.html` baja de 16.185 a
+**15.785 líneas**.
+
+Es el primer módulo **nuevo** de la campaña en varias tandas: `completadas.js`, global
+`LRPendientesCompletadas`.
+
+### El hallazgo: un grupo se abarata incluyendo su estado, no dejándolo fuera
+
+La medición inicial daba **17 inyecciones**. Midiendo quién usaba cada cosa apareció que seis
+nombres —`cierreTarea`, `closingTaskIds`, `restoringTaskKeys`, `HISTORY_WATERMARK_KEY`,
+`COMPLETED_STORAGE_KEY` y `LEGACY_COMPLETED_STORAGE_KEYS`— **solo los leían estas once funciones**.
+Dejarlos en el index e inyectarlos habría sido pasarle al módulo lo que ya era suyo.
+
+Llevárselos dentro bajó los cables de **17 a 13**:
+
+| | dejando el estado fuera | llevándoselo dentro |
+|---|---|---|
+| Piezas | 13 | 17 |
+| Líneas | 384 | 414 |
+| **Inyecciones** | **17** | **13** |
+
+El instinto dice que un grupo más grande cuesta más. Con el estado es al revés: **cada objeto que se
+queda fuera es un cable, y cada cable es una forma de romperse en silencio.** Vale la pena medir las
+dos variantes antes de decidir dónde corta el grupo.
+
+### La trampa de esta tanda: recuperar después de repartir
+
+`cierreTarea` sale al módulo **y** el index se lo pasa a otro módulo más abajo. Eso obliga a que la
+desestructuración de `window.LRPendientesCompletadas` esté **por encima** del reparto. Si quedara
+debajo, el otro módulo recibiría `undefined` y **nadie se quejaría**: el muñón es mudo, igual que
+siempre. Hay una guarda nueva que compara las dos posiciones, y una mordida que lo reproduce.
+
+### Lo que falló, y qué lo cazó
+
+Al generar la cabecera de dependencias corté el texto del script auxiliar una línea de más y perdí
+el primer módulo de la lista. **La guarda «la cabecera no se deja ninguna dependencia fuera» lo dijo
+con nombre y apellido**: faltan `elapsedSecondsForTask` y `saveTimerState`. Dos tandas seguidas con
+un fallo en la cabecera, las dos veces por cortar texto con un ancla mal elegida, las dos veces
+cazado antes de salir del árbol de trabajo.
+
+Después de reponerla comprobé, como manda la 58, que **los trece muñones siguieran en su sitio**.
+
+También quedó mal formada la primera línea de la desestructuración (`const {` pegado al primer
+nombre). No era un fallo funcional, pero sí una guarda mal escrita: la que compara posiciones
+encontraba esa línea en vez del reparto. Se corrigieron las dos cosas.
+
+### Cuatro fuentes de no determinismo, y una trampa de procedimiento
+
+A las tres de la tanda 58 se suma una cuarta, y se repitió una trampa vieja:
+
+4. **El sello de `Date.now()` en milisegundos** dentro del snapshot de la tarea: trece dígitos, de
+   longitud fija. Otra vez el patrón de «el largo coincide y el hash no».
+
+Y dos del procedimiento, para no repetirlas:
+
+- **Medir `document.body` mide el `<script>` del index.** La diferencia salía constante —15.174
+  caracteres en las tres medidas— porque estaba comparando el tamaño del propio código. El
+  contenedor que hay que mirar es `#app`.
+- **Recargar la página pisa el archivo de completadas**: al arrancar sin tareas, el guardado se
+  reescribe vacío. Hay que medirlo en la misma sesión en que se cerró la tarea.
+
+### Cómo se verificó
+
+Los siete pasos del CI en CRLF y en LF: **754 pruebas, 0 fallos**. Cinco guardas viejas aprendieron
+a mirar también en `completadas.js`, hay cuatro nuevas, y **16 de 16 mordidas cazadas**, entre ellas
+la de los muñones perdidos y la del orden entre recuperar y repartir.
+
+Y el ciclo completo de cerrar una tarea contra una copia de `main`, con la misma secuencia exacta:
+
+| | la 59 | `main` |
+|---|---|---|
+| Panel antes de cerrar | 60.340 car., hash `-1407120362` | igual |
+| Panel tras cerrar la tarea | 47.804 car., `-1984127973` | igual |
+| Histórico abierto | 50.238 car., `-1830869892` | igual |
+| Archivo guardado | 1.104 car., `1048371956` | igual |
+
+### Qué queda en el index
+
+Solo el marco: `shell`, `render`, `modules`, las notificaciones de la Suite, la sesión compartida,
+el guardado del estado, `renderSuiteLock`, `preguntar`, `panelAgentes` y las constantes que el index
+reparte a los módulos.
+
 ## Tanda 58 — el agente del tablero, y la primera tanda que sube los cables
 
 Lo que el agente puede hacer sobre los pendientes (`tasksAgenteEjecutarExtendido`, 191 líneas) y la

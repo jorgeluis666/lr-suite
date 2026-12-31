@@ -17,11 +17,14 @@ const html = fs.readFileSync(require('node:path').join(raiz, 'index.html'), 'utf
 // vivan: si solo se mira el index, sacar un módulo rompe la prueba sin que nada esté mal.
 const lista = fs.readFileSync(
   require('node:path').join(raiz, 'src', 'modules', 'lista-pendientes', 'lista.js'), 'utf8');
+// Y la tanda 59 se llevó downloadCompletedTasksTable al módulo del histórico de completadas.
+const completadas = fs.readFileSync(
+  require('node:path').join(raiz, 'src', 'modules', 'lista-pendientes', 'completadas.js'), 'utf8');
 
 function cuerpo(nombre) {
   const re = new RegExp(`^( *)(?:async )?function ${nombre}\\([^]*?^\\1}`, 'm');
-  const m = html.match(re) || lista.match(re);
-  assert.ok(m, `No encuentro ${nombre} ni en el index.html ni en lista.js`);
+  const m = html.match(re) || lista.match(re) || completadas.match(re);
+  assert.ok(m, `No encuentro ${nombre} ni en el index.html ni en lista.js ni en completadas.js`);
   return m[0];
 }
 
