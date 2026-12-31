@@ -43,12 +43,22 @@ const TANDAS = [
       // agenteDibujar. El núcleo ya no las pide por cable: las tiene al lado. A cambio entraron
       // tres que el dock necesita del marco: state (un objeto que se muta), saveActiveModule y
       // render. Treinta en total, seis menos que antes.
-      'tasksAgenteInforme', 'state', 'saveActiveModule', 'render',
+      'state', 'saveActiveModule', 'render',
+      // La tanda 58 trajo el agente del tablero a este mismo archivo. Dos inyecciones más
+      // desaparecieron —tasksAgenteInforme y tasksAgenteEjecutarExtendido, que el núcleo llamaba
+      // desde el otro lado del cable— y entraron nueve que esas dos necesitan del index: la
+      // sincronización de destinos y el histórico de completadas, que siguen allí. Treinta y
+      // siete en total. Es la primera tanda de la campaña que SUBE los cables de un módulo, y se
+      // acepta a sabiendas: lo que el agente puede hacer sobre el tablero es lógica de producto,
+      // y en el index es lógica que el cliente no puede recibir actualizada. Ver MODULARIDAD.md.
+      'sincro', 'criticalRoutePalette', 'canCurrentUserControlTask',
+      'loadArchivedCompletedTasks', 'syncBoardTargets', 'restoreCompletedTask',
+      'openCompletedTaskHistory', 'downloadCompletedTasksTable', 'syncBoardFromDestino',
       'gastoAgenteInforme', 'gastoAgenteEjecutar',
       'gastoAgenteEtiqueta', 'acrmAgenteInforme', 'acrmAgenteEjecutar', 'acrmAgenteEtiqueta',
       'findPendingTaskById', 'pendingScoreForUser',
       'dailyWorkedSecondsForUser', 'tablero', 'pendingTaskCategory', 'TASK_COLOR_INDEX',
-      'manualPendingCategories', 'pendingListById', 'tasksAgenteEjecutarExtendido',
+      'manualPendingCategories', 'pendingListById',
       'createPendingTask', 'toggleTaskTimer', 'completeTask', 'reorderTaskByDrop',
       'saveTaskState', 'updatePendingTaskOwner',
       'readStoredJson', 'writeStoredJson', 'openTasksDailySecondsForUser',
