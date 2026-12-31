@@ -3236,6 +3236,134 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 55 — la pantalla de agentes, entera, y lo que el plan tenía mal
+
+La lista de tandas pendientes decía que lo siguiente era **el dock del agente de IA**, «unas catorce
+piezas y 291 líneas». Medirlo lo descartó, y el que ocupó su sitio no estaba en la lista.
+
+### Lo que el dock pide, y por qué no se puede todavía
+
+El dock son las catorce funciones `agente*` del índice más `tasksAgenteEjecutarExtendido` y
+`tasksAgenteInforme`: dieciséis piezas y 547 líneas, no catorce y 291. Pide **dieciséis
+inyecciones**, y una de ellas lo bloquea:
+
+```
+agente [let] dentro 45, fuera 24
+```
+
+`agente` es el estado del dock, y el grupo lo **reasigna** —una sola vez, en
+`agente = agenteEstado(perfil.id)`, al cambiar de perfil—. Un `let` que el módulo reasigna no se
+puede inyectar: la copia del módulo cambia y la del índice no. Y no puede viajar dentro, porque
+fuera del dock hay veinticuatro usos.
+
+La salida habitual sería agruparlo, como se hizo diez veces en esta campaña. Aquí hay una trampa que
+conviene dejar escrita: **`agenteEstado(id)` no construye nada, devuelve una referencia guardada**
+en el diccionario `agenteEstados`, una por perfil, con el historial de mensajes de ese agente
+dentro. Así que el atajo de «mutar en vez de reasignar», `Object.assign(agente, agenteEstado(id))`,
+sería un error de los caros: mezclaría la conversación de un agente con la de otro, y quien tuviera
+guardada la referencia al objeto del primero vería los mensajes del segundo. La agrupación correcta
+es un contenedor con puntero —`agenteRef.actual`— y eso son 185 usos que tocar. Es una tanda propia,
+y no es ésta.
+
+### Lo que sí estaba listo, y llevaba trece tandas esperando
+
+La tanda 8 sacó la pantalla de agentes al módulo `agentes-pantalla.js` y dejó dentro, a propósito,
+lo que carga y guarda. Su cabecera lo dice: *«Esto es solo el dibujo»*. Trece funciones se quedaron:
+`agentesModule`, `agentesEscuchar`, `agentesWaAccion`, las cuatro de leer y escribir, las tres de
+WhatsApp, el marco y las dos fichas. **1.513 líneas.**
+
+Medirlas dio el mejor número de toda la campaña:
+
+| | |
+|---|---|
+| Piezas | 13 |
+| Líneas | 1.531 (con la constante que viaja) |
+| Nombres que pide | 12 |
+| De esos, que viajan | 1 |
+| **Inyecciones nuevas** | **7** |
+| Nombres que el índice recupera | **1** |
+| Reasignaciones | **ninguna** |
+
+Siete cables por 1.531 líneas. El CRM costó nueve, las subtareas doce.
+
+**Lo que las destrabó no fue agrupar nada.** Lo que las tenía fuera era la creencia de que llamar a
+`render()` ata una función al marco. No la ata: `render` es una función, se inyecta como cualquier
+otra, y ninguna de las trece la reasigna. La tanda 8 tenía razón en su criterio de entonces —«lo que
+está atado al marco se queda»—, y ese criterio dejó de valer en la tanda 45, cuando el objetivo pasó
+de ordenar el índice a venderlo. Estas trece llevaban trece tandas listas sin que nadie volviera a
+medirlas.
+
+### Juntarlas aquí quitó 34 cables invisibles
+
+Hubo que decidir entre un archivo nuevo —`agentes-datos.js`, siguiendo el par
+`financial-sources.js` / `financial-panel.js`— y meterlas en `agentes-pantalla.js`. Ganó lo segundo,
+por dos razones:
+
+- **No se parten limpio.** `agentesWaAccion` (524 líneas) y `agentesEscuchar` (390) son a la vez
+  datos y dibujo, y `agentesModule` es la pantalla. La frontera «datos / panel» que sirve en
+  financial aquí no existe.
+- **34 de las 41 dependencias implícitas eran de `LRAgentesPantalla`.** Separadas, esas 34 habrían
+  sido cables invisibles entre dos archivos hermanos. Juntas, son llamadas internas y desaparecen.
+  La cabecera del módulo pasó de 5 dependencias implícitas a 10, no a 41.
+
+Para una campaña cuyo fin es que el cliente reciba módulos que pueda copiar, un módulo que se basta
+vale más que dos archivos ordenados que se necesitan.
+
+### Las siete inyecciones
+
+```
+state, render, shell, motivoSinLibreria, preguntar, funcionLlamar, textoDeArchivo
+```
+
+`state` es un objeto que se muta; las seis restantes son funciones. Ninguna es un `let` que el
+módulo reasigne, y hay una prueba que lo fija.
+
+`AGENTES_PERIODOS` —los tres periodos del gasto, `[7, 30, 90]`— es lo único que viajó dentro: solo
+lo lee esta pantalla.
+
+`funcionLlamar` y `textoDeArchivo` **parecían de la pantalla y no lo son**: las usan también el dock
+del agente y la carga de archivos del índice. Se inyectan, y hay una prueba que las fija en el
+índice para que nadie se las lleve creyendo lo que yo creí al medir.
+
+### La prueba que leía del index
+
+`tests/agentes-guardar.cjs` recorta `agentesEscribir` del `index.html` con una expresión regular y
+la ejecuta en un `vm`. Al mover la función, la prueba se quedó sin ella y falló al cargar, no al
+comprobar. Ahora lee del módulo. **Una prueba que recorta código de un archivo por su nombre se
+rompe en la tanda que mueve ese código, y eso es bueno**: avisa en vez de pasar en verde probando
+nada.
+
+### La guarda que no sabía contar en singular
+
+`tests/dependencias/cabeceras.cjs` saca los identificadores de cada línea de la cabecera y descarta
+los contadores con `/\(\d+ veces\)/`. La cabecera nueva tiene `monthLabelFor (1 vez)`, y la guarda
+leyó `vez` como una dependencia más. Se amplió el patrón a `veces|vez`. Es la segunda vez que esta
+guarda caza algo del formato de la cabecera en vez de su contenido; ambas veces el arreglo fue del
+generador o del patrón, nunca callar la guarda.
+
+### Cómo se verificó
+
+Los siete pasos del CI en CRLF y en LF: **736 pruebas, 0 fallos** (614 + 1 + 8 + 16 + 95 + 2). Seis
+pruebas nuevas en `pantallas-en-modulos.cjs` y **12 de 12 mordidas cazadas**, entre ellas llevarse
+`funcionLlamar` al módulo, dejar la pantalla duplicada en el índice y hacer que el módulo reasigne
+`state`.
+
+Y la pestaña abierta, contra una copia de `main` servida en otro puerto:
+
+| | la 55 | `main` |
+|---|---|---|
+| Pantalla de agentes, normalizada | 4.589 car., hash `624342805` | 4.589 car., hash `624342805` |
+| Con el alta abierta | 4.587 car., hash `-1670042906` | 4.587 car., hash `-1670042906` |
+
+En crudo difieren 88 caracteres: la sangría dentro de las plantillas, lo mismo que en la tanda 54.
+Los tres periodos se pintan («Últimos 7 / 30 / 90 días»), que es la constante que viajó funcionando
+desde su sitio nuevo.
+
+### Lo que queda de Pendientes
+
+El dock, cuando alguien agrupe `agente` con un contenedor y puntero. Y la pantalla del tablero, que
+sigue pidiendo 32 nombres y reasignando `lastTasksRenderSignature`.
+
 ## Tanda 54 — la pantalla de las subtareas, y la sesión de prueba que faltaba
 
 Diez funciones y las dos listas que solo ellas leen: 830 líneas de `index.html` a
@@ -3283,6 +3411,14 @@ Esta tanda empieza por arreglar eso. El guion está en el repositorio de trabajo
 Con eso el tablero se pinta entero: cuatro filas de tarea y veinticuatro nodos de subtarea, con la
 diaria, la completada, la de lista de verificación y la del enlace. **Todo lo que esta campaña
 mueve de Pendientes puede verse funcionando antes de empujarlo.**
+**Esta sesión de prueba es de local, nunca de producción.** El paso 4 llama a
+`applyTaskSyncPayload()`, y esa función termina llamando a `saveTaskState()`: las tareas de mentira
+se guardarían en el tablero de verdad de quien esté usando la Suite. En producción se comprueba lo
+que no escribe —que el módulo carga y exporta lo suyo, que el index lo recupera, que la consola está
+limpia, y las funciones de solo lectura—, y la verificación con datos se hace contra una copia
+servida en el puesto de trabajo. Se descubrió al ir a verificar la tanda 54 en producción, leyendo
+la función antes de inyectarle nada.
+
 
 ### Comparar lo pintado: dos cosas que aprender
 

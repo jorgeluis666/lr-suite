@@ -53,7 +53,11 @@ const TANDAS = [
       'panelAgentes', 'AGENTES_NOMBRES', 'AGENTES_FOTOS', 'badge', 'AGENTES_TIPOS',
       'AGENTES_WA', 'agendaTexto', 'AGENTES_WA_MODULOS', 'AGENTES_WA_REGLAS_TOPE',
       'AGENTES_WA_TRASPASO', 'AGENTES_WA_TIPOS', 'agendaBadgeVeredicto',
-      'AGENTES_HERRAMIENTAS'
+      'AGENTES_HERRAMIENTAS',
+      // La tanda 55, que cerró la pantalla: lo que carga, guarda y escucha. state es un objeto
+      // que se muta y los seis restantes son funciones; ningún «let» que el módulo reasigne.
+      'state', 'render', 'shell', 'motivoSinLibreria', 'preguntar', 'funcionLlamar',
+      'textoDeArchivo'
     ]},
   {archivo: 'acrm-whatsapp.js', global: 'LRACRMWhatsApp', carpeta: 'prospeccion',
     inyecta: [

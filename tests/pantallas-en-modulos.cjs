@@ -735,6 +735,70 @@ test('ninguna de las diez reasigna un nombre del index', () => {
   }
 });
 
+// ── La tanda 55: la pantalla de agentes, entera ──────────────────────────────────────────────
+// La tanda 8 se llevó el dibujo y dejó dentro lo que carga, guarda y escucha, porque llama a
+// render(). Lo que la destrabó no fue agrupar nada: fue comprobar que ninguna de las trece
+// reasigna un nombre del index, así que render, state y shell se pueden inyectar sin más.
+
+test('las trece piezas de la pantalla de agentes están en su módulo y no en el index', () => {
+  const modulo = fs.readFileSync(
+    path.join(raiz, 'src/modules/lista-pendientes/agentes-pantalla.js'), 'utf8');
+  const piezas = ['agentesModule', 'agentesWaAccion', 'agentesEscuchar', 'agentesWaCargar',
+    'agentesWaRegistroCargar', 'agentesFichaCabeceraHtml', 'agentesFichaHtml', 'agentesCargarFicha',
+    'agentesBorrar', 'agentesEscribir', 'agentesCargar', 'agentesWaEscribir', 'agentesMarcoHtml'];
+  for (const n of piezas) {
+    assert.match(modulo, new RegExp(`^  (?:async )?function ${n}\\(`, 'm'), `${n} no está en el módulo`);
+    assert.doesNotMatch(index, new RegExp(`^      (?:async )?function ${n}\\(`, 'm'),
+      `${n} sigue en el index: una pantalla vive en UN sitio`);
+  }
+});
+
+test('el módulo de agentes recibe del marco las siete piezas nuevas', () => {
+  const llamada = index.match(/window\.LRAgentesPantalla\?\.configurar\?\.\(\{[\s\S]*?\n      \}\);/);
+  assert.ok(llamada, 'no encuentro el configurar de LRAgentesPantalla');
+  for (const n of ['state', 'render', 'shell', 'motivoSinLibreria', 'preguntar', 'funcionLlamar',
+    'textoDeArchivo']) {
+    assert.ok(llamada[0].includes(n), `el index no le pasa ${n}`);
+  }
+});
+
+// Los tres periodos del gasto solo los lee esta pantalla, así que viajan dentro en vez de ser un
+// cable más. Es la única de las que el index declaraba que se fue de verdad.
+test('los periodos del gasto de agentes viajaron, y no quedaron duplicados', () => {
+  const modulo = fs.readFileSync(
+    path.join(raiz, 'src/modules/lista-pendientes/agentes-pantalla.js'), 'utf8');
+  assert.match(modulo, /const AGENTES_PERIODOS = \[7, 30, 90\];/, 'AGENTES_PERIODOS no viajó');
+  assert.doesNotMatch(index, /const AGENTES_PERIODOS = /, 'AGENTES_PERIODOS sigue en el index');
+});
+
+// funcionLlamar y textoDeArchivo parecían de la pantalla y no lo son: las usan también el agente y
+// la carga de archivos del índice. Se inyectan, y esta prueba fija que siguen siendo del index.
+test('llamar a una función y leer un archivo siguen siendo del index, y se inyectan', () => {
+  for (const n of ['funcionLlamar', 'textoDeArchivo']) {
+    assert.match(index, new RegExp(`^      async function ${n}\\(`, 'm'),
+      `${n} se fue al módulo, y fuera de la pantalla hay quien la llama`);
+  }
+});
+
+// Lo que dejó salir a estas trece, y lo que hay que volver a comprobar si alguien añade más.
+test('ninguna de las trece reasigna un nombre del index', () => {
+  const modulo = fs.readFileSync(
+    path.join(raiz, 'src/modules/lista-pendientes/agentes-pantalla.js'), 'utf8');
+  const cuerpo = modulo.slice(modulo.indexOf('function configurar'));
+  for (const n of ['state', 'render', 'shell', 'panelAgentes', 'motivoSinLibreria', 'preguntar']) {
+    const reasigna = new RegExp(`^\\s{4,}${n} = (?!deps\\.)`, 'm');
+    assert.doesNotMatch(cuerpo, reasigna,
+      `el módulo reasigna ${n}: un let reasignado aquí no se ve en el index, y el fallo es callado`);
+  }
+});
+
+// La pantalla es lo único que el index recupera de todo lo que entró, y render() la llama.
+test('el index recupera la pantalla de agentes del módulo y la llama', () => {
+  assert.match(index, /agentesModule, \/\/ la 55/,
+    'el index no recupera agentesModule: la pestaña de Agentes se quedaría en blanco sin un error');
+  assert.match(index, /agentesModule\(\)/, 'nadie llama a agentesModule desde el index');
+});
+
 // Y lo que esta tanda deja preparado: que nadie se lleve la pantalla sin resolver antes el «let»
 // que la bloquea. Si alguien mueve tasksModule mientras lastTasksRenderSignature siga siendo un let
 // del index que ella reasigna, la pantalla deja de repintarse en silencio.
