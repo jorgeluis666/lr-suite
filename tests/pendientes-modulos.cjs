@@ -168,13 +168,21 @@ const TANDAS = [
     ]},
   {archivo: 'sincronizacion.js', global: 'LRPendientesSincronizacion',
     inyecta: [
+      // La tanda 60 se llevó dentro las siete que el index le pasaba «porque repintan la
+      // pantalla» —applySharedPendingRow, applySharedLivePayload, applySharedTimerPayload,
+      // flushSharedPendingSave, loadSharedPendingDb, recoverSharedSession y publishPresenceSync—
+      // y a cambio el módulo necesita diecisiete nombres nuevos del marco. Sube de 24 a 34: es el
+      // precio de que el index se quede sin la capa que habla con Supabase.
       'sincro', 'tablero', 'taskTimer', 'pendingSyncSourceId', 'alAbrirLaBaseCompartida',
       'TASKS_STORAGE_KEY', 'COMPLETED_STORAGE_KEY', 'writeStoredJson', 'mergePendingTaskLists',
       'mergeCompletedTaskHistory', 'rememberTaskFieldSignatures', 'updatePendingSyncStatusDom',
       'motivoSinLibreria', 'currentPendingPresenceEntry', 'writePendingPresence',
-      'publishPresenceSync', 'applySharedPendingRow', 'applySharedLivePayload',
-      'applySharedTimerPayload', 'applyPresenceSyncPayload', 'applyAssignmentNotificationPayload',
-      'flushSharedPendingSave', 'loadSharedPendingDb', 'recoverSharedSession'
+      'applyPresenceSyncPayload', 'applyAssignmentNotificationPayload',
+      'state', 'panelClientes', 'PRESENCE_STORAGE_KEY', 'readStoredJson',
+      'renderPresenceFromSync', 'ensureTaskIds', 'ensureTaskStartDates', 'persistTaskStateVersion',
+      'showLiveActivity', 'updateTaskTimerDom', 'applyTaskSyncPayload', 'loadClientesPrivados',
+      'loadClientesCarpetas', 'render', 'saveTaskState', 'refreshTaskStateFromStorage',
+      'pruneTaskTombstones'
     ]},
   // La tanda 53. Ninguno de los trece es un «let» que el módulo reasigne: los dos …Overrides se
   // mutan, y draggedTaskId —que sí se reasigna siete veces— viajó dentro del módulo.

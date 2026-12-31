@@ -20,7 +20,10 @@ const vm = require('node:vm');
 const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const modulo = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules', 'acceso', 'sesion.js'), 'utf8')
   .replace(/^ {2}/gm, ' '.repeat(6));
-const html = indexHtml + modulo;
+const sincronizacion = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'modules', 'lista-pendientes', 'sincronizacion.js'), 'utf8')
+  .replace(/^ {2}/gm, ' '.repeat(6));
+const html = indexHtml + modulo + sincronizacion;
 
 function entre(desde, hasta, texto = html) {
   const a = texto.indexOf(desde);

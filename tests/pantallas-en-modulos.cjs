@@ -1129,3 +1129,74 @@ test('el histórico no se evalúa al cargar', () => {
   assert.doesNotMatch(completadas(), /^  (?:const|let) \w+ = (?:loadArchivedCompletedTasks|migrateCompletedFromTasks|recoverLegacyCompletedTasks)\(/m,
     'alguien lee el histórico al cargar el archivo: los muñones aún están vacíos');
 });
+
+// ---------------------------------------------------------------------------------------------
+// La tanda 60: la sesión compartida y lo que publica, al módulo de sincronización.
+
+const sincro60 = () => fs.readFileSync(
+  path.join(raiz, 'src', 'modules', 'lista-pendientes', 'sincronizacion.js'), 'utf8');
+
+test('la capa que habla con Supabase ya no vive en el index', () => {
+  // La tanda 29 dejó estas fuera a propósito —«repintan la pantalla»— cuando las pantallas estaban
+  // en el index. Hoy son módulos, así que la frontera dejó de tener sentido y se cruzó entera.
+  for (const n of ['restoreSuiteAccessSession', 'recoverSharedSession', 'loadSharedPendingDb',
+    'applySharedLivePayload', 'applySharedPendingRow', 'flushSharedPendingSave',
+    'initTaskRealtimeSync', 'validateSharedPendingState', 'applySharedTimerPayload',
+    'publishTaskSync', 'publishPresenceSync', 'publishAssignmentNotification', 'taskSyncPayload',
+    'retirarCopiaDeSincronizacion', 'hasStoredSupabaseToken', 'alAbrirBaseCompartida']) {
+    assert.match(sincro60(), new RegExp(`^  (?:async )?function ${n}\\(`, 'm'),
+      `${n} no está en sincronizacion.js: la capa salió a medias`);
+    assert.doesNotMatch(index, new RegExp(`^      (?:async )?function ${n}\\(`, 'm'),
+      `${n} sigue en el index: quedó una copia y las dos se van a separar`);
+  }
+});
+
+test('los seis que se reasignan viajaron dentro, no por cable', () => {
+  // Un «let» inyectado y reasignado DENTRO de un módulo es el fallo más callado que hay: el módulo
+  // cambia su copia y el index se queda mirando el valor viejo, sin un solo error. Por eso los seis
+  // tenían que salir con el grupo, no quedarse en el index como inyección.
+  for (const n of ['sharedSessionRecovery', 'sharedSessionRecoveryFailures', 'taskSyncReady',
+    'taskSyncChannel', 'presenceSyncChannel', 'assignmentSyncChannel']) {
+    assert.match(sincro60(), new RegExp(`^  let ${n}\\b`, 'm'),
+      `${n} no se declara en sincronizacion.js`);
+    assert.doesNotMatch(index, new RegExp(`^      (?:const|let) ${n}\\b`, 'm'),
+      `${n} volvió al index: si se lo inyectan y el módulo lo reasigna, el index no se entera`);
+    assert.doesNotMatch(sincro60(), new RegExp(`^    if \\(deps\\.${n} `, 'm'),
+      `${n} vuelve a llegar por configurar(): el módulo lo reasigna, así que esa copia se pudre`);
+  }
+});
+
+test('las siete que el index le pasaba ya no se le pasan', () => {
+  // Ahora son funciones propias del módulo. Si alguien las dejara también en el reparto, el
+  // configurar() las machacaría con lo que viniera del index: el módulo llamaría a la copia vieja.
+  const reparto = index.match(/window\.LRPendientesSincronizacion\?\.configurar\?\.\(\{[\s\S]*?\n      \}\);/)[0];
+  for (const n of ['applySharedPendingRow', 'applySharedLivePayload', 'applySharedTimerPayload',
+    'flushSharedPendingSave', 'loadSharedPendingDb', 'recoverSharedSession', 'publishPresenceSync']) {
+    assert.doesNotMatch(reparto, new RegExp(`(^|[ \n])${n},`),
+      `el index sigue pasando ${n}: machacaría la función propia del módulo con un muñón`);
+    assert.doesNotMatch(sincro60(), new RegExp(`^    if \\(deps\\.${n} `, 'm'),
+      `sincronizacion.js sigue recogiendo ${n} en configurar()`);
+  }
+});
+
+test('lo que la capa compartida necesita del index sí se le pasa', () => {
+  const reparto = index.match(/window\.LRPendientesSincronizacion\?\.configurar\?\.\(\{[\s\S]*?\n      \}\);/)[0];
+  for (const n of ['state', 'panelClientes', 'PRESENCE_STORAGE_KEY', 'readStoredJson',
+    'renderPresenceFromSync', 'ensureTaskIds', 'ensureTaskStartDates', 'persistTaskStateVersion',
+    'showLiveActivity', 'updateTaskTimerDom', 'applyTaskSyncPayload', 'loadClientesPrivados',
+    'loadClientesCarpetas', 'render', 'saveTaskState', 'refreshTaskStateFromStorage',
+    'pruneTaskTombstones']) {
+    assert.match(reparto, new RegExp(`(?:^|[ {])${n},`, 'm'),
+      `el index no le pasa ${n}: el muñón no se queja y la sincronización falla en silencio`);
+    assert.match(sincro60(), new RegExp(`^    if \\(deps\\.${n} !== undefined\\) ${n} = deps\\.${n};$`, 'm'),
+      `sincronizacion.js no recoge ${n} en configurar()`);
+  }
+});
+
+test('la capa compartida no se evalúa al cargar', () => {
+  // Todas se llaman después de configurar(). Un let de arranque aquí leería los muñones vacíos y
+  // se conectaría a Supabase sin sesión, o pisaría el estado guardado con uno en blanco.
+  assert.doesNotMatch(sincro60(),
+    /^  (?:const|let) \w+ = (?:restoreSuiteAccessSession|loadSharedPendingDb|initTaskRealtimeSync|recoverSharedSession)\(/m,
+    'alguien arranca la capa compartida al cargar el archivo: los muñones aún están vacíos');
+});

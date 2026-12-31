@@ -19,7 +19,12 @@ const path = require('node:path');
 // los dos: el registro solo vale si las dos mitades casan.
 const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const modulo = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules', 'acceso', 'sesion.js'), 'utf8');
-const html = indexHtml;
+// La tanda 60 se llevó recoverSharedSession a sincronizacion.js. La prueba sigue mirando las dos
+// mitades: lo que importa es que casen, no en qué archivo viven.
+const sincronizacion = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'modules', 'lista-pendientes', 'sincronizacion.js'), 'utf8')
+  .replace(/^ {2}/gm, ' '.repeat(6));
+const html = indexHtml + sincronizacion;
 
 function cuerpo(nombre) {
   const m = html.match(new RegExp(`^( *)(?:async )?function ${nombre}\\([^]*?^\\1}`, 'm'));

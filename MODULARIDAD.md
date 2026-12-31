@@ -3236,6 +3236,111 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 60 — la capa que habla con Supabase, y una frontera que caducó
+
+Restaurar la sesión, recuperarla cuando Supabase la rechaza, abrir la base compartida, aplicar lo que
+llega por el canal en vivo y publicar lo que cambia aquí. **28 piezas, 573 líneas**, al módulo
+`sincronizacion.js`, que ya existía. El `index.html` baja de 15.785 a **15.204 líneas**.
+
+### La frontera de la tanda 29, que hoy ya no significa nada
+
+El módulo de sincronización salió en la tanda 29, y su propia cabecera explicaba qué se había
+quedado fuera y por qué:
+
+> *«Siete funciones de la misma familia se quedaron en el index porque REPINTAN LA PANTALLA […] Esa
+> es la frontera: lo que habla con Supabase se va, lo que dibuja se queda.»*
+
+Aquella frontera era correcta **entonces**: las pantallas vivían en el index, así que una función que
+llamaba a `renderTasksIfActive` no podía salir. Treinta tandas después las pantallas son módulos, y
+la frontera se había quedado sin nada que separar. Esta tanda la cruza entera.
+
+Merece la pena quedarse con la forma del hallazgo: **una decisión de diseño bien razonada puede
+caducar sin que nadie la revise, porque el motivo que la justificaba desaparece en otro sitio.** Lo
+que la hizo visible fue ir a leer la cabecera del módulo destino antes de tocarlo.
+
+### Otra vez: el grupo se abarata incluyendo su estado
+
+Como en la 59, la primera medición no era la buena:
+
+| | el núcleo a secas | con lo que lo rodea |
+|---|---|---|
+| Piezas | 12 | 28 |
+| Líneas | 500 | 573 |
+| Inyecciones | **39** | **27** |
+| «let» reasignados | **6** | **0** |
+
+Los seis `let` —`sharedSessionRecovery`, `taskSyncChannel`, `presenceSyncChannel`,
+`assignmentSyncChannel`, `taskSyncReady` y `sharedSessionRecoveryFailures`— y las seis constantes de
+canal **solo los tocaban este grupo y tres funciones `publish*`**. Incluir esas tres hizo que los doce
+viajaran dentro.
+
+Y aquí la diferencia con la 59 no es de grado: **un `let` inyectado y reasignado dentro de un módulo
+es el fallo más callado que existe.** El módulo cambia su copia, el index se queda mirando el valor
+viejo y no hay ni un error. Seis de esos habrían sido seis bombas silenciosas. No era una mejora de
+cifras: era la diferencia entre un módulo correcto y uno roto de maneras difíciles de ver.
+
+También se midió llevarse además el guardado del estado entero (45 piezas, 769 líneas): bajaba a 26
+inyecciones, apenas una menos, doblando el tamaño y tocando `loadTaskState` y `saveTaskState`. Se
+descartó: el guardado merece su propia tanda.
+
+### El precio, dicho claro
+
+`sincronizacion.js` pasa de **24 cables a 34** y de **13 dependencias implícitas a 33**, en diez
+módulos en vez de cinco. Pierde los siete muñones que ahora son funciones suyas y gana diecisiete
+nombres del marco. Igual que en la 58: esas dependencias ya existían, pero vivían en el index, donde
+nadie las contaba.
+
+### El fallo de esta tanda: una línea que no era un comentario
+
+El generador de cabeceras termina con una línea `SIN DUEÑO (n): …` para los nombres que no pertenecen
+a ningún módulo. Esa línea **salía sin `//`**, y al pegarla en el archivo quedó código suelto:
+
+```
+SIN DUEÑO (1): BroadcastChannel
+```
+
+`check-index` lo dijo sin rodeos: *«Unexpected identifier 'DUEÑO'»*. El módulo entero no cargaba.
+
+Dos cosas de aquí. La primera: el huérfano era `BroadcastChannel`, un global del navegador que no
+estaba en la lista `DEL_ENTORNO` de la guarda; se añadió, junto a `localStorage` y compañía. La
+segunda, más útil: **lo cazó el paso de compilación, no una guarda de contenido**. Hay una mordida
+nueva que reproduce exactamente esa línea, y el generador quedó arreglado para que salga comentada.
+
+### Una quinta fuente de no determinismo: la sesión no solo se cae, echa al usuario
+
+Se sabía desde la 58 que la sesión inventada se cae sola. Lo que no se sabía es que, unos segundos
+después, **la Suite entera vuelve a la pantalla de acceso** con «Tu sesión venció». Midiendo la copia
+nueva salió un panel de 1.675 caracteres donde se esperaban 60.340.
+
+Antes de dar por hecho que era culpa de la tanda —que tocaba justo esa capa— se midió `main` con la
+misma espera: **hace exactamente lo mismo, con el mismo mensaje.** No era regresión.
+
+La consecuencia práctica: **montar y medir tienen que ir en la misma llamada**. Entre dos llamadas
+caben los segundos que tarda Supabase en rebotar.
+
+### Cómo se verificó
+
+Los siete pasos del CI en CRLF y en LF: **759 pruebas, 0 fallos**. Ocho guardas viejas aprendieron a
+mirar también en `sincronizacion.js` —y una, la de `estado-suite`, se reescribió para mirar cada
+función en el archivo donde vive **diciendo cuál**, porque contra un texto concatenado no distinguía
+«sigue donde debe» de «se fue a otro sitio»—. Cinco guardas nuevas y **17 de 17 mordidas cazadas**.
+
+Y contra una copia de `main`, montando y midiendo en la misma llamada:
+
+| | la 60 | `main` |
+|---|---|---|
+| Panel del tablero | 60.340 car., hash `-1407120362` | igual |
+| Estado guardado | 2.405 car., `-635406067` | igual |
+| Exportaciones del módulo | 1.108 car. | 756 car. |
+
+La última fila **tiene** que diferir: son los catorce nombres nuevos que el módulo expone. Es el
+único cambio observable, y es el objetivo de la tanda.
+
+### Qué queda en el index
+
+El marco y las notificaciones: `shell`, `render`, `modules`, la campana con sus ajustes, el guardado
+del estado, `renderSuiteLock`, `preguntar`, `panelAgentes` y las constantes que el index reparte.
+
 ## Tanda 59 — el histórico de completadas, y un grupo que se abarata llevándose su estado
 
 Qué pasa cuando una tarea se cierra, cómo se recupera, el archivo que se guarda aparte del tablero
