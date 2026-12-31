@@ -15,13 +15,16 @@ const html = fs.readFileSync(require('node:path').join(raiz, 'index.html'), 'utf
 // Lo que esta prueba vigila es que las prestadas existan y que la campana no las nombre, no dónde
 // vivan: si solo se mira el index, sacar un módulo rompe la prueba sin que nada esté mal. Por eso
 // las fuentes se van sumando tanda a tanda: lista.js (restorePendingTaskFromButton), completadas.js
-// (downloadCompletedTasksTable en la 59) y, desde la 61, la campana entera en suite/avisos.js.
+// (downloadCompletedTasksTable en la 59), desde la 61 la campana entera en suite/avisos.js y
+// desde la 62 los avisos de asignación en lista-pendientes/asignaciones.js.
 const leer = (...partes) => fs.readFileSync(require('node:path').join(raiz, ...partes), 'utf8');
 const FUENTES = {
   'index.html': html,
   'lista.js': leer('src', 'modules', 'lista-pendientes', 'lista.js'),
   'completadas.js': leer('src', 'modules', 'lista-pendientes', 'completadas.js'),
   'avisos.js': leer('src', 'modules', 'suite', 'avisos.js'),
+  // Y la 62 se llevó los avisos de asignación, que son de Pendientes, a los suyos.
+  'asignaciones.js': leer('src', 'modules', 'lista-pendientes', 'asignaciones.js'),
 };
 
 // Devuelve el cuerpo y DÓNDE estaba: así una prueba puede exigir que algo viva en un archivo

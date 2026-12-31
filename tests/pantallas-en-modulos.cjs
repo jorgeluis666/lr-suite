@@ -1209,3 +1209,53 @@ test('la capa compartida no se evalúa al cargar', () => {
     /^  (?:const|let) \w+ = (?:restoreSuiteAccessSession|loadSharedPendingDb|initTaskRealtimeSync|recoverSharedSession)\(/m,
     'alguien arranca la capa compartida al cargar el archivo: los muñones aún están vacíos');
 });
+
+test('ningún módulo llama a otro módulo de la casa como global suelta', () => {
+  // La tanda 61 descubrió esto en la campana: llamaba a LRPendientesGuia sin recibirlo por
+  // configurar(). En el index funcionaba, porque allí todo está en el mismo window; copiado el
+  // archivo a otro proyecto, la primera llamada lanzaba TypeError. Es el fallo que más
+  // directamente va contra el objetivo de la campaña, que es que estos archivos se puedan copiar.
+  //
+  // Los dos de abajo son deuda conocida, de antes de que existiera esta prueba. Están aquí para
+  // que la lista no crezca: cualquier módulo nuevo que lo haga rompe, y arreglar estos dos es
+  // quitarlos de aquí.
+  const DEUDA = {
+    'estado-perdidas-ganancias/financial-panel.js': ['LRFinancialSources'],
+    'lista-pendientes/agente-nucleo.js': ['LRPendientesCatalogo'],
+  };
+
+  const malos = [];
+  for (const m of modulos) {
+    const limpio = m.texto.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*\/\/[^\n]*/gm, ' ');
+    const sueltas = new Set();
+    for (const uso of limpio.matchAll(/(?:^|[^.\w$])(LR[A-Z][A-Za-z]*)\s*[.([]/g)) sueltas.add(uso[1]);
+    // Un nombre que el módulo declara —su muñón, o una variable suya— no es una global suelta.
+    for (const n of [...sueltas]) {
+      if (new RegExp(`(?:let|const|var)\\s+${n}\\b`).test(limpio)) sueltas.delete(n);
+    }
+    const clave = `${m.modulo}/${m.archivo}`;
+    for (const n of DEUDA[clave] || []) sueltas.delete(n);
+    for (const n of sueltas) malos.push(`${clave} llama a ${n} sin recibirlo por configurar()`);
+  }
+  assert.deepStrictEqual(malos, [],
+    'un módulo llama a otro módulo de la casa como global suelta: funciona aquí, pero copiado a '
+    + 'otro proyecto lanza TypeError en la primera llamada');
+});
+
+test('la deuda de globales sueltas sigue siendo la que dice la lista, ni una más', () => {
+  // Si alguien arregla uno de los dos, esta prueba se lo dice para que lo quite de la lista: una
+  // excepción que ya no hace falta es una puerta abierta.
+  const DEUDA = {
+    'estado-perdidas-ganancias/financial-panel.js': 'LRFinancialSources',
+    'lista-pendientes/agente-nucleo.js': 'LRPendientesCatalogo',
+  };
+  for (const [clave, nombre] of Object.entries(DEUDA)) {
+    const m = modulos.find((x) => `${x.modulo}/${x.archivo}` === clave);
+    assert.ok(m, `ya no existe ${clave}: quítalo de la lista de deuda`);
+    const limpio = m.texto.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*\/\/[^\n]*/gm, ' ');
+    const sigue = new RegExp(`(?:^|[^.\\w$])${nombre}\\s*[.([]`, 'm').test(limpio)
+      && !new RegExp(`(?:let|const|var)\\s+${nombre}\\b`).test(limpio);
+    assert.ok(sigue, `${clave} ya no llama a ${nombre} suelto: quítalo de la lista de deuda`);
+  }
+});
+

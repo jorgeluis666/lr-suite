@@ -3236,6 +3236,99 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 62 — los avisos de asignación, y el primer módulo que no debe nada
+
+Cuando a alguien le cae una tarea: qué se le enseña, dónde se guarda hasta que lo cierra y cómo
+viaja a las demás pestañas. **11 piezas, 78 líneas**, a `src/modules/lista-pendientes/asignaciones.js`.
+El `index.html` baja de 14.699 a **14.622 líneas**.
+
+Es el grupo más barato de toda la campaña: **once cables para once piezas**, ningún `let`, ninguna
+reasignación. Y conviene decir por qué, porque no es mérito suyo.
+
+### Barato por llegar tarde
+
+Sus once dependencias estaban repartidas entre **siete módulos, y los siete ya existían**:
+`LRFormato`, `LRIdentidad`, `LRPendientesFormato`, `LRPendientesLista`, `LRPendientesAgente`,
+`LRPendientesSincronizacion` y `LRSuiteAvisos`, que salió en la tanda anterior. Sacado el primero,
+este grupo habría arrastrado medio index detrás.
+
+Eso también decidió el destino. Se miró cuál de los siete lo acogía mejor y **el que más resolvía,
+resolvía dos**: ninguno dominaba. Un grupo cuyas dependencias están repartidas por igual entre
+siete módulos no pertenece a ninguno; pide el suyo.
+
+### El primero sin una sola dependencia implícita
+
+Pasado el AST, `asignaciones.js` da **cero**. Todo lo que usa lo recibe por `configurar()` o lo
+declara él. Para comparar, `completadas.js` tiene 33 y `sincronizacion.js` 33.
+
+No es un detalle de estilo: la dependencia implícita es justo lo que hace que un archivo no se pueda
+copiar. Este se lleva a otro proyecto con sus once cables y funciona. Es el primero de la campaña
+del que puede decirse eso sin matices.
+
+### La guarda que faltaba, puesta para todos
+
+La tanda 61 encontró que la campana llamaba a `LRPendientesGuia` sin recibirlo, y le puso red. Lo que
+no hizo fue preguntarse **cuántos más había**. Pasado el sondeo a los módulos: dos.
+
+- `estado-perdidas-ganancias/financial-panel.js` → `LRFinancialSources`
+- `lista-pendientes/agente-nucleo.js` → `LRPendientesCatalogo`
+
+Los dos son anteriores a que existiera la comprobación, y arreglarlos es tocar dos módulos que esta
+tanda no toca. Así que la guarda nueva los lleva escritos como **deuda conocida**: recorre todos los
+módulos, falla con cualquier `LR…` suelto que no esté en esa lista, y una segunda prueba **falla
+también si alguien arregla uno y se olvida de quitarlo de la lista**, porque una excepción que ya no
+hace falta es una puerta abierta.
+
+Vale la pena separar los dos casos que han aparecido: `BroadcastChannel` (tanda 60) era del
+navegador y bastaba anotarlo; estos son de la casa, y la diferencia la decide quién lo pone en
+`window`, no cómo se escribe.
+
+### Una mordida que se escapó porque no corría la guarda que la caza
+
+De doce mordidas, una pasó a la primera: quitar del módulo la constante
+`ASSIGNMENT_NOTICE_STORAGE_KEY`, que lo dejaría con un `ReferenceError` en la primera lectura.
+`check-index` no la ve —compila igual, el error es de ejecución— y las cuatro guardas que estaba
+ejecutando tampoco.
+
+La guarda que sí la caza ya existía: `tests/dependencias/cabeceras.cjs`, que compara la cabecera de
+cada módulo con lo que el AST encuentra. **No estaba fallando: no estaba corriendo.** Vive en
+`tests/dependencias/` porque necesita TypeScript, que se instala en otro paso del CI, y mi copia de
+mordidas excluía `node_modules`.
+
+El arreglo fue enlazarlo en la copia. La lección es más general: **una prueba que no se ejecuta da
+exactamente la misma señal verde que una que pasa**, y la diferencia solo se ve cuando algo debería
+haber fallado y no falló.
+
+### Cómo se verificó
+
+Los siete pasos del CI en CRLF y en LF: **778 pruebas, 0 fallos**. **12 de 12 mordidas**. El módulo
+entra en la tabla de `pendientes-modulos.cjs` y hereda sus seis comprobaciones.
+
+Y contra una copia de `main`, el ciclo entero por la API pública —el aviso entra por el canal en
+vivo, se guarda, se dibuja, el usuario pulsa «Entendido» y se descarta—:
+
+| | la 62 | `main` |
+|---|---|---|
+| Sin avisos | 0 car. | igual |
+| Con dos | 509 car., `1561960633` | igual |
+| Lo guardado | 458 car., `-1245330991` | igual |
+| Tras «Entendido» | 254 car., `-2118516459` | igual |
+| Lo guardado después | 457 car., `625106018` | igual |
+
+La primera medición no sirvió, y por un motivo que conviene recordar: llamaba a
+`receiveAssignmentNotification`, que es interna y no se exporta. Medir por la puerta de atrás no
+prueba lo que usa el sistema. Rehecha por `applyAssignmentNotificationPayload`, que es por donde
+entra de verdad.
+
+En pantalla se ve algo que ninguna cifra dice: **el agente de Pendientes anuncia los dos avisos** y
+abre su dock solo. Dos de los once cables —`agenteAvisar` y `textoAvisoAsignacion`— cruzan hasta el
+agente y siguen funcionando desde el módulo.
+
+### Qué queda en el index
+
+El marco y el guardado del estado: `loadTaskState`, `saveTaskState`, `applyTaskSyncPayload` y su
+familia, 45 piezas y 769 líneas.
+
 ## Tanda 61 — la campana de la Suite, y una trampa que dos tandas vieron y rodearon
 
 Lo que cuelga de la campana de la barra superior: el resumen de pendientes y de gasto, la pantalla
