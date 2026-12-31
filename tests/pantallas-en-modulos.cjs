@@ -555,9 +555,18 @@ test('todo lo que el index inyecta existe en el index', () => {
   const faltan = [];
   for (const m of texto.matchAll(/window\.(LR[A-Za-z]*)\?\.configurar\?\.\(\{([^}]*)\}/g)) {
     for (const n of m[2].split(',')) {
-      const nombre = n.trim().split(':')[0].trim();
-      if (!/^[A-Za-z_$][\w$]*$/.test(nombre)) continue;
-      if (!hay.has(nombre)) faltan.push(`${m[1]} recibe «${nombre}», que el index no tiene`);
+      const trozo = n.trim();
+      if (!trozo) continue;
+      // En «clave: valor» lo que tiene que existir en el ámbito es el VALOR, no la clave. Con la
+      // forma abreviada «state,» coinciden, y por eso esto pasó inadvertido hasta la tanda 61:
+      // «LRPendientesGuia: window.LRPendientesGuia» se leía como si el index necesitara un
+      // LRPendientesGuia suelto, que no tiene ni le hace falta.
+      const dosPuntos = trozo.indexOf(':');
+      const valor = (dosPuntos < 0 ? trozo : trozo.slice(dosPuntos + 1)).trim();
+      // Un valor que no sea un identificador suelto (window.X, una llamada, un literal) no puede
+      // dar ReferenceError por sí mismo: eso lo vigila el paso que comprueba que el index compila.
+      if (!/^[A-Za-z_$][\w$]*$/.test(valor)) continue;
+      if (!hay.has(valor)) faltan.push(`${m[1]} recibe «${valor}», que el index no tiene`);
     }
   }
   assert.deepEqual(faltan, [],
