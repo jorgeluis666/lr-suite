@@ -394,10 +394,29 @@ va a cerrar sola. Escríbele una vez para retomarla.
 Recuerda en media frase de qué hablaban y dale una razón para volver —algo que se lleve de la
 llamada—, no un «¿sigues ahí?» ni un reproche por no haber contestado. Vuelve a ofrecer el
 horario. Si ya le ofreciste horas y no respondió, prueba otro ángulo en vez de repetir lo mismo.
+No vuelvas a saludar, ni a presentarte, ni a listar los servicios: todo eso ya está en la
+conversación. Si solo pidió información y no contestó, haz una sola pregunta corta sobre lo que
+necesita, distinta de la que ya le hiciste.
 Es un mensaje suelto después de un silencio: si no tienes nada que aporte, es mejor no escribir
 nada que escribir por escribir.
 
 `;
+}
+
+// ¿El texto es casi el mismo que algo que ya le escribimos? Se comparan las palabras de cada
+// mensaje sin tildes ni puntuación; las palabras compartidas sobre el total de las dos. El
+// 30-12-2026 el recordatorio volvió a mandar el saludo con la lista de servicios cambiando
+// cuatro palabras.
+export function seRepite(texto: string, previos: Mensaje[]): boolean {
+  const palabras = (t: string) =>
+    new Set(t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().match(/[a-z0-9]{3,}/g) ?? []);
+  const nuevas = palabras(texto);
+  if (!nuevas.size) return false;
+  return previos.filter((m) => m.rol !== "cliente").some((m) => {
+    const antes = palabras(m.texto);
+    const comunes = [...nuevas].filter((p) => antes.has(p)).length;
+    return comunes / (nuevas.size + antes.size - comunes) >= 0.6;
+  });
 }
 
 function bloqueCierre(ctx: Contexto): string {

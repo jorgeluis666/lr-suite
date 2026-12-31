@@ -26,7 +26,7 @@ import {
   marcarConversacion,
   type Conversacion,
 } from "../_shared/datos.ts";
-import { responder, type Contexto } from "../_shared/asistente.ts";
+import { responder, seRepite, type Contexto } from "../_shared/asistente.ts";
 import { borrarEvento, crearEvento, diagnostico as diagnosticoGoogle } from "../_shared/google.ts";
 import { agenteApagado } from "../_shared/uso.ts";
 
@@ -94,10 +94,12 @@ async function seguir(p: Pendiente, inicio: number, cliente: Cliente): Promise<"
   // Un borrador frenado acaba en la respuesta segura («lo reviso con el equipo y te confirmo»).
   // Eso, como respuesta a una pregunta, vale; como mensaje que sale de la nada después de un día
   // de silencio, es absurdo. Si el filtro no aprobó nada, no se escribe y lo mira una persona.
-  if (resultado.veredicto === "frenado" || resultado.transferido || !resultado.texto.trim()) {
+  // Tampoco sale si repite algo que ya se le escribió: insistir con el mismo mensaje es peor que callar.
+  const repetido = seRepite(resultado.texto, previos);
+  if (resultado.veredicto === "frenado" || resultado.transferido || !resultado.texto.trim() || repetido) {
     await marcarConversacion(cliente, p.wa_id, { atencion: "validacion" });
     await anotar("info", "panel", "seguimiento no enviado", {
-      motivo: resultado.transferido ? "el borrador transfería" : "el filtro lo frenó",
+      motivo: repetido ? "repetía un mensaje anterior" : resultado.transferido ? "el borrador transfería" : "el filtro lo frenó",
       observaciones: resultado.observaciones.slice(0, 3),
     }, p.wa_id);
     // Se anota igual para no volver a intentarlo cada hora con el mismo resultado.
