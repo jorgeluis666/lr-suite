@@ -788,8 +788,9 @@ function duracionDe(ctx: Contexto, tipo?: string): number {
 // avisa a todos —es una decisión de una persona—. Una vez por turno: si el modelo vuelve a
 // llamar a la herramienta al reescribir el mensaje, no se repite el aviso.
 async function pedirFinDeSemana(ctx: Contexto, fecha: string) {
-  const nota = "Dile que las reuniones son de lunes a viernes y que esa fecha la vas a validar con " +
-    "el equipo, que le escribirán por aquí. No le ofrezcas otro día en este mensaje y no agendes.";
+  const nota = "Dile que las reuniones son de lunes a viernes, que vas a validar con el equipo si es " +
+    "posible hacerla ese día y que le escribirán por aquí. No digas que no se puede ni que le van a " +
+    "confirmar el horario: todavía no se sabe. No le ofrezcas otro día en este mensaje y no agendes.";
   ctx.efectos ??= {};
   if (ctx.efectos["finde"] || ctx.prueba) return { ok: false, motivo: "fin_de_semana", nota };
   ctx.efectos["finde"] = true;
@@ -1858,6 +1859,24 @@ export function reunionFallida(ctx: Contexto, previos: Mensaje[]): boolean {
     previos.some((m) => m.rol === "asistente" && RE_RESERVA_DICHA.test(m.texto));
 }
 
+// «Nos vemos en la reunión» solo si de verdad hay una por delante. El 31-12-2026 se lo dijo a quien
+// no tenía ninguna y acababa de quejarse de una que no se hizo: el historial guardaba una
+// confirmación vieja. Se mira la agenda; si no se puede leer, vale lo que diga la conversación.
+async function hayReunionPorDelante(waId: string): Promise<boolean> {
+  try {
+    const { data, error } = await db()
+      .from("lr_suite_agenda_citas")
+      .select("id")
+      .eq("wa_id", waId)
+      .eq("estado", "confirmada")
+      .gte("inicio", new Date().toISOString())
+      .limit(1);
+    return error || !data ? true : data.length > 0;
+  } catch {
+    return true;
+  }
+}
+
 export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resultado> {
   if (!ctx.seguimiento && reunionFallida(ctx, previos)) {
     await avisarEquipo(
@@ -1876,7 +1895,13 @@ export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resu
       transferido: false,
     };
   }
-  const cierre = cierreTrasReserva(ctx, previos);
+  let cierre = cierreTrasReserva(ctx, previos);
+  if (cierre?.includes("reunión") && !(await hayReunionPorDelante(ctx.conversacion.wa_id))) {
+    // Sin reunión por delante: un «gracias» se agradece; un «ok» suelto lo contesta el modelo.
+    cierre = /gracias/i.test(previos[previos.length - 1].texto)
+      ? "¡Gracias a ti! Aquí estamos para lo que necesites."
+      : null;
+  }
   if (cierre) {
     return {
       texto: cierre,
