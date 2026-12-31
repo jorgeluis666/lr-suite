@@ -156,6 +156,16 @@ const TANDAS = [
       'applySharedTimerPayload', 'applyPresenceSyncPayload', 'applyAssignmentNotificationPayload',
       'flushSharedPendingSave', 'loadSharedPendingDb', 'recoverSharedSession'
     ]},
+  // La tanda 53. Ninguno de los trece es un «let» que el módulo reasigne: los dos …Overrides se
+  // mutan, y draggedTaskId —que sí se reasigna siete veces— viajó dentro del módulo.
+  {archivo: 'orden.js', global: 'LRPendientesOrden', carpeta: 'lista-pendientes',
+    inyecta: [
+      'tablero', 'TASK_CATEGORY_INDEX', 'TASK_MANUAL_ORDER_INDEX', 'TASK_ROUTE_PIN_INDEX',
+      'CRITICAL_ROUTE_HEADINGS_STORAGE_KEY', 'CRITICAL_ROUTE_RESPONSIBLES_STORAGE_KEY',
+      'criticalRouteHeadingOverrides', 'criticalRouteResponsibleOverrides',
+      'defaultCriticalRouteColors', 'canCurrentUserControlTask', 'setEditingPresence',
+      'saveTaskState', 'tasksModule'
+    ]},
   {archivo: 'lista.js', global: 'LRPendientesLista',
     inyecta: [
       'taskEditStamp', 'TASK_CATEGORY_INDEX', 'TASK_COLOR_INDEX', 'hasManualOrder',
@@ -235,6 +245,14 @@ for (const tanda of TANDAS) {
     for (const dep of tanda.inyecta) {
       assert.ok(new RegExp(`window\\.${tanda.global}\\??\\.configurar\\??\\.?\\(\\{[^]*?${dep},`).test(html),
         `El index.html ya no inyecta ${dep}: el módulo trabajaría a ciegas`);
+      // Y EL OTRO LADO: que el módulo tenga dónde guardarlo. Esta mitad faltaba, y la encontró una
+      // mordida de la tanda 53 que borró un muñón y pasó sin castigo. Sin la declaración, el
+      // «dep = deps.dep» de configurar() es una asignación a un nombre que no existe: en modo
+      // estricto eso es ReferenceError, y como configurar() se llama al arrancar, mata el <script>
+      // del index entero. No es «falla ese módulo»: es la Suite en blanco, como en la tanda 52.
+      assert.ok(new RegExp(`^  (?:let|const|var) ${dep}\\b`, 'm').test(modulo),
+        `${tanda.archivo} recibe ${dep} y no lo declara: configurar() lanzaría ReferenceError al `
+        + 'arrancar y la Suite entera se quedaría en blanco');
     }
   });
 
