@@ -872,14 +872,12 @@ test('el index recupera del tablero los nueve nombres que usa', () => {
   assert.match(index, /renderTasksIfActive\(\)/, 'nadie llama a renderTasksIfActive desde el index');
 });
 
-// Dos que parecían del tablero y son de otros grupos: agenteAbrir es del dock del agente y
-// openCompletedTaskHistory del histórico de completadas, que sigue entero en el index. Se quedan e
-// inyectadas; si alguien se las lleva, que sea a sabiendas de que parte su grupo.
-test('el dock y el histórico no se van de rebote con el tablero', () => {
-  for (const n of ['agenteAbrir', 'openCompletedTaskHistory']) {
-    assert.match(index, new RegExp(`^      function ${n}\\(`, 'm'),
-      `${n} se fue con el tablero, y es de otro grupo`);
-  }
+// La tanda 56 dejó aquí dos nombres que parecían del tablero y eran de otros grupos. El dock del
+// agente ya salió, entero y en su propia tanda (la 57), así que de aquellos dos solo sigue en pie
+// openCompletedTaskHistory: el histórico de completadas está todavía en el index.
+test('el histórico no se va de rebote con el tablero', () => {
+  assert.match(index, /^      function openCompletedTaskHistory\(/m,
+    'openCompletedTaskHistory se fue con el tablero, y es del histórico de completadas');
 });
 
 test('ninguna de las veintiuna reasigna un nombre del index', () => {
@@ -946,4 +944,74 @@ test('todo lo que el index llama de un módulo, el módulo lo exporta', () => {
   assert.deepEqual(faltan, [],
     'el index llama a estas funciones, que viven en un módulo y no las recupera de él: cada llamada '
     + 'es un ReferenceError en cuanto el usuario toque esa parte, y no salta al cargar');
+});
+
+// ── La tanda 57: el dock del agente ───────────────────────────────────────────────────────
+// La ventana flotante desde la que se habla con el agente. Se quedó seis tandas porque reasigna
+// «agente», un «let» que la pantalla de agentes leía desde fuera; esa pantalla salió en la 55 y
+// con ella el motivo. Fue al MISMO archivo que su núcleo, no a uno nuevo: 14 de los 24 nombres
+// que usaba los declara el núcleo, y juntarlos borró nueve cables.
+const nucleo = () => fs.readFileSync(
+  path.join(raiz, 'src', 'modules', 'lista-pendientes', 'agente-nucleo.js'), 'utf8');
+
+test('el dock del agente vive en el núcleo, no en el index', () => {
+  for (const n of ['agentePerfil', 'agenteMesTexto', 'agenteResponsables', 'agenteAbrir', 'agenteDibujar',
+    'agenteSincronizarDock', 'agenteMensajesHtml', 'agenteTurno', 'agenteResultados', 'agenteLlamar',
+    'agenteEnviar', 'agenteResolver', 'agentePropuestaHtml', 'agenteIrAlAviso']) {
+    assert.match(nucleo(), new RegExp(`^  (?:async )?function ${n}\\(`, 'm'),
+      `${n} no está en agente-nucleo.js`);
+    assert.doesNotMatch(index, new RegExp(`^      (?:async )?function ${n}\\(`, 'm'),
+      `${n} sigue en el index: una pantalla en dos sitios es la que el cliente no puede recibir`);
+  }
+});
+
+test('«agente» viaja con el dock y el index no se queda una copia', () => {
+  assert.match(nucleo(), /^  let agente = agenteEstado\("tasks"\);$/m,
+    'el let «agente» no está en el núcleo');
+  assert.doesNotMatch(index, /^      let agente = /m,
+    'el let «agente» sigue en el index: agenteSincronizarDock lo reasigna en el módulo y la copia '
+    + 'del index se quedaría congelada en el agente del primer módulo que se abra');
+  const api = nucleo().match(/^  const api = \{[^;]*\};/m)[0];
+  assert.doesNotMatch(api, /(?<![.\w$])agente(?![\w$])/,
+    'el núcleo exporta «agente»: quien lo recupere con const se queda una copia que no cambia '
+    + 'al cambiar de módulo, que es justo el fallo que tuvo el dock seis tandas fuera');
+});
+
+test('«agente» se declara después de las constantes que lee al cargar', () => {
+  // Se evalúa AL CARGAR el archivo: agenteEstado lee agenteEstados, y un const no se iza. Si el
+  // dock quedara por encima, sería «Cannot access … before initialization» y el módulo entero
+  // no se registra. Ya pasó en la cuarta tanda con otro const; ver MODULARIDAD.md.
+  const t = nucleo();
+  assert.ok(t.indexOf('let agente = agenteEstado') > t.indexOf('const agenteEstados'),
+    'el let «agente» se evalúa antes de declararse agenteEstados: el módulo revienta al cargar');
+});
+
+test('el index ya no inyecta las nueve que ahora viven junto al núcleo', () => {
+  const reparto = index.match(/window\.LRPendientesAgente\?\.configurar\?\.\(\{[\s\S]*?\n      \}\);/);
+  assert.ok(reparto, 'no encuentro el reparto a LRPendientesAgente');
+  for (const n of ['agentePerfil', 'agenteResponsables', 'agenteAbrir', 'agenteResolver', 'agenteTurno',
+    'agenteEnviar', 'agenteIrAlAviso', 'agenteSincronizarDock', 'agenteDibujar']) {
+    assert.doesNotMatch(reparto[0], new RegExp(`^        ${n},$`, 'm'),
+      `el index sigue inyectando ${n}, que el núcleo ya tiene al lado: un cable de más que `
+      + 'quien copie el módulo tendrá que entender para nada');
+  }
+});
+
+test('el marco que el dock necesita sí se le pasa', () => {
+  const reparto = index.match(/window\.LRPendientesAgente\?\.configurar\?\.\(\{[\s\S]*?\n      \}\);/)[0];
+  for (const n of ['state', 'saveActiveModule', 'render']) {
+    assert.match(reparto, new RegExp(`^        ${n},$`, 'm'),
+      `el index no le pasa ${n} al núcleo: el dock lo usa y el muñón no se queja, así que la `
+      + 'ventana del agente se queda muda sin un solo error en consola');
+    assert.match(nucleo(), new RegExp(`^    if \\(deps\\.${n} !== undefined\\) ${n} = deps\\.${n};$`, 'm'),
+      `el núcleo no recoge ${n} en configurar()`);
+  }
+});
+
+test('el núcleo no reasigna el marco que recibe', () => {
+  const cuerpo = nucleo().slice(nucleo().indexOf('function configurar'));
+  for (const n of ['state', 'render', 'saveActiveModule', 'tablero', 'taskTimer']) {
+    assert.doesNotMatch(cuerpo, new RegExp(`^\\s{2,}${n} = (?!deps\\.)`, 'm'),
+      `el módulo reasigna ${n}: su copia cambia y la del index no, y el fallo es callado`);
+  }
 });

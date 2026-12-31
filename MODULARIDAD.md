@@ -3236,6 +3236,111 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 57 — el dock del agente, y la segunda vez que el bloqueo se deshizo solo
+
+La ventana flotante desde la que se habla con el agente. El `index.html` baja de **16.758 a 16.439
+líneas**, y con ella sale la última pieza grande que no era el marco.
+
+### El mismo patrón que la 56, y ya no es casualidad
+
+La cabecera de `agente-nucleo.js` explicaba desde la sexta tanda por qué el dock no podía salir:
+
+> Un «let» que alguien reasigna NO puede salir si el index lo recupera por desestructuración,
+> porque la copia del index se queda congelada. Por eso agenteAbrir, agenteDibujar, agenteEnviar,
+> agenteResolver, agenteTurno, agenteIrAlAviso y agenteSincronizarDock se quedaron.
+
+El `let` es `agente`, y lo reasigna `agenteSincronizarDock` cada vez que cambias de módulo. El
+razonamiento era correcto. Al ir a medir, de los 24 usos que `agente` tenía fuera del dock **los 24
+eran de la pantalla de agentes**, que salió en la tanda 55. Hoy sus 45 usos están todos dentro del
+grupo, así que `agente` viaja con el dock y nadie se queda una copia.
+
+| | lo que decía la lista | lo medido hoy |
+|---|---|---|
+| Piezas | 16 | 15 |
+| Líneas | 547 | 301 |
+| Inyecciones | 16 | **3** |
+| Usos de `agente` fuera | 24 | **0** |
+| Hace falta agrupar `agente` | sí, 185 usos | **no** |
+
+Es la segunda tanda seguida en que un grupo «bloqueado» se desbloquea sin que nadie lo toque,
+porque las tandas anteriores se llevaron a sus lectores. Y es la segunda vez que una lista de
+pendientes escrita hace tres tandas resulta estar equivocada en todas sus cifras. La regla práctica:
+**medir otra vez antes de empezar, siempre; una estimación vieja no es un dato.**
+
+También cae la trampa que la tanda 55 documentó: `agenteEstado(id)` devuelve una referencia por
+perfil con su historial, así que `Object.assign(agente, agenteEstado(id))` habría mezclado
+conversaciones de agentes distintos. Esa agrupación no hizo falta, así que la trampa quedó sin
+víctima. Se deja escrita por si alguien vuelve a necesitar agrupar algo parecido.
+
+### Fue al archivo de su núcleo, no a uno nuevo
+
+De los 24 nombres que el dock usa, **14 los declara `agente-nucleo.js`**. Y el index le inyectaba
+al núcleo nueve de las propias piezas del dock —`agentePerfil`, `agenteResponsables`, `agenteAbrir`,
+`agenteResolver`, `agenteTurno`, `agenteEnviar`, `agenteIrAlAviso`, `agenteSincronizarDock` y
+`agenteDibujar`—, porque el núcleo las llamaba desde el otro lado del cable.
+
+Juntarlos borra esos nueve cables de golpe. El núcleo pasa de **36 inyecciones a 30**: nueve menos,
+tres más (`state`, que es un objeto que se muta, `saveActiveModule` y `render`). Es el mismo
+movimiento que la tanda 55 hizo con la pantalla de agentes, y por la misma razón: dos mitades de una
+cosa en dos archivos se cablean entre sí; en el mismo archivo, no.
+
+Solo **tres nombres vuelven** al index, y los tres porque los llama código que se queda:
+`agenteMesTexto` desde `tasksAgenteInforme`, `agenteResponsables` desde
+`tasksAgenteEjecutarExtendido` y `agenteSincronizarDock` desde `render`.
+
+### El fallo que cazó una guarda
+
+Al preparar el movimiento di por hecho que `agenteResponsables` solo aparecía en el bloque donde el
+index reparte dependencias, y la dejé fuera de lo que el index recupera. No era cierto: el agente
+del tablero la llama dos veces. Lo cazó «todo lo que el index llama de un módulo, el módulo lo
+exporta», y el aviso fue exacto —«cada llamada es un ReferenceError en cuanto el usuario toque esa
+parte, y no salta al cargar»—, que es la peor clase de fallo de esta campaña: callado hasta que
+alguien usa esa pantalla.
+
+La misma guarda señaló algo que no era un fallo pero sí un descuido: yo había abierto una **segunda**
+desestructuración del mismo módulo en vez de ampliar la que ya había. Dos bloques del mismo módulo
+esconden la mitad de los nombres a quien lea el archivo, y la guarda solo mira el primero. Ahora
+hay una sola, en orden alfabético.
+
+### El orden importa dentro del módulo
+
+`let agente = agenteEstado("tasks")` **se evalúa al cargar el archivo**, no al llamar a nada. Por eso
+el dock entró al final del núcleo y no al principio: `agenteEstado` lee `agenteEstados`, y un `const`
+no se iza. Puesto arriba habría sido «Cannot access … before initialization», que mata el módulo
+entero antes de registrarse. Es la cuarta vez en la campaña que esta trampa aparece; esta vez hay
+una prueba que fija el orden en lugar de confiar en que nadie mueva el bloque.
+
+### Cómo se verificó
+
+Los siete pasos del CI en CRLF y en LF: **761 pruebas, 0 fallos**. Seis guardas nuevas y **15 de 15
+mordidas cazadas**, entre ellas que el dock vuelva al index, que el núcleo exporte `agente` (quien lo
+recuperara se quedaría la conversación del primer módulo abierto), que el bloque suba por encima de
+`agenteEstados`, que el index siga inyectando una de las nueve y que deje de pasar `state`.
+
+Y el dock abierto contra una copia de `main` en otro puerto, con el mismo procedimiento en las dos:
+
+| | la 57 | `main` |
+|---|---|---|
+| El dock entero | 2.135 car., hash `1163043990` | igual |
+| Título, subtítulo | `303350552`, `-290527801` | iguales |
+| Mensajes, chips, tiempo | `-399073717`, `-1765806446`, `1349394079` | iguales |
+
+Con un clic de ratón de verdad sobre el botón flotante, el dock abre completo: el resumen del día,
+los cuatro chips, el cronómetro y el campo de escribir. La consola, solo los 401 de Supabase sin
+sesión.
+
+Un detalle del método que costó una medición: **el primer clic programático sobre el flotante no
+abre el dock**, ni aquí ni en `main`. Hay que dejar que termine el montaje y hacerlo en una segunda
+llamada. La primera comparación dio el dock vacío en la referencia y pareció una regresión; era el
+procedimiento, igual que en la tanda 56 con el `localStorage`.
+
+### Qué queda en el index
+
+El marco, y nada más que el marco: `shell`, `render`, `modules`, las notificaciones de la Suite, la
+sesión compartida, el guardado del estado y el histórico de completadas. Más el agente del tablero
+(`tasksAgenteEjecutarExtendido` y compañía), que **no** se trajo a propósito: medido junto al dock,
+el grupo pasaba de 3 inyecciones a 16 y de 24 dependencias implícitas a 100. Es una tanda propia.
+
 ## Tanda 56 — la pantalla del tablero, y por qué no hizo falta agrupar nada
 
 La última pantalla de Pendientes, y la que llevaba tres tandas bloqueada. El `index.html` baja de
