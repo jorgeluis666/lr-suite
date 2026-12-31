@@ -508,7 +508,18 @@
   function responsibleSummaryForTasks(key, groupTasks) {
     return criticalRouteResponsibleOverrides[key] || defaultResponsibleSummaryForTasks(groupTasks);
   }
-  const api = {configurar, criticalRouteColor, suggestedCriticalRoutes, criticalTaskRouteMap, criticalRouteHeading, responsibleSummaryForTasks, ensureTaskManualOrder, hasManualOrder, taskManualOrder, compareTasksByManualOrder, moveTaskWithArrow, reorderTaskByDrop};
+  // Quince nombres salen, y la cuenta tiene su historia: en el primer intento eran once, porque
+  // busqué las piezas que el index llama y me dejé cuatro. Las encontró el revisor del pull request.
+  // Sin ellas, crear o restaurar un pendiente, arrastrar una tarea y guardar el título o el
+  // responsable de una ruta lanzaban ReferenceError, cada uno al tocar esa parte, nunca al cargar.
+  // reorderTaskByDrop no la llama el index: se la pasa a LRPendientesAgente. Ver MODULARIDAD.md.
+  const api = {
+    configurar,
+    criticalRouteColor, suggestedCriticalRoutes, criticalTaskRouteMap, criticalRouteHeading,
+    responsibleSummaryForTasks, setCriticalRouteHeading, setCriticalRouteResponsible,
+    ensureTaskManualOrder, hasManualOrder, taskManualOrder, topTaskManualOrder,
+    compareTasksByManualOrder, moveTaskWithArrow, reorderTaskByDrop, beginTaskPointerDrag,
+  };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LRPendientesOrden = api;

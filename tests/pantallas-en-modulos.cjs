@@ -629,22 +629,34 @@ test('los dos overrides se mutan, no se reasignan', () => {
   }
 });
 
-test('el index recupera las once que hacen falta fuera', () => {
-  // Diez las llama el propio index; reorderTaskByDrop no, pero se la pasa a LRPendientesAgente, que
-  // es quien la necesita. Esa undécima es la lección de la tanda 52: un nombre que viaja a otro
-  // módulo es una dependencia igual de real que una llamada.
-  const ONCE = ['criticalRouteColor', 'suggestedCriticalRoutes', 'criticalTaskRouteMap',
+test('el index recupera las quince que hacen falta fuera', () => {
+  // Catorce las llama el propio index; reorderTaskByDrop no, pero se la pasa a LRPendientesAgente,
+  // que es quien la necesita. Esa quincuagésima es la lección de la tanda 52: un nombre que viaja a
+  // otro módulo es una dependencia igual de real que una llamada.
+  //
+  // Eran once, y las cuatro que faltaban —topTaskManualOrder, beginTaskPointerDrag y las dos
+  // setCriticalRoute…— las encontró el revisor del pull request, no estas pruebas.
+  const QUINCE = ['criticalRouteColor', 'suggestedCriticalRoutes', 'criticalTaskRouteMap',
     'criticalRouteHeading', 'responsibleSummaryForTasks', 'ensureTaskManualOrder', 'hasManualOrder',
-    'taskManualOrder', 'compareTasksByManualOrder', 'moveTaskWithArrow', 'reorderTaskByDrop'];
-  for (const n of ONCE) {
+    'taskManualOrder', 'compareTasksByManualOrder', 'moveTaskWithArrow', 'reorderTaskByDrop',
+    'topTaskManualOrder', 'beginTaskPointerDrag', 'setCriticalRouteHeading',
+    'setCriticalRouteResponsible'];
+  assert.strictEqual(QUINCE.length, 15, 'la lista de esta prueba dejó de tener quince');
+  for (const n of QUINCE) {
     assert.match(index, new RegExp(`[{,]\\s*${n}\\s*[,}]`), `el index no recupera ${n}`);
     assert.match(orden.texto, new RegExp(`const api = \\{[^;]*\\b${n}\\b`),
       `${n} no sale en el api del módulo`);
   }
-  // Y las ocho que no salen: nadie de fuera las llama, así que exportarlas sería ruido.
+  // Y las CUATRO que no salen. Aquí había seis, con beginTaskPointerDrag y topTaskManualOrder
+  // entre ellas, y era falso: el index llama a las dos. Esta prueba solo miraba el api, nunca las
+  // llamadas, así que no verificaba nada — daba permiso. La guarda del final del archivo es la que
+  // mira lo que importa; esta se queda solo para que el api no engorde sin motivo.
   const api = orden.texto.match(/^  const api = \{[^;]*\};/m)[0];
   for (const n of ['reordenarSoloLaMovida', 'taskRoutePin', 'adoptGroupFromNeighbour',
-    'beginTaskPointerDrag', 'topTaskManualOrder', 'pinVisibleTasksToTheirGroups']) {
+    'pinVisibleTasksToTheirGroups']) {
+    const llamadas = (index.replace(/^\s*\/\/[^\n]*/gm, ' ').match(new RegExp(`(?<![.\\w$])${n}\\(`, 'g')) || []).length;
+    assert.strictEqual(llamadas, 0,
+      `el index llama ${llamadas} veces a ${n}: ya no es privada, hay que exportarla y recuperarla`);
     assert.doesNotMatch(api, new RegExp(`\\b${n}\\b`),
       `${n} se exporta y nadie de fuera la llama`);
   }
@@ -660,4 +672,46 @@ test('la pantalla sigue en el index, y su «let» sigue siendo el motivo', () =>
   assert.match(index, /^      let lastTasksRenderSignature = /m,
     'lastTasksRenderSignature dejó de ser un let del index: si se agrupó en un objeto, esta prueba '
     + 'ya no tiene sentido y la pantalla puede moverse; bórrala entonces, no la relajes');
+});
+// LA GUARDA QUE ESTA TANDA PAGÓ POR DESCUBRIR, Y LA PAGÓ EN EL PULL REQUEST
+//
+// La primera versión de esta tanda dejó cuatro piezas privadas que el index sigue llamando:
+// topTaskManualOrder, beginTaskPointerDrag, setCriticalRouteHeading y setCriticalRouteResponsible.
+// Crear o restaurar un pendiente, arrastrar una tarea y guardar el título o el responsable de una
+// ruta lanzaban ReferenceError. Las 712 pruebas pasaron, las 14 mordidas se cazaron, los siete pasos
+// iban en verde en CRLF y en LF, y el navegador no dijo nada porque nunca se abrió el tablero: solo
+// se ejercitaron las funciones que el api sí exportaba.
+//
+// Lo encontró el revisor automático del pull request. Y había una prueba aquí mismo que afirmaba lo
+// contrario —«las ocho que no salen: nadie de fuera las llama»—, porque solo comprobaba que no
+// estuvieran en el api, no que nadie las llamara. Una prueba que mira el lado equivocado es peor que
+// no tener ninguna: da permiso.
+//
+// Esto lo mira para TODAS las piezas movidas, de esta tanda y de las que vengan: si el index la
+// llama, el módulo la exporta y el index la recupera. Es la dirección que ni check-index, ni las
+// cabeceras, ni la guarda de los configurar() miraban.
+test('todo lo que el index llama de un módulo, el módulo lo exporta', () => {
+  const codigo = index.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*\/\/[^\n]*/gm, ' ');
+  // Leer los nombres de una desestructuración con un regex por nombre no vale: el PRIMERO no lleva
+  // coma delante, y cualquiera puede llevar un comentario de fin de línea justo antes. Mis dos
+  // primeras versiones de esta prueba acusaron a 17 funciones que el index recupera perfectamente.
+  const nombres = (bloque) => new Set(bloque.replace(/\/\/[^\n]*/g, ' ').split(',')
+    .map((s) => s.trim().split(':')[0].trim()).filter(Boolean));
+  const faltan = [];
+  for (const m of modulos) {
+    const api = m.texto.match(/^  const api = \{[^;]*\};/m);
+    const global = m.texto.match(/(?:root|raiz|globalThis)\.(LR[A-Za-z]+) ?= ?api/);
+    if (!api || !global) continue;
+    const desest = codigo.match(new RegExp(`\\{([^}]*)\\} = window\\.${global[1]}\\b`, 's'));
+    const recuperadas = desest ? nombres(desest[1]) : new Set();
+    for (const d of m.texto.matchAll(/^  (?:async )?function ([A-Za-z_$][\w$]*)\(/gm)) {
+      const n = d[1];
+      if (n === 'configurar') continue;
+      const llamadas = (codigo.match(new RegExp(`(?<![.\\w$])${n}\\(`, 'g')) || []).length;
+      if (llamadas && !recuperadas.has(n)) faltan.push(`${m.archivo}: ${n} (${llamadas} llamadas en el index)`);
+    }
+  }
+  assert.deepEqual(faltan, [],
+    'el index llama a estas funciones, que viven en un módulo y no las recupera de él: cada llamada '
+    + 'es un ReferenceError en cuanto el usuario toque esa parte, y no salta al cargar');
 });

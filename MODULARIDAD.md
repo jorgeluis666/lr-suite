@@ -3241,7 +3241,7 @@ la pestaña. Nada se rompe; solo se gasta.
 Diecinueve funciones y 413 líneas salen a `src/modules/lista-pendientes/orden.js`, un archivo nuevo:
 el orden manual del tablero —lo que el usuario arrastra o mueve con las flechas— y la ruta crítica
 —el grupo que el algoritmo sugiere a partir de las palabras del título, y que el orden manual puede
-desobedecer—. El `index.html` baja de 21.292 a 20.878 líneas.
+desobedecer—. El `index.html` baja de 21.292 a 20.879 líneas.
 
 **Esta tanda iba a ser otra.** El plan era llevarse `tasksModule` con ellas. No se pudo, y por qué no
 se pudo es lo que vale la pena contar.
@@ -3306,7 +3306,7 @@ dentro. La referencia que el módulo guarda sigue siendo la buena, así que esos
 Es lo mismo que `panelKeywords` en la tanda 49, y la diferencia entre los dos casos es exactamente de
 lo que va esta tanda.
 
-Quedan 13 inyecciones y el `api` exporta 11: diez que llama el índice y `reorderTaskByDrop`, que no
+Quedan 13 inyecciones y el `api` exporta 15: catorce que llama el índice y `reorderTaskByDrop`, que no
 la llama nadie del índice pero **viaja a `LRPendientesAgente`**. Esa undécima es la lección de la
 tanda 52 aplicada antes de romper nada.
 
@@ -3343,6 +3343,43 @@ cuatro pendientes de mentira y se miró la cuenta:
 - `draggedTaskId` no aparece en el `api`, que es lo que esta tanda protege.
 
 Hash `-1771647424`, largo 1704, **48 globales** (la nueva), consola limpia.
+
+### El revisor encontró lo que ocho capas de verificación no vieron
+
+El pull request salió con 712 pruebas en verde, 14 de 14 mordidas cazadas, los siete pasos en CRLF y
+en LF, y la aritmética ejercitada en el navegador. **El revisor automático encontró cuatro
+`ReferenceError`.**
+
+`topTaskManualOrder`, `beginTaskPointerDrag`, `setCriticalRouteHeading` y
+`setCriticalRouteResponsible` se fueron al módulo sin exportarse, y el índice las sigue llamando ocho
+veces. Crear o restaurar un pendiente, arrastrar una tarea y guardar el título o el responsable de
+una ruta reventaban, cada uno al tocar esa parte, nunca al cargar.
+
+Lo peor no es el fallo: es que **había una prueba aquí mismo afirmando lo contrario**. Decía «las
+ocho que no salen: nadie de fuera las llama» y nombraba dos de las cuatro. Solo comprobaba que no
+estuvieran en el `api`; jamás miró si alguien las llamaba. Una prueba que mira el lado equivocado da
+permiso, y es peor que no tener ninguna.
+
+Por qué no lo vio nadie más:
+
+- `check-index.js` comprueba que el JavaScript **compile**, y esto compila: el error es en tiempo de
+  ejecución, cuando se llama.
+- La guarda de la tanda 52 mira los quince `configurar()`, no las llamadas sueltas del índice.
+- La de cabeceras mira lo que el **módulo** usa y no recibe, no lo que el **índice** usa y no recupera.
+- En el navegador se ejercitó lo que el `api` exportaba. Nunca se abrió el tablero, que es donde
+  estaban las ocho llamadas.
+
+La guarda nueva, al final de `tests/pantallas-en-modulos.cjs`, mira exactamente esa dirección para
+todos los módulos: si el índice llama a una función que vive en un módulo, el módulo la exporta y el
+índice la recupera. Escribirla costó tres intentos y los dos primeros acusaron a 17 funciones
+inocentes, porque leer una desestructuración con un regex por nombre falla con el primero de la lista
+—no lleva coma delante— y con cualquiera que tenga un comentario de fin de línea justo antes. Ahora
+parte por comas y limpia comentarios. Ese segundo detalle ya había mordido dos veces en la tanda 52,
+y volví a tropezar con él al escribir la nota de la desestructuración en medio en vez de al final.
+
+**La lección de la tanda, y es incómoda: ocho capas de verificación propias pasaron por encima de un
+fallo que un lector encontró leyendo el diff.** Las guardas se escriben mirando lo que ya se sabe que
+falla. Un revisor que no sabe nada de la campaña mira lo que hay.
 
 ### Lo que las mordidas enseñaron esta vez: dos mitades que faltaban
 
