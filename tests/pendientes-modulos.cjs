@@ -166,6 +166,15 @@ const TANDAS = [
       'defaultCriticalRouteColors', 'canCurrentUserControlTask', 'setEditingPresence',
       'saveTaskState', 'tasksModule'
     ]},
+  // La tanda 54. Doce cables y ninguno es un «let» que el módulo reasigne: state y tablero son
+  // objetos que se MUTAN, TASK_UPDATED_AT_INDEX es un número fijo y las nueve restantes son
+  // funciones. Las dos listas de «de aquí no se arrastra» viajaron dentro.
+  {archivo: 'subtareas-pantalla.js', global: 'LRPendientesSubtareasPantalla', carpeta: 'lista-pendientes',
+    inyecta: [
+      'state', 'tablero', 'TASK_UPDATED_AT_INDEX', 'tasksModule', 'setEditingPresence',
+      'canCurrentUserControlTask', 'showLiveActivity', 'saveTaskState', 'nextTaskStamp',
+      'taskEditStamp', 'syncBoardTargets', 'ensureSyncBoardForList'
+    ]},
   {archivo: 'lista.js', global: 'LRPendientesLista',
     inyecta: [
       'taskEditStamp', 'TASK_CATEGORY_INDEX', 'TASK_COLOR_INDEX', 'hasManualOrder',

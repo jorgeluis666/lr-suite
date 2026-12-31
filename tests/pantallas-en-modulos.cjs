@@ -662,6 +662,79 @@ test('el index recupera las quince que hacen falta fuera', () => {
   }
 });
 
+// ── La tanda 54: la pantalla de las subtareas ──────────────────────────────
+//
+// La aritmética de las subtareas ya vivía en subtareas.js desde la primera tanda de Pendientes.
+// Lo que quedaba en el index era la capa de pantalla: el HTML de cada fila, los dos arrastres,
+// los dos desplegables y el reseteo diario. Diez piezas, 830 líneas.
+//
+// Se eligió esta y no la PANTALLA DEL TABLERO porque se midió: el tablero pide 38 nombres del
+// index —33 de ellos funciones— y estas diez piden 12. Sacar estas baja el tablero a 32, así que
+// además de ser la tanda viable, deja la siguiente más barata.
+const SUBTAREAS_PANTALLA = ['pendingSubtasksContent', 'beginSubtaskPointerDrag',
+  'beginChecklistPointerDrag', 'openSubtaskOwnerSelect', 'resetDailySubtasks',
+  'openSubtaskSyncSelect', 'restoreDeletedSubtask', 'finishInlineSubtaskEdit',
+  'applySubtaskBoardSync', 'findSyncedSubtaskPartner'];
+
+test('las diez piezas de la pantalla de subtareas están en su módulo y no en el index', () => {
+  const modulo = fs.readFileSync(
+    path.join(raiz, 'src/modules/lista-pendientes/subtareas-pantalla.js'), 'utf8');
+  for (const n of SUBTAREAS_PANTALLA) {
+    assert.match(modulo, new RegExp(`^  function ${n}\\(`, 'm'), `${n} no está en el módulo`);
+    assert.doesNotMatch(index, new RegExp(`^      function ${n}\\(`, 'm'),
+      `${n} volvió al index: una pantalla vive en UN sitio`);
+  }
+});
+
+test('el módulo recibe del marco las doce piezas que necesita', () => {
+  const modulo = fs.readFileSync(
+    path.join(raiz, 'src/modules/lista-pendientes/subtareas-pantalla.js'), 'utf8');
+  const cables = ['state', 'tablero', 'TASK_UPDATED_AT_INDEX', 'tasksModule', 'setEditingPresence',
+    'canCurrentUserControlTask', 'showLiveActivity', 'saveTaskState', 'nextTaskStamp',
+    'taskEditStamp', 'syncBoardTargets', 'ensureSyncBoardForList'];
+  for (const n of cables) {
+    assert.match(modulo, new RegExp(`^  let ${n}\\b`, 'm'),
+      `${n} no está declarado en el módulo: configurar() lanzaría ReferenceError al arrancar`);
+    assert.match(modulo, new RegExp(`if \\(deps\\.${n} !== undefined\\) ${n} = deps\\.${n};`),
+      `configurar() no recoge ${n}`);
+    assert.match(index, new RegExp(`window\\.LRPendientesSubtareasPantalla\\?\\.configurar[\\s\\S]{0,400}\\b${n}\\b`),
+      `el index no le pasa ${n}`);
+  }
+});
+
+test('las dos listas de «de aquí no se arrastra» viajaron con sus funciones', () => {
+  const modulo = fs.readFileSync(
+    path.join(raiz, 'src/modules/lista-pendientes/subtareas-pantalla.js'), 'utf8');
+  for (const n of ['SUBTASK_DRAG_IGNORE_SELECTOR', 'CHECKLIST_DRAG_IGNORE_SELECTOR']) {
+    assert.match(modulo, new RegExp(`const ${n} =`), `${n} no viajó`);
+    assert.doesNotMatch(index, new RegExp(`const ${n} =`), `${n} sigue en el index, duplicado`);
+  }
+});
+
+// ensureSyncBoardForList se QUEDA, y la razón está medida: llevársela arrastra createPendingTask
+// —crear tareas no es asunto de la pantalla de subtareas— y syncListBoards detrás. Trece cables en
+// vez de doce por una función de catorce líneas. Si alguien la mueve, que sea a sabiendas.
+test('crear el tablero de una lista sigue siendo del index, y se inyecta', () => {
+  assert.match(index, /^      function ensureSyncBoardForList\(/m,
+    'ensureSyncBoardForList se fue: comprueba antes qué arrastra consigo, que es createPendingTask');
+  assert.match(index, /window\.LRPendientesSubtareasPantalla\?\.configurar[\s\S]{0,400}ensureSyncBoardForList/,
+    'el módulo la llama y el index ya no se la pasa');
+});
+
+// Lo que esta tanda NO toca, y conviene que siga sin tocarse hasta que le toque: estas diez no
+// reasignan nada del index. Es justo lo que las dejó salir, y lo que separa esta tanda de la
+// pantalla del tablero, que sí reasigna lastTasksRenderSignature.
+test('ninguna de las diez reasigna un nombre del index', () => {
+  const modulo = fs.readFileSync(
+    path.join(raiz, 'src/modules/lista-pendientes/subtareas-pantalla.js'), 'utf8');
+  const cuerpo = modulo.slice(modulo.indexOf('function configurar'));
+  for (const n of ['state', 'tablero', 'tasksModule', 'saveTaskState', 'lastTasksRenderSignature']) {
+    const reasigna = new RegExp(`^\\s{4,}${n} = (?!deps\\.)`, 'm');
+    assert.doesNotMatch(cuerpo, reasigna,
+      `el módulo reasigna ${n}: un let reasignado aquí no se ve en el index, y el fallo es callado`);
+  }
+});
+
 // Y lo que esta tanda deja preparado: que nadie se lleve la pantalla sin resolver antes el «let»
 // que la bloquea. Si alguien mueve tasksModule mientras lastTasksRenderSignature siga siendo un let
 // del index que ella reasigna, la pantalla deja de repintarse en silencio.
