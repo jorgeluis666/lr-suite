@@ -3236,6 +3236,103 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 61 — la campana de la Suite, y una trampa que dos tandas vieron y rodearon
+
+Lo que cuelga de la campana de la barra superior: el resumen de pendientes y de gasto, la pantalla
+de destinatarios del correo diario, y la tira de «actividad en vivo». **21 piezas, 513 líneas**, a
+un módulo nuevo, `src/modules/suite/avisos.js`. El `index.html` baja de 15.204 a **14.699 líneas**.
+
+Es el primer módulo de la carpeta `suite/`: no es un módulo de producto, es marco.
+
+### El «let» que había bloqueado esto dos veces
+
+`liveActivityMessage` es un `let` del index. `showLiveActivity` lo reasigna; `pendingNotificationsHtml`
+—pieza central de la campana— lo lee. Mover solo la campana significaba inyectar ese `let` por valor:
+el módulo habría visto siempre `""`, el aviso no habría salido nunca, y **no habría habido ni un
+error en consola**.
+
+Dos tandas anteriores se toparon con esto, decidieron bien y lo dejaron escrito. En `lista.js:26`:
+
+> *«pendingNotificationsHtml, que además lee liveActivityMessage, un «let» que el index reasigna.»*
+
+La salida no era un cable más listo: era **mover al dueño entero**. Las cuatro piezas del aviso en
+vivo (`liveActivityMessage`, `liveActivityTimer`, `updateLiveActivityNotice`, `showLiveActivity`)
+viajan dentro, y `showLiveActivity` se exporta porque la llaman el index y otros tres módulos.
+
+Eso quitó la única inyección peligrosa y, de paso, **bajó el total**:
+
+| | piezas | líneas | cables | «let» inyectados |
+|---|---|---|---|---|
+| solo la campana | 10 | 359 | 36 | **1** |
+| + los ajustes | 17 | 477 | 36 | **1** |
+| **+ el aviso en vivo** | **21** | **513** | **35** | **0** |
+| + los avisos de asignación | 24 | 546 | 42 | 1 |
+
+La cuarta fila importa: aquí, a diferencia de las dos tandas anteriores, **seguir añadiendo encarece**.
+Los avisos de asignación son de Pendientes, no de la Suite, y arrastran siete dependencias nuevas.
+La regla «el grupo se abarata incluyendo su estado» vale para el estado que **solo** el grupo toca;
+no es una invitación a crecer.
+
+### Dos módulos de la casa llamados a pelo
+
+Al revisar el módulo ya escrito apareció algo que ninguna medición había señalado: la campana
+llamaba a `LRPendientesGuia` y `LRPendientesCatalogo` **como globales directas**, sin recibirlas por
+`configurar()`. En el index eso funcionaba. Copiado el archivo a otro proyecto, abrir la campana
+lanzaba `TypeError` y la dejaba en blanco.
+
+El medidor no podía verlo: solo mira nombres declarados en el nivel superior del index, y estos son
+globales de `window` puestas por otros scripts. Es el mismo punto ciego que en la tanda 60 destapó
+`BroadcastChannel`, con una diferencia que importa: aquél era del navegador y bastaba anotarlo;
+**estos son de la casa y había que darles red**. Ahora entran por `configurar()`, con un valor por
+defecto que degrada en vacío, y una guarda nueva recorre el módulo buscando cualquier otro `LR…`
+suelto. Dos cables más, 35 en total, a cambio de que el archivo se pueda copiar.
+
+### Tres guardas que escribí mal, y las mordidas que lo dijeron
+
+De quince mordidas, cuatro se escaparon en la primera pasada. Una era culpa de la mordida; **las
+otras tres eran guardas nuevas mías que no vigilaban nada**:
+
+- La del `<script>` buscaba la ruta `src/modules/suite/avisos.js` con `indexOf`. El catálogo de
+  módulos nombra esa misma ruta, así que quitar la etiqueta `<script>` entera seguía pasando.
+- La del `let` duplicado buscaba `^  let liveActivityMessage` con **dos** espacios de sangría. En el
+  index el nivel superior lleva **seis**. No miraba nada.
+- Y faltaba una: si el api deja de exportar algo que el index desestructura, el index se queda con
+  `undefined` y revienta al llamarlo, en el navegador, sin que ninguna prueba lo note.
+
+Una guarda que no se ha visto fallar no es una guarda; es una línea que da tranquilidad.
+
+### Una guarda vieja con un fallo escondido
+
+`pantallas-en-modulos` comprueba que el index no pase a un módulo un nombre que no existe —un
+`ReferenceError` ahí mata el `<script>` entero y la Suite sale en blanco—. Al añadir
+`LRPendientesGuia: window.LRPendientesGuia` saltó, y tenía razón en la forma pero no en el fondo:
+leía `n.split(':')[0]`, es decir **la clave**, cuando lo que tiene que existir en el ámbito es el
+**valor**. En la forma abreviada (`state,`) clave y valor coinciden, y por eso el error llevaba ahí
+desde que se escribió sin que nadie lo notara: hasta hoy todos los repartos usaban la forma corta.
+
+### Cómo se verificó
+
+Los siete pasos del CI en CRLF y en LF: **763 pruebas, 0 fallos**. **15 de 15 mordidas** cazadas con
+el árbol sano. Y contra una copia de `main`, montando y midiendo en la misma llamada:
+
+| | la 61 | `main` |
+|---|---|---|
+| Panel del tablero | 42.390 car., `1698173809` | igual |
+| HTML de la campana | 2.669 car., `-951645100` | igual |
+| Resumen de avisos | 1.291 car., `611041580` | igual |
+| Pestaña de pendientes | 3.621 car., `253681929` | igual |
+| …tras `showLiveActivity` | 3.640 car., `-147615986` | igual |
+
+Las dos últimas filas son la prueba que importa: el HTML **cambia** al llamar a `showLiveActivity`,
+igual que en `main`. El `let` sigue vivo dentro del módulo, que es exactamente lo que dos tandas
+anteriores no se atrevieron a dar por hecho.
+
+### Qué queda en el index
+
+El marco (`shell`, `render`, `modules`, `renderSuiteLock`, `preguntar`, `panelAgentes`), el guardado
+del estado —`loadTaskState`, `saveTaskState`, `applyTaskSyncPayload` y su familia, medidos aparte en
+45 piezas y 769 líneas— y los avisos de asignación de tareas, que son de Pendientes.
+
 ## Tanda 60 — la capa que habla con Supabase, y una frontera que caducó
 
 Restaurar la sesión, recuperarla cuando Supabase la rechaza, abrir la base compartida, aplicar lo que
