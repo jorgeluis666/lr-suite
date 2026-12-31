@@ -3236,6 +3236,106 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 54 — la pantalla de las subtareas, y la sesión de prueba que faltaba
+
+Diez funciones y las dos listas que solo ellas leen: 830 líneas de `index.html` a
+`src/modules/lista-pendientes/subtareas-pantalla.js`, que queda en 944. El índice baja de 20.879 a
+20.054 líneas.
+
+### El plan decía otra cosa, y medirlo lo cambió
+
+La lista de esta campaña decía que la tanda 54 era **agrupar el estado**: meter
+`lastTasksRenderSignature` y `tasksRerenderPending` en un objeto que se mute, para desbloquear el
+traslado de la pantalla del tablero. Al medirlo salieron tres cosas que lo desmontan:
+
+1. **Es un solo nombre, no dos.** La pantalla reasigna exactamente un nombre del índice,
+   `lastTasksRenderSignature`. `tasksRerenderPending` no lo toca ninguna de sus cinco piezas: lo
+   escribe `renderTasksIfActive`, que se queda. La lista llevaba dos porque nadie la había medido.
+2. **Agrupar ese `let` no desbloquea nada todavía.** La pantalla pide **38 nombres** del índice: 1
+   `let`, 4 objetos y **33 funciones**. El `let` es el bloqueo más vistoso, pero no es el caro. El
+   CRM pidió 9 inyecciones y finanzas 12; 38 no es una tanda, es un rediseño.
+3. **Las subtareas sí son una tanda, y abaratan la pantalla.** Piden 12, ninguna reasignación, y de
+   las 33 funciones que la pantalla pide, 6 son suyas: al salir dejan de ser inyecciones para
+   convertirse en dependencias implícitas de otro módulo, como `LRPendientesFormato` ya lo es. Medido
+   después de esta tanda: la pantalla pasó de pedir 38 a pedir **32**.
+
+Por eso esta tanda saca las subtareas. El agrupamiento del `let` viajará con la pantalla, que es
+cuando sirve de algo; hacerlo ahora sería un pull request para cambiar una línea que nadie usa.
+
+### Lo que faltaba de verdad: abrir el tablero
+
+La tanda 53 llegó al pull request con cuatro `ReferenceError` dentro. Pasaron 712 pruebas, 14
+mordidas y los siete pasos del CI en CRLF y en LF. Lo que no pasó fue nadie abriendo el tablero: la
+verificación en navegador llegaba hasta la pantalla de login y comprobaba que los módulos cargaran.
+
+Esta tanda empieza por arreglar eso. El guion está en el repositorio de trabajo, y es corto:
+
+1. Servir una copia local del árbol.
+2. Sustituir `LRAcceso.panelSuite.users` por un usuario inventado —`prueba@ejemplo.test`, con los
+   módulos `tasks` y `access`— y `panelSuite.accessSession` por su clave. No hace falta contraseña
+   ni Supabase: el acceso es un objeto en memoria.
+3. `window.render()` y clic en el botón de Pendientes, como lo haría una persona.
+4. Meter tareas y subtareas de mentira por `applyTaskSyncPayload()`, que es el mismo camino por el
+   que una pestaña avisa a las otras. Las tareas son arrays: 0 título, 1 responsable, 2 fecha fin,
+   3 estado, 4 prioridad, 6 id, 8 categoría, 9 subtareas, 11 orden manual, 13 modificado.
+5. `renderTasksIfActive()`.
+
+Con eso el tablero se pinta entero: cuatro filas de tarea y veinticuatro nodos de subtarea, con la
+diaria, la completada, la de lista de verificación y la del enlace. **Todo lo que esta campaña
+mueve de Pendientes puede verse funcionando antes de empujarlo.**
+
+### Comparar lo pintado: dos cosas que aprender
+
+Con el tablero abierto se puede comparar el HTML de antes y el de después. Dos sorpresas:
+
+**La indentación viaja dentro del HTML.** Al mover código al módulo se le quitan cuatro espacios de
+sangría a cada línea, y las plantillas de cadena multilínea los llevaban dentro: cada subtarea
+pintada salió **176 caracteres más corta**. No cambia nada de lo que se ve —el HTML normalizado es
+idéntico, mismo hash— pero significa que **comparar el HTML crudo da siempre diferente**. La
+comparación que vale colapsa los espacios primero.
+
+**El panel entero no es determinista.** El contenedor de la lista no es igual a sí mismo entre dos
+cargas de la MISMA versión: varía entre 15 y 29 caracteres. Así que su hash no prueba nada, ni a
+favor ni en contra. Lo que sí es comparable es cada subtarea pintada y la salida de
+`pendingSubtasksContent()`, y las dos salieron con el mismo hash normalizado que en `main`.
+
+### Lo que no se llevó, y por qué
+
+`ensureSyncBoardForList` parecía que viajaba: solo la llama este grupo. Pero llevársela arrastra
+`createPendingTask` —crear tareas no es asunto de la pantalla de subtareas— y `syncListBoards`
+detrás. Trece cables en vez de doce por una función de catorce líneas. Se queda e inyectada, y hay
+una prueba que lo fija para que el día que alguien la mueva sea a sabiendas.
+
+### Las doce inyecciones
+
+`state`, `tablero`, `TASK_UPDATED_AT_INDEX`, `tasksModule`, `setEditingPresence`,
+`canCurrentUserControlTask`, `showLiveActivity`, `saveTaskState`, `nextTaskStamp`, `taskEditStamp`,
+`syncBoardTargets`, `ensureSyncBoardForList`.
+
+Ninguna es un `let` que el módulo reasigne: `state` y `tablero` son objetos que se **mutan**,
+`TASK_UPDATED_AT_INDEX` es un número fijo y las nueve restantes son funciones. Es la condición que
+esta campaña repite desde la tanda 42, y la que separa esta tanda de la pantalla del tablero.
+
+Viajan dentro las dos listas de «de aquí no se arrastra», `SUBTASK_DRAG_IGNORE_SELECTOR` y
+`CHECKLIST_DRAG_IGNORE_SELECTOR`, porque solo las lee su propia función de arrastre.
+
+### Las 64 dependencias implícitas, y una guarda que las cuenta por letras
+
+La cabecera del módulo nombra 64 nombres que usa sin declarar ni recibir, repartidos en diez
+módulos —33 de `LRPendientesSubtareas`, 11 de `LRPendientesFormato`, 8 de
+`LRPendientesOperaciones`—. Esa lista se escribió a mano con un «y 23 más» al final, y
+`tests/dependencias/cabeceras.cjs` la rechazó: **saca cada identificador de la línea**, así que leyó
+tres dependencias nuevas llamadas `y`, `m` y `s`. La lista se genera ahora con un script, y los
+renglones de continuación llevan `//` delante, porque la guarda corta en la primera línea que no lo
+lleve.
+
+### Por qué la pantalla del tablero sigue sin poder moverse
+
+Sin cambios desde la tanda 53, y ahora con el número medido: pide 38 nombres, 33 de ellos funciones.
+El `let` que reasigna, `lastTasksRenderSignature`, sigue siendo el bloqueo silencioso —el módulo se
+quedaría con la foto del arranque y la pantalla dejaría de repintarse sin un error en consola—, pero
+ya no es el único problema. Las 33 funciones se bajan sacando grupos como este, no de golpe.
+
 ## Tanda 53 — el orden del tablero, y la pantalla que no se pudo mover
 
 Diecinueve funciones y 413 líneas salen a `src/modules/lista-pendientes/orden.js`, un archivo nuevo:
