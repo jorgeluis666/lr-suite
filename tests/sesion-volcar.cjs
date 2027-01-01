@@ -79,7 +79,9 @@ function entorno() {
     // Las cookies y suiteAuthStorage, del módulo; el volcado y sus oyentes, del index. Antes era un
     // solo recorte porque estaban contiguos en el mismo archivo.
     entre('const SUITE_AUTH_COOKIE_CHUNK', 'function normalizeSuiteUser', modulo) +
-    entre('function volcarSesionGuardada', 'function writeStoredJson', indexHtml) +
+    // El corte de abajo era «function writeStoredJson», que la tanda 65 se llevó a src/core/almacen.js.
+    // Ahora cierra en prunePresenceMap, la siguiente función que queda en el index.
+    entre('function volcarSesionGuardada', 'function prunePresenceMap', indexHtml) +
     '\n;this.suiteAuthStorage = suiteAuthStorage; this.volcarSesionGuardada = volcarSesionGuardada; this.suiteAuthMemory = suiteAuthMemory;' +
     '\nthis.hasStoredSupabaseToken = function () { return /(?:^|;\\s*)lrs_sb[-_][^=]*_0=/.test(document.cookie); };';
   vm.runInContext(codigo, ctx);
