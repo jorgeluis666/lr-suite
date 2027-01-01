@@ -2,13 +2,15 @@
 //
 // Despliegue: supabase functions deploy push-avisos
 //
-// Tres cosas, y cada una con su puerta:
+// Cuatro cosas, y cada una con su puerta:
 //   clave   — devuelve la clave pública del sitio, y la crea la primera vez. Exige sesión de la
 //             Suite, porque es el navegador de una persona el que la pide para suscribirse.
 //   prueba  — manda un aviso de prueba a los navegadores de quien lo pide. Misma puerta.
 //   avisar  — manda el aviso de verdad a todo el equipo. Esta la llama el webhook de WhatsApp con
 //             la clave de servicio; no se abre a nadie con sesión, porque sería dejar que
 //             cualquiera dispare avisos a los demás.
+//   alerta  — aviso del sistema con su propio título (pago o bloqueo de la cuenta en Meta). Misma
+//             puerta que avisar.
 //
 // Las suscripciones no se tocan desde aquí: el navegador las guarda y las borra él mismo contra la
 // tabla, que tiene política para que cada quien solo alcance las suyas.
@@ -137,12 +139,27 @@ Deno.serve(async (peticion) => {
   const accion = String(cuerpo.accion || "");
 
   try {
-    if (accion === "avisar") {
-      // Servidor a servidor y nada más: con la clave de servicio en la cabecera.
+    // Servidor a servidor y nada más: con la clave de servicio en la cabecera.
+    if (accion === "avisar" || accion === "alerta") {
       const clave = (peticion.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
       if (!clave || clave !== secreto("SUPABASE_SERVICE_ROLE_KEY")) {
         return respuesta({ error: "sin permiso" }, 401);
       }
+    }
+
+    // Avisos del sistema (un problema de pago en Meta): llevan su propio título, no son de un lead.
+    if (accion === "alerta") {
+      const salida = await repartir({
+        titulo: String(cuerpo.titulo || "Aviso de LR Suite").slice(0, 80),
+        cuerpo: String(cuerpo.cuerpo || "").slice(0, 180),
+        tag: "lr-alerta",
+        url: "./",
+        wa: "",
+      });
+      return respuesta({ ok: true, ...salida });
+    }
+
+    if (accion === "avisar") {
       const wa = String(cuerpo.wa || "");
       const nombre = String(cuerpo.nombre || "").trim() || (wa ? `+${wa}` : "Alguien");
       // Que se distinga de un mensaje más: el primero de un número es un lead que no existía.

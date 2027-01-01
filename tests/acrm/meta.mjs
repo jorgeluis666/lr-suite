@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';import {estadosDeEntrega,fallosDeEntrega,parseEvents,validSignature} from '../../supabase/functions/acrm-meta/payload.ts';
+import assert from 'node:assert/strict';import {alertaDeCobro,estadosDeEntrega,fallosDeEntrega,parseEvents,validSignature} from '../../supabase/functions/acrm-meta/payload.ts';
 const msg={from:'51999888777',id:'wamid.test',timestamp:'1793509200',type:'text',text:{body:'Quiero cotizar'},referral:{source_type:'ad',source_id:'ad-1'}};
 const payload={object:'whatsapp_business_account',entry:[{changes:[{field:'messages',value:{metadata:{phone_number_id:'123456789'},contacts:[{wa_id:'51999888777',profile:{name:'Prueba'}}],messages:[msg]}}]}]};
 const [event]=parseEvents(payload,'123456789');assert.equal(event.anuncio_id,'ad-1');assert.equal(event.nombre,'Prueba');assert.equal(parseEvents(payload,'999').length,0);
@@ -34,4 +34,9 @@ assert.deepEqual(estadosDeEntrega(vistos,'123456789'),[{id:'wamid.b',estado:'del
 assert.equal(JSON.stringify(estadosDeEntrega(vistos,'123456789')).includes('51999888777'),false,'el teléfono no sale');
 assert.equal(estadosDeEntrega(vistos,'999').length,0);
 assert.equal(estadosDeEntrega({object:'otra'},'123456789').length,0);
+// Solo el pago y el bloqueo hacen sonar el aviso; un fallo de un número concreto, no.
+assert.equal(alertaDeCobro([{codigo:131049,titulo:'x'}]),null);
+assert.equal(alertaDeCobro([]),null);
+assert.match(alertaDeCobro([{codigo:131049,titulo:'x'},{codigo:131042,titulo:'y'}]).titulo,/pago/);
+assert.match(alertaDeCobro([{codigo:131031,titulo:'y'}]).titulo,/bloqueó/);
 console.log('PASS Meta: signed payload, tamper rejection, destination phone scoping, named contact matching, ad attribution and organic distinction.');

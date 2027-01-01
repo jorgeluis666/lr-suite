@@ -60,6 +60,16 @@ export function fallosDeEntrega(payload:any,phoneId:string){
  return fallos.slice(0,20);
 }
 
+// De todos los fallos, los que no se arreglan solos y cortan TODOS los envíos: el pago de la cuenta
+// (131042) y la cuenta bloqueada (131031). El resto son de un número concreto y quedan en la bitácora.
+export function alertaDeCobro(fallos:Array<{codigo:number|null,titulo:string}>){
+ if(fallos.some(f=>f.codigo===131042))return {titulo:"Meta no está entregando: problema de pago",
+  cuerpo:"Los mensajes de WhatsApp no salen. Revisa el método de pago de la cuenta de WhatsApp en Meta (error 131042)."};
+ if(fallos.some(f=>f.codigo===131031))return {titulo:"Meta bloqueó la cuenta de WhatsApp",
+  cuerpo:"Los mensajes de WhatsApp no salen. Revisa el estado de la cuenta en Meta (error 131031)."};
+ return null;
+}
+
 // Entregado y leído: solo el id del mensaje y el estado, sin teléfono. El que llama lo cruza con
 // lr_acrm_tanda_destinos.wa_message_id, así que los avisos de las conversaciones normales no hacen nada.
 export function estadosDeEntrega(payload:any,phoneId:string){
