@@ -8200,10 +8200,12 @@
       const {
         applyAssignmentNotificationPayload, assignmentNotificationsHtml,
         wireAssignmentNotificationButtons, notifyTaskAssignment} = window.LRPendientesAsignaciones || {};
+      // taskFieldSignature y stampLocallyEditedTasks no estan aqui a proposito: el index ya no
+      // estampa nada por su cuenta, lo hace saveTaskState por dentro. Tomarlas seria dar a
+      // entender lo contrario a quien lea.
       const {TASKS_STORAGE_KEY, TASK_STATE_VERSION_STORAGE_KEY, nextTaskStamp, taskEditStamp,
-        taskFieldSignature, rememberTaskFieldSignatures, stampLocallyEditedTasks, ensureTaskIds,
-        ensureTaskStartDates, persistTaskStateVersion, touchTaskStateVersion, pruneTaskTombstones,
-        saveTaskState} = window.LRPendientesEstado || {};
+        rememberTaskFieldSignatures, ensureTaskIds, ensureTaskStartDates, persistTaskStateVersion,
+        touchTaskStateVersion, pruneTaskTombstones, saveTaskState} = window.LRPendientesEstado || {};
       // La tanda 61: la campana de la Suite, sus ajustes y el aviso en vivo.
       const {
         suiteNotificationsHtml, wireSuiteNotifications, wireSuiteNotificationControls,

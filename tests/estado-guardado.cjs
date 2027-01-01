@@ -104,6 +104,20 @@ test('las lápidas se podan al tope, y las de completadas no entran en el tope',
   assert.ok(!quedan.t0, 'y se van las más viejas');
 });
 
+test('la clave de completadas por defecto es la de verdad', () => {
+  // El resto de los valores por defecto se salvan por ser inertes; este no puede serlo, porque una
+  // clave de almacen siempre apunta a algun sitio. Si apunta al sitio equivocado y alguien cablea
+  // writeStoredJson sin pasar la clave, el historial se guarda donde nadie lo lee: no se ve el
+  // fallo, se ve el historial vacio. Por eso se ata al valor que usa el modulo que lo lee.
+  const leer = (archivo) => require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '..', 'src', 'modules', 'lista-pendientes', archivo), 'utf8');
+  const suya = leer('estado.js').match(/let COMPLETED_STORAGE_KEY = "([^"]+)"/);
+  const ajena = leer('completadas.js').match(/const COMPLETED_STORAGE_KEY = "([^"]+)"/);
+  assert.ok(suya && ajena, 'No encuentro alguna de las dos claves');
+  assert.strictEqual(suya[1], ajena[1],
+    'El valor por defecto de estado.js no es la clave que lee completadas.js');
+});
+
 test('los valores por defecto son inertes', () => {
   // Esto es lo que protege a quien monte los módulos sin configurarlos —el día que esta Suite se
   // instale en casa de un cliente, quien lo haga no tiene por qué saberse el orden—. Con un tablero

@@ -3334,6 +3334,30 @@ quedaba sin definir nada y daba todas las señales de estar rota. Con `Threading
 creer que el código rompió algo, hay que descartar el banco de pruebas**, y un síntoma que se mueve
 de sitio es la señal de que el problema está ahí.
 
+### Lo que encontró la revisión: un valor por defecto que no era inerte, era falso
+
+La revisión del PR encontró un fallo que las trece mordidas no habían visto, y es justo del tipo
+que esta campaña existe para evitar. El valor por defecto de `COMPLETED_STORAGE_KEY` era
+`"lr-suite-standalone-completed-tasks-v1"`, **una clave que no existe en ningún sitio del
+proyecto**: la de verdad es `"…-completed-v4"`, y vive en `completadas.js`.
+
+En LR Suite no fallaba nada, porque el índice siempre pasa la clave al configurar. El escenario es
+el otro, el que da sentido a toda la campaña: alguien monta este módulo en la instalación de un
+cliente, cablea `writeStoredJson` —que sí escribe— y no pasa esa clave porque el nombre por defecto
+parece razonable. El historial de completadas se guardaría entonces en una clave que nadie lee, y
+al recargar aparecería vacío **sin un solo error en consola**.
+
+Lo interesante es por qué mi propia prueba de «los defaults son inertes» no lo cazó: vigilaba las
+cinco funciones que escriben o avisan, y una clave de almacén **no puede ser inerte** —siempre
+apunta a algún sitio—. Donde no cabe un valor que no haga nada, hace falta que el valor sea el
+correcto, y que algo lo ate al otro lado: la prueba nueva compara el valor por defecto de
+`estado.js` con el que lee `completadas.js` y cae si alguno de los dos se mueve. Dos mordidas lo
+confirman.
+
+De paso salieron dos nombres que el índice tomaba del módulo y no usaba —`taskFieldSignature` y
+`stampLocallyEditedTasks`—. No rompían nada, pero daban a entender que el índice sigue estampando
+por su cuenta cuando ya no lo hace.
+
 ### Lo que queda del estado
 
 `loadTaskState` (53 líneas, el encendido), `applyTaskSyncPayload` (la fusión),

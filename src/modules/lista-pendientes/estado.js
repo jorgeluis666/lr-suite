@@ -46,7 +46,11 @@
   let pendingSubtaskStamp = () => 0;
   let taskDateInputValue = () => "";
   let localDayKey = () => "";
-  let COMPLETED_STORAGE_KEY = "lr-suite-standalone-completed-tasks-v1";
+  // La clave de verdad, la misma que usa completadas.js. No vale aqui un nombre inventado: si
+  // alguien cablea writeStoredJson y se olvida de esta clave, el historial de completadas se
+  // escribiria en un sitio que nadie lee y se perderia de vista sin dar un solo error.
+  // tests/estado-guardado.cjs ata este valor al de completadas.js.
+  let COMPLETED_STORAGE_KEY = "lr-suite-standalone-completed-v4";
   let TASK_UPDATED_AT_INDEX = 13;
   let TASK_SUBTASKS_INDEX = 9;
 
