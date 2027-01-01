@@ -66,13 +66,19 @@
   // veintiuno y currentSuiteUserIsSuperadmin es nuevo. Es lo que cuesta componer HTML aquí dentro,
   // y es acoplamiento invisible: sin LRFormato cargado, la pestaña revienta al abrirse y no antes.
 
-  let freeLocalStorageSpace = () => {};
+  // El almacén de la Suite, del núcleo: viaja con el módulo, así que ya no hace falta que el
+  // index lo cablee. Con red a propósito —y no el «pedir» pelado de anuncios.js, que revienta
+  // al cargar si el archivo no llegó—: perder la pantalla entera por no poder guardar sería
+  // peor que no guardar. Los respaldos son los mismos valores inertes que había aquí antes.
+  const almacen = root.LRAlmacen || (typeof require === 'function'
+    ? require('../../core/almacen.js') : null) || {};
+  const readStoredJson = almacen.readStoredJson || ((clave, respaldo) => respaldo);
+  const writeStoredJson = almacen.writeStoredJson || (() => false);
+  const freeLocalStorageSpace = almacen.freeLocalStorageSpace || (() => {});
   let agendarVolcadoDeSesion = () => {};
   let modules = [];                    // la herramienta lo tipa como función y es «const modules = [»
   let getStoredModuleOrder = () => {};
   let saveModuleOrder = () => {};
-  let writeStoredJson = () => {};
-  let readStoredJson = () => {};
   let migrateDiegoCredentialsOnce = () => {};
   let LEGACY_AUTH_KEYS = [];
   let motivoSinLibreria = () => {};
@@ -85,13 +91,10 @@
   let signOutSuite = () => {};
 
   function configurar(deps) {
-    if (deps.freeLocalStorageSpace !== undefined) freeLocalStorageSpace = deps.freeLocalStorageSpace;
     if (deps.agendarVolcadoDeSesion !== undefined) agendarVolcadoDeSesion = deps.agendarVolcadoDeSesion;
     if (deps.modules !== undefined) modules = deps.modules;
     if (deps.getStoredModuleOrder !== undefined) getStoredModuleOrder = deps.getStoredModuleOrder;
     if (deps.saveModuleOrder !== undefined) saveModuleOrder = deps.saveModuleOrder;
-    if (deps.writeStoredJson !== undefined) writeStoredJson = deps.writeStoredJson;
-    if (deps.readStoredJson !== undefined) readStoredJson = deps.readStoredJson;
     if (deps.migrateDiegoCredentialsOnce !== undefined) migrateDiegoCredentialsOnce = deps.migrateDiegoCredentialsOnce;
     if (deps.LEGACY_AUTH_KEYS !== undefined) LEGACY_AUTH_KEYS = deps.LEGACY_AUTH_KEYS;
     if (deps.motivoSinLibreria !== undefined) motivoSinLibreria = deps.motivoSinLibreria;

@@ -1124,7 +1124,7 @@ test('lo que el histórico necesita del index sí se le pasa', () => {
   const reparto = index.match(/window\.LRPendientesCompletadas\?\.configurar\?\.\(\{[\s\S]*?\n      \}\);/)[0];
   for (const n of ['tablero', 'state', 'taskTimer', 'sincro', 'editingState',
     'TASK_UPDATED_AT_INDEX', 'TASK_MANUAL_ORDER_INDEX', 'refreshPendingSurfaces', 'saveTaskState',
-    'readStoredJson', 'writeStoredJson', 'setEditingPresence', 'nextTaskStamp']) {
+    'setEditingPresence', 'nextTaskStamp']) {
     assert.match(reparto, new RegExp(`(?:^|[ {])${n},`, 'm'),
       `el index no le pasa ${n} al histórico: el muñón no se queja y la tarea se cierra a medias`);
     assert.match(completadas(), new RegExp(`^    if \\(deps\\.${n} !== undefined\\) ${n} = deps\\.${n};$`, 'm'),
@@ -1190,7 +1190,7 @@ test('las siete que el index le pasaba ya no se le pasan', () => {
 
 test('lo que la capa compartida necesita del index sí se le pasa', () => {
   const reparto = index.match(/window\.LRPendientesSincronizacion\?\.configurar\?\.\(\{[\s\S]*?\n      \}\);/)[0];
-  for (const n of ['state', 'panelClientes', 'PRESENCE_STORAGE_KEY', 'readStoredJson',
+  for (const n of ['state', 'panelClientes', 'PRESENCE_STORAGE_KEY',
     'renderPresenceFromSync', 'ensureTaskIds', 'ensureTaskStartDates', 'persistTaskStateVersion',
     'showLiveActivity', 'updateTaskTimerDom', 'applyTaskSyncPayload', 'loadClientesPrivados',
     'loadClientesCarpetas', 'render', 'saveTaskState', 'refreshTaskStateFromStorage',

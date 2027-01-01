@@ -45,8 +45,14 @@
   let TASK_MANUAL_ORDER_INDEX = 11;
   let refreshPendingSurfaces = () => {};
   let saveTaskState = () => {};
-  let readStoredJson = () => null;
-  let writeStoredJson = () => {};
+  // El almacén de la Suite, del núcleo: viaja con el módulo, así que ya no hace falta que el
+  // index lo cablee. Con red a propósito —y no el «pedir» pelado de anuncios.js, que revienta
+  // al cargar si el archivo no llegó—: perder la pantalla entera por no poder guardar sería
+  // peor que no guardar. Los respaldos son los mismos valores inertes que había aquí antes.
+  const almacen = root.LRAlmacen || (typeof require === 'function'
+    ? require('../../core/almacen.js') : null) || {};
+  const readStoredJson = almacen.readStoredJson || ((clave, respaldo) => respaldo);
+  const writeStoredJson = almacen.writeStoredJson || (() => false);
   let setEditingPresence = () => {};
   let nextTaskStamp = () => 0;
 
@@ -60,8 +66,6 @@
     if (deps.TASK_MANUAL_ORDER_INDEX !== undefined) TASK_MANUAL_ORDER_INDEX = deps.TASK_MANUAL_ORDER_INDEX;
     if (deps.refreshPendingSurfaces !== undefined) refreshPendingSurfaces = deps.refreshPendingSurfaces;
     if (deps.saveTaskState !== undefined) saveTaskState = deps.saveTaskState;
-    if (deps.readStoredJson !== undefined) readStoredJson = deps.readStoredJson;
-    if (deps.writeStoredJson !== undefined) writeStoredJson = deps.writeStoredJson;
     if (deps.setEditingPresence !== undefined) setEditingPresence = deps.setEditingPresence;
     if (deps.nextTaskStamp !== undefined) nextTaskStamp = deps.nextTaskStamp;
   }

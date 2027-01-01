@@ -24,7 +24,7 @@ const TANDAS = [
   {archivo: 'subtareas.js', global: 'LRPendientesSubtareas', inyecta: ['findPendingTaskById', 'taskTimer']},
   {archivo: 'formato.js', global: 'LRPendientesFormato', inyecta: []},
   {archivo: 'cronometro.js', global: 'LRPendientesCronometro',
-    inyecta: ['taskByTimerId', 'localTaskIdForTimer', 'touchTaskStateVersion', 'writeStoredJson',
+    inyecta: ['taskByTimerId', 'localTaskIdForTimer', 'touchTaskStateVersion',
       'publishTaskSync', 'queueSharedPendingSave', 'pendingSyncSourceId', 'updateTaskTimerDom',
       'publishSharedTimerState']},
   {archivo: 'operaciones.js', global: 'LRPendientesOperaciones',
@@ -61,7 +61,7 @@ const TANDAS = [
       'manualPendingCategories', 'pendingListById',
       'createPendingTask', 'toggleTaskTimer', 'completeTask', 'reorderTaskByDrop',
       'saveTaskState', 'updatePendingTaskOwner',
-      'readStoredJson', 'writeStoredJson', 'openTasksDailySecondsForUser',
+      'openTasksDailySecondsForUser',
       'activeDailySecondsForUser', 'taskTimer'
     ]},
   {archivo: 'agentes-pantalla.js', global: 'LRAgentesPantalla',
@@ -118,7 +118,7 @@ const TANDAS = [
   {archivo: 'pantalla.js', global: 'LRClientesPantalla', carpeta: 'clientes',
     inyecta: [
       'CLIENTES_OWNER', 'panelClientes', 'CLIENTES_DOMINIO',
-      'readStoredJson', 'CLIENTES_ABIERTAS_KEY', 'CLIENTES_MAP_STALE_HOURS',
+      'CLIENTES_ABIERTAS_KEY', 'CLIENTES_MAP_STALE_HOURS',
       'ensureGastoCargado', 'panelGasto',
       'state', 'render', 'shell', 'salirSuave', 'wireAutomationModule', 'ofrecerDeshacer',
       'getSuiteAccessSession', 'PRIVATE_DATA_TABLE'
@@ -153,14 +153,14 @@ const TANDAS = [
     ]},
   {archivo: 'cotizaciones.js', global: 'LRCotizaciones', carpeta: 'prospeccion',
     inyecta: [
-      'getSuiteAccessSession', 'PRIVATE_DATA_TABLE', 'writeStoredJson', 'leadsVisibles',
+      'getSuiteAccessSession', 'PRIVATE_DATA_TABLE', 'leadsVisibles',
       'acrmLeadsPintar', 'cargaDiferida', 'spreadsheetRowsFromText', 'normalizeXlsHeader',
       'cargarUnaVez'
     ]},
   {archivo: 'sesion.js', global: 'LRAcceso', carpeta: 'acceso',
     inyecta: [
-      'freeLocalStorageSpace', 'agendarVolcadoDeSesion', 'modules', 'getStoredModuleOrder',
-      'saveModuleOrder', 'writeStoredJson', 'readStoredJson', 'migrateDiegoCredentialsOnce',
+      'agendarVolcadoDeSesion', 'modules', 'getStoredModuleOrder',
+      'saveModuleOrder', 'migrateDiegoCredentialsOnce',
       'LEGACY_AUTH_KEYS', 'motivoSinLibreria', 'suiteNotificationsHtml',
       'wireSuiteNotificationControls', 'bootSuite',
       // La pantalla de usuarios y claves, tanda 48.
@@ -174,11 +174,11 @@ const TANDAS = [
       // y a cambio el módulo necesita diecisiete nombres nuevos del marco. Sube de 24 a 34: es el
       // precio de que el index se quede sin la capa que habla con Supabase.
       'sincro', 'tablero', 'taskTimer', 'pendingSyncSourceId', 'alAbrirLaBaseCompartida',
-      'TASKS_STORAGE_KEY', 'COMPLETED_STORAGE_KEY', 'writeStoredJson', 'mergePendingTaskLists',
+      'TASKS_STORAGE_KEY', 'COMPLETED_STORAGE_KEY', 'mergePendingTaskLists',
       'mergeCompletedTaskHistory', 'rememberTaskFieldSignatures', 'updatePendingSyncStatusDom',
       'motivoSinLibreria', 'currentPendingPresenceEntry', 'writePendingPresence',
       'applyPresenceSyncPayload', 'applyAssignmentNotificationPayload',
-      'state', 'panelClientes', 'PRESENCE_STORAGE_KEY', 'readStoredJson',
+      'state', 'panelClientes', 'PRESENCE_STORAGE_KEY',
       'renderPresenceFromSync', 'ensureTaskIds', 'ensureTaskStartDates', 'persistTaskStateVersion',
       'showLiveActivity', 'updateTaskTimerDom', 'applyTaskSyncPayload', 'loadClientesPrivados',
       'loadClientesCarpetas', 'render', 'saveTaskState', 'refreshTaskStateFromStorage',
@@ -210,8 +210,8 @@ const TANDAS = [
       // restoringTaskKeys y las tres constantes de almacenamiento solo las leía él, así que
       // inyectarlas habría sido pasarle lo que ya era suyo. De 17 cables a 13.
       'tablero', 'state', 'taskTimer', 'sincro', 'editingState', 'TASK_UPDATED_AT_INDEX',
-      'TASK_MANUAL_ORDER_INDEX', 'refreshPendingSurfaces', 'saveTaskState', 'readStoredJson',
-      'writeStoredJson', 'setEditingPresence', 'nextTaskStamp',
+      'TASK_MANUAL_ORDER_INDEX', 'refreshPendingSurfaces', 'saveTaskState',
+      'setEditingPresence', 'nextTaskStamp',
     ]},
   {archivo: 'tablero-pantalla.js', global: 'LRPendientesTableroPantalla',
     inyecta: [
@@ -226,8 +226,8 @@ const TANDAS = [
   {archivo: 'lista.js', global: 'LRPendientesLista',
     inyecta: [
       'taskEditStamp', 'TASK_CATEGORY_INDEX', 'TASK_COLOR_INDEX', 'hasManualOrder',
-      'TASK_MANUAL_ORDER_INDEX', 'taskTimer', 'readStoredJson', 'TASK_BACKUP_STORAGE_KEY',
-      'tablero', 'writeStoredJson', 'mergeCompletedTaskHistory', 'PRESENCE_STORAGE_KEY',
+      'TASK_MANUAL_ORDER_INDEX', 'taskTimer', 'TASK_BACKUP_STORAGE_KEY',
+      'tablero', 'mergeCompletedTaskHistory', 'PRESENCE_STORAGE_KEY',
       'prunePresenceMap', 'applyingPresenceSync', 'publishPresenceSync', 'sincro',
       'showLiveActivity', 'flushSharedPendingSave', 'validateSharedPendingState', 'cierreTarea',
       'restoreCompletedTask', 'criticalRoutePalette', 'canCurrentUserControlTask', 'saveTaskState',
@@ -241,7 +241,7 @@ const TANDAS = [
       // módulos que existían. pendingSyncSourceId entra como VALOR y aquí es seguro, porque es un
       // const que lista.js calcula una vez; si pasara a ser un «let» reasignado, este módulo
       // compararía contra el valor viejo y tomaría por ajenos sus propios avisos, sin un error.
-      'readStoredJson', 'escapeHtml', 'fmtDateTime', 'isSameSuitePerson', 'currentSuiteUserName',
+      'escapeHtml', 'fmtDateTime', 'isSameSuitePerson', 'currentSuiteUserName',
       'showLiveActivity', 'pendingSyncSourceId', 'agenteAvisar', 'textoAvisoAsignacion',
       'createAssignmentNotice', 'publishAssignmentNotification'
     ]},
@@ -255,7 +255,7 @@ const TANDAS = [
       // reasigna, solo se mutan por dentro. Si alguien reemplazara uno entero, este módulo
       // escribiría en el viejo y las tareas dejarían de guardarse sin dar un error.
       'tablero', 'sincro', 'taskTimer', 'taskId', 'taskCreatedAt', 'taskTombstones',
-      'writeStoredJson', 'writeStoredValue', 'saveLocalPendingBackup', 'publishTaskSync',
+      'saveLocalPendingBackup', 'publishTaskSync',
       'queueSharedPendingSave', 'pendingSubtaskStamp', 'taskDateInputValue', 'localDayKey',
       'COMPLETED_STORAGE_KEY', 'TASK_UPDATED_AT_INDEX', 'TASK_SUBTASKS_INDEX'
     ]},

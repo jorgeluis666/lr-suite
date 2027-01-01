@@ -7,7 +7,19 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+
+// Desde la tanda 66 el modulo no recibe el almacen cableado: lo pide al nucleo, que escribe en
+// localStorage. Asi que la prueba le da uno falso y mira lo que acaba dentro. Cubre mas que antes:
+// el camino entero, modulo -> src/core/almacen.js -> almacen, y no solo la funcion inyectada.
+const guardado = new Map();
+global.localStorage = {
+  getItem: (k) => (guardado.has(k) ? guardado.get(k) : null),
+  setItem: (k, v) => { guardado.set(k, String(v)); },
+  removeItem: (k) => { guardado.delete(k); },
+};
+
 const estado = require('../src/modules/lista-pendientes/estado.js');
+
 
 const TAREA = (id, titulo, marca) => {
   const t = new Array(16).fill('');
@@ -16,7 +28,17 @@ const TAREA = (id, titulo, marca) => {
 };
 
 function banco(extra = {}) {
-  const almacen = {};
+  guardado.clear();
+  // Lo que los tests inspeccionan: lo que hay en el almacen, ya parseado.
+  const almacen = new Proxy({}, {
+    get: (_, k) => {
+      if (!guardado.has(k)) return undefined;
+      try { return JSON.parse(guardado.get(k)); } catch (e) { return guardado.get(k); }
+    },
+    has: (_, k) => guardado.has(k),
+    ownKeys: () => [...guardado.keys()],
+    getOwnPropertyDescriptor: () => ({enumerable: true, configurable: true}),
+  });
   const tablero = {tareas: [TAREA('id1', 'Revisar')], completadas: [], version: 0};
   const sincro = {aplicando: false};
   const taskTimer = {tombstonesById: {}};
@@ -26,8 +48,6 @@ function banco(extra = {}) {
     taskId: (t, i) => t[6] || String(i),
     taskCreatedAt: () => 1764547200000,
     taskTombstones: () => taskTimer.tombstonesById,
-    writeStoredJson: (k, v) => { almacen[k] = JSON.parse(JSON.stringify(v)); },
-    writeStoredValue: (k, v) => { almacen[k] = v; },
     saveLocalPendingBackup: () => { llamadas.copia += 1; },
     publishTaskSync: () => { llamadas.difundir += 1; },
     queueSharedPendingSave: () => { llamadas.compartido += 1; },
@@ -126,11 +146,29 @@ test('los valores por defecto son inertes', () => {
   // esta prueba cae.
   const texto = require('node:fs').readFileSync(
     require('node:path').join(__dirname, '..', 'src', 'modules', 'lista-pendientes', 'estado.js'), 'utf8');
-  for (const dep of ['writeStoredJson', 'writeStoredValue', 'saveLocalPendingBackup',
-                     'publishTaskSync', 'queueSharedPendingSave']) {
+  // El almacen ya no esta en esta lista: desde la tanda 66 no se cablea, se pide al nucleo. Su red
+  // es otra y se comprueba aqui abajo, en la bandera «configurado».
+  for (const dep of ['saveLocalPendingBackup', 'publishTaskSync', 'queueSharedPendingSave']) {
     assert.match(texto, new RegExp(`^  let ${dep} = \\(\\) => \\{\\};$`, 'm'),
       `el valor por defecto de ${dep} tiene que no hacer nada: es la red de quien no llame a configurar()`);
   }
+  // El almacen se pide al nucleo CON RED: si el archivo no llego, el modulo se carga igual y los
+  // respaldos son inertes. Sin el «|| {}» esto reventaria al cargar, como le pasa a anuncios.js.
+  assert.match(texto, /const almacen = root\.LRAlmacen \|\|[\s\S]*?\|\| \{\};/,
+    'el almacen tiene que pedirse al nucleo con red: sin el «|| {}» el modulo revienta al cargar');
+  for (const pieza of ['writeStoredJson', 'writeStoredValue']) {
+    assert.match(texto, new RegExp(`const ${pieza} = almacen\\.${pieza} \\|\\| \\(`),
+      `${pieza} tiene que venir del almacen con un respaldo detras`);
+  }
+
+  // Y la red que sustituye a los valores por defecto del almacen: sin configurar no se escribe.
+  // Sin esto, montar el modulo y llamar a saveTaskState() volcaria dos listas vacias encima de las
+  // tareas de verdad. Es el dano que los defaults inertes evitaban hasta la tanda 65.
+  assert.match(texto, /^  let configurado = false;$/m,
+    'hace falta la bandera: el almacen ya no trae valores por defecto que frenen la escritura');
+  assert.match(texto, /function saveTaskState\(options = \{\}\) \{[\s\S]*?if \(!configurado\) return;/,
+    'saveTaskState tiene que salirse si nadie lo configuro');
+
   // Y que de verdad no escriba: módulo recién cargado, sin configurar, no toca el almacén.
   delete require.cache[require.resolve('../src/modules/lista-pendientes/estado.js')];
   const virgen = require('../src/modules/lista-pendientes/estado.js');

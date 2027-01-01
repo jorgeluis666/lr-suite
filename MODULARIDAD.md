@@ -3236,6 +3236,108 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 66 — los diez módulos piden el almacén, y la red que se cayó al quitar los cables
+
+La tanda 65 subió el almacén al núcleo pero dejó a medias lo que de verdad importaba: los diez
+módulos que lo usan lo seguían recibiendo cableado desde el `index.html`. Esta tanda quita ese
+cableado —**diecisiete cables y diecisiete valores por defecto, treinta y cuatro piezas**— y deja
+que cada módulo lo pida. El índice baja de 11.723 a **11.716 líneas**.
+
+Es el cambio que abarata copiar un módulo suelto. Hasta hoy, llevarse `completadas.js` a otro
+proyecto obligaba a cablearle a mano `readStoredJson` y `writeStoredJson`; ahora basta con copiar
+también `src/core/almacen.js`.
+
+### La forma, y por qué no la de anuncios.js
+
+`anuncios.js` ya pedía cosas al núcleo, y su forma tenía un defecto anotado desde la tanda 62:
+
+```js
+const pedir = (n) => root['LR' + n] || (typeof require === 'function'
+  ? require('../../core/' + n.toLowerCase() + '.js') : null);
+const {escapeHtml, fmtDateTime, number} = pedir('Formato');
+```
+
+Si el archivo del núcleo no llegó, `pedir` devuelve `null` y el destructuring **revienta al
+cargar**, con un «Cannot destructure property of null» que se lleva la pantalla entera por delante.
+Replicar eso en diez módulos habría multiplicado el problema por diez, así que la forma nueva lleva
+red:
+
+```js
+const almacen = root.LRAlmacen || (typeof require === 'function'
+  ? require('../../core/almacen.js') : null) || {};
+const readStoredJson = almacen.readStoredJson || ((clave, respaldo) => respaldo);
+const writeStoredJson = almacen.writeStoredJson || (() => false);
+```
+
+El `|| {}` es lo que cambia: sin él, el módulo muere al cargar; con él, lo que falta queda en
+`undefined` y el respaldo se hace cargo. Son los mismos valores inertes que estos módulos tenían
+antes como valor por defecto, así que cuando falta el archivo no pasa nada nuevo. **De paso se le
+puso el `|| {}` a `anuncios.js`**, que es una línea y cierra esa deuda.
+
+Los respaldos no son intercambiables, y la guarda los ata uno a uno. `readStoredJson` tiene que
+devolver lo que le piden —`(clave, respaldo) => respaldo`— porque un respaldo que devuelve `{}` o
+`null` **le miente a quien llama**: el módulo se cree que el almacén estaba vacío y actúa en
+consecuencia. Una mordida lo comprueba.
+
+### La red que se cayó sin que nadie la viera
+
+Aquí estaba el riesgo de verdad de esta tanda, y no se vio venir: apareció porque una guarda de la
+tanda 64 se puso roja.
+
+Hasta ahora, quien montara `estado.js` sin configurarlo no rompía nada: `writeStoredJson` valía
+`() => {}` por defecto y **no escribía**. Al darle el almacén de verdad desde que carga, se le dio
+también la capacidad de hacer daño. Medido:
+
+```
+escrituras sin configurar: 4
+   lr-suite-standalone-task-state-version-v1 = 1798770439638
+   lr-suite-standalone-tasks-v4 = []
+   lr-suite-standalone-completed-v4 = []
+```
+
+`saveTaskState()` vuelca `tablero.tareas`, que sin configurar es **una lista vacía**, encima de las
+tareas de verdad. Es exactamente el escenario del cliente: alguien monta el módulo en su
+instalación, olvida llamar a `configurar`, y al primer guardado se queda sin pendientes.
+
+La solución es una bandera `configurado` que frena `saveTaskState` y `persistTaskStateVersion`. Lo
+interesante es que **en la tanda 64 se probó una bandera igual y se retiró**, porque una mordida
+demostró que no detenía ningún daño: la red eran los valores por defecto inertes, y la bandera
+sobraba. Al quitar esos valores por defecto hay que devolverla. La misma línea de código es
+redundante o imprescindible según lo que haya debajo.
+
+Se comprobaron los otros nueve módulos, uno a uno: ninguno escribe al cargar, y los tres que tienen
+funciones de escritura llamables sin configurar (`completadas`, `sincronizacion`, `cronometro`) no
+escriben nada, porque sus claves de almacén son `undefined` hasta que se configuran.
+
+### Las guardas, y las dos mordidas que se colaron
+
+Veinte menciones del almacén salieron de las listas de inyección de `pendientes-modulos.cjs` y
+`pantallas-en-modulos.cjs`, que afirmaban que el índice **debe** pasarlo. En su lugar hay una guarda
+nueva que comprueba lo contrario: que los diez módulos lo pidan al núcleo con su red, que ninguno
+lo recoja en `configurar` ni lo declare suyo, y que el índice no se lo pase a ninguno.
+
+`tests/estado-guardado.cjs` cubría el guardado inyectándole un `writeStoredJson` de mentira. Ya no
+puede: el módulo toma el almacén real. Ahora se le da un `localStorage` falso y se mira lo que acaba
+dentro, así que **cubre más que antes** —el camino entero, módulo → núcleo → almacén— en vez de solo
+la función inyectada.
+
+De las ocho mordidas, **dos se colaron en la primera pasada** y las dos señalaban un fallo de mi
+propia guarda:
+
+- La regex que exigía el `|| {}` usaba `[\s\S]*?` y, perezosa como es, daba por buena la sentencia
+  si encontraba **cualquier** `|| {};` más abajo en el archivo. Quitar la red no la despertaba.
+  Acotada a la forma exacta.
+- El respaldo de cada pieza solo se comprobaba por su existencia, no por su valor. Cambiar
+  `(clave, respaldo) => respaldo` por `() => ({})` pasaba limpio. Atado pieza por pieza.
+
+Arregladas las dos, **ocho de ocho**.
+
+### Lo que queda
+
+El índice sigue usando el almacén por su cuenta para `loadTaskState`, `applyTaskSyncPayload`,
+`refreshTaskStateFromStorage` y `retirarClavesAntiguas`, que son las cuatro piezas del estado que
+siguen dentro. Esas son la tanda siguiente.
+
 ## Tanda 65 — el almacén sube al núcleo, y un comentario que volvió con su código
 
 El `index.html` baja de 11.756 a **11.723 líneas**: las cinco piezas del almacén local se van a

@@ -112,8 +112,14 @@
   let reorderTaskByDrop = () => {};
   let saveTaskState = () => {};
   let updatePendingTaskOwner = () => {};
-  let readStoredJson = () => {};
-  let writeStoredJson = () => {};
+  // El almacén de la Suite, del núcleo: viaja con el módulo, así que ya no hace falta que el
+  // index lo cablee. Con red a propósito —y no el «pedir» pelado de anuncios.js, que revienta
+  // al cargar si el archivo no llegó—: perder la pantalla entera por no poder guardar sería
+  // peor que no guardar. Los respaldos son los mismos valores inertes que había aquí antes.
+  const almacen = root.LRAlmacen || (typeof require === 'function'
+    ? require('../../core/almacen.js') : null) || {};
+  const readStoredJson = almacen.readStoredJson || ((clave, respaldo) => respaldo);
+  const writeStoredJson = almacen.writeStoredJson || (() => false);
   let openTasksDailySecondsForUser = () => {};
   let activeDailySecondsForUser = () => {};
   let taskTimer = {};
@@ -151,8 +157,6 @@
     if (deps.reorderTaskByDrop !== undefined) reorderTaskByDrop = deps.reorderTaskByDrop;
     if (deps.saveTaskState !== undefined) saveTaskState = deps.saveTaskState;
     if (deps.updatePendingTaskOwner !== undefined) updatePendingTaskOwner = deps.updatePendingTaskOwner;
-    if (deps.readStoredJson !== undefined) readStoredJson = deps.readStoredJson;
-    if (deps.writeStoredJson !== undefined) writeStoredJson = deps.writeStoredJson;
     if (deps.openTasksDailySecondsForUser !== undefined) openTasksDailySecondsForUser = deps.openTasksDailySecondsForUser;
     if (deps.activeDailySecondsForUser !== undefined) activeDailySecondsForUser = deps.activeDailySecondsForUser;
     if (deps.taskTimer !== undefined) taskTimer = deps.taskTimer;

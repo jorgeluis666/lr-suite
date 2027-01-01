@@ -9469,8 +9469,7 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
         // El cronómetro recibe nueve nombres: ocho funciones y un «const» de arranque. Ninguno es
         // un «let» que el index reasigne, a propósito: una copia de uno de esos se congelaría.
         window.LRPendientesCronometro?.configurar?.({
-          taskByTimerId, localTaskIdForTimer, touchTaskStateVersion, writeStoredJson,
-          publishTaskSync, queueSharedPendingSave, pendingSyncSourceId, updateTaskTimerDom,
+          taskByTimerId, localTaskIdForTimer, touchTaskStateVersion, publishTaskSync, queueSharedPendingSave, pendingSyncSourceId, updateTaskTimerDom,
           publishSharedTimerState,
         });
 
@@ -10017,8 +10016,6 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
         reorderTaskByDrop,
         saveTaskState,
         updatePendingTaskOwner,
-        readStoredJson,
-        writeStoredJson,
         openTasksDailySecondsForUser,
         activeDailySecondsForUser,
         taskTimer,
@@ -10503,7 +10500,7 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
       // lógica de clientes. Ver MODULARIDAD.md, tanda 47.
       window.LRClientesPantalla?.configurar?.({
         CLIENTES_OWNER, panelClientes, CLIENTES_DOMINIO,
-        readStoredJson, CLIENTES_ABIERTAS_KEY, CLIENTES_MAP_STALE_HOURS,
+        CLIENTES_ABIERTAS_KEY, CLIENTES_MAP_STALE_HOURS,
         ensureGastoCargado, panelGasto,
         state, render, shell, salirSuave, wireAutomationModule, ofrecerDeshacer,
         getSuiteAccessSession, PRIVATE_DATA_TABLE,
@@ -11233,7 +11230,7 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
       // función del index: se fue a prospeccion/pantalla.js en la tanda 52 y vuelve por el api, en la
       // desestructuración de arriba, así que aquí ya está en el ámbito. Ver MODULARIDAD.md.
       window.LRCotizaciones?.configurar?.({
-        getSuiteAccessSession, PRIVATE_DATA_TABLE, writeStoredJson, leadsVisibles, acrmLeadsPintar,
+        getSuiteAccessSession, PRIVATE_DATA_TABLE, leadsVisibles, acrmLeadsPintar,
         cargaDiferida, spreadsheetRowsFromText, normalizeXlsHeader, cargarUnaVez,
       });
 
@@ -11586,12 +11583,11 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
       // está todo enchufado.
       window.LRPendientesSincronizacion?.configurar?.({
         sincro, tablero, taskTimer, pendingSyncSourceId, alAbrirLaBaseCompartida,
-        TASKS_STORAGE_KEY, COMPLETED_STORAGE_KEY, writeStoredJson,
-        mergePendingTaskLists, mergeCompletedTaskHistory, rememberTaskFieldSignatures,
+        TASKS_STORAGE_KEY, COMPLETED_STORAGE_KEY, mergePendingTaskLists, mergeCompletedTaskHistory, rememberTaskFieldSignatures,
         updatePendingSyncStatusDom, motivoSinLibreria, currentPendingPresenceEntry,
         writePendingPresence, applyPresenceSyncPayload, applyAssignmentNotificationPayload,
         // La tanda 60: lo que el grupo necesita y el módulo no tenía.
-        state, panelClientes, PRESENCE_STORAGE_KEY, readStoredJson, renderPresenceFromSync,
+        state, panelClientes, PRESENCE_STORAGE_KEY, renderPresenceFromSync,
         ensureTaskIds, ensureTaskStartDates, persistTaskStateVersion, showLiveActivity,
         updateTaskTimerDom, applyTaskSyncPayload, loadClientesPrivados, loadClientesCarpetas,
         render, saveTaskState, refreshTaskStateFromStorage, pruneTaskTombstones,
@@ -11622,10 +11618,9 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
         COMPLETED_STORAGE_KEY, TASK_SUBTASKS_INDEX, TASK_UPDATED_AT_INDEX, localDayKey,
         pendingSubtaskStamp, publishTaskSync, queueSharedPendingSave, saveLocalPendingBackup,
         sincro, tablero, taskCreatedAt, taskDateInputValue, taskId, taskTimer, taskTombstones,
-        writeStoredJson, writeStoredValue,
       });
       window.LRPendientesAsignaciones?.configurar?.({
-        readStoredJson, escapeHtml, fmtDateTime, isSameSuitePerson, currentSuiteUserName,
+        escapeHtml, fmtDateTime, isSameSuitePerson, currentSuiteUserName,
         showLiveActivity, pendingSyncSourceId, agenteAvisar, textoAvisoAsignacion,
         createAssignmentNotice, publishAssignmentNotification,
       });
@@ -11645,8 +11640,8 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
       });
       window.LRPendientesCompletadas?.configurar?.({
         tablero, state, taskTimer, sincro, editingState, TASK_UPDATED_AT_INDEX,
-        TASK_MANUAL_ORDER_INDEX, refreshPendingSurfaces, saveTaskState, readStoredJson,
-        writeStoredJson, setEditingPresence, nextTaskStamp,
+        TASK_MANUAL_ORDER_INDEX, refreshPendingSurfaces, saveTaskState, setEditingPresence,
+        nextTaskStamp,
       });
       window.LRPendientesTableroPantalla?.configurar?.({
         state, tablero, taskTimer, editingState, criticalRoutePalette, TASK_COLOR_INDEX,
@@ -11666,10 +11661,8 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
         hasManualOrder,
         TASK_MANUAL_ORDER_INDEX,
         taskTimer,
-        readStoredJson,
         TASK_BACKUP_STORAGE_KEY,
         tablero,
-        writeStoredJson,
         mergeCompletedTaskHistory,
         PRESENCE_STORAGE_KEY,
         prunePresenceMap,
@@ -11703,8 +11696,8 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
       });
 
       window.LRAcceso?.configurar?.({
-        freeLocalStorageSpace, agendarVolcadoDeSesion, modules, getStoredModuleOrder, saveModuleOrder,
-        writeStoredJson, readStoredJson, migrateDiegoCredentialsOnce, LEGACY_AUTH_KEYS,
+        agendarVolcadoDeSesion, modules, getStoredModuleOrder, saveModuleOrder,
+        migrateDiegoCredentialsOnce, LEGACY_AUTH_KEYS,
         motivoSinLibreria, suiteNotificationsHtml, wireSuiteNotificationControls, bootSuite,
         state, shell, header, signOutSuite,
       });

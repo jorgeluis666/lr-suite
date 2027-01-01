@@ -26,8 +26,12 @@
   }
 
   // Del nucleo, que viaja con el modulo: no se redeclaran aqui porque para eso se saco.
+  // El «|| {}» es la red: sin el, un archivo del nucleo que no llegue revienta este modulo al
+  // cargar, con un «Cannot destructure property of null» que se lleva la pantalla entera por
+  // delante. Con el, lo que falta queda en undefined y solo falla quien lo use. Lo mismo que hace
+  // el almacen en los diez modulos de la tanda 66.
   const pedir = (n) => root['LR' + n] || (typeof require === 'function'
-    ? require('../../core/' + n.toLowerCase() + '.js') : null);
+    ? require('../../core/' + n.toLowerCase() + '.js') : null) || {};
   const {escapeHtml, fmtDateTime, number} = pedir('Formato');
   const {icons} = pedir('Iconos');
 

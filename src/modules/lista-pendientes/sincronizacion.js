@@ -85,7 +85,14 @@
   let currentPendingPresenceEntry = () => {};
   let writePendingPresence = () => {};
   let rememberTaskFieldSignatures = () => {};
-  let writeStoredJson = () => {};
+  // El almacén de la Suite, del núcleo: viaja con el módulo, así que ya no hace falta que el
+  // index lo cablee. Con red a propósito —y no el «pedir» pelado de anuncios.js, que revienta
+  // al cargar si el archivo no llegó—: perder la pantalla entera por no poder guardar sería
+  // peor que no guardar. Los respaldos son los mismos valores inertes que había aquí antes.
+  const almacen = root.LRAlmacen || (typeof require === 'function'
+    ? require('../../core/almacen.js') : null) || {};
+  const readStoredJson = almacen.readStoredJson || ((clave, respaldo) => respaldo);
+  const writeStoredJson = almacen.writeStoredJson || (() => false);
   let TASKS_STORAGE_KEY = '';      // claves del localStorage, no listas
   let mergeCompletedTaskHistory = () => {};
   let COMPLETED_STORAGE_KEY = '';
@@ -94,7 +101,6 @@
   let state = {active: "", taskMonth: ""};
   let panelClientes = {};
   let PRESENCE_STORAGE_KEY = "";
-  let readStoredJson = () => null;
   let renderPresenceFromSync = () => {};
   let ensureTaskIds = () => {};
   let ensureTaskStartDates = () => {};
@@ -122,7 +128,6 @@
     if (deps.currentPendingPresenceEntry !== undefined) currentPendingPresenceEntry = deps.currentPendingPresenceEntry;
     if (deps.writePendingPresence !== undefined) writePendingPresence = deps.writePendingPresence;
     if (deps.rememberTaskFieldSignatures !== undefined) rememberTaskFieldSignatures = deps.rememberTaskFieldSignatures;
-    if (deps.writeStoredJson !== undefined) writeStoredJson = deps.writeStoredJson;
     if (deps.TASKS_STORAGE_KEY !== undefined) TASKS_STORAGE_KEY = deps.TASKS_STORAGE_KEY;
     if (deps.mergeCompletedTaskHistory !== undefined) mergeCompletedTaskHistory = deps.mergeCompletedTaskHistory;
     if (deps.COMPLETED_STORAGE_KEY !== undefined) COMPLETED_STORAGE_KEY = deps.COMPLETED_STORAGE_KEY;
@@ -130,7 +135,6 @@
     if (deps.state !== undefined) state = deps.state;
     if (deps.panelClientes !== undefined) panelClientes = deps.panelClientes;
     if (deps.PRESENCE_STORAGE_KEY !== undefined) PRESENCE_STORAGE_KEY = deps.PRESENCE_STORAGE_KEY;
-    if (deps.readStoredJson !== undefined) readStoredJson = deps.readStoredJson;
     if (deps.renderPresenceFromSync !== undefined) renderPresenceFromSync = deps.renderPresenceFromSync;
     if (deps.ensureTaskIds !== undefined) ensureTaskIds = deps.ensureTaskIds;
     if (deps.ensureTaskStartDates !== undefined) ensureTaskStartDates = deps.ensureTaskStartDates;

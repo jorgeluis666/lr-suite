@@ -22,7 +22,13 @@
   // Si algún día pasara a ser un «let» que alguien reasigna, este módulo se quedaría comparando
   // contra el valor viejo y dejaría pasar como ajenos sus propios avisos, sin ningún error.
 
-  let readStoredJson = () => null;
+  // El almacén de la Suite, del núcleo: viaja con el módulo, así que ya no hace falta que el
+  // index lo cablee. Con red a propósito —y no el «pedir» pelado de anuncios.js, que revienta
+  // al cargar si el archivo no llegó—: perder la pantalla entera por no poder guardar sería
+  // peor que no guardar. Los respaldos son los mismos valores inertes que había aquí antes.
+  const almacen = root.LRAlmacen || (typeof require === 'function'
+    ? require('../../core/almacen.js') : null) || {};
+  const readStoredJson = almacen.readStoredJson || ((clave, respaldo) => respaldo);
   let escapeHtml = (s) => String(s == null ? "" : s);
   let fmtDateTime = () => "";
   let isSameSuitePerson = () => false;
@@ -35,7 +41,6 @@
   let publishAssignmentNotification = () => {};
 
   function configurar(deps = {}) {
-    if (deps.readStoredJson !== undefined) readStoredJson = deps.readStoredJson;
     if (deps.escapeHtml !== undefined) escapeHtml = deps.escapeHtml;
     if (deps.fmtDateTime !== undefined) fmtDateTime = deps.fmtDateTime;
     if (deps.isSameSuitePerson !== undefined) isSameSuitePerson = deps.isSameSuitePerson;
