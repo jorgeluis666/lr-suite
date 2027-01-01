@@ -110,6 +110,7 @@ export type Contexto = {
   // agendado» cuando no se agendó nada.
   citaCreada: null | { inicio: string; etiqueta: string; meet: string | null };
   huecosOfrecidos: string[];
+  agendaDelDia?: string;
   // Lo que ya se hizo fuera en este mensaje, por herramienta. El revisor puede mandar reescribir,
   // y al reintentar el modelo vuelve a llamar a las mismas herramientas: sin esto, el efecto se
   // repite. Vive en el contexto, que dura lo que el mensaje, no lo que el intento.
@@ -677,7 +678,7 @@ atendiendo con normalidad o deriva al equipo.
 
 `;
 
-  const variable = `${moduloSeguimiento(ctx, activos)}${moduloCierre(ctx, activos)}${bloqueLead(ctx)}${activos.has("reserva") ? bloqueReserva(ctx) : ""}
+  const variable = `${moduloSeguimiento(ctx, activos)}${moduloCierre(ctx, activos)}${bloqueLead(ctx)}${activos.has("reserva") ? bloqueReserva(ctx) + (ctx.agendaDelDia ?? "") : ""}
 # Estado de esta conversación
 Etapa: ${conversacion.etapa}. ${conversacion.resumen ? `\nNota del equipo sobre esta conversación (es lo más reciente que se sabe y manda sobre lo que se dijo antes en el chat; tenla presente y no la contradigas): ${conversacion.resumen}` : ""}`;
   return { fijo, variable };
@@ -1910,6 +1911,42 @@ export const respuestaFinDeSemana = (dia: string) =>
   `Las reuniones son de lunes a viernes. Voy a validar con el equipo si es posible el ${dia} y te ` +
   "escribimos por aquí.";
 
+// El día de la semana que acaba de nombrar el cliente, como fecha (la próxima). Con «miércoles en la
+// tarde hay espacio?» el modelo contestó dos veces de memoria que los miércoles no había reuniones,
+// con el día ya abierto (31-12-2026): la agenda se consulta aquí y no se le deja a él.
+export function diaNombrado(previos: Mensaje[], hoy: string): string | null {
+  let desde = previos.length;
+  while (desde > 0 && previos[desde - 1].rol === "cliente") desde--;
+  const tanda = previos.slice(desde).map((m) => m.texto).join("\n");
+  const dias = ["lunes", "martes", "mi[eé]rcoles", "jueves", "viernes"];
+  const i = dias.findIndex((d) => new RegExp(`(^|[^a-záéíóúñ])${d}($|[^a-záéíóúñ])`, "i").test(tanda));
+  if (i < 0) return null;
+  const base = new Date(`${hoy}T12:00:00Z`);
+  const faltan = (i + 1 - base.getUTCDay() + 7) % 7 || 7;
+  base.setUTCDate(base.getUTCDate() + faltan);
+  return base.toISOString().slice(0, 10);
+}
+
+async function consultarDiaNombrado(ctx: Contexto, previos: Mensaje[]): Promise<string> {
+  const zona = ctx.config.zona_horaria;
+  const fecha = diaNombrado(previos, cuandoEnZona(new Date().toISOString(), zona).slice(0, 10));
+  if (!fecha) return "";
+  try {
+    const r = await verHuecos(ctx, { desde: fecha }) as { huecos?: { inicio: string; cuando: string }[] };
+    if (!r.huecos?.length) return "";
+    return `
+# Agenda consultada ahora mismo
+El cliente nombró un día (${fecha}). Horas libres desde ese día:
+${r.huecos.map((h) => `- ${h.cuando} (inicio ${h.inicio})`).join("\n")}
+Esto manda sobre cualquier cosa dicha antes en el chat sobre qué días hay reuniones. No digas que ese
+día no se atiende si aparece aquí.
+`;
+  } catch (error) {
+    await anotar("error", "agenda", "no se pudo consultar el día nombrado", { error: String(error) });
+    return "";
+  }
+}
+
 export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resultado> {
   const finde = ctx.seguimiento ? null : pideFinDeSemana(previos);
   if (finde) {
@@ -1975,6 +2012,9 @@ export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resu
       citaCreada: ctx.citaCreada,
       transferido: false,
     };
+  }
+  if (!ctx.seguimiento && modulosActivos(ctx.config).includes("reserva")) {
+    ctx.agendaDelDia = await consultarDiaNombrado(ctx, previos);
   }
   const primero = await redactar(ctx, previos);
   // La transferencia no pasa por el filtro: la frase es de la agencia, no del modelo.
