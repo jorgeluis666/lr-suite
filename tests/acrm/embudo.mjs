@@ -3,6 +3,7 @@
 import {PGlite} from '@electric-sql/pglite';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {mesDeLima} from './lib-mes.mjs';
 const db=new PGlite();
 const uid=n=>`00000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 await db.exec(`CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role BYPASSRLS;CREATE SCHEMA auth;
@@ -29,7 +30,7 @@ const op=async(a,data={})=>(await db.query('SELECT public.lr_acrm_operar($1,$2) 
 const fila=async clave=>(await db.query('SELECT * FROM public.lr_acrm_embudo WHERE captura=$1',[clave])).rows[0];
 const marcador=async mes=>(await db.query('SELECT public.lr_acrm_marcador($1) AS r',[mes])).rows[0].r;
 const ahora=new Date();
-const mes=`${ahora.getFullYear()}-${String(ahora.getMonth()+1).padStart(2,'0')}-01`;
+const mes=mesDeLima(ahora); // en la zona del marcador, no en la del servidor: ver lib-mes.mjs
 
 // Lo que ya existía entró al embudo sin que nadie lo tocara.
 assert.equal((await db.query("SELECT count(*)::int n FROM public.lr_acrm_embudo WHERE etapa='nuevo'")).rows[0].n,4);
