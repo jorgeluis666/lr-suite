@@ -3236,6 +3236,134 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 64 — el guardado del estado, y las cuatro veces que medí mal
+
+El `index.html` baja de 11.859 a **11.765 líneas**: quince piezas del guardado del estado de
+Pendientes se van a `src/modules/lista-pendientes/estado.js`. Son pocas líneas para el trabajo que
+costaron, y eso es justamente lo que esta tanda tiene que contar.
+
+### Lo que se movió, y por qué no más
+
+El bloque del estado tiene diecinueve piezas. Medí cuatro recortes antes de elegir:
+
+| variante | piezas | líneas | nombres que cruzan |
+|---|---|---|---|
+| el bloque entero | 19 | 211 | **44** |
+| sin `loadTaskState` | 18 | 158 | 31 |
+| **guardado + estampado (la elegida)** | **15** | **104** | **17** |
+| solo el estampado | 9 | 57 | 8 |
+
+La diferencia entre la primera fila y la tercera es una sola función. **`loadTaskState` no es
+«guardar», es el encendido**: ella sola arrastra trece nombres porque arranca la sincronización en
+vivo, la presencia, las copias de seguridad y la recuperación de historiales. Sacarla significaría
+traerse medio índice detrás, así que se queda, y con ella `applyTaskSyncPayload`, que es la fusión.
+
+`readStoredJson` y `writeStoredJson` tampoco se fueron, y por otro motivo: **no son de Pendientes**.
+Los usan siete módulos cada uno, de áreas que no se tocan entre sí —`acceso/sesion.js`,
+`acrm/cotizaciones.js`, `agenda/pantalla.js`—. Son el almacén de la Suite entera y merecen ir a
+`src/core/` en su propia tanda, no colarse de polizones en esta.
+
+### Los ocho módulos que no hubo que tocar
+
+La sorpresa agradable: ocho módulos llaman a `saveTaskState`, cuatro a `nextTaskStamp` y tres a
+`taskEditStamp`, y **ninguno hubo que tocarlo**. Todos las reciben ya por su `configurar`, porque
+las tandas anteriores dejaron de pasar globales hace tiempo. Mover la función de sitio no cambia
+nada para quien la recibe por parámetro. Es la primera vez en la campaña que el trabajo de las
+tandas viejas se cobra solo.
+
+### Tres objetos que viajan por valor
+
+`tablero`, `sincro` y `taskTimer` entran al módulo **como valor**, no por función. Eso sería un fallo
+si alguien los reasignara, porque el módulo se quedaría con el objeto viejo; se puede hacer porque
+son `const` y nadie los reasigna —solo se mutan sus propiedades, y una mutación la ve quien tenga la
+referencia—. `taskFieldSignatures` y `lastTaskStamp` sí se reasignan, pero **solo desde dentro del
+grupo que se movió**, así que se vinieron con él y siguen siendo suyos.
+
+### La bandera que resultó ser adorno
+
+Escribí un `if (!configurado) return` al principio de cada función que escribe, convencido de que era
+la red de seguridad por si alguien llamaba al módulo antes de cablearlo. Una mordida lo desmintió:
+**al quitarlo no se rompía nada**, porque `writeStoredJson` por defecto ya es `() => {}`. La
+protección no estaba en la bandera, estaba en que **los valores por defecto son inertes** —las cinco
+funciones que escriben o avisan no hacen nada—. Retiré el código que aparentaba proteger y puse en
+su lugar una prueba que vigila lo que de verdad protege: que esos cinco defaults sigan sin hacer
+nada. Trece mordidas, trece cazadas.
+
+### Cuatro mediciones equivocadas, y qué las delató
+
+Esta tanda se fue en comprobar, no en mover, y conviene dejar por escrito en qué me equivoqué.
+
+**1. El inventario dijo 9 nombres y eran 44.** Mi contador de dependencias solo registraba
+`ts.isIdentifier(d.name)`, así que **se saltaba entero el `const { … } = window.LRX`** del principio
+del índice: como esos nombres no quedaban registrados como declarados, tampoco aparecían al buscar
+quién los usa. Lo cacé leyendo el texto de las piezas y viendo `COMPLETED_STORAGE_KEY` donde la
+cifra decía que no había nada. **Una cifra que sale de un parser sigue necesitando que alguien lea lo
+que cuenta.**
+
+**2. El orden de arranque que no era tal.** Vi `configurar()` después de `bootSuite` en el archivo y
+di por hecho que el módulo trabajaría sin cablear durante el arranque —que habría machacado la fecha
+de inicio de todas las tareas—. Era falso: ahí `bootSuite` solo se **declara** y se pasa en una
+lista; no se llama. Buscar un nombre por offsets no distingue una llamada de una mención.
+
+**3. El reloj, otra vez.** Comparando el almacén contra `main` salían hashes distintos. No era el
+código: el campo 7 de cada tarea es una **fecha ISO creada con el reloj**, y mi normalización solo
+cubría números. Sin normalizar también las cadenas `20\d\d-\d\d-\d\dT…Z`, dos copias idénticas
+parecen distintas.
+
+**4. El estado de la pasada anterior.** `localStorage.clear()` no basta: la Suite ya arrancó con
+datos en memoria y al guardar los reescribe. Hay que **limpiar, recargar y montar después**. Dos
+diferencias que parecían graves —las tareas se estampaban en una copia y no en la otra, y la versión
+salía distinta— eran residuos de la medición anterior. Con la secuencia limpia, las dos copias dan
+exactamente lo mismo.
+
+### El servidor de pruebas estaba roto, y parecía un fallo del código
+
+El susto más largo de la tanda no venía del cambio. La copia de `main` dejó de arrancar: `LRAcceso`
+sin definir, y en consola «no llegaron estos archivos» señalando **un archivo distinto en cada
+carga**. Eso último es la pista: un fallo del código no cambia de archivo al recargar.
+
+Eran dos defectos del servidor de pruebas, `servir.py`, que no tienen nada que ver con la Suite:
+
+- Usaba `HTTPServer`, de un solo hilo, y el índice pide dos docenas de scripts a la vez.
+- Y `SimpleHTTPRequestHandler` habla **HTTP/1.0**, que cierra la conexión después de cada respuesta.
+  El navegador la reutiliza igual y recibe un `ERR_CONNECTION_RESET` en cualquier archivo.
+
+Y como el arranque de la Suite **aborta si falta un archivo** —que es lo correcto—, la página se
+quedaba sin definir nada y daba todas las señales de estar rota. Con `ThreadingHTTPServer` y
+`protocol_version = 'HTTP/1.1'` arrancó a la primera. Lo anoto porque volverá a pasar: **antes de
+creer que el código rompió algo, hay que descartar el banco de pruebas**, y un síntoma que se mueve
+de sitio es la señal de que el problema está ahí.
+
+### Lo que encontró la revisión: un valor por defecto que no era inerte, era falso
+
+La revisión del PR encontró un fallo que las trece mordidas no habían visto, y es justo del tipo
+que esta campaña existe para evitar. El valor por defecto de `COMPLETED_STORAGE_KEY` era
+`"lr-suite-standalone-completed-tasks-v1"`, **una clave que no existe en ningún sitio del
+proyecto**: la de verdad es `"…-completed-v4"`, y vive en `completadas.js`.
+
+En LR Suite no fallaba nada, porque el índice siempre pasa la clave al configurar. El escenario es
+el otro, el que da sentido a toda la campaña: alguien monta este módulo en la instalación de un
+cliente, cablea `writeStoredJson` —que sí escribe— y no pasa esa clave porque el nombre por defecto
+parece razonable. El historial de completadas se guardaría entonces en una clave que nadie lee, y
+al recargar aparecería vacío **sin un solo error en consola**.
+
+Lo interesante es por qué mi propia prueba de «los defaults son inertes» no lo cazó: vigilaba las
+cinco funciones que escriben o avisan, y una clave de almacén **no puede ser inerte** —siempre
+apunta a algún sitio—. Donde no cabe un valor que no haga nada, hace falta que el valor sea el
+correcto, y que algo lo ate al otro lado: la prueba nueva compara el valor por defecto de
+`estado.js` con el que lee `completadas.js` y cae si alguno de los dos se mueve. Dos mordidas lo
+confirman.
+
+De paso salieron dos nombres que el índice tomaba del módulo y no usaba —`taskFieldSignature` y
+`stampLocallyEditedTasks`—. No rompían nada, pero daban a entender que el índice sigue estampando
+por su cuenta cuando ya no lo hace.
+
+### Lo que queda del estado
+
+`loadTaskState` (53 líneas, el encendido), `applyTaskSyncPayload` (la fusión),
+`refreshTaskStateFromStorage` y `retirarClavesAntiguas`. Son las cuatro que viven de los cuarenta y
+cuatro cables, y saldrán cuando antes salga el almacén genérico a `src/core/`.
+
 ## Tanda 63 — el CSS, y la regla que se volvió gris
 
 El `index.html` baja de 14.622 a **11.859 líneas**: **358 reglas, 2.763 líneas** de CSS se van a
