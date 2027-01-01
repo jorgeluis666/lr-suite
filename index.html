@@ -3106,14 +3106,6 @@
         display: block;
       }
 
-.task-owner-heading .route-heading-meta {
-        color: #000;
-        font-size: inherit;
-        font-weight: 600;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-      }
-
 .route-heading-title,
       .route-heading-meta {
         max-width: 100%;
@@ -3122,7 +3114,23 @@
         text-transform: uppercase;
       }
 
-.category-task-form .form-field span {
+      .category-task-form {
+        display: grid;
+        grid-template-columns:
+          minmax(240px, 2fr)
+          minmax(130px, 0.8fr)
+          minmax(136px, 0.8fr)
+          minmax(136px, 0.8fr)
+          minmax(100px, 0.6fr)
+          auto;
+        gap: 7px;
+        align-items: end;
+        border-bottom: 1px solid var(--line-soft);
+        background: #fff;
+        padding: 10px 18px;
+      }
+
+      .category-task-form .form-field span {
         font-size: 9px;
       }
 
@@ -3311,7 +3319,12 @@
         flex: 0 0 auto;
       }
 
-.pending-list-menu {
+      .task-list-send.has-list {
+        color: var(--green);
+        opacity: 0.9;
+      }
+
+      .pending-list-menu {
         position: absolute;
         top: calc(100% - 4px);
         left: 0;
@@ -3393,6 +3406,11 @@
 
       /* Responsable del pendiente: desplegable con los usuarios de la Suite */
 
+.task-subtask-form input[name="title"] {
+        flex: 1 1 170px;
+        min-width: 0;
+      }
+
 .task-subtask-form .btn {
         flex: 0 0 auto;
         margin-left: auto;
@@ -3437,10 +3455,20 @@
         background: #ffffff;
       }
 
+.task-subtask-date input[type="time"] {
+        min-width: 92px;
+      }
+
 .task-subtask-form .btn {
         height: 30px;
         padding: 0 10px;
         font-size: 11px;
+      }
+
+      .task-subtask-form .task-subtask-date input {
+        height: 30px;
+        min-width: 116px;
+        padding: 0 6px;
       }
 
 .task-subtask-item {
@@ -3500,6 +3528,11 @@
         flex: 0 0 auto;
       }
 
+.task-subtask-link-add:hover {
+        border-color: var(--green-line);
+        color: var(--green);
+      }
+
 .task-subtask-link-add.has-links,
       .task-subtask-link-add.open {
         border-color: var(--green-line);
@@ -3539,11 +3572,22 @@
         color: var(--green);
       }
 
-/* El boton de la lista, en el grupo de la derecha junto al + y al calendario. */
+      .task-subtask-checklist-count:hover,
+      .task-subtask-checklist-count:focus-visible {
+        border-color: #6366f1;
+        outline: 0;
+      }
+
+      /* El boton de la lista, en el grupo de la derecha junto al + y al calendario. */
 
       .task-subtask-checklist-toggle .svg-icon {
         width: 14px;
         height: 14px;
+      }
+
+      .task-subtask-checklist-toggle:hover {
+        border-color: #a5b4fc;
+        color: #4338ca;
       }
 
 .task-subtask-checklist-toggle.has-items,
@@ -3794,7 +3838,23 @@
 
       /* Arrastrada: el aviso rojo distingue las tareas de un día anterior. */
 
-/* La etiqueta identifica el pendiente de origen de la tarea compartida. */
+      .task-subtask-daily-tag {
+        border-color: #fca5a5;
+        background: #fee2e2;
+        color: #b91c1c;
+        font-weight: 800;
+      }
+
+      /* La etiqueta identifica el pendiente de origen de la tarea compartida. */
+      .task-subtask-sync-tag {
+        max-width: 160px;
+        border-color: #bfdbfe;
+        background: #eff6ff;
+        color: #1d4ed8;
+        font-weight: 800;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
 
       /* El boton de compartir con el dia sale al pasar el raton por la fila. Cuando la tarea
          ya esta compartida se queda a la vista: es el aviso de que hay otra fila enlazada. */
@@ -3995,6 +4055,13 @@
         min-width: 0;
         padding: 0 4px;
         font-size: 11px;
+      }
+
+      .task-subtask-delete,
+      .task-subtask-done {
+        height: 24px;
+        padding: 0 8px;
+        font-size: 10px;
       }
 
 .task-age.overdue {
@@ -6165,7 +6232,12 @@
         background: #15803d;
       }
 
-/* Con el panel abierto el icono sobra: el panel ya trae su propio botón de minimizar. */
+      .agente-burbuja:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.3);
+      }
+
+      /* Con el panel abierto el icono sobra: el panel ya trae su propio botón de minimizar. */
       .agente-flotante.abierto .agente-burbuja {
         display: none;
       }

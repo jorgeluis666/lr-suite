@@ -26,30 +26,41 @@ const estilo = () => {
 //
 // Mover cualquiera de estas exige comprobar en un navegador que el aspecto no cambia.
 const SE_QUEDAN = [
-  ".agente-burbuja:hover",  // choca con .agente-burbuja.tono-gasto (background)
-  ".agentes-area-larga",  // choca con .agenda-area (min-height)
-  ".agentes-borrar",  // choca con .btn (color)
-  ".agentes-borrar-si",  // choca con .btn (background, color)
-  ".agentes-borrar:hover",  // choca con .btn:hover (border-color, background)
-  ".agentes-cola-rotulo",  // choca con .small (margin)
-  ".agentes-config .agentes-wa-filtro",  // choca con .agentes-config .panel-head (padding)
-  ".pending-icon.agent",  // choca con .pending-icon.ok (color)
-  ".pending-icon:hover",  // choca con .pending-icon.ok (background)
-  ".pending-list-menu-item:hover",  // choca con .pending-list-menu-item.current (background, color)
-  ".pending-list-option:hover",  // choca con .pending-list-option.checked (border-color)
-  ".pending-sync-top-message",  // choca con .pending-sync-message (margin, color)
-  ".task-agente",  // choca con .task-copy (color, opacity)
-  ".task-agente:hover",  // choca con .task-copy:hover (background, color)
-  ".task-order-controls .critical-step-badge",  // choca con .task-module .task-order-controls (width)
-  ".task-owner-heading .route-heading-meta",  // choca con .route-heading-title, .route-heading-meta (text-transform)
-  ".task-subtask-checklist-form .form-field-error",  // choca con .task-subtask-checklist-form .btn (flex)
-  ".task-subtask-followup-add:hover",  // choca con .task-subtask-followup-add.open (border-color, color)
-  ".task-subtask-followup-form .form-field-error",  // choca con .task-subtask-followup-form .btn (flex)
-  ".task-subtask-link-form .form-field-error",  // choca con .task-subtask-link-form .btn (flex)
-  ".task-subtask-progress-toggle:hover",  // choca con .task-subtask-progress-toggle.has-progress (border-color, color)
-  ".task-subtask-sync-select",  // choca con .badge-select (height, min-width)
-  ".task-subtask-title[data-editable-subtask]:hover",  // choca con .task-subtask-item .task-subtask-title[contenteditable="true"] (border-color, background)
-  ".task-title-field",  // choca con .form-field (min-width)
+  ".agente-burbuja:focus-visible",  // «.agente-burbuja:focus-visible» pierde contra «.agente-burbuja:hover» en box-shadow
+  ".agente-burbuja:hover",  // «.agente-burbuja:hover» pierde contra «.agente-burbuja.tono-gasto» en background
+  ".agentes-area-larga",  // «.agentes-area-larga» pierde contra «.agenda-area» en min-height
+  ".agentes-borrar",  // «.agentes-borrar» pierde contra «.btn» en color
+  ".agentes-borrar-si",  // «.agentes-borrar-si» pierde contra «.btn» en background, color
+  ".agentes-borrar:hover",  // «.agentes-borrar:hover» pierde contra «.btn.acrm-wa-devolver» en border-color, background
+  ".agentes-cola-rotulo",  // «.agentes-cola-rotulo» pierde contra «.small» en margin
+  ".agentes-config .agentes-wa-filtro",  // «.agentes-config .agentes-wa-filtro» pierde contra «.agentes-config .panel-head» en padding
+  ".category-task-form",  // «.category-task-form» pierde contra «.category-task-form» en grid-template-columns
+  ".pending-icon.agent",  // «.pending-icon.agent» pierde contra «.pending-icon.ok» en color
+  ".pending-icon:hover",  // «.pending-icon:hover» pierde contra «.pending-icon.ok» en background
+  ".pending-list-menu-item:hover",  // «.pending-list-menu-item:hover» pierde contra «.acrm-wa-item.nueva» en background
+  ".pending-list-option:hover",  // «.pending-list-option:hover» pierde contra «.pending-list-option.checked» en border-color
+  ".pending-sync-top-message",  // «.pending-sync-top-message» pierde contra «.pending-sync-message» en margin, color
+  ".task-agente",  // «.task-agente» pierde contra «.task-copy» en color, opacity
+  ".task-agente:hover",  // «.task-agente:hover» pierde contra «.task-copy:hover» en background, color
+  ".task-list-send.has-list",  // «.task-list-send.has-list» pierde contra «.task-copy:hover» en color, opacity
+  ".task-order-controls .critical-step-badge",  // «.task-order-controls .critical-step-badge» pierde contra «.task-module .task-order-controls» en width
+  ".task-subtask-checklist-count:hover, .task-subtask-checklist-count:focus-visible",  // «.task-subtask-checklist-count:hover» pierde contra «.task-subtask-checklist-count.complete» en border-color
+  ".task-subtask-checklist-form .form-field-error",  // «.task-subtask-checklist-form .form-field-error» pierde contra «.task-subtask-checklist-form .btn» en flex
+  ".task-subtask-checklist-toggle:hover",  // «.task-subtask-checklist-toggle:hover» pierde contra «.task-subtask-checklist-toggle.has-items» en border-color, color
+  ".task-subtask-daily-tag",  // «.task-subtask-daily-tag» pierde contra «.task-subtask-daily-tag» en font-weight
+  ".task-subtask-date input[type=\"time\"]",  // «.task-subtask-date input[type="time"]» pierde contra «.task-subtask-form .task-subtask-date input» en min-width
+  ".task-subtask-delete, .task-subtask-done",  // «.task-subtask-delete» pierde contra «.btn» en height, padding
+  ".task-subtask-followup-add:hover",  // «.task-subtask-followup-add:hover» pierde contra «.task-subtask-followup-add.open» en border-color, color
+  ".task-subtask-followup-form .form-field-error",  // «.task-subtask-followup-form .form-field-error» pierde contra «.task-subtask-followup-form .btn» en flex
+  ".task-subtask-form .task-subtask-date input",  // «.task-subtask-form .task-subtask-date input» pierde contra «.task-module .task-subtask-form input» en height
+  ".task-subtask-form input[name=\"title\"]",  // «.task-subtask-form input[name="title"]» pierde contra «.task-subtask-form .task-subtask-date input» en min-width
+  ".task-subtask-link-add:hover",  // «.task-subtask-link-add:hover» pierde contra «.task-subtask-link-add.has-links» en border-color, color
+  ".task-subtask-link-form .form-field-error",  // «.task-subtask-link-form .form-field-error» pierde contra «.task-subtask-link-form .btn» en flex
+  ".task-subtask-progress-toggle:hover",  // «.task-subtask-progress-toggle:hover» pierde contra «.task-subtask-progress-toggle.has-progress» en border-color, color
+  ".task-subtask-sync-select",  // «.task-subtask-sync-select» pierde contra «.badge-select» en height, min-width
+  ".task-subtask-sync-tag",  // «.task-subtask-sync-tag» pierde contra «.task-subtask-sync-tag» en font-weight
+  ".task-subtask-title[data-editable-subtask]:hover",  // «.task-subtask-title[data-editable-subtask]:hover» pierde contra «.task-subtask-item .task-subtask-title[contenteditable="true"]» en border-color, background
+  ".task-title-field",  // «.task-title-field» pierde contra «.form-field» en min-width
 ];
 
 test('el index carga el CSS de Pendientes', () => {
@@ -71,7 +82,7 @@ test('el <link> de Pendientes es el último, justo antes del <style>', () => {
     'el <link> de Pendientes tiene que ir ANTES del <style>');
 });
 
-test('las veinticuatro reglas que se quedaron siguen en el index', () => {
+test('las treinta y cinco reglas que se quedaron siguen en el index', () => {
   // Solo se comprueba que estén. Lo contrario —que no haya ninguna regla de Pendientes sin
   // anotar— se intentó y se quitó: distinguir «se queda porque perdería la pelea» de «se queda
   // porque su clase la usa alguien más» pide rehacer aquí todo el reparto de dueños, y la
@@ -182,20 +193,34 @@ test('ninguna regla del módulo pierde una pelea que ganaba en el index', () => 
     return [(s.match(/#[\w-]+/g) || []).length,
       (s.match(/\.[\w-]+|\[[^\]]+\]|:(?!:)[\w-]+(\([^)]*\))?/g) || []).length,
       (s.match(/(?:^|[\s>+~,])([a-zA-Z][\w-]*)/g) || []).length].join('-'); };
-  const cola = (s) => s.replace(/\.(-?[_a-zA-Z][\w-]*)/g, '.§');
+  const cola = (s) => s.replace(/\.(-?[_a-zA-Z][\w-]*)/g, '.§').replace(/:(?!:)[\w-]+(\([^)]*\))?/g, ':¶');
   const props = (texto, r) => new Set(texto.slice(r.ini, r.fin).replace(/^[^{]*\{/, '').replace(/\}\s*$/, '')
     .split(';').map((d) => d.split(':')[0].trim().toLowerCase()).filter((p) => /^[-a-z]+$/.test(p)));
 
+  // Por partes: una regla puede llevar varios selectores, y medir la especificidad de la cadena
+  // entera da un número que no es de nadie. Por eso se escapó el foco de los contadores de lista
+  // terminados: «.x:hover, .x:focus-visible» salía 0-4-0 y no empataba con «.x.complete».
+  const partes = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
   const mias = parsear(css).filter((r) => r.tipo === 'regla');
   const suyas = parsear(estiloTexto).filter((r) => r.tipo === 'regla');
   const choques = [];
   for (const r of mias) {
-    const cr = clasesDe(r.selector), er = espec(r.selector), fr = cola(r.selector), pr = props(css, r);
-    for (const o of suyas) {
-      if (espec(o.selector) !== er || cola(o.selector) !== fr) continue;
-      if (!coinciden(cr, clasesDe(o.selector))) continue;
-      const com = [...props(estiloTexto, o)].filter((p) => pr.has(p));
-      if (com.length) { choques.push(`«${r.selector}» pierde contra «${o.selector}» en ${com.join(', ')}`); break; }
+    const pr = props(css, r);
+    let hecho = false;
+    for (const pa of partes(r.selector)) {
+      const ca = clasesDe(pa), ea = espec(pa), fa = cola(pa);
+      for (const o of suyas) {
+        for (const pb of partes(o.selector)) {
+          if (espec(pb) !== ea) continue;
+          const cb = clasesDe(pb);
+          const mismaForma = cola(pb) === fa || cola(pb).replace(/:¶/g, '.§') === fa.replace(/:¶/g, '.§');
+          if (!ca.some((x) => cb.includes(x)) && !(mismaForma && coinciden(ca, cb))) continue;
+          const com = [...props(estiloTexto, o)].filter((p) => pr.has(p));
+          if (com.length) { choques.push(`«${pa}» pierde contra «${pb}» en ${com.join(', ')}`); hecho = true; break; }
+        }
+        if (hecho) break;
+      }
+      if (hecho) break;
     }
   }
   assert.deepStrictEqual(choques, [],
