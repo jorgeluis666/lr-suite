@@ -1,5 +1,20 @@
 import {createClient} from "npm:@supabase/supabase-js@2.105.3";
-import {estadosDeEntrega,fallosDeEntrega,parseEvents,validSignature} from "./payload.ts";
+import {alertaDeCobro,estadosDeEntrega,fallosDeEntrega,parseEvents,validSignature} from "./payload.ts";
+const AVISO_COBRO="aviso de cobro de Meta";
+// Como mucho uno cada seis horas: Meta repite el fallo en cada mensaje. Solo se anota como avisado si
+// llegó a algún navegador, para que el siguiente fallo lo reintente.
+async function avisarCobro(db:any,alerta:{titulo:string,cuerpo:string}){
+ const desde=new Date(Date.now()-6*3600*1000).toISOString();
+ const previo=await db.from("lr_suite_agenda_log").select("creado_at").eq("evento",AVISO_COBRO).gte("creado_at",desde).limit(1);
+ if(previo.data?.length)return;
+ const r=await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/push-avisos`,{method:"POST",
+  headers:{"content-type":"application/json",authorization:`Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`},
+  body:JSON.stringify({accion:"alerta",...alerta}),signal:AbortSignal.timeout(20000)});
+ const salida=r.ok?await r.json():null;
+ if(!salida?.enviados){console.error("acrm-meta: el aviso de cobro no llegó a nadie",r.status);return;}
+ const anotado=await db.from("lr_suite_agenda_log").insert({nivel:"info",origen:"webhook",evento:AVISO_COBRO,wa_id:null,detalle:{enviados:salida.enviados}});
+ if(anotado.error)console.error("acrm-meta: no se pudo anotar el aviso de cobro",anotado.error.message);
+}
 Deno.serve(async req=>{
  const secret=Deno.env.get("META_APP_SECRET"),verify=Deno.env.get("WHATSAPP_VERIFY_TOKEN"),phone=Deno.env.get("WHATSAPP_PHONE_ID");
  if(!secret||!verify||!phone)return new Response("Webhook sin configurar",{status:503});
@@ -24,6 +39,12 @@ Deno.serve(async req=>{
     .then(r=>{if(r.error)console.error("acrm-meta: no se pudo anotar el fallo de entrega",r.error.message);});
    const runtime=(globalThis as any).EdgeRuntime;
    if(runtime?.waitUntil)runtime.waitUntil(anotado);
+   // Un problema de pago para todos los envíos sin que nadie se entere: además de la bitácora, suena.
+   const alerta=alertaDeCobro(fallos);
+   if(alerta){
+    const avisado=avisarCobro(db,alerta).catch(x=>console.error("acrm-meta: no se pudo avisar del cobro",String(x)));
+    if(runtime?.waitUntil)runtime.waitUntil(avisado);
+   }
   }
  }catch(e){console.error("acrm-meta: estados ilegibles",String(e));}
  // Entregado / leído del primer contacto: solo toca la fila cuyo wa_message_id coincide. Leído implica
