@@ -64,12 +64,18 @@
   let hasManualOrder = () => {};
   let TASK_MANUAL_ORDER_INDEX = -1;
   let taskTimer = {};
-  let readStoredJson = () => {};
+  // El almacén de la Suite, del núcleo: viaja con el módulo, así que ya no hace falta que el
+  // index lo cablee. Con red a propósito —y no el «pedir» pelado de anuncios.js, que revienta
+  // al cargar si el archivo no llegó—: perder la pantalla entera por no poder guardar sería
+  // peor que no guardar. Los respaldos son los mismos valores inertes que había aquí antes.
+  const almacen = root.LRAlmacen || (typeof require === 'function'
+    ? require('../../core/almacen.js') : null) || {};
+  const readStoredJson = almacen.readStoredJson || ((clave, respaldo) => respaldo);
+  const writeStoredJson = almacen.writeStoredJson || (() => false);
   let TASK_BACKUP_STORAGE_KEY = '';
   // Los objetos de estado del index. Llegan por referencia y se MUTAN, nunca se reasignan: eso es
   // lo que hace que los dos lados vean lo mismo.
   let tablero = {};
-  let writeStoredJson = () => {};
   let mergeCompletedTaskHistory = () => {};
   let PRESENCE_STORAGE_KEY = '';
   let prunePresenceMap = () => {};
@@ -100,10 +106,8 @@
     if (deps.hasManualOrder !== undefined) hasManualOrder = deps.hasManualOrder;
     if (deps.TASK_MANUAL_ORDER_INDEX !== undefined) TASK_MANUAL_ORDER_INDEX = deps.TASK_MANUAL_ORDER_INDEX;
     if (deps.taskTimer !== undefined) taskTimer = deps.taskTimer;
-    if (deps.readStoredJson !== undefined) readStoredJson = deps.readStoredJson;
     if (deps.TASK_BACKUP_STORAGE_KEY !== undefined) TASK_BACKUP_STORAGE_KEY = deps.TASK_BACKUP_STORAGE_KEY;
     if (deps.tablero !== undefined) tablero = deps.tablero;
-    if (deps.writeStoredJson !== undefined) writeStoredJson = deps.writeStoredJson;
     if (deps.mergeCompletedTaskHistory !== undefined) mergeCompletedTaskHistory = deps.mergeCompletedTaskHistory;
     if (deps.PRESENCE_STORAGE_KEY !== undefined) PRESENCE_STORAGE_KEY = deps.PRESENCE_STORAGE_KEY;
     if (deps.prunePresenceMap !== undefined) prunePresenceMap = deps.prunePresenceMap;

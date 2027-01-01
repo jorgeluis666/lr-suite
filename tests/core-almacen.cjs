@@ -146,3 +146,58 @@ test('el contrato con la página: el index pide lo que hay y pasa lo que hace fa
   assert.ok(cfg.index < html.indexOf('function loadTaskState'),
     'el configurar quedó después del encendido de Pendientes: durante el arranque no sabría liberar sitio');
 });
+
+test('los diez modulos piden el almacen al nucleo, y nadie se lo cablea', () => {
+  // La tanda 66 quito los diecisiete cables del index: los modulos lo piden. Si alguien vuelve a
+  // cablearlo, el index y el modulo acaban con dos almacenes distintos y el que gana depende del
+  // orden de carga. Esta guarda ata las dos mitades.
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const raiz = path.join(__dirname, '..');
+  const html = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8');
+  const PIEZAS = ['readStoredJson', 'writeStoredJson', 'writeStoredValue', 'freeLocalStorageSpace'];
+  const MODULOS = ['acceso/sesion.js', 'clientes/pantalla.js', 'lista-pendientes/agente-nucleo.js',
+    'lista-pendientes/asignaciones.js', 'lista-pendientes/completadas.js',
+    'lista-pendientes/cronometro.js', 'lista-pendientes/estado.js', 'lista-pendientes/lista.js',
+    'lista-pendientes/sincronizacion.js', 'prospeccion/cotizaciones.js'];
+
+  for (const rel of MODULOS) {
+    const texto = fs.readFileSync(path.join(raiz, 'src', 'modules', rel), 'utf8');
+    // lo pide al nucleo, y con red
+    // La forma exacta, sin comodines que se coman medio archivo: el «|| {}» tiene que estar en
+    // ESTA sentencia. Con un [\s\S]*? perezoso, un «|| {};» cualquiera de mas abajo la daba por
+    // buena y la mordida que quitaba la red se colaba.
+    assert.match(texto, /const almacen = root\.LRAlmacen \|\| \(typeof require === 'function'\r?\n *\? require\('\.\.\/\.\.\/core\/almacen\.js'\) : null\) \|\| \{\};/,
+      rel + ' tiene que pedir el almacen al nucleo, con su «|| {}» de red: sin el revienta al cargar');
+    // El respaldo de cada pieza, con su valor: no vale «que haya alguno». readStoredJson tiene que
+    // devolver lo que le piden, porque un respaldo que devuelve {} o null le miente a quien lo
+    // llama y el modulo se cree que el almacen estaba vacio.
+    const RESPALDO = {
+      readStoredJson: '(clave, respaldo) => respaldo',
+      writeStoredJson: '() => false',
+      writeStoredValue: '() => false',
+      freeLocalStorageSpace: '() => {}',
+    };
+    for (const [pieza, valor] of Object.entries(RESPALDO)) {
+      if (!texto.includes('const ' + pieza + ' = almacen.')) continue;
+      assert.ok(texto.includes('const ' + pieza + ' = almacen.' + pieza + ' || (' + valor + ');'),
+        rel + ': el respaldo de ' + pieza + ' tiene que ser ' + valor);
+    }
+
+    // y ya no lo recoge por configurar ni lo declara suyo
+    for (const pieza of PIEZAS) {
+      assert.ok(!new RegExp('deps\\.' + pieza).test(texto),
+        rel + ' sigue recogiendo ' + pieza + ' en configurar(): ya no se cablea');
+      assert.ok(!new RegExp('^  let ' + pieza + ' =', 'm').test(texto),
+        rel + ' vuelve a declarar ' + pieza + ' suyo: tiene que venir del nucleo');
+    }
+  }
+
+  // Y el otro lado: que el index no se lo pase a ninguno de ellos.
+  for (const cfg of html.matchAll(/window\.(LR[A-Za-z]+)\?\.configurar\?\.\(\{([\s\S]*?)\n {6}\}\);/g)) {
+    for (const pieza of PIEZAS) {
+      assert.ok(!new RegExp('(^|[\\s])' + pieza + ',').test(cfg[2]),
+        'el index le vuelve a pasar ' + pieza + ' a ' + cfg[1] + ': ese cable sobra desde la tanda 66');
+    }
+  }
+});

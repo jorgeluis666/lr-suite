@@ -38,8 +38,14 @@
   let taskId = (task, index) => String(index);
   let taskCreatedAt = () => 0;
   let taskTombstones = () => ({});
-  let writeStoredJson = () => {};
-  let writeStoredValue = () => {};
+  // El almacén de la Suite, del núcleo: viaja con el módulo, así que ya no hace falta que el
+  // index lo cablee. Con red a propósito —y no el «pedir» pelado de anuncios.js, que revienta
+  // al cargar si el archivo no llegó—: perder la pantalla entera por no poder guardar sería
+  // peor que no guardar. Los respaldos son los mismos valores inertes que había aquí antes.
+  const almacen = root.LRAlmacen || (typeof require === 'function'
+    ? require('../../core/almacen.js') : null) || {};
+  const writeStoredJson = almacen.writeStoredJson || (() => false);
+  const writeStoredValue = almacen.writeStoredValue || (() => false);
   let saveLocalPendingBackup = () => {};
   let publishTaskSync = () => {};
   let queueSharedPendingSave = () => {};
@@ -63,6 +69,16 @@
   // return» y no detenía ningún daño que los defaults no detuvieran ya: era adorno.
   // tests/estado-guardado.cjs vigila que sigan siendo inertes.
 
+  // Hasta la tanda 65, quien montara este modulo sin configurarlo no rompia nada: writeStoredJson
+  // valia () => {} por defecto y no escribia. La 66 le dio el almacen de verdad desde que carga, y
+  // con el la capacidad de hacer dano: saveTaskState() vuelca tablero.tareas, que por defecto es
+  // una lista vacia, ENCIMA de las tareas de verdad. Esta bandera es lo que lo impide ahora.
+  //
+  // En la tanda 64 se probo una bandera igual y se retiro, porque una mordida demostro que no
+  // detenia ningun dano: la red eran los valores por defecto inertes. Al quitarlos hay que
+  // devolverla. tests/estado-guardado.cjs mide que un modulo sin configurar no escriba.
+  let configurado = false;
+
   function configurar(deps = {}) {
     if (deps.tablero !== undefined) tablero = deps.tablero;
     if (deps.sincro !== undefined) sincro = deps.sincro;
@@ -70,8 +86,6 @@
     if (deps.taskId !== undefined) taskId = deps.taskId;
     if (deps.taskCreatedAt !== undefined) taskCreatedAt = deps.taskCreatedAt;
     if (deps.taskTombstones !== undefined) taskTombstones = deps.taskTombstones;
-    if (deps.writeStoredJson !== undefined) writeStoredJson = deps.writeStoredJson;
-    if (deps.writeStoredValue !== undefined) writeStoredValue = deps.writeStoredValue;
     if (deps.saveLocalPendingBackup !== undefined) saveLocalPendingBackup = deps.saveLocalPendingBackup;
     if (deps.publishTaskSync !== undefined) publishTaskSync = deps.publishTaskSync;
     if (deps.queueSharedPendingSave !== undefined) queueSharedPendingSave = deps.queueSharedPendingSave;
@@ -81,6 +95,7 @@
     if (deps.COMPLETED_STORAGE_KEY !== undefined) COMPLETED_STORAGE_KEY = deps.COMPLETED_STORAGE_KEY;
     if (deps.TASK_UPDATED_AT_INDEX !== undefined) TASK_UPDATED_AT_INDEX = deps.TASK_UPDATED_AT_INDEX;
     if (deps.TASK_SUBTASKS_INDEX !== undefined) TASK_SUBTASKS_INDEX = deps.TASK_SUBTASKS_INDEX;
+    configurado = true;
   }
 
   const TASKS_STORAGE_KEY = "lr-suite-standalone-tasks-v4";
@@ -162,6 +177,7 @@
   }
 
   function persistTaskStateVersion() {
+    if (!configurado) return;
     if (!tablero.version) return;
     writeStoredValue(TASK_STATE_VERSION_STORAGE_KEY, String(tablero.version));
   }
@@ -199,6 +215,8 @@
   }
 
   function saveTaskState(options = {}) {
+    // Ver la nota de «configurado» arriba: sin configurar, esto volcaria listas vacias.
+    if (!configurado) return;
     // Cada pendiente que cambio en este navegador desde la ultima fusion recibe su marca de edicion.
     if (!sincro.aplicando) stampLocallyEditedTasks();
     pruneTaskTombstones();

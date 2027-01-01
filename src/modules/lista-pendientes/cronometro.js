@@ -42,7 +42,13 @@
   let taskByTimerId = () => null;
   let localTaskIdForTimer = (id) => id;
   let touchTaskStateVersion = () => {};
-  let writeStoredJson = () => {};
+  // El almacén de la Suite, del núcleo: viaja con el módulo, así que ya no hace falta que el
+  // index lo cablee. Con red a propósito —y no el «pedir» pelado de anuncios.js, que revienta
+  // al cargar si el archivo no llegó—: perder la pantalla entera por no poder guardar sería
+  // peor que no guardar. Los respaldos son los mismos valores inertes que había aquí antes.
+  const almacen = root.LRAlmacen || (typeof require === 'function'
+    ? require('../../core/almacen.js') : null) || {};
+  const writeStoredJson = almacen.writeStoredJson || (() => false);
   let publishTaskSync = () => {};
   let queueSharedPendingSave = () => {};
   let pendingSyncSourceId = '';
@@ -53,7 +59,6 @@
     if (deps.taskByTimerId !== undefined) taskByTimerId = deps.taskByTimerId;
     if (deps.localTaskIdForTimer !== undefined) localTaskIdForTimer = deps.localTaskIdForTimer;
     if (deps.touchTaskStateVersion !== undefined) touchTaskStateVersion = deps.touchTaskStateVersion;
-    if (deps.writeStoredJson !== undefined) writeStoredJson = deps.writeStoredJson;
     if (deps.publishTaskSync !== undefined) publishTaskSync = deps.publishTaskSync;
     if (deps.queueSharedPendingSave !== undefined) queueSharedPendingSave = deps.queueSharedPendingSave;
     if (deps.pendingSyncSourceId !== undefined) pendingSyncSourceId = deps.pendingSyncSourceId;

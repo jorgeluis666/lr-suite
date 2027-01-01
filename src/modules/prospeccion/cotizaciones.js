@@ -52,7 +52,13 @@
 
   let getSuiteAccessSession = () => {};
   let PRIVATE_DATA_TABLE = "";          // la herramienta lo tipa como [] y es "lr_suite_private_data"
-  let writeStoredJson = () => {};
+  // El almacén de la Suite, del núcleo: viaja con el módulo, así que ya no hace falta que el
+  // index lo cablee. Con red a propósito —y no el «pedir» pelado de anuncios.js, que revienta
+  // al cargar si el archivo no llegó—: perder la pantalla entera por no poder guardar sería
+  // peor que no guardar. Los respaldos son los mismos valores inertes que había aquí antes.
+  const almacen = root.LRAlmacen || (typeof require === 'function'
+    ? require('../../core/almacen.js') : null) || {};
+  const writeStoredJson = almacen.writeStoredJson || (() => false);
   let leadsVisibles = () => {};
   let acrmLeadsPintar = () => {};
   let cargaDiferida = {};               // es un objeto que se muta, no una función
@@ -63,7 +69,6 @@
   function configurar(deps) {
     if (deps.getSuiteAccessSession !== undefined) getSuiteAccessSession = deps.getSuiteAccessSession;
     if (deps.PRIVATE_DATA_TABLE !== undefined) PRIVATE_DATA_TABLE = deps.PRIVATE_DATA_TABLE;
-    if (deps.writeStoredJson !== undefined) writeStoredJson = deps.writeStoredJson;
     if (deps.leadsVisibles !== undefined) leadsVisibles = deps.leadsVisibles;
     if (deps.acrmLeadsPintar !== undefined) acrmLeadsPintar = deps.acrmLeadsPintar;
     if (deps.cargaDiferida !== undefined) cargaDiferida = deps.cargaDiferida;
