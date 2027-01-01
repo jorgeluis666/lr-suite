@@ -3236,6 +3236,102 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 65 — el almacén sube al núcleo, y un comentario que volvió con su código
+
+El `index.html` baja de 11.756 a **11.723 líneas**: las cinco piezas del almacén local se van a
+`src/core/almacen.js`. Es la primera tanda de la campaña que no saca código a un módulo de pantalla,
+sino **al núcleo**, y por eso es la que más se va a notar el día que la Suite se instale en casa de
+un cliente.
+
+### Por qué el almacén no era de Pendientes
+
+Vivía en el `index.html`, rodeado del código de Pendientes, y llevaba años pareciendo suyo. Pero
+`readStoredJson` lo llaman **ocho módulos** y `writeStoredJson` **otros ocho**, de áreas que no se
+tocan entre sí: la pantalla de acceso, los clientes, las cotizaciones del ACRM. Mientras viviera
+ahí, ninguno de esos módulos se podía copiar a otro proyecto sin llevarse de paso media lista de
+pendientes.
+
+Medido con el parser: **5 piezas, 42 líneas, 3 cables**. Es el grupo más limpio de toda la campaña
+—la tanda 64 necesitaba diecisiete cables para quince piezas—, y la razón es que un almacén no sabe
+nada de nadie: abre `localStorage`, escribe y se aparta.
+
+### El núcleo no sabe qué hay guardado
+
+Los tres cables contaban, ellos solos, dónde estaba el problema de diseño:
+
+- `compactLocalPendingBackups` y `retirarCopiaDeSincronizacion`, las dos que `freeLocalStorageSpace`
+  llamaba por su nombre. Son de Pendientes.
+- `TASK_BACKUP_STORAGE_KEY`, que `writeStoredValue` comparaba con la clave que le pedían escribir.
+  También es de Pendientes.
+
+Un módulo del núcleo que nombra a Pendientes no es del núcleo. Así que las dos primeras entran como
+**una estrategia**, `liberarEspacio`, y la tercera como **`clavesQueNoLiberan`**. El almacén ya no
+sabe qué se puede tirar para hacer sitio ni cuál de sus claves es la copia de seguridad: se lo dice
+quien lo monta. Hoy es la lista de pendientes; mañana puede ser otra cosa, y el núcleo no se entera.
+
+El comportamiento no cambia: `clavesQueNoLiberan.includes(key)` con un solo elemento hace lo mismo
+que el `key !== TASK_BACKUP_STORAGE_KEY` de antes. Se comprobó en el navegador contra `main`, en las
+dos copias a la vez.
+
+### Dónde se configura, y por qué no al final con los demás
+
+Los `configurar` de esta campaña van todos juntos al final del script. El del almacén **no**: va
+arriba, justo después de `PRESENCE_STORAGE_KEY`, que es el primer punto del archivo donde las tres
+piezas que necesita ya existen.
+
+El motivo es que del almacén depende medio arranque —la sesión, la lista, la presencia escriben
+desde muy pronto—, y hasta que no se configure no sabe liberar sitio si el navegador está lleno. No
+se rompería nada: `liberarEspacio` por defecto es inerte, así que lo peor que pasaría es que un
+usuario con el almacenamiento al límite perdiera un guardado que se podía haber salvado. Eso es
+exactamente el fallo que este código existe para evitar, así que no tiene sentido dejarlo apagado
+durante el arranque. **Una mordida mueve el `configurar` al final y la guarda lo caza.**
+
+### El comentario que llevaba una tanda huérfano
+
+Al vaciar ese trozo del índice apareció algo que la tanda 64 dejó atrás: el bloque de comentarios
+«── Marca de edicion por pendiente ──», cinco líneas que explican por qué cada pendiente lleva su
+propia marca en vez de una versión global del tablero… **y cuyo código se había ido al módulo del
+estado una tanda antes**. Llevaba desde entonces en el índice, explicando algo que ya no estaba
+debajo. Vuelve con su código, a `estado.js`.
+
+No rompía nada, y por eso ninguna guarda lo vio: un comentario huérfano no da error, solo miente.
+
+### Las dos guardas que hubo que reparar, y la que se quedó sin dientes
+
+Dos pruebas buscaban este código dentro del `index.html`:
+
+- **`tests/pendientes/almacenamiento-lleno.mjs`** saca las funciones por nombre y las corre en un
+  `vm` con un `localStorage` que tiene cuota. Ya leía los módulos de Pendientes además del índice;
+  ahora lee también `src/core/`.
+- **`tests/sesion-volcar.cjs`** recortaba el bloque «entre `function volcarSesionGuardada` y
+  `function writeStoredJson`». El cierre se mudó al núcleo, así que ahora cierra en
+  `prunePresenceMap`.
+
+La primera necesitaba además el cableado que el índice le pasa al almacén, porque el módulo ya no
+trae dentro las dos funciones de Pendientes. Y ahí estaba el riesgo de dejarla sin dientes: una
+prueba que se fabrica su propio cableado sigue en verde aunque el índice deje de pasarlo. Por eso
+**comprueba contra el archivo** que el `configurar` del índice siga compactando las copias,
+retirando la de sincronización y protegiendo la copia de seguridad. Tres mordidas lo confirman.
+
+### Lo comprobado
+
+**Trece mordidas, trece cazadas**, entre ellas las tres que vacían el `configurar` del índice, la
+que mueve ese `configurar` detrás del arranque, la que quita la etiqueta `<script>` y la que pone un
+valor por defecto de `liberarEspacio` que borra el almacén entero.
+
+En el navegador, la misma secuencia en la copia nueva y en `main`: las cuatro claves del guardado
+idénticas, las siete claves del almacén iguales, y **el camino de la cuota llena igual en las dos**
+—tres intentos al escribir algo normal (falla, libera, entra) y **uno solo** al escribir la propia
+copia de seguridad, sin ponerse a liberar—.
+
+### Lo que esto desbloquea
+
+Los diez módulos que usan el almacén lo siguen recibiendo cableado desde el índice: **diecisiete
+cables en los `configurar` y diecisiete valores por defecto repartidos por esos diez archivos**. Esa
+es la siguiente tanda, y es la que de verdad abarata copiar un módulo suelto: hoy, llevarse
+`completadas.js` a otro proyecto obliga a cablearle a mano `readStoredJson` y `writeStoredJson`;
+cuando lo pida al núcleo, bastará con copiar también `src/core/almacen.js`.
+
 ## Tanda 64 — el guardado del estado, y las cuatro veces que medí mal
 
 El `index.html` baja de 11.859 a **11.765 líneas**: quince piezas del guardado del estado de

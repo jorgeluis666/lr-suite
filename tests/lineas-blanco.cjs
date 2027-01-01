@@ -52,7 +52,7 @@ test('ninguna racha de dos o más líneas en blanco seguidas', () => {
 // Así que el tope es ahora absoluto, que es lo que de verdad se quería vigilar: que no se acumulen.
 // Un hueco nuevo lo rompe, saque quien saque lo que saque. Al vaciar más el index esta cifra baja;
 // bájala entonces, nunca la subas: subirla es justo lo que esta guarda existe para impedir.
-const TOPE_BLANCAS = 1313;
+const TOPE_BLANCAS = 1308;
 
 test('las líneas en blanco no se acumulan', () => {
   const blancas = lineas.filter((l) => l.trim() === '').length;

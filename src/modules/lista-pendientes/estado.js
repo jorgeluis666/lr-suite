@@ -86,6 +86,12 @@
   const TASKS_STORAGE_KEY = "lr-suite-standalone-tasks-v4";
   const TASK_STATE_VERSION_STORAGE_KEY = "lr-suite-standalone-task-state-version-v1";
 
+  // ── Marca de edicion por pendiente ──────────────────────────────────────
+  // Antes la fusion decidia con la version global del tablero (Date.now() del ultimo cambio de cada
+  // navegador): si Diego habia tocado cualquier cosa despues, o su reloj iba adelantado, el cambio de
+  // Jorge en OTRO pendiente se descartaba y el siguiente guardado de Diego lo borraba de la BBDD.
+  // Ahora cada pendiente lleva su propia marca y gana la version editada mas tarde de ese pendiente.
+  // Este comentario se quedo en el index en la tanda 64, sin el codigo que explica; vuelve con el.
   // La marca es un reloj logico: nunca menor que la ultima marca vista, asi un reloj atrasado no
   // hace perder ediciones hechas despues de ver las del otro.
   let taskFieldSignatures = new Map();

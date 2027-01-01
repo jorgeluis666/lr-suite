@@ -13,13 +13,17 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {ponerTablero} from './tablero-de-prueba.mjs';
 
-// Se leen también las piezas de Pendientes que ya salieron a su propia carpeta, para que la
-// extracción por nombre las encuentre allí. Ver MODULARIDAD.md.
+// Se leen también las piezas que ya salieron del index: las de Pendientes en su carpeta y las del
+// núcleo en src/core —ahí está el almacén desde la tanda 65, con isStorageQuotaError y
+// writeStoredValue, que es justo lo que esta prueba ejercita—. Ver MODULARIDAD.md.
+const leerCarpeta = (ruta) => readdirSync(new URL(ruta, import.meta.url))
+  .filter((f) => f.endsWith('.js'))
+  .map((f) => readFileSync(new URL(ruta + f, import.meta.url), 'utf8'))
+  .join('\n');
+
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
-  + readdirSync(new URL('../../src/modules/lista-pendientes/', import.meta.url))
-    .filter((f) => f.endsWith('.js'))
-    .map((f) => readFileSync(new URL(`../../src/modules/lista-pendientes/${f}`, import.meta.url), 'utf8'))
-    .join('\n');
+  + leerCarpeta('../../src/modules/lista-pendientes/')
+  + leerCarpeta('../../src/core/');
 
 // Saca `function nombre(...) { ... }` contando llaves, que es lo único fiable en un archivo de
 // 26.000 líneas sin módulos.
@@ -78,6 +82,16 @@ function entorno(limite) {
     PRESENCE_MAX_AGE_MS: Number(/const PRESENCE_MAX_AGE_MS = (\d+);/.exec(html)?.[1])
   };
   assert.ok(contexto.PRESENCE_MAX_AGE_MS > 0, 'no se encontró PRESENCE_MAX_AGE_MS en index.html');
+  // Si el index deja de pasarle al almacén alguna de las dos, esta prueba estaría midiendo un
+  // cableado que ya no existe y seguiría en verde. Por eso se comprueba contra el archivo.
+  const configurarAlmacen = /window\.LRAlmacen\?\.configurar\?\.\(\{([\s\S]*?)\n {6}\}\);/.exec(html);
+  assert.ok(configurarAlmacen, 'el index.html ya no configura window.LRAlmacen');
+  assert.match(configurarAlmacen[1], /compactLocalPendingBackups\(1\)/,
+    'el index ya no compacta las copias al liberar sitio: este entorno miente');
+  assert.match(configurarAlmacen[1], /retirarCopiaDeSincronizacion\(\)/,
+    'el index ya no retira la copia de sincronización al liberar sitio: este entorno miente');
+  assert.match(configurarAlmacen[1], /clavesQueNoLiberan: \[TASK_BACKUP_STORAGE_KEY\]/,
+    'el index ya no protege la copia de seguridad de la liberación: este entorno miente');
   vm.createContext(contexto);
 
   ponerTablero(contexto);
@@ -93,7 +107,14 @@ function entorno(limite) {
     'prunePresenceMap',
     'mergePendingPresence'
   ].map(extraer).join('\n');
-  vm.runInContext(fuente, contexto);
+  // Desde la tanda 65 el almacén vive en src/core y no sabe qué se puede tirar para hacer sitio:
+  // se lo dice el index al configurarlo. Aquí se le da lo mismo, porque lo que esta prueba mide es
+  // la Suite montada, no el módulo suelto. El assert de abajo vigila que siga siendo lo mismo.
+  const cableado = [
+    "var liberarEspacio = () => { compactLocalPendingBackups(1); retirarCopiaDeSincronizacion(); };",
+    "var clavesQueNoLiberan = [TASK_BACKUP_STORAGE_KEY];"
+  ].join('\n');
+  vm.runInContext([cableado, fuente].join('\n'), contexto);
   return contexto;
 }
 

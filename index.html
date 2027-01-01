@@ -48,6 +48,7 @@
     </script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.3/dist/umd/supabase.js" integrity="sha384-wUhGjm8yom7j8IkWM5ZzIdOO/62dez3WNulthrcTYBqGaTi9lWhKKCnVtcxT2CEI" crossorigin="anonymous"></script>
     <script src="./lr-suite-config.js"></script>
+    <script src="./src/core/almacen.js?v=1"></script>
     <script src="./src/core/iconos.js?v=1"></script>
     <script src="./src/core/formato.js?v=1"></script>
     <script src="./src/core/fechas.js?v=1"></script>
@@ -8116,6 +8117,7 @@
 
       // Sin estos la Suite no puede ni pintar la entrada: son el núcleo.
       const SUITE_NUCLEO = {
+        LRAlmacen: "src/core/almacen.js",
         LRFormato: "src/core/formato.js",
         LRIconos: "src/core/iconos.js",
         LRFechas: "src/core/fechas.js",
@@ -8213,6 +8215,10 @@
         toggleSuiteNotifications, openGastoFromNotification, openNotificationSettings,
         saveNotificationRecipients, notificationSettingsHtml, notificationRecipientsCopy,
         showLiveActivity, updateLiveActivityNotice, avisosDePendientes} = window.LRSuiteAvisos || {};
+      // El almacén local de la Suite. Se configura unas líneas más abajo, en cuanto existen las
+      // piezas que liberan sitio: cuanto antes, porque de él depende hasta guardar la sesión.
+      const {readStoredJson, isStorageQuotaError, freeLocalStorageSpace, writeStoredValue,
+        writeStoredJson} = window.LRAlmacen || {};
       const {icons} = window.LRIconos || {};
       const {number, money, moneyCents, percent, dates, fmtNumber, fmtMoney, fmtMoneyCents,
         fmtPercent, fmtMetricPercent, fmtDate, fmtDateTime, escapeHtml, signedMoney,
@@ -8854,6 +8860,19 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
 
       const TASK_BACKUP_STORAGE_KEY = "lr-suite-standalone-task-backups-v1";
       const PRESENCE_STORAGE_KEY = "lr-suite-standalone-presence-v1";
+
+      // Aquí y no al final con los demás: el almacén lo usa medio arranque —la sesión, la lista,
+      // la presencia— y hasta que no se configure no sabe liberar sitio si el navegador se llena.
+      // Este es el primer punto del archivo en el que las tres piezas que necesita ya existen.
+      // Qué se puede tirar para hacer sitio lo decide quien sabe qué hay guardado, no el almacén.
+      window.LRAlmacen?.configurar?.({
+        liberarEspacio: () => {
+          compactLocalPendingBackups(1);
+          retirarCopiaDeSincronizacion();
+        },
+        // Liberar sitio para guardar la copia de seguridad empezaría por borrar esa misma copia.
+        clavesQueNoLiberan: [TASK_BACKUP_STORAGE_KEY],
+      });
       const editingState = {
         taskId: null,
         taskTitle: null,
@@ -9311,55 +9330,6 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
         });
       }
 
-      // ── Marca de edicion por pendiente ──────────────────────────────────────
-      // Antes la fusion decidia con la version global del tablero (Date.now() del ultimo cambio de cada
-      // navegador): si Diego habia tocado cualquier cosa despues, o su reloj iba adelantado, el cambio de
-      // Jorge en OTRO pendiente se descartaba y el siguiente guardado de Diego lo borraba de la BBDD.
-      // Ahora cada pendiente lleva su propia marca y gana la version editada mas tarde de ese pendiente.
-
-      function readStoredJson(key, fallback) {
-        try {
-          const value = localStorage.getItem(key);
-          return value ? JSON.parse(value) : fallback;
-        } catch {
-          return fallback;
-        }
-      }
-
-      function isStorageQuotaError(error) {
-        return (
-          error?.name === "QuotaExceededError" ||
-          error?.code === 22 ||
-          error?.code === 1014 ||
-          /quota/i.test(String(error?.message || ""))
-        );
-      }
-
-      function freeLocalStorageSpace() {
-        compactLocalPendingBackups(1);
-        retirarCopiaDeSincronizacion();
-      }
-
-      function writeStoredValue(key, value) {
-        try {
-          localStorage.setItem(key, value);
-          return true;
-        } catch (error) {
-          if (isStorageQuotaError(error) && key !== TASK_BACKUP_STORAGE_KEY) {
-            freeLocalStorageSpace();
-            try {
-              localStorage.setItem(key, value);
-              return true;
-            } catch (retryError) {
-              console.warn(`No se pudo guardar ${key} en este navegador.`, retryError);
-              return false;
-            }
-          }
-          console.warn(`No se pudo guardar ${key} en este navegador.`, error);
-          return false;
-        }
-      }
-
       function volcarSesionGuardada() {
         panelSuite.authVolcando = true;
         try {
@@ -9391,10 +9361,6 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "hidden") volcarSesionGuardada();
       });
-
-      function writeStoredJson(key, value) {
-        return writeStoredValue(key, JSON.stringify(value));
-      }
 
       // Cada carga de página estrena un pendingSessionId, y hasta ahora ninguna entrada se borraba
       // nunca: el mapa crecía sin tope en el navegador y, peor, viajaba entero a la fila compartida
