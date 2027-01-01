@@ -3236,6 +3236,119 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 63 — el CSS, y la regla que se volvió gris
+
+El `index.html` baja de 14.622 a **11.859 líneas**: **358 reglas, 2.763 líneas** de CSS se van a
+`src/modules/lista-pendientes/pendientes.css`. Es el salto más grande de la campaña, y también el
+primero en el que una comprobación encontró un fallo de verdad en mi propio trabajo.
+
+### Por qué tocaba el CSS
+
+Terminada la tanda 62, medí qué quedaba en el index y el reparto fue este: **10.718 líneas de CSS,
+3.764 de JavaScript, 115 de HTML**. De las de JavaScript solo 1.585 eran funciones, y la mayor,
+`shell`, es el marco. Dicho de otro modo: la campaña de sacar JavaScript estaba casi terminada y el
+problema se había mudado de piso sin que nadie lo anunciara.
+
+Y es el mismo problema. Un cliente personaliza su `index.html`; si el estilo de un módulo vive en
+el `<style>` de ese archivo, la actualización le llega a medias: lógica nueva, aspecto viejo.
+
+### El orden es el riesgo, no el reparto
+
+Mover CSS no se parece a mover funciones. Una función da igual dónde esté; una regla CSS **pelea**
+con las demás, y cuando dos empatan gana la que se declara después. Los `<link>` del index se
+cargan antes del `<style>`, así que toda regla que sale pasa a perder los empates que ganaba.
+
+El `<link>` nuevo va **el último de los `<link>`, justo antes del `<style>`**. Esa posición conserva
+lo que se puede conservar: estas reglas siguen ganando a los demás CSS de módulos, como antes.
+Contra el `<style>` pierden, y por eso hubo que medir con qué reglas empatan.
+
+### El detector, tres veces
+
+**Primer intento.** Dos reglas compiten si tienen la misma especificidad, declaran la misma
+propiedad y **comparten una clase**. Dio 14 reglas a dejar quietas. Parecía razonable.
+
+Era falso, y lo demostró la comparación contra `main`: el botón del agente salía
+**gris en vez del azul de la marca**. `.task-agente` se había ido al módulo y allí perdía contra
+`.task-copy`, que se quedaba. Las dos reglas no comparten ninguna clase. Comparten **botón**, que
+lleva `class="task-copy task-agente"`.
+
+El error de fondo es fácil de nombrar: confundí *parecerse* con *coincidir*. Dos selectores compiten
+cuando pueden caer sobre el mismo elemento, y un elemento lleva varias clases a la vez.
+
+**Segundo intento.** Admitir cualquier pareja de la misma forma y especificidad. Salvaba el caso del
+agente y dejaba movibles 53 de 393: daba por peligrosas parejas como `.filters` contra `.sidebar`,
+que no coinciden en ningún elemento de la aplicación. Correcto y de ningún uso.
+
+**Tercero, el bueno.** Mirar el código y anotar qué clases aparecen **juntas** en un `class="…"` o
+en un `classList.add`. Con eso, dos reglas compiten solo si existe de verdad un elemento que lleve
+las clases de ambas. Resultado: **11 choques**, todos concretos, incluidos el del agente y los tres
+del mensaje de sincronización que la comparación también había señalado.
+
+**Cuarto, el que faltaba.** Con los tres anteriores se abrió el PR, y el revisor automático
+encontró lo que ninguno veía: el foco de los contadores de lista **terminados**.
+`.task-subtask-checklist-count:focus-visible` se iba al módulo y allí perdía el borde contra
+`.task-subtask-checklist-count.complete`, que se quedaba; como esa misma regla hace `outline: 0`,
+un botón completado y enfocado con el teclado se quedaba **sin ninguna señal de foco**.
+
+La causa era una línea tonta: **no separaba los selectores por comas**. La regla es
+`.x:hover, .x:focus-visible`, y midiendo la cadena entera la especificidad salía `0-4-0` en vez de
+`0-2-0`, así que no empataba con nada. Comparando cada selector por su cuenta, empata.
+
+Al arreglarlo apareció otro efecto que tampoco había visto: **dejar una regla en el index crea
+choques nuevos**. `.agente-burbuja:hover` se queda, y entonces `.agente-burbuja:focus-visible`,
+que se iba tranquila, pasa a perder contra ella. Hay que repetir la cuenta hasta que deje de
+crecer: **converge en tres vueltas**.
+
+Se quedan en el index **35 reglas**, cada una con su porqué escrito en
+`tests/css-pendientes.cjs`.
+
+### Lo que de verdad dio la respuesta
+
+Ninguna de las tres versiones del detector habría bastado sola. Lo que cerró la tanda fue comparar
+contra una copia de `main` **el estilo computado de cada elemento**, con el tablero montado y tres
+tareas en pantalla: 2.127 selectores, en escritorio y en móvil.
+
+| | la 63 | `main` |
+|---|---|---|
+| Escritorio, 1280 px | `-564567381` | igual |
+| Móvil, 375 px | `-407120947` | igual |
+| Selectores con estilo distinto | **0** de 2.127 | — |
+
+La primera vuelta de esa comparación dio **4 diferencias**, y por eso existe esta sección.
+
+Un aviso para quien repita esto: **la primera carga tras cambiar el tamaño de ventana miente**. La
+misma página medida dos veces seguidas dio `-354279433` y luego `-407120947`. Hay que medir dos
+veces y quedarse con la segunda, o se persiguen fantasmas.
+
+### Lo que queda escrito
+
+`tests/lib/css.cjs` es un parser de CSS por caracteres, que respeta comillas, paréntesis y
+comentarios. Hizo falta porque el primero, por líneas, inventaba `@media` anidados que no existen
+—el index no tiene ninguno— y porque hay **71 reglas que comparten línea con otra**: cortar por
+líneas las habría partido. Las reglas se mueven por posición de carácter.
+
+Siete guardas en `tests/css-pendientes.cjs`. La última es la importante: recalcula los choques
+—por partes, separando comas— y **falla si alguna regla del módulo puede perder contra el index**.
+Son los dos errores de esta tanda convertidos en prueba, y dos mordidas los comprueban moviendo a
+mano `.task-agente` y la regla del foco.
+
+Una octava se escribió y se quitó: comprobar que no queda ninguna regla de Pendientes en el index
+sin anotar. Distinguir «se queda porque perdería» de «se queda porque su clase la usa alguien más»
+pedía rehacer el reparto de dueños dentro del test, y la primera versión marcaba como olvidadas
+reglas que están ahí con razón. Una guarda que hay que desactivar a mano no vigila: estorba.
+
+### Cómo se verificó
+
+`check-index` ✓ 66 piezas. Los siete pasos del CI en CRLF y en LF: **785 pruebas, 0 fallos**.
+**12 de 12 mordidas.** El conjunto de reglas de antes y el de ahora (index + módulo) son **el mismo
+multiconjunto**: 1.988 reglas, ninguna perdida, ninguna duplicada.
+
+### Qué queda de CSS
+
+En el `<style>` quedan **7.955 líneas**: el marco, lo compartido entre módulos, y lo de los demás
+módulos, que son tandas por venir. Las 1.109 líneas que ya vivían en once archivos `.css` de módulo
+pasan a ser 3.864 en doce.
+
 ## Tanda 62 — los avisos de asignación, y el primer módulo que no debe nada
 
 Cuando a alguien le cae una tarea: qué se le enseña, dónde se guarda hasta que lo cierra y cómo

@@ -118,6 +118,7 @@
     <script src="./src/modules/analisis-palabras-clave/keyword-report.js?v=2026-11-17"></script>
     <script src="./src/modules/analisis-palabras-clave/pantalla.js?v=1"></script>
     <script src="./src/modules/control-automatizacion/panel.js?v=1"></script>
+    <link rel="stylesheet" href="./src/modules/lista-pendientes/pendientes.css?v=1" />
     <style>
       :root {
         /* Alto de los controles pequeños de la barra de un módulo: el desplegable de periodo y
@@ -1931,14 +1932,7 @@
         padding: 17px 18px;
       }
 
-      .filters {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 10px;
-      }
-
-      .quote-actions {
+.quote-actions {
         display: flex;
         flex-wrap: wrap;
         justify-content: flex-end;
@@ -2947,51 +2941,18 @@
         position: relative;
       }
 
-      .critical-route-swatch {
-        width: 22px;
-        height: 22px;
-        border: 2px solid #fff;
-        border-radius: 999px;
-        background: var(--swatch-color);
-        box-shadow: 0 0 0 1px rgba(100, 116, 139, 0.28);
-        padding: 0;
-      }
-
-      .critical-route-swatch.active,
+.critical-route-swatch.active,
       .critical-route-swatch:focus-visible {
         box-shadow: 0 0 0 2px var(--ink);
         outline: 0;
       }
 
-      .critical-route-swatch:hover {
-        transform: translateY(-1px);
-      }
-
-      .task.critical-route-task {
+.task.critical-route-task {
         background: linear-gradient(90deg, rgba(37, 99, 235, 0.07), rgba(248, 250, 252, 0));
         box-shadow: inset 3px 0 0 var(--critical-route-color, var(--green));
       }
 
-      .critical-step-badge {
-        display: inline-grid;
-        width: 14px;
-        height: 14px;
-        min-width: 16px;
-        border: 2px solid rgba(255, 255, 255, 0.95);
-        border-radius: 999px;
-        background: var(--critical-route-color, var(--green));
-        box-shadow: 0 0 0 1px color-mix(in srgb, var(--critical-route-color, var(--green)) 35%, white);
-        cursor: pointer;
-        padding: 0;
-      }
-
-      .critical-step-badge:hover,
-      .critical-step-badge:focus-visible {
-        box-shadow: 0 0 0 2px var(--ink);
-        outline: 0;
-      }
-
-      /* La pregunta de las de parar, para lo que no se puede deshacer. Lo demás no pregunta: se
+/* La pregunta de las de parar, para lo que no se puede deshacer. Lo demás no pregunta: se
          hace y queda el aviso de abajo con «Deshacer». */
       .pregunta {
         max-width: 420px;
@@ -3137,67 +3098,15 @@
         cursor: pointer;
       }
 
-      .critical-route-picker {
-        position: fixed;
-        z-index: 9999;
-        display: none;
-        grid-template-columns: repeat(5, 14px);
-        gap: 4px;
-        border: 1px solid var(--line);
-        border-radius: 7px;
-        background: #fff;
-        padding: 6px;
-        box-shadow: 0 12px 26px rgba(15, 23, 42, 0.16);
-      }
-
-      .critical-route-picker.open {
+.critical-route-picker.open {
         display: grid;
       }
 
-      .critical-route-picker .critical-route-swatch {
-        width: 14px;
-        height: 14px;
-      }
-
-      .task-owner-group {
+.task-owner-group {
         display: block;
       }
 
-      .task-owner-heading {
-        display: flex;
-        flex-wrap: wrap;
-        margin: 0;
-        border-bottom: 1px solid var(--line-soft);
-        background: #f8fafc;
-        padding: 12px 18px;
-        color: #000;
-        font-size: 12px;
-        font-weight: 600;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        gap: 8px;
-        align-items: center;
-      }
-
-      .task-owner-heading .route-heading-meta {
-        color: #000;
-        font-size: inherit;
-        font-weight: 600;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-      }
-
-      .task-owner-heading::before {
-        width: 8px;
-        height: 8px;
-        border-radius: 999px;
-        background: var(--category-color, var(--blue));
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--category-color, var(--blue)) 16%, transparent);
-        content: "";
-        flex: 0 0 auto;
-      }
-
-      .route-heading-title,
+.route-heading-title,
       .route-heading-meta {
         max-width: 100%;
         min-width: 160px;
@@ -3232,20 +3141,7 @@
         font-size: 11px;
       }
 
-      .form-field-error {
-        display: block;
-        margin-top: 5px;
-        color: #b91c1c;
-        font-size: 12px;
-        font-weight: 700;
-      }
-
-      .field-invalid {
-        border-color: #dc2626 !important;
-        box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12) !important;
-      }
-
-      .category-create-panel .task-form {
+.category-create-panel .task-form {
         grid-template-columns:
           minmax(260px, 2fr)
           minmax(150px, 1fr)
@@ -3311,77 +3207,7 @@
         opacity: 1;
       }
 
-      .task-lock-overlay {
-        position: absolute;
-        inset: 0;
-        z-index: 5;
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto auto;
-        gap: 10px;
-        align-items: center;
-        border: 1px solid rgba(100, 116, 139, 0.24);
-        background: linear-gradient(90deg, rgba(241, 245, 249, 0.28), rgba(241, 245, 249, 0.72));
-        padding: 14px 18px;
-        backdrop-filter: blur(1px);
-        pointer-events: none;
-      }
-
-      .task-lock-message {
-        justify-self: end;
-        width: min(320px, 28vw);
-        min-width: 220px;
-        border: 1px solid rgba(148, 163, 184, 0.3);
-        border-radius: 8px;
-        background: rgba(255, 255, 255, 0.82);
-        padding: 8px 10px;
-        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
-        pointer-events: auto;
-      }
-
-      .task-lock-title {
-        color: var(--ink);
-        font-size: 13px;
-        font-weight: 800;
-      }
-
-      .task-lock-detail {
-        margin-top: 2px;
-        color: var(--muted);
-        font-size: 11px;
-      }
-
-      .task-lock-timer {
-        display: inline-grid;
-        grid-template-columns: auto auto;
-        align-items: stretch;
-        overflow: hidden;
-        border: 1px solid var(--rose);
-        border-radius: 8px;
-        background: #fff;
-        pointer-events: auto;
-      }
-
-      .task-lock-timer strong {
-        display: grid;
-        min-width: 86px;
-        place-items: center;
-        background: var(--rose);
-        color: #fff;
-        font-variant-numeric: tabular-nums;
-        padding: 10px 14px;
-      }
-
-      .task-lock-timer span {
-        display: grid;
-        min-width: 130px;
-        place-items: center;
-        color: #be123c;
-        font-size: 13px;
-        font-weight: 800;
-        padding: 10px 14px;
-      }
-
-      .task.dragging {
+.task.dragging {
         opacity: 0.5;
         background: var(--surface-subtle);
       }
@@ -3416,23 +3242,7 @@
         bottom: 0;
       }
 
-      .task-order-controls {
-        display: inline-grid;
-        grid-template-columns: 24px 28px;
-        grid-template-rows: repeat(2, 12px);
-        column-gap: 4px;
-        row-gap: 0;
-        flex: 0 0 56px;
-        width: 56px;
-        margin-top: 13px;
-        justify-items: center;
-        align-items: center;
-        position: relative;
-        z-index: 10;
-        pointer-events: auto;
-      }
-
-      .task-order-controls .critical-step-badge {
+.task-order-controls .critical-step-badge {
         grid-row: 1 / span 2;
         grid-column: 1;
         width: 14px;
@@ -3442,53 +3252,9 @@
         user-select: none;
       }
 
-      .task-order-button {
-        display: grid;
-        grid-column: 2;
-        width: 28px;
-        height: 12px;
-        place-items: center;
-        border: 0;
-        border-radius: 4px;
-        background: transparent;
-        color: #94a3b8;
-        line-height: 1;
-        padding: 0;
-        position: relative;
-        z-index: 11;
-        pointer-events: auto;
-        touch-action: manipulation;
-      }
+/* Las dos flechas se juntan hacia el centro para quedar a la altura del punto de color. */
 
-      /* Las dos flechas se juntan hacia el centro para quedar a la altura del punto de color. */
-      .task-order-button::before {
-        content: "";
-        width: 7px;
-        height: 7px;
-        align-self: end;
-        border-top: 2px solid currentColor;
-        border-left: 2px solid currentColor;
-        transform: rotate(45deg);
-      }
-
-      .task-order-button[data-task-move-direction="down"]::before {
-        align-self: start;
-        transform: rotate(225deg);
-      }
-
-      .task-order-button:hover,
-      .task-order-button:focus-visible {
-        background: rgba(15, 118, 110, 0.08);
-        color: var(--green);
-        outline: 0;
-      }
-
-      .task-order-button:disabled {
-        cursor: not-allowed;
-        opacity: 0.25;
-      }
-
-      .task h2 {
+.task h2 {
         flex: 0 0 100%;
         width: 100%;
         max-width: 100%;
@@ -3510,21 +3276,8 @@
 
       /* El titulo del tablero y su boton de copiar comparten fila: el boton queda
          pegado al nombre, igual que la marca de edicion. */
-      .task-title-row {
-        display: flex;
-        flex: 0 0 100%;
-        width: 100%;
-        min-width: 0;
-        align-items: center;
-        gap: 6px;
-      }
 
-      .task-title-row h2 {
-        flex: 0 1 auto;
-        width: auto;
-      }
-
-      .task-copy {
+.task-copy {
         display: inline-flex;
         flex: 0 0 auto;
         align-items: center;
@@ -3588,40 +3341,14 @@
         padding: 6px;
       }
 
-      .pending-list-menu-head {
-        padding: 4px 8px;
-        color: var(--subtle);
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-      }
-
-      /* El rótulo que parte el menú: arriba las pestañas fijas, debajo las listas. */
+/* El rótulo que parte el menú: arriba las pestañas fijas, debajo las listas. */
       .pending-list-menu-head.separa {
         border-top: 1px solid var(--line-soft);
         margin-top: 4px;
         padding-top: 8px;
       }
 
-      .pending-list-menu-empty {
-        padding: 4px 8px 6px;
-        color: var(--subtle);
-        font-size: 12px;
-      }
-
-      .pending-list-menu-item {
-        border: 0;
-        border-radius: 7px;
-        background: transparent;
-        color: var(--ink);
-        cursor: pointer;
-        font-size: 12.5px;
-        padding: 7px 8px;
-        text-align: left;
-      }
-
-      .pending-list-menu-item:hover {
+.pending-list-menu-item:hover {
         background: var(--green-soft);
         color: var(--green-700);
       }
@@ -3672,188 +3399,24 @@
         color: #000;
       }
 
-      .task-meta-top {
-        display: flex;
-        min-width: 0;
-        flex-wrap: wrap;
-        gap: 4px;
-        align-items: center;
-        flex-shrink: 0;
-        font-size: 11px;
-      }
-
-      .task-meta-top .badge {
+.task-meta-top .badge {
         padding: 3px 7px;
         font-size: 11px;
       }
 
       /* Responsable del pendiente: desplegable con los usuarios de la Suite */
-      .task-owner-pick {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        color: var(--subtle);
-        font-size: 11px;
-        font-weight: 700;
-      }
 
-      .task-owner-pick select {
-        max-width: 160px;
-        height: 24px;
-        border: 1px dashed transparent;
-        border-radius: 6px;
-        background: transparent;
-        padding: 0 4px;
-        color: var(--muted);
-        font: inherit;
-        font-weight: 600;
-        cursor: pointer;
-      }
-
-      .task-owner-pick select:hover:not(:disabled),
-      .task-owner-pick select:focus-visible {
-        border-color: var(--green-line);
-        background: var(--surface-subtle);
-        outline: 0;
-      }
-
-      .task-owner-pick select:disabled {
-        cursor: default;
-        appearance: none;
-      }
-
-      .task-live-slot:empty {
-        display: none;
-      }
-
-      .task-live-edit {
-        display: inline-flex;
-        width: max-content;
-        max-width: 100%;
-        align-items: center;
-        border: 1px solid var(--green-line);
-        border-radius: 999px;
-        background: var(--green-soft);
-        color: var(--green-700);
-        padding: 4px 8px;
-        font-size: 11px;
-        font-weight: 700;
-        line-height: 1.2;
-      }
-
-      .task-main {
-        display: flex;
-        width: 100%;
-        max-width: 100%;
-        flex-wrap: wrap;
-        align-items: center;
-        flex: 1;
-        min-height: 50px;
-        min-width: 0;
-        gap: 8px;
-        overflow: visible;
-        position: relative;
-        z-index: 2;
-      }
-
-      .task-subtasks {
-        flex: 1 0 100%;
-        min-width: 0;
-        margin: -4px 0 0;
-        border: 1px solid #dbe7fb;
-        border-radius: 8px;
-        background: rgba(248, 250, 252, 0.82);
-        overflow: hidden;
-      }
-
-      .task-toolbar {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        min-width: 0;
-        padding: 4px 8px;
-        overflow-x: auto;
-        scrollbar-width: thin;
-        white-space: nowrap;
-      }
-
-      .task-subtasks-progress {
-        flex: 0 0 auto;
-        margin-left: auto;
-        color: var(--subtle);
-        font-size: 10px;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .task-subtasks-toggle {
-        flex: 0 0 auto;
-        width: 24px;
-        height: 24px;
-        padding: 0;
-        border: 0;
-        border-radius: 4px;
-        background: transparent;
-        color: var(--subtle);
-        cursor: pointer;
-        font-size: 16px;
-      }
-
-      .task-subtasks-toggle:hover {
-        background: var(--surface-subtle);
-        color: var(--green);
-      }
-
-      .task-subtasks[hidden] {
-        display: none;
-      }
-
-      .task-subtask-body {
-        display: grid;
-        gap: 8px;
-        border-top: 1px solid var(--line-soft);
-        padding: 8px 10px 10px;
-      }
-
-      .task-subtask-form {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        align-items: center;
-      }
-
-      .task-subtask-form input[name="title"] {
+.task-subtask-form input[name="title"] {
         flex: 1 1 170px;
         min-width: 0;
       }
 
-      .task-subtask-form select {
-        flex: 0 1 140px;
-        min-width: 0;
-      }
-
-      .task-subtask-form .btn {
+.task-subtask-form .btn {
         flex: 0 0 auto;
         margin-left: auto;
       }
 
-      .task-subtask-date {
-        display: inline-flex;
-        flex: 0 0 auto;
-        align-items: center;
-        gap: 4px;
-        padding: 0;
-        color: var(--subtle);
-        font-size: 10px;
-        font-weight: 800;
-        text-transform: uppercase;
-        white-space: nowrap;
-      }
-
-      .task-subtask-date.is-empty {
-        color: #94a3b8;
-      }
-
-      /* Las fechas de la tarea interna quedan plegadas a la derecha, detras del
+/* Las fechas de la tarea interna quedan plegadas a la derecha, detras del
          calendario de su fila. El icono se enciende cuando ya tiene fechas. */
       .task-subtask-dates {
         display: inline-flex;
@@ -3866,15 +3429,7 @@
         margin-left: auto;
       }
 
-      .task-subtask-date-fields {
-        display: none;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: flex-end;
-        gap: 6px;
-      }
-
-      .task-subtask-dates.open .task-subtask-date-fields {
+.task-subtask-dates.open .task-subtask-date-fields {
         display: inline-flex;
       }
 
@@ -3883,52 +3438,13 @@
          estrecha que el icono y el dibujo se corre a la derecha. Es 1 px en los iconos de 14,
          que pasa desapercibido, y casi 4 en el reloj de avance, que además se salía del borde.
          Se quita aquí para todos de una vez, que es el mismo arreglo en los diez. */
-      .task-subtask-check,
-      .task-subtask-date-toggle,
-      .task-subtask-progress-toggle,
-      .task-subtask-claude-toggle,
-      .task-subtask-daily-toggle,
-      .task-subtask-sync-toggle,
-      .task-subtask-checklist-toggle,
-      .task-subtask-checklist-check,
-      .task-subtask-checklist-remove,
-      .task-subtask-followup-check,
-      .task-subtask-followup-remove {
-        padding: 0;
-      }
 
-      .task-subtask-date-toggle {
-        display: grid;
-        width: 26px;
-        height: 26px;
-        flex: 0 0 auto;
-        place-items: center;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: #ffffff;
-        color: #94a3b8;
-        transition:
-          background 0.15s ease,
-          border-color 0.15s ease,
-          color 0.15s ease;
-      }
-
-      .task-subtask-date-toggle .svg-icon {
+.task-subtask-date-toggle .svg-icon {
         width: 14px;
         height: 14px;
       }
 
-      .task-subtask-date-toggle:hover {
-        border-color: var(--green-line);
-        color: var(--green);
-      }
-
-      .task-subtask-date-toggle:focus-visible {
-        outline: none;
-        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
-      }
-
-      .task-subtask-dates.has-dates .task-subtask-date-toggle,
+.task-subtask-dates.has-dates .task-subtask-date-toggle,
       .task-subtask-dates.open .task-subtask-date-toggle {
         border-color: var(--green-line);
         background: var(--green-soft);
@@ -3939,43 +3455,11 @@
         background: #ffffff;
       }
 
-      .task-subtask-date input {
-        height: 26px;
-        max-width: 100%;
-        min-width: 116px;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: #fff;
-        color: var(--ink);
-        padding: 0 5px;
-        font-size: 11px;
-        font-weight: 600;
-        text-transform: none;
-        outline: 0;
-      }
-
-      .task-subtask-date input[type="time"] {
+.task-subtask-date input[type="time"] {
         min-width: 92px;
       }
 
-      .task-subtask-date input:focus {
-        border-color: var(--green);
-      }
-
-      .task-subtask-form input,
-      .task-subtask-form select {
-        height: 30px;
-        border: 1px solid var(--line);
-        border-radius: 7px;
-        background: #fff;
-        color: var(--ink);
-        padding: 0 9px;
-        font-size: 11px;
-        font-weight: 600;
-        outline: 0;
-      }
-
-      .task-subtask-form .btn {
+.task-subtask-form .btn {
         height: 30px;
         padding: 0 10px;
         font-size: 11px;
@@ -3987,12 +3471,7 @@
         padding: 0 6px;
       }
 
-      .task-subtask-list {
-        display: grid;
-        gap: 5px;
-      }
-
-      .task-subtask-item {
+.task-subtask-item {
         position: relative;
         display: flex;
         flex-wrap: wrap;
@@ -4042,83 +3521,19 @@
       }
 
       /* Botones de enlace: el atajo al documento con las instrucciones de la tarea. */
-      .task-subtask-links {
-        display: inline-flex;
-        flex: 0 1 auto;
-        gap: 4px;
-        align-items: center;
-        min-width: 0;
-      }
 
-      .task-subtask-link {
-        display: inline-flex;
-        height: 20px;
-        max-width: 150px;
-        align-items: center;
-        gap: 4px;
-        border: 1px solid var(--green-line);
-        border-radius: 999px;
-        background: var(--green-soft);
-        color: var(--green);
-        padding: 0 8px;
-        font-size: 10px;
-        font-weight: 800;
-        letter-spacing: 0.02em;
-        text-decoration: none;
-        white-space: nowrap;
-      }
-
-      .task-subtask-link > span {
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .task-subtask-link .svg-icon {
+.task-subtask-link .svg-icon {
         width: 11px;
         height: 11px;
         flex: 0 0 auto;
       }
 
-      .task-subtask-link:hover,
-      .task-subtask-link:focus-visible {
-        border-color: var(--green);
-        background: var(--green);
-        color: #fff;
-        outline: 0;
-      }
-
-      .task-subtask-link-add {
-        display: grid;
-        width: 26px;
-        height: 26px;
-        flex: 0 0 auto;
-        place-items: center;
-        margin-left: auto;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: #ffffff;
-        color: #94a3b8;
-        font-size: 15px;
-        font-weight: 800;
-        line-height: 1;
-        padding: 0 0 2px;
-        transition:
-          background 0.15s ease,
-          border-color 0.15s ease,
-          color 0.15s ease;
-      }
-
-      .task-subtask-link-add:hover {
+.task-subtask-link-add:hover {
         border-color: var(--green-line);
         color: var(--green);
       }
 
-      .task-subtask-link-add:focus-visible {
-        outline: none;
-        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
-      }
-
-      .task-subtask-link-add.has-links,
+.task-subtask-link-add.has-links,
       .task-subtask-link-add.open {
         border-color: var(--green-line);
         background: var(--green-soft);
@@ -4129,102 +3544,21 @@
         transform: rotate(45deg);
       }
 
-      .task-subtask-link-add:disabled {
-        cursor: not-allowed;
-        opacity: 0.35;
-      }
+/* La casilla del enlace baja a su propia linea dentro de la fila. */
 
-      /* La casilla del enlace baja a su propia linea dentro de la fila. */
-      .task-subtask-link-form {
-        display: flex;
-        flex: 1 0 100%;
-        flex-wrap: wrap;
-        gap: 6px;
-        align-items: center;
-        border-top: 1px dashed var(--line);
-        margin-top: 2px;
-        padding-top: 6px;
-      }
-
-      .task-subtask-link-form input {
-        height: 26px;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: #fff;
-        color: var(--ink);
-        padding: 0 7px;
-        font-size: 11px;
-        font-weight: 600;
-        outline: 0;
-      }
-
-      .task-subtask-link-form input[name="url"] {
-        flex: 1 1 240px;
-        min-width: 160px;
-      }
-
-      .task-subtask-link-form input[name="label"] {
-        flex: 0 0 150px;
-      }
-
-      .task-subtask-link-form input:focus {
-        border-color: var(--green);
-      }
-
-      .task-subtask-link-form .btn {
+.task-subtask-link-form .btn {
         height: 26px;
         flex: 0 0 auto;
         padding: 0 10px;
         font-size: 10px;
       }
 
-      .task-subtask-link-remove {
-        display: inline-flex;
-        height: 22px;
-        max-width: 170px;
-        align-items: center;
-        gap: 4px;
-        border: 1px solid #fecaca;
-        border-radius: 999px;
-        background: #fef2f2;
-        color: #b91c1c;
-        padding: 0 8px;
-        font-size: 10px;
-        font-weight: 800;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .task-subtask-link-remove:hover,
-      .task-subtask-link-remove:focus-visible {
-        border-color: #dc2626;
-        background: #dc2626;
-        color: #fff;
-        outline: 0;
-      }
-
-      .task-subtask-link-form .form-field-error {
+.task-subtask-link-form .form-field-error {
         flex: 1 0 100%;
       }
 
       /* ── Lista de hitos: el tercer nivel, dentro de la fila de la tarea ── */
       /* La pastilla del avance, al lado del nombre: «2/5». Abre y cierra la lista. */
-      .task-subtask-checklist-count {
-        display: inline-flex;
-        height: 20px;
-        flex: 0 0 auto;
-        align-items: center;
-        gap: 4px;
-        border: 1px solid #c7d2fe;
-        border-radius: 999px;
-        background: #eef2ff;
-        color: #4338ca;
-        padding: 0 8px;
-        font-size: 10px;
-        font-weight: 800;
-        white-space: nowrap;
-      }
 
       .task-subtask-checklist-count .svg-icon {
         width: 11px;
@@ -4245,21 +3579,6 @@
       }
 
       /* El boton de la lista, en el grupo de la derecha junto al + y al calendario. */
-      .task-subtask-checklist-toggle {
-        display: grid;
-        width: 26px;
-        height: 26px;
-        flex: 0 0 auto;
-        place-items: center;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: #ffffff;
-        color: #94a3b8;
-        transition:
-          background 0.15s ease,
-          border-color 0.15s ease,
-          color 0.15s ease;
-      }
 
       .task-subtask-checklist-toggle .svg-icon {
         width: 14px;
@@ -4271,33 +3590,14 @@
         color: #4338ca;
       }
 
-      .task-subtask-checklist-toggle:focus-visible {
-        outline: none;
-        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.25);
-      }
-
-      .task-subtask-checklist-toggle.has-items,
+.task-subtask-checklist-toggle.has-items,
       .task-subtask-checklist-toggle.open {
         border-color: #a5b4fc;
         background: #eef2ff;
         color: #4338ca;
       }
 
-      .task-subtask-checklist-toggle:disabled {
-        cursor: not-allowed;
-        opacity: 0.35;
-      }
-
-      /* La lista abierta baja a su propia linea dentro de la misma fila. */
-      .task-subtask-checklist {
-        display: flex;
-        flex: 1 0 100%;
-        flex-direction: column;
-        gap: 4px;
-        border-top: 1px dashed var(--line);
-        margin-top: 2px;
-        padding-top: 6px;
-      }
+/* La lista abierta baja a su propia linea dentro de la misma fila. */
 
       .task-subtask-checklist-item {
         position: relative;
@@ -4350,26 +3650,6 @@
       }
 
       /* El «+» del hito: la misma casilla de enlace de la tarea interna, en pequeño. */
-      .task-subtask-checklist-link-add {
-        display: grid;
-        width: 18px;
-        height: 18px;
-        flex: 0 0 auto;
-        /* El «+» de esta tipografía se dibuja bajo dentro de su renglón, igual que la «×». */
-        padding-bottom: 2px;
-        place-items: center;
-        border: 1px solid transparent;
-        border-radius: 999px;
-        background: transparent;
-        color: #cbd5e1;
-        font-size: 13px;
-        font-weight: 800;
-        line-height: 1;
-        transition:
-          background 0.15s ease,
-          border-color 0.15s ease,
-          color 0.15s ease;
-      }
 
       .task-subtask-checklist-item:hover .task-subtask-checklist-link-add,
       .task-subtask-checklist-link-add:focus-visible {
@@ -4390,89 +3670,20 @@
         transform: rotate(45deg);
       }
 
-      .task-subtask-checklist-link-add:disabled {
-        cursor: not-allowed;
-        opacity: 0.35;
-      }
-
-      /* La casilla del enlace del hito baja a su propia linea, dentro de la fila del hito:
+/* La casilla del enlace del hito baja a su propia linea, dentro de la fila del hito:
          hereda el ancho completo y el filete de la casilla de la tarea interna. */
-      .task-subtask-checklist-link-form input[name="url"] {
-        flex: 1 1 200px;
-        min-width: 140px;
-      }
 
-      .task-subtask-checklist-check {
-        display: grid;
-        width: 16px;
-        height: 16px;
-        flex: 0 0 auto;
-        place-items: center;
-        border: 1px solid #c7d2fe;
-        border-radius: 999px;
-        background: #ffffff;
-        color: var(--ok);
-        font-size: 10px;
-        font-weight: 800;
-        line-height: 1;
-      }
-
-      .task-subtask-checklist-item.done .task-subtask-checklist-check {
+.task-subtask-checklist-item.done .task-subtask-checklist-check {
         border-color: var(--ok);
         background: #ecfdf5;
       }
 
-      .task-subtask-checklist-text {
-        flex: 1 1 auto;
-        min-width: 0;
-        border: 1px dashed transparent;
-        border-radius: 5px;
-        margin: 0 -2px;
-        padding: 0 2px;
-        color: var(--ink);
-        font-size: 11px;
-        font-weight: 600;
-        cursor: text;
-      }
-
-      .task-subtask-checklist-text:hover {
-        border-color: #a5b4fc;
-      }
-
-      .task-subtask-checklist-item.done .task-subtask-checklist-text {
+.task-subtask-checklist-item.done .task-subtask-checklist-text {
         color: var(--muted);
         text-decoration: line-through;
       }
 
-      .task-subtask-checklist-text[contenteditable="true"] {
-        border-color: transparent;
-        background: #fff;
-        box-shadow: 0 0 0 2px #a5b4fc;
-        color: var(--ink);
-        text-decoration: none;
-        outline: 0;
-      }
-
-      .task-subtask-checklist-remove {
-        display: grid;
-        width: 18px;
-        height: 18px;
-        flex: 0 0 auto;
-        /* La «×» de esta tipografía se dibuja baja dentro de su renglón: caía 1.6 px por debajo
-           del centro del botón. Estos 3 px de abajo la suben a su sitio, el mismo apaño que
-           llevan los «+» de la fila. */
-        padding-bottom: 3px;
-        place-items: center;
-        border: 1px solid transparent;
-        border-radius: 999px;
-        background: transparent;
-        color: #cbd5e1;
-        font-size: 12px;
-        font-weight: 800;
-        line-height: 1;
-      }
-
-      .task-subtask-checklist-item:hover .task-subtask-checklist-remove,
+.task-subtask-checklist-item:hover .task-subtask-checklist-remove,
       .task-subtask-checklist-remove:focus-visible {
         border-color: #fecaca;
         background: #fef2f2;
@@ -4480,38 +3691,7 @@
         outline: 0;
       }
 
-      .task-subtask-checklist-empty {
-        color: var(--muted);
-        font-size: 11px;
-        font-weight: 600;
-      }
-
-      .task-subtask-checklist-form {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        align-items: center;
-      }
-
-      .task-subtask-checklist-form input {
-        height: 26px;
-        flex: 1 1 240px;
-        min-width: 160px;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: #fff;
-        color: var(--ink);
-        padding: 0 7px;
-        font-size: 11px;
-        font-weight: 600;
-        outline: 0;
-      }
-
-      .task-subtask-checklist-form input:focus {
-        border-color: #6366f1;
-      }
-
-      .task-subtask-checklist-form .btn {
+.task-subtask-checklist-form .btn {
         height: 26px;
         flex: 0 0 auto;
         padding: 0 10px;
@@ -4523,21 +3703,6 @@
       }
 
       /* Horario de la tarea interna: la hora a la que se trabaja, al lado del nombre. */
-      .task-subtask-time {
-        display: inline-flex;
-        height: 20px;
-        flex: 0 0 auto;
-        align-items: center;
-        gap: 4px;
-        border: 1px solid #bae6fd;
-        border-radius: 999px;
-        background: var(--sky-soft);
-        color: #0369a1;
-        padding: 0 8px;
-        font-size: 10px;
-        font-weight: 800;
-        white-space: nowrap;
-      }
 
       .task-subtask-time .svg-icon {
         width: 11px;
@@ -4550,182 +3715,38 @@
       }
 
       /* Las fechas van en verde, el mismo del calendario que las abre. */
-      .task-subtask-daterange {
-        border-color: var(--green-line);
-        background: var(--green-soft);
-        color: var(--green-700);
-      }
 
       /* Seguimiento: lo que queda por revisar de una tarea interna ya terminada. */
-      .task-subtask-followup-tag {
-        display: inline-flex;
-        height: 18px;
-        flex: 0 0 auto;
-        align-items: center;
-        border: 1px solid #fde68a;
-        border-radius: 999px;
-        background: var(--amber-soft);
-        color: #b45309;
-        padding: 0 7px;
-        font-size: 9px;
-        font-weight: 800;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        white-space: nowrap;
-      }
 
-      .task-subtask-followup-add {
-        display: grid;
-        width: 26px;
-        height: 26px;
-        flex: 0 0 auto;
-        place-items: center;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: #ffffff;
-        color: #94a3b8;
-        font-size: 15px;
-        font-weight: 800;
-        line-height: 1;
-        padding: 0 0 2px;
-        transition:
-          background 0.15s ease,
-          border-color 0.15s ease,
-          color 0.15s ease;
-      }
-
-      .task-subtask-followup-add:hover {
+.task-subtask-followup-add:hover {
         border-color: #fcd34d;
         color: var(--amber);
       }
 
-      .task-subtask-followup-add:focus-visible {
-        outline: none;
-        box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.25);
-      }
-
-      .task-subtask-followup-add.open {
+.task-subtask-followup-add.open {
         border-color: #fcd34d;
         background: var(--amber-soft);
         color: var(--amber);
         transform: rotate(45deg);
       }
 
-      .task-subtask-followup-add:disabled {
-        cursor: not-allowed;
-        opacity: 0.35;
-      }
-
-      /* El seguimiento guardado vive en la misma linea de su tarea terminada, detras
+/* El seguimiento guardado vive en la misma linea de su tarea terminada, detras
          del «+»: se lee como la continuacion de esa tarea, no como otra fila. */
-      .task-subtask-followup {
-        display: inline-flex;
-        height: 22px;
-        flex: 0 1 auto;
-        min-width: 0;
-        align-items: center;
-        gap: 5px;
-        border: 1px solid #fde68a;
-        border-radius: 999px;
-        background: var(--amber-soft);
-        color: #92400e;
-        padding: 0 4px 0 4px;
-        font-size: 11px;
-        font-weight: 700;
-      }
 
-      .task-subtask-followup-text {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .task-subtask-followup.done .task-subtask-followup-text {
+.task-subtask-followup.done .task-subtask-followup-text {
         text-decoration: line-through;
         opacity: 0.7;
       }
 
-      .task-subtask-followup-text[data-editable-subtask] {
-        border: 1px dashed transparent;
-        border-radius: 5px;
-        margin: 0 -2px;
-        padding: 0 2px;
-        cursor: text;
-      }
-
-      .task-subtask-followup-text[data-editable-subtask]:hover {
-        border-color: #fcd34d;
-      }
-
-      .task-subtask-followup-check {
-        display: grid;
-        width: 15px;
-        height: 15px;
-        flex: 0 0 auto;
-        place-items: center;
-        border: 1px solid #fcd34d;
-        border-radius: 999px;
-        background: #ffffff;
-        color: var(--ok);
-        font-size: 10px;
-        font-weight: 800;
-        line-height: 1;
-      }
-
-      .task-subtask-followup.done .task-subtask-followup-check {
+.task-subtask-followup.done .task-subtask-followup-check {
         border-color: var(--ok);
         background: var(--ok);
         color: #ffffff;
       }
 
-      .task-subtask-followup-check:focus-visible,
-      .task-subtask-followup-remove:focus-visible {
-        outline: none;
-        box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.25);
-      }
-
-      .task-subtask-followup-remove {
-        display: grid;
-        width: 15px;
-        height: 15px;
-        flex: 0 0 auto;
-        place-items: center;
-        border: 0;
-        border-radius: 999px;
-        background: transparent;
-        color: #b45309;
-        font-size: 12px;
-        line-height: 1;
-        opacity: 0.55;
-      }
-
-      .task-subtask-followup-remove:hover {
-        background: #fde68a;
-        opacity: 1;
-      }
-
-      .task-subtask-followup-check:disabled,
-      .task-subtask-followup-remove:disabled {
-        cursor: not-allowed;
-        opacity: 0.35;
-      }
-
-      /* La casilla del seguimiento se abre sobre la misma fila, pegada al «+» del
+/* La casilla del seguimiento se abre sobre la misma fila, pegada al «+» del
          nombre: una capa que continua la tarea terminada y deja todo en una linea.
          Mientras se escribe, el resto de la fila se esconde debajo de ella. */
-      .task-subtask-followup-form {
-        display: flex;
-        flex: 1 1 260px;
-        min-width: 0;
-        flex-wrap: wrap;
-        gap: 6px;
-        align-items: center;
-        border: 1px solid #fde68a;
-        border-radius: 999px;
-        background: var(--amber-soft);
-        padding: 0 4px 0 10px;
-      }
 
       .task-subtask-item.followup-open .task-subtask-main {
         flex: 0 1 auto;
@@ -4745,37 +3766,7 @@
         display: none;
       }
 
-      .task-subtask-followup-form input,
-      .task-subtask-followup-form select {
-        height: 26px;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: #fff;
-        color: var(--ink);
-        padding: 0 7px;
-        font-size: 11px;
-        font-weight: 600;
-        outline: 0;
-      }
-
-      .task-subtask-followup-form input[name="title"] {
-        flex: 1 1 200px;
-        min-width: 120px;
-        border-color: #fde68a;
-      }
-
-      .task-subtask-followup-form select {
-        flex: 0 1 120px;
-        min-width: 90px;
-        border-color: #fde68a;
-      }
-
-      .task-subtask-followup-form input:focus,
-      .task-subtask-followup-form select:focus {
-        border-color: var(--amber);
-      }
-
-      .task-subtask-followup-form .btn {
+.task-subtask-followup-form .btn {
         height: 26px;
         flex: 0 0 auto;
         padding: 0 10px;
@@ -4790,52 +3781,7 @@
         flex: 0 0 auto;
       }
 
-      .task-subtask-order {
-        display: grid;
-        flex: 0 0 auto;
-        gap: 1px;
-      }
-
-      .task-subtask-order-button {
-        display: grid;
-        width: 20px;
-        height: 13px;
-        place-items: center;
-        border: 0;
-        border-radius: 3px;
-        background: transparent;
-        color: #94a3b8;
-        line-height: 1;
-        padding: 0;
-        touch-action: manipulation;
-      }
-
-      .task-subtask-order-button::before {
-        content: "";
-        width: 6px;
-        height: 6px;
-        border-top: 2px solid currentColor;
-        border-left: 2px solid currentColor;
-        transform: rotate(45deg);
-      }
-
-      .task-subtask-order-button[data-subtask-move-direction="down"]::before {
-        transform: rotate(225deg);
-      }
-
-      .task-subtask-order-button:hover,
-      .task-subtask-order-button:focus-visible {
-        background: rgba(15, 118, 110, 0.08);
-        color: var(--green);
-        outline: 0;
-      }
-
-      .task-subtask-order-button:disabled {
-        cursor: not-allowed;
-        opacity: 0.25;
-      }
-
-      .task-subtask-item .task-subtask-delete,
+.task-subtask-item .task-subtask-delete,
       .task-subtask-item .task-subtask-done {
         height: 24px;
         flex: 0 0 auto;
@@ -4891,11 +3837,6 @@
       }
 
       /* Arrastrada: el aviso rojo distingue las tareas de un día anterior. */
-      .task-subtask-carried-tag {
-        border-color: #fda4af;
-        background: #ffe4e6;
-        color: #be123c;
-      }
 
       .task-subtask-daily-tag {
         border-color: #fca5a5;
@@ -4917,22 +3858,6 @@
 
       /* El boton de compartir con el dia sale al pasar el raton por la fila. Cuando la tarea
          ya esta compartida se queda a la vista: es el aviso de que hay otra fila enlazada. */
-      .task-subtask-sync-toggle {
-        display: grid;
-        width: 26px;
-        height: 26px;
-        flex: 0 0 auto;
-        place-items: center;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: #ffffff;
-        color: #94a3b8;
-        transition:
-          background 0.15s ease,
-          border-color 0.15s ease,
-          color 0.15s ease,
-          opacity 0.15s ease;
-      }
 
       .task-subtask-sync-toggle .svg-icon {
         width: 14px;
@@ -4940,9 +3865,6 @@
       }
 
       @media (hover: hover) {
-        .task-subtask-sync-toggle {
-          opacity: 0;
-        }
 
         .task-subtask-item:hover .task-subtask-sync-toggle,
         .task-subtask-item:focus-within .task-subtask-sync-toggle,
@@ -4960,125 +3882,15 @@
         flex: 0 0 auto;
       }
 
-      .task-subtask-sync-toggle:hover {
-        border-color: #93c5fd;
-        color: #2563eb;
-      }
-
-      .task-subtask-sync-toggle:focus-visible {
-        outline: none;
-        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
-      }
-
-      .task-subtask-sync-toggle.is-synced {
-        border-color: #93c5fd;
-        background: #dbeafe;
-        color: #1d4ed8;
-      }
-
-      /* «Esta tarea la estoy haciendo con Claude Code»: el robot de la fila. Apagado es un icono
+/* «Esta tarea la estoy haciendo con Claude Code»: el robot de la fila. Apagado es un icono
          más de la fila; encendido se pone rojo y el robot se mueve, que es lo que se ve de lejos. */
-      .task-subtask-claude-toggle {
-        display: grid;
-        width: 26px;
-        height: 26px;
-        flex: 0 0 auto;
-        place-items: center;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: #ffffff;
-        color: #94a3b8;
-        transition:
-          transform 0.12s ease,
-          background 0.15s ease,
-          border-color 0.15s ease,
-          color 0.15s ease;
-      }
 
-      .task-subtask-claude-toggle:hover {
-        border-color: #fda4af;
-        color: var(--rose);
-      }
+/* El hundido de la pulsada: se nota que el botón respondió antes de que arranque el robot. */
 
-      .task-subtask-claude-toggle:focus-visible {
-        outline: none;
-        box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.25);
-      }
-
-      .task-subtask-claude-toggle.is-claude {
-        border-color: var(--rose);
-        background: var(--rose);
-        color: var(--white);
-      }
-
-      /* El hundido de la pulsada: se nota que el botón respondió antes de que arranque el robot. */
-      .task-subtask-claude-toggle:active {
-        transform: scale(0.92);
-      }
-
-      .subtask-robot {
-        width: 16px;
-        height: 15px;
-        display: block;
-        overflow: visible;
-        fill: none;
-        stroke: currentColor;
-        stroke-width: 1.8;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-      }
-
-      .subtask-robot .robot-eye,
-      .subtask-robot .robot-spark {
-        fill: currentColor;
-        stroke: none;
-      }
-
-      .subtask-robot .robot-body,
-      .subtask-robot .robot-eye,
-      .subtask-robot .robot-arm-left,
-      .subtask-robot .robot-arm-right,
-      .subtask-robot .robot-spark {
-        transform-box: fill-box;
-      }
-
-      .subtask-robot .robot-body,
-      .subtask-robot .robot-eye,
-      .subtask-robot .robot-spark {
-        transform-origin: center;
-      }
-
-      .subtask-robot .robot-arm-left,
-      .subtask-robot .robot-arm-right {
-        transform-origin: center top;
-      }
-
-      /* Encendido el robot se mueve: el cuerpo se balancea, los ojos parpadean, los brazos
+/* Encendido el robot se mueve: el cuerpo se balancea, los ojos parpadean, los brazos
          saludan y la antena destella. Es la señal de que esa tarea está en manos de Claude. */
-      .task-subtask-claude-toggle.is-claude .robot-body {
-        animation: robot-bob 1.15s ease-in-out infinite;
-      }
 
-      .task-subtask-claude-toggle.is-claude .robot-eye {
-        animation: robot-blink 2.6s ease-in-out infinite;
-      }
-
-      .task-subtask-claude-toggle.is-claude .robot-arm-left {
-        animation: robot-wave-left 1.15s ease-in-out infinite;
-      }
-
-      .task-subtask-claude-toggle.is-claude .robot-arm-right {
-        animation: robot-wave-right 1.15s ease-in-out infinite;
-      }
-
-      .task-subtask-claude-toggle.is-claude .robot-spark {
-        animation: robot-spark 1.15s ease-in-out infinite;
-      }
-
-      /* Apagado se queda quieto; al pasar el ratón asoma la cabeza para invitar a pulsarlo. */
-      .task-subtask-claude-toggle:hover .robot-body {
-        animation: robot-peek 0.9s ease-in-out infinite;
-      }
+/* Apagado se queda quieto; al pasar el ratón asoma la cabeza para invitar a pulsarlo. */
 
       /* «Cuánto va de esta tarea»: el reloj de avance de la fila. En 0 % es un icono gris más;
          en marcha se pone azul, el anillo se llena como la aguja de un reloj y dentro va el
@@ -5091,37 +3903,12 @@
         flex: 0 0 auto;
       }
 
-      .task-subtask-progress-toggle {
-        display: grid;
-        width: 26px;
-        height: 26px;
-        flex: 0 0 auto;
-        place-items: center;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: #ffffff;
-        color: #94a3b8;
-        transition:
-          transform 0.12s ease,
-          background 0.15s ease,
-          border-color 0.15s ease,
-          color 0.15s ease;
-      }
-
-      .task-subtask-progress-toggle:hover {
+.task-subtask-progress-toggle:hover {
         border-color: var(--green-line);
         color: var(--green);
       }
 
-      .task-subtask-progress-toggle:focus-visible {
-        outline: none;
-        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
-      }
-
-      /* El hundido de la pulsada, igual que el del robot: el botón responde antes de abrirse. */
-      .task-subtask-progress-toggle:active {
-        transform: scale(0.92);
-      }
+/* El hundido de la pulsada, igual que el del robot: el botón responde antes de abrirse. */
 
       .task-subtask-progress-toggle.has-progress {
         border-color: var(--green-line);
@@ -5207,31 +3994,6 @@
 
       /* El deslizador sale flotando a la izquierda del reloj, encima de la fila: si se metiera
          dentro, la fila se ensancharía y «Hecho» se caería al renglón de abajo cada vez. */
-      .task-subtask-progress-panel {
-        position: absolute;
-        right: 32px;
-        top: 50%;
-        z-index: 3;
-        display: flex;
-        align-items: center;
-        height: 26px;
-        padding: 0 10px;
-        border: 1px solid var(--green-line);
-        border-radius: 999px;
-        background: #ffffff;
-        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
-        opacity: 0;
-        visibility: hidden;
-        transform: translateY(-50%) scale(0.96);
-        transform-origin: right center;
-        /* Al cerrarse espera a que termine de desvanecerse; al abrirse aparece de golpe, porque
-           a un elemento todavía «hidden» el navegador no le da el foco y el deslizador tiene que
-           poder moverse con las flechas en cuanto se abre. */
-        transition:
-          opacity 0.16s ease,
-          transform 0.16s ease,
-          visibility 0s linear 0.16s;
-      }
 
       .task-subtask-progress.open .task-subtask-progress-panel {
         opacity: 1;
@@ -5256,100 +4018,22 @@
         border-radius: 999px;
       }
 
-      .task-subtask-daily-toggle {
-        display: grid;
-        width: 26px;
-        height: 26px;
-        flex: 0 0 auto;
-        place-items: center;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: #ffffff;
-        color: #94a3b8;
-        transition:
-          background 0.15s ease,
-          border-color 0.15s ease,
-          color 0.15s ease;
-      }
-
-      .task-subtask-daily-toggle .svg-icon {
+.task-subtask-daily-toggle .svg-icon {
         width: 14px;
         height: 14px;
       }
 
-      .task-subtask-daily-toggle:hover {
-        border-color: #fca5a5;
-        color: #dc2626;
-      }
-
-      .task-subtask-daily-toggle:focus-visible {
-        outline: none;
-        box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.25);
-      }
-
-      .task-subtask-daily-toggle.is-daily {
-        border-color: #fca5a5;
-        background: #fee2e2;
-        color: #b91c1c;
-      }
-
-      .task-subtask-check {
-        display: grid;
-        width: 22px;
-        height: 22px;
-        /* El visto también se dibuja algo bajo: medio píxel, pero en un botón redondo se nota. */
-        padding-bottom: 1px;
-        place-items: center;
-        border: 1px solid #bfdbfe;
-        border-radius: 999px;
-        background: #eff6ff;
-        color: var(--green);
-        font-size: 12px;
-        font-weight: 900;
-      }
-
-      .task-subtask-item.done .task-subtask-check {
+.task-subtask-item.done .task-subtask-check {
         border-color: #86efac;
         background: #22c55e;
         color: #fff;
       }
 
-      .task-subtask-main {
-        display: inline-flex;
-        flex: 1 1 150px;
-        flex-wrap: wrap;
-        min-width: 0;
-        align-items: center;
-        gap: 6px;
-      }
-
-      .task-subtask-title {
-        flex: 0 1 auto;
-        min-width: 0;
-        color: #000;
-        font-size: 12px;
-        font-weight: 700;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .task-subtask-item.done .task-subtask-title {
+.task-subtask-item.done .task-subtask-title {
         text-decoration: line-through;
       }
 
-      .task-subtask-title[data-editable-subtask] {
-        border: 1px dashed transparent;
-        border-radius: 6px;
-        margin: -1px -3px;
-        padding: 1px 3px;
-        cursor: text;
-        transition:
-          background 0.18s ease,
-          border-color 0.18s ease;
-      }
-
-      .task-subtask-title[data-editable-subtask]:hover {
+.task-subtask-title[data-editable-subtask]:hover {
         border-color: var(--green-line);
         background: var(--surface-subtle);
       }
@@ -5365,36 +4049,7 @@
         outline: 0;
       }
 
-      .task-subtask-owner {
-        flex: 0 1 110px;
-        min-width: 0;
-        color: var(--subtle);
-        font-size: 11px;
-        font-weight: 700;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .task-subtask-owner[data-subtask-owner-select] {
-        border: 1px dashed transparent;
-        border-radius: 6px;
-        margin: -1px -3px;
-        padding: 1px 3px;
-        cursor: pointer;
-        transition:
-          background 0.18s ease,
-          border-color 0.18s ease;
-      }
-
-      .task-subtask-owner[data-subtask-owner-select]:hover,
-      .task-subtask-owner[data-subtask-owner-select]:focus-visible {
-        border-color: var(--green-line);
-        background: var(--surface-subtle);
-        outline: 0;
-      }
-
-      .task-subtask-owner-select {
+.task-subtask-owner-select {
         flex: 0 1 120px;
         height: 22px;
         min-width: 0;
@@ -5409,54 +4064,7 @@
         font-size: 10px;
       }
 
-      .task-subtask-list .task-subtask-done {
-        border-color: #86efac;
-        background: #dcfce7;
-        color: #166534;
-        font-weight: 800;
-      }
-
-      .task-subtask-list .task-subtask-done:hover {
-        background: #bbf7d0;
-      }
-
-      .task-subtask-empty {
-        color: var(--muted);
-        font-size: 11px;
-      }
-
-      .task-dates {
-        display: flex;
-        min-width: 0;
-        flex-wrap: wrap;
-        gap: 6px;
-        align-items: center;
-      }
-
-      .task-age {
-        display: inline-flex;
-        flex: 0 0 auto;
-        align-items: center;
-        gap: 4px;
-        color: var(--subtle);
-        font-size: 11px;
-        white-space: nowrap;
-      }
-
-      .task-age strong {
-        display: inline-grid;
-        min-width: 32px;
-        height: 26px;
-        place-items: center;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: #fff;
-        color: var(--ink);
-        font-size: 11px;
-        font-weight: 800;
-      }
-
-      .task-age.overdue {
+.task-age.overdue {
         padding: 2px 6px;
         border: 1px solid var(--rose);
         border-radius: 8px;
@@ -5491,76 +4099,7 @@
         touch-action: manipulation;
       }
 
-      .editable-field {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        border-radius: 6px;
-        border: 1px dashed transparent;
-        margin: -2px;
-        padding: 2px;
-        cursor: text;
-        transition:
-          background 0.18s ease,
-          border-color 0.18s ease,
-          box-shadow 0.18s ease;
-      }
-
-      .editable-field:hover {
-        border-color: var(--green-line);
-        background: var(--surface-subtle);
-      }
-
-      .editable-field::after {
-        content: "";
-        width: 7px;
-        height: 2px;
-        flex: 0 0 7px;
-        border-radius: 999px;
-        background: currentColor;
-        color: var(--green);
-        opacity: 0.42;
-        transform: rotate(45deg);
-      }
-
-      .editable-field[contenteditable="true"] {
-        background: #fff;
-        box-shadow: 0 0 0 2px var(--green-line);
-        outline: 0;
-      }
-
-      .editable-field[contenteditable="true"]::after {
-        content: "";
-      }
-
-      .task-date {
-        display: inline-flex;
-        position: relative;
-        flex: 0 0 auto;
-        align-items: center;
-        gap: 4px;
-        color: var(--subtle);
-        font-size: 11px;
-      }
-
-      .date-field {
-        width: 104px;
-        height: 26px;
-        min-width: 0;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: #fff;
-        color: var(--ink);
-        padding: 0 5px;
-        font-size: 11px;
-        font-weight: 500;
-      }
-
-      .task-actions {
-        flex: 0 0 auto;
-      }
-
-      /* Los botones de la fila (Iniciar, Terminar, Borrar) quedaban tapados por elementos de la
+/* Los botones de la fila (Iniciar, Terminar, Borrar) quedaban tapados por elementos de la
          propia fila y el clic no les llegaba. Vivía en lr-suite-config.js como parche con
          !important y un rescate en JavaScript que volvía a disparar el clic; ahora es CSS normal
          y aquí, que es donde está el resto del tablero. Cada fila es su propio contexto de
@@ -5584,24 +4123,7 @@
         z-index: 5;
       }
 
-      .task-main {
-        z-index: auto;
-      }
-
-      .task-actions,
-      .task-actions .timer-box,
-      .task-actions button {
-        position: relative;
-        z-index: 20;
-      }
-
-      /* Los adornos ::before/::after no deben robar el clic al botón que decoran. */
-      .task-actions button::before,
-      .task-actions button::after,
-      .timer-box::before,
-      .timer-box::after {
-        pointer-events: none;
-      }
+/* Los adornos ::before/::after no deben robar el clic al botón que decoran. */
 
       /* Anula el padding de la regla genérica .empty (estado vacío de paneles),
          que colisiona con la clase "empty" de las fechas sin valor e inflaba la
@@ -5626,49 +4148,10 @@
         pointer-events: none;
       }
 
-      .date-field:focus {
-        border-color: var(--green-line);
-        outline: 0;
-      }
-
-      .task-create-panel {
-        padding: 10px 12px;
-      }
-
-      /* El alta de un pendiente: un campo y el boton, nada mas. El texto va entre el titulo
+/* El alta de un pendiente: un campo y el boton, nada mas. El texto va entre el titulo
          del panel (24 px) y el del tablero (16 px), que es el peso que tiene en la pantalla. */
-      .task-new-form {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: 10px;
-        align-items: center;
-      }
 
-      .task-new-title {
-        width: 100%;
-        min-width: 0;
-        height: 46px;
-        border: 1px solid var(--line);
-        border-radius: 9px;
-        background: var(--white);
-        color: var(--ink);
-        outline: 0;
-        padding: 0 14px;
-        font-size: 20px;
-        font-weight: 600;
-      }
-
-      .task-new-title::placeholder {
-        color: #94a3b8;
-        font-weight: 500;
-      }
-
-      .task-new-title:focus {
-        border-color: var(--green);
-        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
-      }
-
-      .task-module .task-new-submit {
+.task-module .task-new-submit {
         height: 46px;
         padding: 0 22px;
         font-size: 14px;
@@ -5677,16 +4160,8 @@
       /* En el celular el campo se queda solo en su fila: con el boton al lado no cabe el
          nombre de un pendiente de verdad. */
       @media (max-width: 760px) {
-        .task-new-form {
-          grid-template-columns: 1fr;
-        }
 
-        .task-new-title {
-          height: 42px;
-          font-size: 17px;
-        }
-
-        .task-module .task-new-submit {
+.task-module .task-new-submit {
           height: 42px;
         }
       }
@@ -5751,38 +4226,14 @@
         box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
       }
 
-      .task-actions {
-        display: flex;
-        max-width: 100%;
-        flex-wrap: wrap;
-        flex: 0 0 auto;
-        justify-content: flex-end;
-        gap: 6px;
-        align-items: center;
-        min-width: 0;
-        position: relative;
-        z-index: 3;
-      }
-
-      .task-actions > .btn {
+.task-actions > .btn {
         height: 26px;
         border-radius: 6px;
         padding: 0 8px;
         font-size: 11px;
       }
 
-      .timer-box {
-        display: inline-grid;
-        grid-template-columns: minmax(64px, auto) auto;
-        align-items: stretch;
-        height: 26px;
-        overflow: hidden;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        background: #fff;
-      }
-
-      .timer-box .btn {
+.timer-box .btn {
         height: 100%;
         border: 0;
         border-left: 1px solid var(--line);
@@ -5806,32 +4257,7 @@
         color: #be123c;
       }
 
-      .timer-value {
-        display: grid;
-        min-width: 68px;
-        place-items: center;
-        border-right: 1px solid var(--line);
-        color: var(--ink);
-        font-size: 11px;
-        font-variant-numeric: tabular-nums;
-        font-weight: 700;
-        padding: 0 8px;
-      }
-
-      .timer-value[data-timer-value] {
-        cursor: text;
-        user-select: none;
-      }
-
-      .timer-value[data-timer-editing="true"] {
-        min-width: 82px;
-        background: #eff6ff;
-        box-shadow: inset 0 0 0 2px var(--green);
-        outline: 0;
-        user-select: text;
-      }
-
-      .completed-list {
+.completed-list {
         display: grid;
       }
 
@@ -5907,36 +4333,8 @@
 
       /* Pestanas del tablero: Todos, el robot de Claude, Día a día y Proyectos */
       /* La fila de arriba del tablero: pestañas a la izquierda, filtros a la derecha. */
-      .board-bar {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px 16px;
-        align-items: center;
-        justify-content: space-between;
-        border-bottom: 1px solid var(--line);
-        padding: 10px 18px;
-      }
 
-      .board-bar .filters {
-        flex: 0 1 auto;
-      }
-
-      .board-bar .board-subtasks-toggle {
-        flex: 0 0 28px;
-        align-self: center;
-        width: 28px;
-        height: 28px;
-        padding: 0;
-        font-size: 20px;
-      }
-
-      .board-view-bar {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
-
-      .board-view-bar .btn {
+.board-view-bar .btn {
         height: 28px;
         padding: 0 10px;
         font-size: 11px;
@@ -5951,48 +4349,18 @@
         color: var(--green-700);
       }
 
-      .board-view-count {
-        margin-left: 6px;
-        color: var(--subtle);
-        font-weight: 700;
-      }
-
-      .board-view-tab.active .board-view-count {
+.board-view-tab.active .board-view-count {
         color: inherit;
       }
 
       /* La papelera de la lista abierta, dentro de su propia pestaña. */
-      .board-view-delete {
-        display: inline-grid;
-        width: 18px;
-        height: 18px;
-        place-items: center;
-        border-radius: 5px;
-        color: inherit;
-        cursor: pointer;
-        margin-left: 4px;
-        opacity: 0.6;
-      }
 
-      .board-view-delete:hover,
-      .board-view-delete:focus-visible {
-        background: var(--rose-soft);
-        color: var(--rose);
-        opacity: 1;
-        outline: none;
-      }
-
-      .board-view-delete .svg-icon {
+.board-view-delete .svg-icon {
         width: 12px;
         height: 12px;
       }
 
       /* Esperando la segunda pulsada. */
-      .board-view-delete.armed {
-        background: var(--rose);
-        color: var(--white);
-        opacity: 1;
-      }
 
       /* Crear lista: el botón rojo al final de las pestañas. Rojo porque es lo único de esta
          fila que no filtra, sino que añade. */
@@ -6016,93 +4384,8 @@
       }
 
       /* ── La ventana de «Nueva lista» ─────────────────────────────────────── */
-      .pending-list-backdrop {
-        position: fixed;
-        inset: 0;
-        z-index: 120;
-        display: grid;
-        align-items: center;
-        justify-items: center;
-        background: rgba(15, 23, 42, 0.35);
-        padding: 24px 16px;
-      }
 
-      .pending-list-dialog {
-        display: grid;
-        width: min(560px, 100%);
-        max-height: min(620px, calc(100vh - 48px));
-        gap: 14px;
-        grid-template-rows: auto auto minmax(0, 1fr) auto;
-        border: 1px solid var(--line);
-        border-radius: 14px;
-        background: var(--white);
-        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
-        padding: 20px;
-      }
-
-      .pending-list-dialog-head h3 {
-        margin: 0;
-        color: var(--ink);
-        font-size: 17px;
-        font-weight: 700;
-      }
-
-      .pending-list-dialog-head p {
-        margin: 4px 0 0;
-        color: var(--subtle);
-        font-size: 12.5px;
-        line-height: 1.45;
-      }
-
-      .pending-list-name {
-        display: grid;
-        gap: 6px;
-        color: var(--muted);
-        font-size: 12px;
-        font-weight: 600;
-      }
-
-      .pending-list-name input {
-        height: 38px;
-        border: 1px solid var(--line);
-        border-radius: 9px;
-        background: var(--white);
-        color: var(--ink);
-        font-size: 14px;
-        font-weight: 500;
-        padding: 0 12px;
-      }
-
-      .pending-list-name input:focus {
-        border-color: var(--green);
-        outline: none;
-        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
-      }
-
-      .pending-list-picker {
-        display: grid;
-        align-content: start;
-        gap: 4px;
-        overflow-y: auto;
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        background: var(--soft);
-        padding: 8px;
-      }
-
-      .pending-list-option {
-        display: grid;
-        align-items: center;
-        gap: 10px;
-        grid-template-columns: auto minmax(0, 1fr) auto;
-        border: 1px solid transparent;
-        border-radius: 8px;
-        background: var(--white);
-        cursor: pointer;
-        padding: 9px 10px;
-      }
-
-      .pending-list-option:hover {
+.pending-list-option:hover {
         border-color: var(--green-line);
       }
 
@@ -6111,49 +4394,7 @@
         background: var(--green-soft);
       }
 
-      .pending-list-option input {
-        width: 15px;
-        height: 15px;
-        accent-color: var(--green);
-      }
-
-      .pending-list-option-title {
-        color: var(--ink);
-        font-size: 13px;
-        font-weight: 600;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .pending-list-option-meta {
-        color: var(--subtle);
-        font-size: 11px;
-        white-space: nowrap;
-      }
-
-      .pending-list-empty {
-        margin: 0;
-        color: var(--subtle);
-        font-size: 12.5px;
-        line-height: 1.45;
-        padding: 10px;
-      }
-
-      .pending-list-dialog-actions {
-        display: flex;
-        align-items: center;
-        justify-content: flex-end;
-        gap: 8px;
-      }
-
-      .pending-list-count {
-        margin-right: auto;
-        color: var(--subtle);
-        font-size: 12px;
-      }
-
-      .pending-list-dialog-actions .btn {
+.pending-list-dialog-actions .btn {
         height: 36px;
         font-size: 13px;
         white-space: nowrap;
@@ -6260,13 +4501,6 @@
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .subtask-robot .robot-body,
-        .subtask-robot .robot-eye,
-        .subtask-robot .robot-arm-left,
-        .subtask-robot .robot-arm-right,
-        .subtask-robot .robot-spark {
-          animation: none;
-        }
 
         /* El reloj se queda en su sitio: el número y el anillo siguen diciendo cuánto va. */
         .subtask-gauge .gauge-fill,
@@ -6395,47 +4629,7 @@
         text-overflow: ellipsis;
       }
 
-      .pending-sync-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        margin-top: 10px;
-        padding: 8px 10px;
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        background: #fff;
-      }
-
-      .pending-sync-detail {
-        display: flex;
-        min-width: 0;
-        flex-direction: column;
-        gap: 2px;
-      }
-
-      .pending-sync-label {
-        display: inline-flex;
-        width: fit-content;
-        align-items: center;
-        gap: 6px;
-        border-radius: 999px;
-        padding: 3px 8px;
-        background: #f8fafc;
-        color: var(--subtle);
-        font-size: 11px;
-        font-weight: 700;
-      }
-
-      .pending-sync-label::before {
-        content: "";
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: #94a3b8;
-      }
-
-      .pending-sync-label.ok {
+.pending-sync-label.ok {
         background: #f0fdf4;
         color: #15803d;
       }
@@ -6510,32 +4704,7 @@
         display: none;
       }
 
-      .assignment-notice {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: 12px;
-        align-items: center;
-        border: 1px solid var(--green-line);
-        border-radius: 8px;
-        background: #fff;
-        box-shadow: 0 10px 32px rgba(37, 99, 235, 0.08);
-        padding: 10px 12px;
-      }
-
-      .assignment-notice strong {
-        display: block;
-        color: var(--ink);
-        font-size: 13px;
-        font-weight: 700;
-      }
-
-      .assignment-notice p {
-        margin: 3px 0 0;
-        color: var(--subtle);
-        font-size: 12px;
-      }
-
-      /* Zona de notificaciones: campana en la barra superior con los pendientes
+/* Zona de notificaciones: campana en la barra superior con los pendientes
          del responsable y los dias que lleva creado cada uno. */
       .topbar-right {
         display: flex;
@@ -6548,30 +4717,12 @@
         position: relative;
       }
 
-      .pending-top-actions { display: flex; align-items: center; gap: 8px; }
-      .pending-icon {
-        display: inline-flex; align-items: center; justify-content: center;
-        width: 36px; height: 36px; padding: 0; flex: 0 0 auto;
-        border: 1px solid #dbe5f2; border-radius: 9px;
-        background: #fff; color: #52647d; cursor: pointer;
-      }
       .pending-icon:hover { background: #eff6ff; }
-      .pending-icon:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
       .pending-icon.agent { color: #2563eb; }
       .pending-icon.ok { color: #15803d; background: #f0fdf4; }
       .pending-icon.warn { color: #c2410c; background: #fff7ed; }
       .pending-icon.danger { color: #be123c; background: #fff1f2; }
       .pending-icon.busy { color: #2563eb; background: #eff6ff; }
-      .pending-icon:disabled { cursor: wait; opacity: .6; }
-      .pending-status-menu { position: relative; }
-      .pending-status-menu summary { list-style: none; }
-      .pending-status-menu summary::-webkit-details-marker { display: none; }
-      .pending-status-popover {
-        position: absolute; right: 0; top: 42px; z-index: 50;
-        width: min(300px, 80vw); padding: 12px; margin: 0;
-        border: 1px solid #dbe5f2; border-radius: 9px; background: #fff;
-        box-shadow: 0 8px 24px #0f172a1a; font-size: 12px; color: #52647d;
-      }
       @media (max-width: 600px) {
         .topbar { flex-wrap: wrap; gap: 12px; }
         .topbar-right { margin-left: auto; }
@@ -8029,83 +6180,20 @@
          El panel cuelga del <body> y no del módulo: el tablero se vuelve a
          dibujar entero con cada cambio (y con cada segundo del cronómetro),
          así que un chat dentro de la sección perdería lo escrito. */
-      .header-tools {
-        display: flex;
-        align-items: center;
-        justify-content: flex-end;
-        gap: 10px;
-        flex-wrap: wrap;
-      }
 
       /* El agente se despliega como el panel de la campana: una tarjeta blanca flotando sobre
          el tablero, no un cajón de lado a lado. Al minimizarlo no desaparece, queda el icono
          flotante de abajo a la izquierda y la conversación sigue intacta donde se dejó.
          Va a la izquierda porque el tablero crece hacia la derecha: ahí están las columnas de
          fechas y los botones de cada tarea, así que desde este lado tapa menos. */
-      .agente-flotante {
-        position: fixed;
-        left: 20px;
-        bottom: 20px;
-        z-index: 70;
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 12px;
-        /* El contenedor no intercepta clics: solo la tarjeta y el icono. */
-        pointer-events: none;
-      }
 
-      .agente-flotante[hidden] {
-        display: none;
-      }
-
-      .agente-dock {
-        pointer-events: auto;
-        display: flex;
-        flex-direction: column;
-        width: min(430px, calc(100vw - 32px));
-        max-height: min(620px, calc(100vh - 128px));
-        overflow: hidden;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        background: var(--white);
-        box-shadow: 0 18px 44px rgba(15, 23, 42, 0.16);
-        transform-origin: bottom left;
-        transform: translateY(12px) scale(0.96);
-        opacity: 0;
-        visibility: hidden;
-        transition:
-          transform 0.18s ease,
-          opacity 0.18s ease,
-          visibility 0.18s ease;
-      }
-
-      .agente-dock.abierto {
+.agente-dock.abierto {
         transform: none;
         opacity: 1;
         visibility: visible;
       }
 
-      .agente-burbuja {
-        pointer-events: auto;
-        display: inline-grid;
-        width: 54px;
-        height: 54px;
-        place-items: center;
-        border: 1px solid var(--green-700);
-        border-radius: 999px;
-        background: var(--green);
-        padding: 0;
-        color: #ffffff;
-        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
-        cursor: pointer;
-        transition:
-          transform 0.15s ease,
-          box-shadow 0.15s ease,
-          background 0.15s ease;
-      }
-
-      .agente-burbuja .svg-icon {
+.agente-burbuja .svg-icon {
         width: 22px;
         height: 22px;
       }
@@ -8113,25 +6201,8 @@
       /* El punto de «tienes algo sin leer». La burbuja es un grid centrado, así que el punto sale
          del flujo o se pondría encima del icono. El aro blanco es para que se lea igual sobre el
          verde de Pendientes, el ámbar de Gasto y el azul del ACRM. */
-      .agente-burbuja {
-        position: relative;
-      }
 
-      .agente-burbuja-punto {
-        position: absolute;
-        top: 2px;
-        right: 2px;
-        width: 13px;
-        height: 13px;
-        border-radius: 999px;
-        background: #dc2626;
-        border: 2px solid #ffffff;
-      }
-
-      /* display explícito arriba: sin esto, hidden no lo esconde. */
-      .agente-burbuja-punto[hidden] {
-        display: none;
-      }
+/* display explícito arriba: sin esto, hidden no lo esconde. */
 
       .agente-burbuja:hover {
         background: var(--green-700);
@@ -8171,87 +6242,15 @@
         display: none;
       }
 
-      .agente-cabecera {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 14px 16px;
-        border-bottom: 1px solid var(--line);
-      }
-
-      .agente-cabecera strong {
-        display: block;
-        color: var(--ink);
-        font-size: 15px;
-        font-weight: 600;
-      }
-
-      .agente-cabecera .small {
+.agente-cabecera .small {
         margin: 2px 0 0;
       }
 
-      .agente-cabecera-texto {
-        flex: 1;
-        min-width: 0;
-      }
-
-      .agente-cerrar {
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: #fff;
-        color: var(--subtle);
-        width: 32px;
-        height: 32px;
-        font-size: 17px;
-        line-height: 1;
-        cursor: pointer;
-      }
-
-      .agente-tiempo {
-        display: grid;
-        gap: 2px;
-        padding: 10px 16px;
-        border-bottom: 1px solid var(--line-soft);
-        background: var(--soft);
-        color: var(--muted);
-        font-size: 12px;
-      }
-
-      .agente-tiempo strong {
-        color: var(--ink);
-        font-weight: 600;
-      }
-
-      .agente-tiempo.corriendo {
+.agente-tiempo.corriendo {
         background: var(--green-soft);
       }
 
-      .agente-mensajes {
-        flex: 1;
-        /* Sin esto el historial estira la tarjeta en vez de desplazarse dentro de ella. */
-        min-height: 0;
-        display: grid;
-        align-content: start;
-        gap: 10px;
-        overflow-y: auto;
-        /* Menos padding a la derecha porque ahí va la barra de desplazamiento: con los 16px de
-           los otros lados el texto quedaba hundido en la esquina. El hueco se reserva siempre,
-           así el texto no salta cuando la barra aparece. */
-        padding: 16px 8px 16px 16px;
-        scrollbar-gutter: stable;
-      }
-
-      .agente-msg {
-        /* El panel mide 430 px: recortar los mensajes del agente a 86% dejaba 85 px muertos a la
-           derecha. Solo lo que escribe la persona se queda angosto, que es lo que lo distingue. */
-        max-width: 100%;
-        border-radius: 10px;
-        padding: 9px 12px;
-        font-size: 13.5px;
-        line-height: 1.5;
-      }
-
-      .agente-msg.agente {
+.agente-msg.agente {
         justify-self: start;
         border: 1px solid var(--line-soft);
         background: #fff;
@@ -8265,158 +6264,16 @@
         color: var(--ink);
       }
 
-      .agente-msg p {
-        margin: 0 0 6px;
-      }
-
-      .agente-msg p:last-child {
-        margin-bottom: 0;
-      }
-
-      .agente-msg ul {
-        margin: 6px 0 0;
-        padding-left: 18px;
-      }
-
-      .agente-msg ul:last-child {
-        margin-bottom: 0;
-      }
-
-      .agente-msg li {
-        margin-bottom: 3px;
-      }
-
-      .agente-nota {
-        justify-self: start;
-        max-width: 100%;
-        color: var(--subtle);
-        font-size: 12px;
-        line-height: 1.45;
-      }
-
-      .agente-nota.hecho {
+.agente-nota.hecho {
         color: var(--ok);
       }
 
-      .agente-accion {
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        padding: 12px 14px;
-        background: var(--soft);
-      }
-
-      .agente-accion p {
-        margin: 0 0 4px;
-        color: var(--subtle);
-        font-size: 11px;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-      }
-
-      .agente-accion ul {
-        margin: 0;
-        padding-left: 18px;
-        color: var(--ink);
-        font-size: 13.5px;
-        line-height: 1.5;
-      }
-
-      .agente-accion-botones {
-        display: flex;
-        gap: 8px;
-        margin-top: 10px;
-      }
-
-      .agente-accion-botones .btn {
+.agente-accion-botones .btn {
         height: 34px;
         font-size: 13px;
       }
 
-      .agente-chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        padding: 0 16px 10px;
-      }
-
-      .agente-chip {
-        border: 1px solid var(--line);
-        border-radius: 999px;
-        background: #fff;
-        color: var(--muted);
-        padding: 6px 11px;
-        font: inherit;
-        font-size: 12px;
-        cursor: pointer;
-      }
-
-      .agente-chip:hover {
-        border-color: var(--green-line);
-        color: var(--green-700);
-      }
-
-      .agente-forma {
-        display: flex;
-        align-items: flex-end;
-        gap: 8px;
-        padding: 12px 16px 16px;
-        border-top: 1px solid var(--line);
-      }
-
-      .agente-forma textarea {
-        flex: 1;
-        min-height: 42px;
-        max-height: 140px;
-        resize: none;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        padding: 10px 12px;
-        font: inherit;
-        font-size: 13.5px;
-        line-height: 1.45;
-        color: var(--ink);
-      }
-
-      .agente-forma textarea:focus {
-        outline: none;
-        border-color: var(--green-line);
-      }
-
-      .agente-aviso {
-        margin: 0 16px 10px;
-        border-radius: 8px;
-        padding: 9px 11px;
-        background: var(--rose-soft);
-        color: var(--rose);
-        font-size: 12px;
-        line-height: 1.45;
-      }
-
-      .agente-escribiendo {
-        justify-self: start;
-        color: var(--subtle);
-        font-size: 12px;
-      }
-
-      @media (max-width: 620px) {
-        .agente-flotante {
-          right: 12px;
-          bottom: 12px;
-          left: 12px;
-          align-items: stretch;
-        }
-
-        .agente-dock {
-          width: auto;
-          max-height: calc(100vh - 110px);
-        }
-
-        .agente-burbuja {
-          align-self: flex-start;
-        }
-      }
-
-      .btn {
+.btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -8595,12 +6452,7 @@
           grid-template-columns: 1fr;
         }
 
-        .task-subtasks {
-          flex-basis: 100%;
-          margin-left: 0;
-        }
-
-        .task-subtask-form,
+.task-subtask-form,
         .task-subtask-item {
           grid-template-columns: 1fr;
         }
@@ -8609,11 +6461,7 @@
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
 
-        .task-actions {
-          justify-content: flex-start;
-        }
-
-        .completed-head {
+.completed-head {
           align-items: stretch;
           flex-direction: column;
         }
@@ -9789,59 +7637,21 @@
           font-size: 16px !important;
         }
 
-        .date-field {
-          width: auto;
-          min-width: 128px;
-          height: 34px;
-        }
       }
 
       /* ── Agentes IA ──────────────────────────────────────────
          Lo demás del módulo reusa las piezas de siempre (.metrics, .table-wrap, .panel). Solo la
          tira de días necesita CSS propio: es un gráfico, y no hay otro igual en la Suite. */
-      .agentes-dias {
-        display: flex;
-        align-items: flex-end;
-        gap: 4px;
-        height: 110px;
-        padding: 4px 0 0;
-        overflow-x: auto;
-      }
 
-      .agentes-dia {
-        flex: 1 1 0;
-        min-width: 10px;
-        display: flex;
-        flex-direction: column;
-        justify-content: flex-end;
-        height: 100%;
-      }
-
-      /* La barra nunca baja de 2px: un día con gasto diminuto tiene que seguir viéndose como un
+/* La barra nunca baja de 2px: un día con gasto diminuto tiene que seguir viéndose como un
          día con gasto, no como uno en blanco. */
-      .agentes-dia-barra {
-        background: #2563eb;
-        border-radius: 3px 3px 0 0;
-        min-height: 2px;
-      }
 
       .agentes-dia.vacio .agentes-dia-barra {
         background: #e2e8f0;
       }
 
-      .agentes-dia-pie {
-        margin-top: 6px;
-        font-size: 10px;
-        color: #7b8da6;
-        text-align: center;
-        white-space: nowrap;
-      }
-
-      /* «claude-sonnet-5-5» partido en dos líneas por el guion se lee como dos cosas. La tabla ya
+/* «claude-sonnet-5-5» partido en dos líneas por el guion se lee como dos cosas. La tabla ya
          va dentro de .table-wrap, así que si no cabe se desplaza, no se rompe. */
-      .agentes-modelo {
-        white-space: nowrap;
-      }
 
       .agentes-nota {
         margin: 12px 0 0;
@@ -9852,53 +7662,8 @@
 
       /* La tira de cifras de arriba: minimal a propósito. Cuatro tarjetas de KPI empujaban a los
          agentes —que son lo que se viene a ver— fuera de la primera pantalla. */
-      .agentes-resumen {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0;
-        padding: 12px 18px;
-      }
 
-      .agentes-resumen-dato {
-        display: grid;
-        gap: 1px;
-        flex: 1 1 130px;
-        min-width: 0;
-        padding: 0 16px;
-        border-left: 1px solid var(--line);
-      }
-
-      .agentes-resumen-dato:first-child {
-        padding-left: 0;
-        border-left: 0;
-      }
-
-      .agentes-resumen-rotulo {
-        font-size: 10px;
-        font-weight: 500;
-        text-transform: uppercase;
-        letter-spacing: 0.02em;
-        color: #7b8da6;
-      }
-
-      .agentes-resumen-dato strong {
-        font-size: 17px;
-        font-weight: 700;
-        color: #06132b;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .agentes-resumen-pie {
-        font-size: 11px;
-        color: #7b8da6;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      /* La cabecera del panel lleva su raya de separación, y aquí caía justo encima del borde de
+/* La cabecera del panel lleva su raya de separación, y aquí caía justo encima del borde de
          la primera tarjeta: dos líneas plomas pegadas, sin un respiro entre el texto y la lista.
          En este panel la raya sobra: las tarjetas ya se separan solas. */
       .agentes-panel-lista > .panel-head {
@@ -9907,268 +7672,41 @@
 
       /* Un agente por fila, de lado a lado: quién es y cómo está configurado, su gasto dibujado,
          sus cifras y sus alertas. Cada fila es un botón para poder abrirla con el teclado. */
-      .agentes-filas {
-        display: grid;
-        gap: 10px;
-        padding: 0 18px 16px;
-      }
 
-      .agentes-fila {
-        display: grid;
-        grid-template-columns: 58px minmax(230px, 1.6fr) 150px minmax(220px, 1fr) minmax(130px, auto);
-        align-items: center;
-        gap: 18px;
-        width: 100%;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        background: var(--white);
-        padding: 14px 16px;
-        font: inherit;
-        text-align: left;
-        cursor: pointer;
-      }
-
-      .agentes-fila:hover,
-      .agentes-fila:focus-visible {
-        border-color: #cbd5e1;
-        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
-      }
-
-      .agentes-fila.apagado {
+.agentes-fila.apagado {
         opacity: 0.65;
       }
 
       /* El dibujo del agente. El hueco se reserva aunque todavía no tenga dibujo: si no, la fila
          sin foto correría el nombre a la columna de la foto y la lista quedaría desalineada. */
-      .agentes-fila-foto {
-        display: flex;
-        align-items: flex-end;
-        justify-content: center;
-        width: 58px;
-        height: 58px;
-      }
 
-      .agentes-fila-foto img {
-        max-width: 100%;
-        max-height: 100%;
-        object-fit: contain;
-      }
-
-      .agentes-fila-quien {
-        display: grid;
-        gap: 3px;
-        min-width: 0;
-      }
-
-      .agentes-fila-nombre {
-        font-size: 14px;
-        font-weight: 700;
-        color: #06132b;
-      }
-
-      .agentes-fila-rol {
-        font-size: 12px;
-        line-height: 1.45;
-        color: #7b8da6;
-      }
-
-      /* El detalle de la configuración, en una línea: dónde vive, qué función corre, con qué
+/* El detalle de la configuración, en una línea: dónde vive, qué función corre, con qué
          modelo y esfuerzo, si tiene marco y cuánto material lleva encima. */
-      .agentes-fila-config {
-        font-size: 11px;
-        line-height: 1.45;
-        color: #94a3b8;
-      }
 
-      .agentes-fila-grafico {
-        display: grid;
-        gap: 4px;
-        min-width: 0;
-      }
-
-      .agentes-fila-pie {
-        font-size: 10px;
-        text-transform: uppercase;
-        color: #94a3b8;
-      }
-
-      .agentes-rayita {
-        display: flex;
-        align-items: flex-end;
-        gap: 2px;
-        height: 34px;
-      }
-
-      .agentes-rayita.grande {
+.agentes-rayita.grande {
         height: 110px;
         gap: 3px;
       }
 
-      .agentes-rayita-barra {
-        flex: 1 1 0;
-        min-width: 2px;
-        background: #2563eb;
-        border-radius: 2px 2px 0 0;
-      }
-
-      /* Los días sin gasto siguen ocupando su sitio, pero no se pintan: dibujados en gris formaban
+/* Los días sin gasto siguen ocupando su sitio, pero no se pintan: dibujados en gris formaban
          una raya ploma de lado a lado en cada agente callado, que era lo primero que se veía. */
       .agentes-rayita-barra.vacio {
         background: transparent;
       }
 
-      .agentes-grafico-ficha {
-        padding: 4px 18px 18px;
-      }
-
-      .agentes-fila-kpis {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 16px;
-      }
-
-      .agentes-fila-alertas {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: flex-end;
-        gap: 6px;
-      }
-
-      .agentes-fila-cuando {
-        flex-basis: 100%;
-        text-align: right;
-        font-size: 10px;
-        color: #94a3b8;
-      }
-
-      /* El interruptor de un agente. Es un botón de verdad, con role y aria-checked, para que lo
+/* El interruptor de un agente. Es un botón de verdad, con role y aria-checked, para que lo
          alcance el teclado y se anuncie como lo que es; el dibujo entero sale del CSS. */
-      .agentes-switch {
-        position: relative;
-        flex: 0 0 auto;
-        width: 38px;
-        height: 22px;
-        border: 1px solid var(--line);
-        border-radius: 999px;
-        background: #e2e8f0;
-        padding: 0;
-        cursor: pointer;
-        transition: background 0.15s ease, border-color 0.15s ease;
-      }
 
-      .agentes-switch::after {
-        content: "";
-        position: absolute;
-        top: 2px;
-        left: 2px;
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-        background: #fff;
-        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
-        transition: transform 0.15s ease;
-      }
-
-      .agentes-switch[aria-checked="true"] {
-        background: var(--green);
-        border-color: var(--green);
-      }
-
-      .agentes-switch[aria-checked="true"]::after {
-        transform: translateX(16px);
-      }
-
-      .agentes-switch:disabled {
-        opacity: 0.5;
-        cursor: default;
-      }
-
-      /* ── El panel de configuración de un agente ───────────────────────────
+/* ── El panel de configuración de un agente ───────────────────────────
          Las mismas piezas de antes, agrupadas por lo que cambian y con un índice al lado para
          saltar entre ellas. Las secciones están todas en el DOM a la vez, no son pestañas: los
          formularios se leen al guardar con getElementById y desmontarlas los rompería. */
-      .agentes-config {
-        display: grid;
-        grid-template-columns: 200px minmax(0, 1fr);
-        gap: 16px;
-        align-items: start;
-      }
 
-      .agentes-indice {
-        position: sticky;
-        top: 16px;
-        display: grid;
-        gap: 2px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        background: var(--white);
-        padding: 10px;
-      }
-
-      .agentes-indice-rotulo {
-        padding: 2px 10px 6px;
-        font-size: 10px;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: #94a3b8;
-      }
-
-      .agentes-indice button {
-        border: 0;
-        border-radius: 8px;
-        background: transparent;
-        padding: 7px 10px;
-        font: inherit;
-        font-size: 13px;
-        text-align: left;
-        color: #7b8da6;
-        cursor: pointer;
-      }
-
-      .agentes-indice button:hover {
-        background: var(--surface-subtle);
-        color: #06132b;
-      }
-
-      .agentes-config-cuerpo {
-        display: grid;
-        gap: 0;
-        min-width: 0;
-      }
-
-      .agentes-seccion {
-        display: grid;
-        gap: 12px;
-        min-width: 0;
-        scroll-margin-top: 16px;
-      }
-
-      /* Una línea y aire entre secciones: antes todo iba a 18 px y no se veía dónde acababa Identidad
+/* Una línea y aire entre secciones: antes todo iba a 18 px y no se veía dónde acababa Identidad
          y empezaba Instrucciones. Dentro de una sección las tarjetas siguen a 12 px, así la
          distancia entre secciones es mayor que la de las tarjetas de una misma. */
-      .agentes-seccion + .agentes-seccion {
-        margin-top: 36px;
-        padding-top: 28px;
-        border-top: 1px solid #dbe3ee;
-      }
 
-      .agentes-seccion-titulo {
-        margin: 0;
-        font-size: 18px;
-        font-weight: 700;
-        color: #06132b;
-      }
-
-      .agentes-seccion-titulo span {
-        display: block;
-        font-size: 12px;
-        font-weight: 400;
-        line-height: 1.5;
-        color: #7b8da6;
-      }
-
-      /* ── La ficha, más liviana ────────────────────────────────────────────
+/* ── La ficha, más liviana ────────────────────────────────────────────
          Los formularios son los mismos en toda la Suite, pero aquí van cuatro o cinco campos por
          fila, cada uno con su rótulo en mayúsculas encima, y la pantalla pesaba más que lo que
          dice. Se rebaja solo dentro de la ficha: rótulos tenues, cajas bajas, tarjetas planas. */
@@ -10238,22 +7776,8 @@
         cursor: pointer;
       }
 
-      .agentes-config .agentes-wa-filtro:hover {
-        border-color: var(--line);
-        background: #fff;
-      }
-
-      .agentes-config .agentes-wa-filtro:focus {
-        background: #fff;
-      }
-
-      /* Los ejemplos de la Afinación de criterio. Cuatro textos por ejemplo no caben en una tabla
+/* Los ejemplos de la Afinación de criterio. Cuatro textos por ejemplo no caben en una tabla
          sin que todo quede ilegible, así que cada uno va en su propia ficha. */
-      .agentes-criterio-lista {
-        display: grid;
-        gap: 10px;
-        padding: 0 18px 16px;
-      }
 
       .agentes-criterio-item {
         border: 1px solid var(--line);
@@ -10270,33 +7794,9 @@
         color: var(--subtle);
       }
 
-      .agentes-criterio-top {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 10px;
-      }
-
-      .agentes-criterio-top strong {
-        font-size: 13px;
-        font-weight: 600;
-      }
-
-      .agentes-criterio-botones {
-        display: flex;
-        gap: 6px;
-        margin-left: auto;
-      }
-
-      /* La cola: la pregunta y la respuesta de verdad, una encima de otra, como se leyeron en
+/* La cola: la pregunta y la respuesta de verdad, una encima de otra, como se leyeron en
          WhatsApp. Los colores son los de las burbujas del chat para que se reconozcan de un
          vistazo cuál es de quién. */
-      .agentes-cola {
-        display: grid;
-        gap: 10px;
-        padding: 0 18px 16px;
-      }
 
       .agentes-cola-rotulo {
         margin: 0;
@@ -10313,59 +7813,10 @@
         box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
       }
 
-      .agentes-cola-top {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 8px;
-      }
-
-      .agentes-cola-top strong {
-        font-size: 13px;
-        font-weight: 600;
-      }
-
-      .agentes-cola-pregunta,
-      .agentes-cola-respuesta {
-        margin: 0 0 6px;
-        padding: 8px 11px;
-        border-radius: 10px;
-        font-size: 13px;
-        line-height: 1.5;
-        white-space: pre-wrap;
-      }
-
-      .agentes-cola-pregunta {
-        background: #f1f5f9;
-        border-bottom-left-radius: 4px;
-      }
-
-      .agentes-cola-respuesta {
-        background: #eef4ff;
-        border-bottom-right-radius: 4px;
-      }
-
-      .agentes-cola-botones {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        margin-top: 10px;
-      }
-
-      /* El formulario a mano se queda, plegado: ya casi nunca hace falta, pero sirve para un
+/* El formulario a mano se queda, plegado: ya casi nunca hace falta, pero sirve para un
          ejemplo que no salió de ninguna conversación. */
-      .agentes-criterio-manual {
-        margin: 0 18px 14px;
-      }
 
-      .agentes-criterio-manual > summary {
-        cursor: pointer;
-        font-size: 13px;
-        color: var(--subtle);
-      }
-
-      /* La fila de botones ocupa el ancho entero: antes «Guardar la ficha» caía en la columna de
+/* La fila de botones ocupa el ancho entero: antes «Guardar la ficha» caía en la columna de
          al lado del último campo y parecía parte de él. */
       .agentes-config .agenda-acciones {
         grid-column: 1 / -1;
@@ -10394,16 +7845,7 @@
         background: #fef2f2;
       }
 
-      .agentes-borrar-aviso {
-        flex: 1 1 220px;
-        margin-left: auto;
-        text-align: right;
-        font-size: 11px;
-        line-height: 1.5;
-        color: #b91c1c;
-      }
-
-      .agentes-borrar-si {
+.agentes-borrar-si {
         border-color: #fecaca;
         background: #fef2f2;
         color: #b91c1c;
@@ -10411,50 +7853,8 @@
 
       /* Cada herramienta tal como está declarada en el código del agente. Es un inventario de
          solo lectura: lo que manda es la Edge Function, no esta tarjeta. */
-      .agentes-herramientas {
-        display: grid;
-        gap: 10px;
-        padding: 0 18px 18px;
-      }
 
-      .agentes-herramienta {
-        display: grid;
-        gap: 6px;
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        padding: 12px 14px;
-      }
-
-      .agentes-herramienta-cabecera {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .agentes-herramienta-cabecera code {
-        font-size: 12px;
-        font-weight: 700;
-        color: #06132b;
-      }
-
-      .agentes-herramienta-que {
-        font-size: 13px;
-        line-height: 1.5;
-        color: #42526b;
-      }
-
-      .agentes-herramienta-campos {
-        font-size: 12px;
-        line-height: 1.5;
-        color: #7b8da6;
-      }
-
-      .agentes-herramienta-campos code {
-        color: #42526b;
-      }
-
-      /* Una aclaración bajo un campo del formulario. Sin esto hereda el estilo del rótulo
+/* Una aclaración bajo un campo del formulario. Sin esto hereda el estilo del rótulo
          —mayúsculas y espaciado— y se lee como otra etiqueta en vez de como una explicación. */
       .agenda-field span.agentes-pista {
         text-transform: none;
@@ -10467,162 +7867,22 @@
 
       /* El registro de una conversación: una línea por cosa que pasó, con la hora a la izquierda
          y quién la hizo en una etiqueta, para poder recorrerla sin leerla entera. */
-      .agentes-linea-chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        padding: 0 18px 14px;
-      }
 
-      .agentes-linea {
-        display: grid;
-        gap: 2px;
-        margin: 0;
-        padding: 0 18px 18px;
-        list-style: none;
-      }
-
-      .agentes-linea-dia {
-        margin-top: 10px;
-        padding: 6px 0 4px;
-        border-bottom: 1px solid var(--line);
-        font-size: 10px;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: #94a3b8;
-      }
-
-      .agentes-linea-fila {
-        display: grid;
-        grid-template-columns: 48px 150px minmax(0, 1fr);
-        align-items: baseline;
-        gap: 10px;
-        padding: 6px 0;
-        border-bottom: 1px solid var(--surface-subtle);
-      }
-
-      .agentes-linea-hora {
-        font-size: 11px;
-        color: #94a3b8;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .agentes-linea-que {
-        font-size: 13px;
-        line-height: 1.55;
-        color: #42526b;
-        overflow-wrap: anywhere;
-      }
-
-      @media (max-width: 700px) {
-        .agentes-linea-fila {
-          grid-template-columns: 48px minmax(0, 1fr);
-        }
-
-        .agentes-linea-que {
-          grid-column: 1 / -1;
-        }
-      }
-
-      @media (max-width: 900px) {
-        .agentes-config {
-          grid-template-columns: minmax(0, 1fr);
-        }
-
-        .agentes-indice {
-          position: static;
-        }
-      }
-
-      /* Con el panel angosto —o en el teléfono— la fila se apila en vez de encogerse hasta que
+/* Con el panel angosto —o en el teléfono— la fila se apila en vez de encogerse hasta que
          las cifras no se lean. */
       @media (max-width: 1100px) {
-        .agentes-fila {
-          grid-template-columns: 1fr;
-          gap: 12px;
-        }
 
         /* Apilada ya no hay columnas que cuadrar, así que el hueco del agente sin dibujo sobra. */
-        .agentes-fila-foto:empty {
-          display: none;
-        }
 
-        .agentes-fila-alertas {
-          justify-content: flex-start;
-        }
+}
 
-        .agentes-fila-cuando {
-          text-align: left;
-        }
-      }
-
-      .agentes-archivo-aviso {
-        font-size: 11px;
-        color: #7b8da6;
-      }
-
-      .agentes-cifra {
-        display: grid;
-        gap: 2px;
-        min-width: 0;
-      }
-
-      .agentes-cifra strong {
-        font-size: 14px;
-        font-weight: 700;
-        color: #06132b;
-      }
-
-      .agentes-cifra span {
-        font-size: 10px;
-        font-weight: 500;
-        text-transform: uppercase;
-        color: #7b8da6;
-      }
-
-      .agentes-chips {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 6px;
-      }
-
-      .agentes-recursos {
-        display: grid;
-        gap: 12px;
-        padding: 0 18px 16px;
-      }
-
-      .agentes-recurso {
-        display: grid;
-        gap: 10px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        padding: 14px 16px;
-      }
-
-      /* Un recurso apagado sigue a la vista, atenuado: lo que se apaga casi siempre se vuelve a
+/* Un recurso apagado sigue a la vista, atenuado: lo que se apaga casi siempre se vuelve a
          encender, y borrarlo para probar algo es cómo se pierde un prompt escrito con tiempo. */
       .agentes-recurso.apagado {
         opacity: 0.6;
       }
 
-      .agentes-recurso-cabecera {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 10px;
-        flex-wrap: wrap;
-      }
-
-      .agentes-acciones {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .agentes-area-larga {
+.agentes-area-larga {
         min-height: 140px;
       }
 
@@ -10775,25 +8035,6 @@
         color: var(--muted);
       }
       .task-toolbar .svg-icon { width: 15px; height: 15px; }
-      .task-options-toggle:hover { background: var(--surface-subtle); color: var(--green); }
-      .task-options-panel {
-        position: fixed;
-        inset: auto 16px auto auto;
-        margin: 0;
-        width: 300px;
-        max-width: calc(100vw - 32px);
-        max-height: calc(100dvh - 16px);
-        overflow-y: auto;
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        padding: 12px;
-        background: var(--white);
-        color: var(--ink);
-        box-shadow: 0 12px 36px rgba(15, 23, 42, .16);
-        white-space: normal;
-      }
-      .task-options-panel:popover-open { display: grid; gap: 12px; }
-      .task-mobile-options { display: none; }
       /* El tiempo acumulado vive aqui tambien en escritorio: en la fila el reloj ya no se ve
          hasta darle a Play, y desde aqui se sigue leyendo y editando con doble clic. */
       .task-module .task-options-panel .task-mobile-options { display: flex; align-items: center; gap: 8px; }
@@ -10801,8 +8042,6 @@
         /* En escritorio el estado ya esta en la fila: aqui solo hace falta el tiempo. */
         .task-module .task-options-panel .task-mobile-options > .badge { display: none; }
       }
-      .task-options-heading { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
-      .task-options-heading button { width: 26px; height: 26px; border: 0; border-radius: 4px; background: transparent; font-size: 18px; color: var(--subtle); }
       .task-module .task-options-panel .task-dates,
       .task-module .task-options-panel .task-meta-top { display: flex; flex-wrap: wrap; gap: 8px; }
       .task-module .task-options-panel .task-owner-pick { width: 100%; justify-content: space-between; }
@@ -10826,8 +8065,6 @@
         .task-module .task-title-row .task-copy { width: 20px; }
         .task-module .task-order-controls { flex-basis: 28px; width: 28px; grid-template-columns: 12px 12px; }
       }
-      .pending-undo-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--green-line); border-radius: 8px; background: var(--green-soft); font-size: 12px; }
-      .pending-undo-notice > span { flex: 1 1 220px; }
       .notif-panel.from-board {
         position: fixed;
         top: 16px;
