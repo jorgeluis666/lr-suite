@@ -245,6 +245,20 @@ const TANDAS = [
       'showLiveActivity', 'pendingSyncSourceId', 'agenteAvisar', 'textoAvisoAsignacion',
       'createAssignmentNotice', 'publishAssignmentNotification'
     ]},
+  {archivo: 'estado.js', global: 'LRPendientesEstado',
+    inyecta: [
+      // La tanda 64: el guardado y las marcas de edición. El encendido (loadTaskState) y la
+      // fusión (applyTaskSyncPayload) se quedaron en el index porque llamaban a media Suite y
+      // costaban 44 cables en vez de 17; por eso las dos siguen pidiéndole piezas a este módulo.
+      //
+      // tablero, sincro y taskTimer entran como VALOR y aquí es seguro: son const que nadie
+      // reasigna, solo se mutan por dentro. Si alguien reemplazara uno entero, este módulo
+      // escribiría en el viejo y las tareas dejarían de guardarse sin dar un error.
+      'tablero', 'sincro', 'taskTimer', 'taskId', 'taskCreatedAt', 'taskTombstones',
+      'writeStoredJson', 'writeStoredValue', 'saveLocalPendingBackup', 'publishTaskSync',
+      'queueSharedPendingSave', 'pendingSubtaskStamp', 'taskDateInputValue', 'localDayKey',
+      'COMPLETED_STORAGE_KEY', 'TASK_UPDATED_AT_INDEX', 'TASK_SUBTASKS_INDEX'
+    ]},
 ];
 
 // Estado que la Suite reescribe desde fuera: si alguna tanda se lo lleva, esas asignaciones dejarían

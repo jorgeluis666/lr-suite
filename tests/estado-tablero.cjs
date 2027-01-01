@@ -22,6 +22,11 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 // sincronización. Esta guarda vigila que las claves no se renombren, no en qué archivo están.
 const sincronizacion = fs.readFileSync(
   path.join(__dirname, '..', 'src', 'modules', 'lista-pendientes', 'sincronizacion.js'), 'utf8');
+// Y la tanda 64 se llevó el guardado —saveTaskState, touchTaskStateVersion y las marcas de
+// edición— al módulo del estado. Mismo criterio: se vigila que las claves y las condiciones
+// sigan ahí, no en qué archivo viven.
+const estado = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'modules', 'lista-pendientes', 'estado.js'), 'utf8');
 
 function objeto() {
   const m = html.match(/const tablero = \{[^]*?\n {6}\};/);
@@ -51,7 +56,7 @@ test('tocar el tablero sube su versión', () => {
   // La razón de ser de «version»: decidir qué copia es más nueva cuando dos navegadores escriben. Si
   // touchTaskStateVersion deja de subirla, el tablero de esta pestaña parece viejo para siempre y lo
   // que escriba se lo come la copia de enfrente, sin un solo error por ninguna parte.
-  const m = html.match(/^ {6}function touchTaskStateVersion\([^]*?^ {6}\}/m);
+  const m = estado.match(/^ {2}function touchTaskStateVersion\([^]*?^ {2}\}/m);
   assert.ok(m, 'No encuentro touchTaskStateVersion');
   assert.match(m[0], /tablero\.version = Date\.now\(\)/,
     'touchTaskStateVersion ya no sube la versión del tablero');
@@ -107,7 +112,7 @@ test('«tasks» como texto sigue siendo el identificador del módulo', () => {
   // es el nombre del módulo. Si esto desaparece, alguien pasó la expresión regular por los textos.
   assert.ok(/state\.active === "tasks"/.test(html),
     'Se perdió state.active === "tasks": el renombrado tocó los textos, que no debía');
-  assert.ok(/"lr-suite-standalone-tasks-v4"/.test(html),
+  assert.ok(/"lr-suite-standalone-tasks-v4"/.test(html + estado),
     'Se perdió la clave de almacenamiento: el renombrado tocó los textos, que no debía');
 });
 

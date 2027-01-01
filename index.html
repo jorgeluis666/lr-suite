@@ -57,6 +57,7 @@
     <script src="./src/core/identidad.js?v=1"></script>
     <script src="./src/core/supabase.js?v=1"></script>
     <script src="./src/modules/lista-pendientes/subtareas.js?v=1"></script>
+    <script src="./src/modules/lista-pendientes/estado.js?v=1"></script>
     <script src="./src/modules/lista-pendientes/formato.js?v=1"></script>
     <script src="./src/modules/lista-pendientes/cronometro.js?v=1"></script>
     <script src="./src/modules/lista-pendientes/operaciones.js?v=1"></script>
@@ -8124,6 +8125,7 @@
       };
       // Estos se llevan por delante su pestaña y nada más.
       const SUITE_PESTANAS = {
+        LRPendientesEstado: ["src/modules/lista-pendientes/estado.js", "Pendientes"],
         LRPendientesFormato: ["src/modules/lista-pendientes/formato.js", "Pendientes"],
         LRPendientesSubtareas: ["src/modules/lista-pendientes/subtareas.js", "Pendientes"],
         LRPendientesCronometro: ["src/modules/lista-pendientes/cronometro.js", "Pendientes"],
@@ -8198,6 +8200,10 @@
       const {
         applyAssignmentNotificationPayload, assignmentNotificationsHtml,
         wireAssignmentNotificationButtons, notifyTaskAssignment} = window.LRPendientesAsignaciones || {};
+      const {TASKS_STORAGE_KEY, TASK_STATE_VERSION_STORAGE_KEY, nextTaskStamp, taskEditStamp,
+        taskFieldSignature, rememberTaskFieldSignatures, stampLocallyEditedTasks, ensureTaskIds,
+        ensureTaskStartDates, persistTaskStateVersion, touchTaskStateVersion, pruneTaskTombstones,
+        saveTaskState} = window.LRPendientesEstado || {};
       // La tanda 61: la campana de la Suite, sus ajustes y el aviso en vivo.
       const {
         suiteNotificationsHtml, wireSuiteNotifications, wireSuiteNotificationControls,
@@ -8844,9 +8850,7 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
         notificationRecipients: null
       };
 
-      const TASKS_STORAGE_KEY = "lr-suite-standalone-tasks-v4";
       const TASK_BACKUP_STORAGE_KEY = "lr-suite-standalone-task-backups-v1";
-      const TASK_STATE_VERSION_STORAGE_KEY = "lr-suite-standalone-task-state-version-v1";
       const PRESENCE_STORAGE_KEY = "lr-suite-standalone-presence-v1";
       const editingState = {
         taskId: null,
@@ -9305,102 +9309,11 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
         });
       }
 
-      function ensureTaskIds() {
-        tablero.tareas = tablero.tareas.map((task, index) => {
-          taskId(task, index);
-          taskCreatedAt(task);
-          return task;
-        });
-      }
-
-      function ensureTaskStartDates() {
-        let changed = false;
-        tablero.tareas = tablero.tareas.map((task) => {
-          if (!Array.isArray(task)) return task;
-          if (!taskDateInputValue(task[5])) {
-            task[5] = localDayKey(taskCreatedAt(task)) || localDayKey();
-            changed = true;
-          }
-          return task;
-        });
-        return changed;
-      }
-
-      function pruneTaskTombstones() {
-        const tombstones = taskTombstones();
-        const entries = Object.entries(tombstones)
-          .filter(([id, tombstone]) => id && tombstone && Number(tombstone.closedAt || 0) > 0)
-          .sort((left, right) => Number(right[1].closedAt || 0) - Number(left[1].closedAt || 0));
-        const retained = {};
-        // Las de completadas regresadas van aparte y no entran en el tope: son pocas, y si una se
-        // pierde el registro resucita en el historial en la siguiente fusión.
-        entries
-          .filter(([id]) => id.startsWith("completed:"))
-          .forEach(([id, tombstone]) => {
-            retained[id] = tombstone;
-          });
-        entries
-          .filter(([id]) => !id.startsWith("completed:"))
-          .slice(0, 1000)
-          .forEach(([id, tombstone]) => {
-            retained[id] = tombstone;
-          });
-        taskTimer.tombstonesById = retained;
-        return retained;
-      }
-
       // ── Marca de edicion por pendiente ──────────────────────────────────────
       // Antes la fusion decidia con la version global del tablero (Date.now() del ultimo cambio de cada
       // navegador): si Diego habia tocado cualquier cosa despues, o su reloj iba adelantado, el cambio de
       // Jorge en OTRO pendiente se descartaba y el siguiente guardado de Diego lo borraba de la BBDD.
       // Ahora cada pendiente lleva su propia marca y gana la version editada mas tarde de ese pendiente.
-      // La marca es un reloj logico: nunca menor que la ultima marca vista, asi un reloj atrasado no
-      // hace perder ediciones hechas despues de ver las del otro.
-      let taskFieldSignatures = new Map();
-      let lastTaskStamp = 0;
-
-      function taskEditStamp(task) {
-        const stamp = Number(task?.[TASK_UPDATED_AT_INDEX]);
-        return Number.isFinite(stamp) ? stamp : 0;
-      }
-
-      function nextTaskStamp(previousStamp = 0) {
-        lastTaskStamp = Math.max(Date.now(), lastTaskStamp + 1, Number(previousStamp || 0) + 1);
-        return lastTaskStamp;
-      }
-
-      // Campos propios del pendiente: se excluyen las subtareas (tienen su propia marca) y la marca.
-      function taskFieldSignature(task) {
-        const copy = task.slice();
-        copy[TASK_SUBTASKS_INDEX] = null;
-        copy[TASK_UPDATED_AT_INDEX] = null;
-        return JSON.stringify(copy);
-      }
-
-      // Toma la lista actual como punto de partida: lo que cambie desde aqui es edicion local.
-      function rememberTaskFieldSignatures() {
-        taskFieldSignatures = new Map();
-        tablero.tareas.forEach((task, index) => {
-          if (!Array.isArray(task)) return;
-          taskFieldSignatures.set(taskId(task, index), taskFieldSignature(task));
-          lastTaskStamp = Math.max(lastTaskStamp, taskEditStamp(task));
-          const subtasks = Array.isArray(task[TASK_SUBTASKS_INDEX]) ? task[TASK_SUBTASKS_INDEX] : [];
-          subtasks.forEach((subtask) => {
-            lastTaskStamp = Math.max(lastTaskStamp, pendingSubtaskStamp(subtask));
-          });
-        });
-      }
-
-      function stampLocallyEditedTasks() {
-        tablero.tareas.forEach((task, index) => {
-          if (!Array.isArray(task)) return;
-          const id = taskId(task, index);
-          if (taskFieldSignatures.get(id) !== taskFieldSignature(task)) {
-            task[TASK_UPDATED_AT_INDEX] = nextTaskStamp();
-          }
-        });
-        rememberTaskFieldSignatures();
-      }
 
       function readStoredJson(key, fallback) {
         try {
@@ -9685,32 +9598,6 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
         suiteGate(`
           <p class="suite-gate-text"><strong>Sin módulos asignados.</strong> Tu usuario está activo, pero aún no tiene permisos para visualizar módulos.</p>
         `);
-      }
-
-      function persistTaskStateVersion() {
-        if (!tablero.version) return;
-        writeStoredValue(TASK_STATE_VERSION_STORAGE_KEY, String(tablero.version));
-      }
-
-      function touchTaskStateVersion(options = {}) {
-        if (options.version === false || sincro.aplicando) {
-          persistTaskStateVersion();
-          return;
-        }
-        tablero.version = Date.now();
-        persistTaskStateVersion();
-      }
-
-      function saveTaskState(options = {}) {
-        // Cada pendiente que cambio en este navegador desde la ultima fusion recibe su marca de edicion.
-        if (!sincro.aplicando) stampLocallyEditedTasks();
-        pruneTaskTombstones();
-        touchTaskStateVersion(options);
-        writeStoredJson(TASKS_STORAGE_KEY, tablero.tareas);
-        writeStoredJson(COMPLETED_STORAGE_KEY, tablero.completadas);
-        if (options.backup !== false) saveLocalPendingBackup(options.reason || "cambio");
-        if (options.broadcast !== false) publishTaskSync();
-        if (options.shared !== false) queueSharedPendingSave();
       }
 
       function applyTaskSyncPayload(payload) {
@@ -11761,6 +11648,14 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
       // constantes y diez funciones del marco. Ninguno es un «let» que el módulo reasigne.
       // La tanda 59: el histórico de completadas. Cinco objetos de estado que se mutan, dos
       // índices y seis funciones del marco.
+      // tablero, sincro y taskTimer van como valor porque son const que nadie reasigna: el módulo
+      // muta sus propiedades y todo el mundo ve el mismo objeto. Ver el cabecero de estado.js.
+      window.LRPendientesEstado?.configurar?.({
+        COMPLETED_STORAGE_KEY, TASK_SUBTASKS_INDEX, TASK_UPDATED_AT_INDEX, localDayKey,
+        pendingSubtaskStamp, publishTaskSync, queueSharedPendingSave, saveLocalPendingBackup,
+        sincro, tablero, taskCreatedAt, taskDateInputValue, taskId, taskTimer, taskTombstones,
+        writeStoredJson, writeStoredValue,
+      });
       window.LRPendientesAsignaciones?.configurar?.({
         readStoredJson, escapeHtml, fmtDateTime, isSameSuitePerson, currentSuiteUserName,
         showLiveActivity, pendingSyncSourceId, agenteAvisar, textoAvisoAsignacion,
