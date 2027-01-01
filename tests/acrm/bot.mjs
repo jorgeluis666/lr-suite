@@ -4,6 +4,7 @@
 import {PGlite} from '@electric-sql/pglite';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {mesDeLima} from './lib-mes.mjs';
 
 const db = new PGlite();
 const uid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
@@ -83,7 +84,9 @@ await db.exec(`RESET ROLE;SELECT set_config('request.jwt.claim.sub','${uid(1)}',
 await assert.rejects(q('SELECT public.lr_acrm_bot_respondio($1,$2)', [lead, 'x']), /permission denied/, 'solo la función del bot, con service_role');
 
 // El marcador no le cuenta al equipo lo que escribió el bot.
-const marcador = (await q("SELECT public.lr_acrm_marcador(date_trunc('month', now())::date) AS m"))[0].m;
+// El mes en hora de Lima, que es como lo recorta el marcador: con date_trunc sobre now() el día 1
+// se pedía un mes y se medía otro, y el cero de abajo salía sin probar nada. Ver lib-mes.mjs.
+const marcador = (await q("SELECT public.lr_acrm_marcador('" + mesDeLima(new Date()) + "'::date) AS m"))[0].m;
 assert.equal(marcador.personas[0].mensajes, 0, 'la racha y los mensajes del equipo no incluyen al bot');
 assert.equal(marcador.personas[0].racha, 0);
 await q("SELECT public.lr_acrm_operar('mensaje',$1)", [JSON.stringify({captura: lead, direccion: 'enviado', texto: 'Te atiendo personalmente.'})]);

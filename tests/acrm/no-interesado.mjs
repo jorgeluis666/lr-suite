@@ -3,6 +3,7 @@
 import {PGlite} from '@electric-sql/pglite';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {mesDeLima} from './lib-mes.mjs';
 const db = new PGlite();
 const uid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 await db.exec(`CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role BYPASSRLS;CREATE SCHEMA auth;
@@ -56,7 +57,7 @@ assert.equal((await fila(1)).etapa, 'respondio', 'si cambia de opinión, vuelve 
 await op('mensaje', {captura: li(2), direccion: 'enviado', texto: 'Hola'});
 await mover(2, 'no_interesado');
 assert.ok((await fila(2)).respondio_en, 'decir que no también es responder');
-const mes = new Date().toISOString().slice(0, 7) + '-01';
+const mes = mesDeLima(new Date()); // en la zona del marcador, no en UTC: ver lib-mes.mjs
 const canal = (await db.query('SELECT public.lr_acrm_marcador($1) AS r', [mes])).rows[0].r.canales.find((c) => c.canal === 'linkedin');
 assert.equal(canal.respondieron, 2);
 assert.equal(canal.perdidos, 0);
