@@ -115,6 +115,8 @@ export type Contexto = {
   // y al reintentar el modelo vuelve a llamar a las mismas herramientas: sin esto, el efecto se
   // repite. Vive en el contexto, que dura lo que el mensaje, no lo que el intento.
   efectos?: Record<string, unknown>;
+  // Cuánto tardó cada paso de este mensaje, para el Registro del panel.
+  ms?: Tiempos;
   // La conversación del último borrador con el modelo: la corrección sigue desde ahí en vez de redactar de cero.
   hilo?: Anthropic.MessageParam[];
   // El mensaje del cliente que abrió este turno. Sirve para exigir que la confirmación de una
@@ -1339,7 +1341,14 @@ async function sistemaConCache(ctx: Contexto): Promise<Array<Record<string, unkn
   ];
 }
 
+export type Tiempos = { modelo: number; revisor: number; herramientas: number; llamadas: number; corregida?: boolean };
+
+export function tiemposDe(ctx: Contexto): Tiempos {
+  return (ctx.ms ??= { modelo: 0, revisor: 0, herramientas: 0, llamadas: 0 });
+}
+
 async function pedir(ctx: Contexto, mensajes: Anthropic.MessageParam[]): Promise<Anthropic.Message> {
+  const desde = Date.now();
   const respuesta = (await ia().messages.create({
     model: ctx.config.modelo_conversacion!,
     max_tokens: 2048,
@@ -1351,6 +1360,9 @@ async function pedir(ctx: Contexto, mensajes: Anthropic.MessageParam[]): Promise
     thinking: { type: "adaptive" },
     output_config: { effort: "low" },
   } as any)) as Anthropic.Message;
+  const tiempos = tiemposDe(ctx);
+  tiempos.modelo += Date.now() - desde;
+  tiempos.llamadas += 1;
 
   // Cada vuelta del bucle de herramientas es una llamada que se paga, así que cada una deja su
   // fila. Aquí no hay usuario de la agencia: del otro lado escribe un prospecto, y el registro lo
@@ -1426,6 +1438,7 @@ export async function redactar(
 
   // Corrección corta: sigue la conversación de este turno, con lo ya consultado, y solo reescribe lo objetado.
   if (hilo) {
+    tiemposDe(ctx).corregida = true;
     mensajes = [...hilo, {
       role: "user",
       content:
@@ -1455,6 +1468,7 @@ export async function redactar(
     );
     const resultados: Anthropic.ToolResultBlockParam[] = [];
     for (const uso of usos) {
+      const desdeHerramienta = Date.now();
       try {
         const salida = await ejecutar(ctx, uso.name, (uso.input ?? {}) as Record<string, any>);
         resultados.push({
@@ -1471,6 +1485,7 @@ export async function redactar(
           content: "No se pudo ejecutar. No prometas nada que dependa de esto.",
         });
       }
+      tiemposDe(ctx).herramientas += Date.now() - desdeHerramienta;
     }
 
     mensajes.push({ role: "assistant", content: respuesta.content });
@@ -1800,6 +1815,7 @@ export async function revisar(
         : "En este turno NO se reservó ninguna cita, así que todavía no está agendada."
     }`;
 
+  const desde = Date.now();
   try {
     const respuesta = await (ia().messages.create({
       model: ctx.config.modelo_validacion!,
@@ -1808,6 +1824,7 @@ export async function revisar(
       messages: [{ role: "user", content: `Mensaje a revisar:\n"""\n${borrador}\n"""` }],
       output_config: { effort: "low", format: { type: "json_schema", schema: ESQUEMA_REVISION } },
     } as any) as Promise<Anthropic.Message>);
+    tiemposDe(ctx).revisor += Date.now() - desde;
 
     // El filtro de estándares es una segunda llamada por cada borrador: se anota aparte para que
     // en el tablero se vea cuánto cuesta revisar frente a cuánto cuesta redactar.

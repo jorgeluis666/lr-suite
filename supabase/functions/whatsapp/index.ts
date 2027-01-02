@@ -187,6 +187,7 @@ async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
   // escribió algo más, responde el aviso del último, que ve todos en el historial.
   await new Promise((listo) => setTimeout(listo, ESPERA_TANDA_MS));
   if (await llegoOtroDespues(cliente, entrante.waId, entrante.waMessageId)) return;
+  const trasEspera = Date.now();
 
   const [config, estandares, conocimiento, criterios, lead, origenes] = await Promise.all([
     leerConfig(cliente),
@@ -250,7 +251,9 @@ async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
   ctx.respuestasDadas = previos.filter((m) => m.rol === "asistente").length;
 
   const { origen, plantillaEnHistorial, hilo } = hiloDelDemo(lead, origenes, previos);
+  const antesDeResponder = Date.now();
   const resultado = await responder(ctx, hilo);
+  const trasResponder = Date.now();
 
   // Sin texto es que el asistente decidió callar (ya había dicho la frase segura): no se envía nada.
   if (resultado.texto) {
@@ -260,6 +263,16 @@ async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
     // Si lo transfirió a una persona, la tarea de responder queda abierta para el equipo.
     await anotarEnAcrm(cliente, entrante.waId, resultado.texto, waMessageId, resultado.citaCreada, resultado.transferido);
   }
+  // Lo que esperó la persona, desde que entró su mensaje hasta que salió la respuesta.
+  const trasEnviar = Date.now();
+  const tiempos = {
+    total: trasEnviar - inicio,
+    espera: ESPERA_TANDA_MS,
+    datos: antesDeResponder - trasEspera,
+    envio: trasEnviar - trasResponder,
+    ...(ctx.ms ?? {}),
+  };
+
   await anotarRevision(
     cliente,
     entrante.waId,
@@ -291,6 +304,7 @@ async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
   const observaciones = (resultado.observaciones ?? []).slice(0, 3).map((o) => o.slice(0, 200));
 
   await anotar("info", "webhook", "respondido", {
+    ...(resultado.texto ? { ms: tiempos } : {}),
     veredicto: resultado.veredicto,
     intentos: resultado.intentos,
     // Qué origen reconoció y si el primer contacto entró al hilo: sin esto, una respuesta genérica no dice por qué.
