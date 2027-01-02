@@ -3236,6 +3236,69 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 71 — el panel de Alertas de Gasto se va, y aparece la tercera forma de perder un módulo
+
+**423 líneas** del `<style>` a `src/modules/alertas-gasto/gasto-panel.css`: la tabla de marcas, las
+barras de consumo, el desplegable de pacing por canal y sus gráficos SVG. El índice baja **419
+líneas netas** y queda en **10.782**; su CSS, en **7.107**. `check-index` pasa a **71 piezas**.
+
+Esta vez la medición previa salió limpia a la primera —ningún selector repetido, ninguna colisión
+por clases que conviven— y **las nueve pruebas de la 69 y la 70 cubrieron la hoja nueva sin escribir
+una línea**. Es la primera tanda de CSS en que el criterio ya estaba hecho.
+
+### Tres cosas no vinieron, y cada una por su razón
+
+- **`.gasto-vejez`** se queda junto a `.notif-vejez`, porque el aviso de informe atrasado lo pintan
+  dos módulos: este panel y la campana (`suite/avisos.js`). Las dos comparten declaración. Es el
+  mismo caso que `.trend.neutral` en la 69 y se resuelve igual.
+- **`.gasto-mes`** tampoco: el agente IA de Pendientes reutiliza ese selector de mes. Con nombre de
+  este módulo, es de dos — el mismo problema que bloqueó Clientes entero en la 70, aquí en pequeño.
+- **`.gasto-fila-foco`** se queda donde estaba, 2.000 líneas más arriba: la clase la pone y la quita
+  **el propio `index.html`** con `classList`. Mover el estilo sin mover esa lógica repartiría la
+  misma función en más sitios, no en menos.
+
+### La tercera forma: una hoja que viste a otro módulo
+
+Buscando si algo del gasto alcanzaba a otros apareció un patrón que no se había medido nunca: **una
+regla de la hoja de un módulo cuyo selector no está anclado en nada suyo**. Cualquiera que se ponga
+esa clase recibe el estilo **desde una hoja que quizá no cargue**.
+
+Va directo contra el objetivo de la campaña. Si Clientes depende de la hoja de Anuncios para pintar
+un filtro, llevarse Clientes sin Anuncios deja el filtro sin estilo, y **no hay error que lo avise**:
+se ve mal y ya. Hay cinco casos, ninguno de esta tanda:
+
+| hoja | selector | alcanza a |
+|---|---|---|
+| `anuncios/anuncios.css` | `.ads-filter` | clientes |
+| `anuncios/anuncios.css` | `.ads-filter.active` | agenda, clientes |
+| `lista-pendientes/agente-guia.css` | `.notif-tabs` | suite (la campana) |
+| `lista-pendientes/agente-guia.css` | `.notif-panel .notif-tabs button` | suite |
+| `prospeccion/acrm-mensajes.css` | `.acrm-mensajes-toggle span` | el index |
+
+El criterio costó dos afinados. Con solo mirar clases compartidas salían **53 casos**, casi todos
+inofensivos: `.gasto-canal-card > .small` redefine `.small` **dentro** de una tarjeta del módulo, que
+es el patrón normal y correcto. Lo que hace daño es el selector **sin ancla**. Y un `#id` ancla tanto
+como una clase propia: no contarlo metía dos falsos positivos más.
+
+### El hueco que ninguna prueba tapa
+
+De las seis mordidas, **cinco se ven y una no**: si al sacar el CSS se pierde una regla por el
+camino, ninguna guarda lo nota. Una prueba no puede saber qué había antes.
+
+Eso lo cubre **el navegador, y solo el navegador**: contar las reglas que el documento tiene
+cargadas, aquí y en `main`. Salen **2.662 en las dos**, así que ninguna se perdió ni se duplicó. Por
+eso la medición del navegador no es un adorno al final de la tanda: es la única que contesta esa
+pregunta.
+
+### Comprobado
+
+- `check-index` ✓ 71 piezas. Los siete pasos **en CRLF y en LF**: 752 + 1 + 8 + 16 + 102 + 2.
+- **5 de 6 mordidas vistas**, y la sexta documentada arriba como hueco conocido.
+- Navegador, con el DOM sacado de `gasto-panel.js` —gráficos SVG incluidos—: **90 elementos × 50
+  propiedades idénticos a `main`** a 1500 y 800 px, **2.662 reglas en ambos**, consola limpia.
+- `TOPE_BLANCAS` baja de 1234 a 1168.
+
+---
 ## Tanda 70 — el CSS «de Clientes» no era de Clientes, y 23 clases no las lleva nadie
 
 La tanda 69 dejó a Clientes como el siguiente candidato: 593 líneas en tres secciones contiguas y

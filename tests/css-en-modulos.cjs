@@ -347,3 +347,117 @@ test("la lista de muertas toleradas no se queda pasada", () => {
   assert.deepEqual(resueltas, [],
     "estas ya no están muertas (o ya no existen): quítalas de MUERTAS_TOLERADAS");
 });
+
+// La tercera forma de que el CSS de un módulo deje de ser suyo, y la que va contra el objetivo de
+// todo esto: una regla de la hoja de un módulo que alcanza elementos de OTRO. Pasa cuando el
+// selector no está anclado en nada propio —ninguna clase que solo use ese módulo, ningún id suyo—,
+// así que cualquiera que se ponga esa clase recibe el estilo desde una hoja que quizá no cargue.
+//
+// Importa porque la Suite se va a instalar por piezas. Si Clientes depende de la hoja de Anuncios
+// para pintar un filtro, llevarse Clientes y no Anuncios deja el filtro sin estilo, y no hay error
+// que lo avise: se ve mal y ya.
+//
+// Ojo con lo que NO es un caso: «.gasto-canal-card > .small» redefine «.small» solo dentro de una
+// tarjeta del módulo, y eso está bien; es el patrón normal y hay medio centenar así. Lo que se mide
+// aquí es el selector SIN ancla, que es otra cosa.
+const ALCANZAN_A_OTRO_MODULO = [
+  "src/modules/anuncios/anuncios.css «.ads-filter» -> clientes",
+  "src/modules/anuncios/anuncios.css «.ads-filter.active» -> agenda clientes",
+  "src/modules/lista-pendientes/agente-guia.css «.notif-tabs» -> suite",
+  "src/modules/lista-pendientes/agente-guia.css «.notif-panel .notif-tabs button» -> suite",
+  "src/modules/prospeccion/acrm-mensajes.css «.acrm-mensajes-toggle span» -> (index)",
+];
+
+// Qué módulos se ponen cada clase. El dueño de un archivo es su carpeta bajo src/modules; lo que
+// vive en el index o fuera cuenta como «(index)», que siempre está cargado.
+function quienSePoneCadaClase() {
+  const fuera = new Map();
+  (function rec(dir) {
+    for (const e of fs.readdirSync(dir, {withFileTypes: true})) {
+      if (e.name === "node_modules") continue;
+      const ruta = path.join(dir, e.name);
+      if (e.isDirectory()) { rec(ruta); continue; }
+      if (!/\.(js|html)$/.test(e.name)) continue;
+      const rel = path.relative(RAIZ, ruta).replace(/\\/g, "/");
+      const m = rel.match(/^src\/modules\/([^/]+)\//);
+      const duenno = m ? m[1] : "(index)";
+      for (const c of fs.readFileSync(ruta, "utf8").matchAll(/class="([^"]*)"/g)) {
+        for (const cl of c[1].split(/[\s${}'"+()?:]+/).filter(Boolean)) {
+          if (!fuera.has(cl)) fuera.set(cl, new Set());
+          fuera.get(cl).add(duenno);
+        }
+      }
+    }
+  })(RAIZ);
+  return fuera;
+}
+
+function reglasQueAlcanzanAOtroModulo() {
+  const porClase = quienSePoneCadaClase();
+  const fuera = new Set();
+  for (const hoja of HOJAS) {
+    const m = hoja.match(/^src\/modules\/([^/]+)\//);
+    if (!m) continue;
+    const duenno = m[1];
+    const css = fs.readFileSync(path.join(RAIZ, hoja), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const r of css.matchAll(/([^{}]+)\{/g)) {
+      const sel = r[1].trim();
+      if (!sel || sel.startsWith("@")) continue;
+      for (const uno of sel.split(",").map((x) => x.trim().replace(/\s+/g, " "))) {
+        if (/#[\w-]+/.test(uno)) continue;   // un id ancla tanto como una clase propia
+        const clases = [...new Set((uno.match(/\.([\w-]+)/g) || []).map((x) => x.slice(1)))];
+        if (!clases.length) continue;
+        const propia = clases.some((c) => {
+          const d = porClase.get(c);
+          return !d || (d.size === 1 && d.has(duenno));
+        });
+        if (propia) continue;
+        const otros = [...new Set(clases.flatMap((c) =>
+          [...(porClase.get(c) || [])].filter((d) => d !== duenno)))].sort();
+        fuera.add(`${hoja} «${uno}» -> ${otros.join(" ")}`);
+      }
+    }
+  }
+  return fuera;
+}
+
+test("ninguna regla nueva de una hoja alcanza elementos de otro módulo", () => {
+  const vivos = reglasQueAlcanzanAOtroModulo();
+  const nuevos = [...vivos].filter((c) => !ALCANZAN_A_OTRO_MODULO.includes(c)).sort();
+  assert.deepEqual(nuevos, [],
+    "una regla de la hoja de un módulo está vistiendo elementos de otro: ánclala en algo propio " +
+    "(una clase que solo use ese módulo, o su id), o sube la regla al CSS compartido del index");
+});
+
+test("la lista de reglas que alcanzan a otro módulo no se queda pasada", () => {
+  const vivos = reglasQueAlcanzanAOtroModulo();
+  const arreglados = ALCANZAN_A_OTRO_MODULO.filter((c) => !vivos.has(c));
+  assert.deepEqual(arreglados, [],
+    "esto ya está arreglado: quítalo de ALCANZAN_A_OTRO_MODULO");
+});
+
+test("el CSS del panel de Alertas de Gasto salió entero del index", () => {
+  const hoja = "src/modules/alertas-gasto/gasto-panel.css";
+  assert.ok(HOJAS.includes(hoja), "el index ya no carga la hoja del panel de gasto");
+  // Lo único .gasto-* que puede quedar en el <style>, y cada cosa por su razón.
+  const SE_QUEDAN = [".gasto-vejez", ".gasto-mes", ".gasto-fila-foco"];
+  const dentro = selectores(estilo)
+    .filter((sel) => /(^|[\s>+~])\.gasto-/.test(sel))
+    .filter((sel) => !SE_QUEDAN.some((q) => sel.startsWith(q)));
+  assert.deepEqual(dentro, [],
+    "quedó CSS del panel de gasto en el index: o se fue a medias, o alguien escribió ahí uno nuevo");
+});
+
+test("el aviso de informe atrasado sigue siendo de los dos que lo pintan", () => {
+  // .gasto-vejez y .notif-vejez comparten declaración: el panel de gasto y la campana pintan el
+  // mismo aviso. Si una se va a la hoja del módulo, la otra se queda sin estilo o se duplican los
+  // valores. Es el mismo caso que .trend.neutral en la 69, y se resuelve igual: las dos se quedan.
+  const hoja = fs.readFileSync(
+    path.join(RAIZ, "src/modules/alertas-gasto/gasto-panel.css"), "utf8");
+  assert.ok(!/\.gasto-vejez/.test(hoja.replace(/\/\*[\s\S]*?\*\//g, "")),
+    ".gasto-vejez se fue a la hoja del módulo y deja a la campana sin su aviso");
+  for (const sel of [".gasto-vejez", ".notif-vejez"]) {
+    assert.ok(selectores(estilo).some((s) => s.startsWith(sel)),
+      `${sel} ya no está en el CSS compartido del index`);
+  }
+});
