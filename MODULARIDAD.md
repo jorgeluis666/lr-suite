@@ -6791,3 +6791,56 @@ vuelta el aviso falso, y un `sujeto()` que devuelva el primer trozo en vez del u
 Siete mordidas, siete saltan -tres del movimiento y cuatro de la guarda afinada-. Con el raton encima
 de verdad, el boton pasa a `opacity: 1` igual en main que en la rama, y la regla que lo hace sale ahora
 de `pendientes.css`. `?v=2` en la hoja, que ha cambiado.
+
+## Tanda 81 - La campana baja, pero solo la mitad de su CSS
+
+El index baja de 10.000 lineas por primera vez: 10.217 -> 9.967. Salen 43 reglas a
+`src/modules/suite/avisos.css`, la hoja de los avisos de la Suite.
+
+### Por que bajan 43 y no 82
+
+El `<style>` tiene 82 reglas que nombran una clase «notif-». Bajarlas todas habria sido un error, y
+vale la pena dejar escrito por que. El vocabulario «notif-» lo comparten cuatro sitios:
+
+| Quien | Que clases escribe |
+| --- | --- |
+| `suite/avisos.js` | el grueso del panel |
+| `alertas-gasto/gasto-panel.js` | `notif-item`, `notif-meta`, `notif-days` |
+| `lista-pendientes/agente-guia.js` | `notif-head`, `notif-foot` |
+| el propio index | un boton `notif-close` |
+
+Y ademas `agente-guia.css` y `acrm-mensajes.css` ya visten `notif-panel`, `notif-tabs` y
+`notif-toggle` por su cuenta. Mover una regla de las compartidas habria cambiado como se ve el panel
+en los otros tres modulos.
+
+Asi que el criterio fue: **baja la regla que se apoya en una clase que solo escribe `avisos.js`**. Eso
+da 43. Las otras 39 se quedan arriba, donde el CSS compartido es su sitio. Entre ellas las cuatro de
+«vejez», que la tanda 71 ya dejo escrito que son de dos modulos a la vez.
+
+### Una mordida que no saltaba, y tenia razon en no saltar
+
+Al quitarle el ancla a `.notif-pendientes .completed-card`, dejandola en `.completed-card`, la guarda
+de «alcanza elementos de otro modulo» no dijo nada. Parecia un hueco. No lo era: **`completed-card` la
+escribe `avisos.js`**, no Pendientes, pese al nombre. Lo mismo `completed-head`, `completed-task`,
+`completed-list`, `completed-meta` y `task-overview`: todas son de la campana. Sin ancla siguen siendo
+suyas, y la guarda acierta al callar.
+
+Rehecha la mordida sobre `.notif-pendientes .empty` -«empty» la escriben once modulos-, salta.
+
+Es la leccion de la tanda 76 otra vez, y conviene no olvidarla: una mordida que no salta merece
+mirarse antes de darla por un hueco de la guarda. Aqui el fallo estaba en el ejemplo, no en la red.
+
+### Queda anotado
+
+Si `completed-*` y `task-overview` son de la campana, las reglas que el `<style>` les dedica tambien
+podrian bajar. No se toca aqui para no mezclar dos vocabularios en una tanda; queda para la siguiente.
+
+### Lo medido
+
+Seis mordidas: cinco saltan -quitar el `<link>`, ponerlo detras del de pendientes, quitar un ancla de
+verdad, bajar una regla compartida, dejar un `@media` arriba con su base abajo-. La sexta, una clase
+propia que nadie escribe, no salta: es el hueco ya declarado de las clases muertas dentro de una hoja,
+no uno nuevo.
+
+Huella del panel entero -59 elementos, 32 propiedades y las cajas- identica a main a los tres anchos
+que el bloque distingue: 1024, 850 y 700.

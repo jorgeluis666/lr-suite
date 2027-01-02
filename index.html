@@ -127,6 +127,7 @@
     <script src="./src/modules/control-automatizacion/panel.js?v=1"></script>
     <link rel="stylesheet" href="./src/modules/lista-pendientes/agentes.css?v=1" />
     <link rel="stylesheet" href="./src/modules/acceso/acceso.css?v=1" />
+    <link rel="stylesheet" href="./src/modules/suite/avisos.css?v=1" />
     <link rel="stylesheet" href="./src/modules/lista-pendientes/pendientes.css?v=2" />
     <style>
       :root {
@@ -4449,37 +4450,6 @@
         height: 17px;
       }
 
-      .notif-toggle-text {
-        display: inline-block;
-      }
-
-      .notif-count {
-        display: inline-grid;
-        min-width: 20px;
-        height: 20px;
-        place-items: center;
-        border-radius: 999px;
-        background: var(--green);
-        padding: 0 6px;
-        color: #ffffff;
-        font-size: 11px;
-        font-weight: 700;
-        line-height: 1;
-      }
-
-      .notif-count.late {
-        background: var(--green-700);
-      }
-
-      .notif-count.warn {
-        background: var(--green);
-      }
-
-      .notif-count.none {
-        background: var(--surface-subtle);
-        color: var(--subtle);
-      }
-
       .notif-panel {
         position: absolute;
         top: calc(100% + 8px);
@@ -4528,27 +4498,6 @@
       }
 
       .notif-close:hover {
-        border-color: var(--green-line);
-        background: var(--green-soft);
-        color: var(--green-700);
-      }
-
-      .notif-scope {
-        display: flex;
-        gap: 6px;
-      }
-
-      .notif-scope button {
-        border: 1px solid var(--line);
-        border-radius: 999px;
-        background: #ffffff;
-        padding: 4px 11px;
-        color: var(--subtle);
-        font-size: 12px;
-        font-weight: 600;
-      }
-
-      .notif-scope button.active {
         border-color: var(--green-line);
         background: var(--green-soft);
         color: var(--green-700);
@@ -4607,75 +4556,7 @@
         width: min(880px, calc(100vw - 32px));
       }
 
-      .notif-pendientes {
-        display: grid;
-        gap: 10px;
-        max-height: min(70vh, 620px);
-        overflow-y: auto;
-      }
-
-      .notif-pendientes .completed-card {
-        border: 1px solid var(--line);
-        border-radius: 10px;
-      }
-
-      .notif-pendientes .completed-head {
-        flex-wrap: wrap;
-        padding: 10px 12px;
-      }
-
-      .notif-pendientes .completed-head strong {
-        font-size: 13px;
-      }
-
-      .notif-pendientes .completed-list {
-        border-top: 1px solid var(--line-soft);
-        max-height: 260px;
-        overflow-y: auto;
-      }
-
-      .notif-pendientes .completed-task {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 4px 12px;
-        padding: 9px 12px;
-      }
-
-      .notif-pendientes .completed-task > div {
-        flex: 1 1 220px;
-        min-width: 0;
-      }
-
-      .notif-pendientes .completed-task strong {
-        font-size: 13px;
-      }
-
-      .notif-pendientes .completed-meta {
-        font-size: 11px;
-        white-space: normal;
-      }
-
-      .notif-pendientes .task-overview {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 8px;
-      }
-
-      .notif-pendientes .empty {
-        padding: 14px 12px;
-      }
-
       @media (max-width: 900px) {
-        .notif-pendientes .metrics {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-      }
-
-      .notif-list {
-        display: grid;
-        max-height: 330px;
-        gap: 8px;
-        overflow-y: auto;
       }
 
       .notif-item {
@@ -4752,139 +4633,11 @@
         color: #ffffff;
       }
 
-      .notif-empty {
-        border: 1px dashed var(--line);
-        border-radius: 10px;
-        padding: 16px;
-        color: var(--subtle);
-        font-size: 12px;
-        text-align: center;
-      }
-
       .notif-foot {
         margin: 0;
         color: var(--subtle);
         font-size: 11px;
       }
-      /* Ruedita del panel: correos de las alertas de gasto diarias */
-      .notif-head-actions {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-      .notif-settings {
-        display: inline-grid;
-        width: 30px;
-        height: 27px;
-        place-items: center;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: #ffffff;
-        padding: 0;
-        color: var(--subtle);
-      }
-      .notif-settings .svg-icon {
-        width: 15px;
-        height: 15px;
-      }
-      .notif-settings:hover {
-        border-color: var(--green-line);
-        background: var(--green-soft);
-        color: var(--green-700);
-      }
-      .notif-recipients {
-        display: grid;
-        max-height: 330px;
-        gap: 8px;
-        overflow-y: auto;
-      }
-      .notif-recipient {
-        display: grid;
-        grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) 32px;
-        gap: 6px;
-        align-items: center;
-      }
-      .notif-recipient input {
-        width: 100%;
-        min-width: 0;
-        height: 32px;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: #ffffff;
-        padding: 0 10px;
-        color: var(--ink);
-        font: inherit;
-        font-size: 12px;
-      }
-      .notif-recipient input:focus {
-        border-color: #93c5fd;
-        outline: none;
-        box-shadow: 0 0 0 3px rgba(147, 197, 253, 0.28);
-      }
-      .notif-recipient-remove {
-        height: 32px;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: #ffffff;
-        color: var(--subtle);
-        font-size: 17px;
-        line-height: 1;
-      }
-      .notif-recipient-remove:hover:not(:disabled) {
-        border-color: #fecdd3;
-        background: var(--rose-soft);
-        color: var(--rose);
-      }
-      .notif-recipient-add {
-        justify-self: start;
-        border: 1px dashed var(--green-line);
-        border-radius: 8px;
-        background: #ffffff;
-        padding: 6px 12px;
-        color: var(--green-700);
-        font-size: 12px;
-        font-weight: 600;
-      }
-      .notif-recipient-add:hover {
-        background: var(--green-soft);
-      }
-      .notif-settings-foot {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-      }
-      .notif-settings-msg {
-        color: var(--subtle);
-        font-size: 12px;
-        line-height: 1.4;
-      }
-      .notif-settings-msg.ok {
-        color: #047857;
-      }
-      .notif-settings-msg.warn {
-        color: var(--amber);
-      }
-      .notif-settings-msg.late {
-        color: var(--rose);
-      }
-      .notif-save {
-        flex-shrink: 0;
-        border: 1px solid var(--green);
-        border-radius: 9px;
-        background: var(--green);
-        padding: 7px 16px;
-        color: #ffffff;
-        font-size: 12px;
-        font-weight: 600;
-      }
-      .notif-save:hover:not(:disabled) {
-        background: var(--green-700);
-      }
-      .notif-save:disabled {
-        opacity: 0.6;
-      }
-
       /* La fila que llega desde un aviso de la campana se enciende un momento. */
       .gasto-fila-foco td {
         box-shadow: inset 0 0 0 2px rgba(37, 99, 235, 0.35);
@@ -4892,9 +4645,6 @@
       }
 
       @media (max-width: 720px) {
-        .notif-toggle-text {
-          display: none;
-        }
       }
 
       /* Estas dos suben con su regla base, no después. Si la base sube al <style> y su @media se
