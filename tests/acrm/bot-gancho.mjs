@@ -451,3 +451,13 @@ assert.doesNotMatch(ordena({sinPresion: 'no_quiere'}), /propón dos horarios|Cu�
 assert.match(ordena({sinPresion: 'no_quiere'}), /En este mensaje no se cierra/);
 
 console.log('✓ sin presión: el prompt no manda cerrar');
+
+// ── Antes del tope no se le exige vender la llamada ───────────────────────
+let sistemaRevisor = '';
+globalThis.__claude = async (p) => { sistemaRevisor = p.system; return {stop_reason: 'end_turn', content: [{type: 'text', text: '{"aprobado":true,"observaciones":[]}'}]}; };
+const alRevisor = async (dadas) => { await A.revisar('Eso lo consulto con el equipo.', ctx({tope_respuestas: 3, modo_gancho: true}, {respuestasDadas: dadas}), [{rol: 'cliente', texto: '¿Incluye hosting?'}]); return sistemaRevisor; };
+assert.match(await alRevisor(0), /Todavía no toca cerrar/);
+assert.doesNotMatch(await alRevisor(0), /Tiene que reconocer lo que preguntaron/);
+assert.match(await alRevisor(3), /Tiene que reconocer lo que preguntaron/);
+
+console.log('✓ revisor: antes del tope no exige vender la llamada');

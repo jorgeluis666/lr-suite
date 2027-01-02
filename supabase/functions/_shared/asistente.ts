@@ -1753,6 +1753,18 @@ function bloqueCierreRevisor(ctx: Contexto): string {
   // Lo que sí tiene que vigilar: que al dejar de explicar no se vuelva seco. Esto no se puede
   // comprobar con una expresión regular —es tono, y el tono lo juzga el modelo—, así que es justo
   // el trabajo del revisor y no del filtro de reglas duras.
+  // Exigir la llamada solo cuando toca. Antes del tope, el 1-1-2027 devolvía un «no lo tengo
+  // confirmado» correcto por no vender la reunión, y la reescritura salía de 444 caracteres
+  // pidiendo el correo en la primera respuesta.
+  if (!cerrando && !ctx.seguimiento) {
+    lineas.push(
+      "Todavía no toca cerrar: no exijas que hable de la llamada, que diga qué gana el cliente con " +
+        "ella ni que explique por qué falta un dato. Decir en una frase que eso no está confirmado " +
+        "y que el equipo responde es correcto, y preguntar algo sobre su negocio en vez de proponer " +
+        "la reunión también. Rechaza solo lo cortante: un «no puedo darte eso» a secas.",
+    );
+    return lineas.join("\n") + "\n\n";
+  }
   lineas.push(
     "Eso no le da permiso para sonar cortante. Rechaza el mensaje si niega la información sin " +
       "dar un motivo («no puedo darte eso», «eso no se habla por aquí»), si suena a trámite o a " +
