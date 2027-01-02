@@ -58,7 +58,8 @@ const sinLeer = (que: string) =>
 
 // inicio: el reloj de esta atención. Con él se miden las corridas que ve el Control de
 // Automatización y se sabe qué errores de la bitácora son de este mensaje y no de otro.
-const ESPERA_TANDA_MS = 7000;
+// Cuánto se espera por si la persona sigue escribiendo antes de contestar.
+const ESPERA_TANDA_MS = 2000;
 
 // ¿Hay un mensaje de texto suyo posterior a este? Los adjuntos que no se leen («(audio)») no
 // cuentan: esos solo contestan que no se pueden leer y dejarían el texto sin respuesta.

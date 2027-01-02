@@ -115,6 +115,8 @@ export type Contexto = {
   // y al reintentar el modelo vuelve a llamar a las mismas herramientas: sin esto, el efecto se
   // repite. Vive en el contexto, que dura lo que el mensaje, no lo que el intento.
   efectos?: Record<string, unknown>;
+  // La conversación del último borrador con el modelo: la corrección sigue desde ahí en vez de redactar de cero.
+  hilo?: Anthropic.MessageParam[];
   // El mensaje del cliente que abrió este turno. Sirve para exigir que la confirmación de una
   // reserva venga de un mensaje distinto al que la propuso.
   turno?: string;
@@ -1372,7 +1374,9 @@ export async function redactar(
   previos: Mensaje[],
   observaciones: string[] = [],
 ): Promise<string> {
-  const mensajes: Anthropic.MessageParam[] = previos.map((m) => ({
+  const hilo = observaciones.length ? ctx.hilo : undefined;
+  ctx.hilo = undefined;
+  let mensajes: Anthropic.MessageParam[] = previos.map((m) => ({
     role: m.rol === "cliente" ? "user" : "assistant",
     content: m.texto,
   }));
@@ -1408,7 +1412,7 @@ export async function redactar(
 
   // El reintento no inventa turnos del asistente: la corrección entra como una instrucción más
   // de la agencia, al final de la conversación.
-  if (observaciones.length) {
+  if (observaciones.length && !hilo) {
     mensajes.push({
       role: "user",
       content:
@@ -1420,7 +1424,28 @@ export async function redactar(
     });
   }
 
-  let respuesta = await pedir(ctx, mensajes);
+  // Corrección corta: sigue la conversación de este turno, con lo ya consultado, y solo reescribe lo objetado.
+  if (hilo) {
+    mensajes = [...hilo, {
+      role: "user",
+      content:
+        "El filtro de estándares de la agencia rechazó tu último mensaje, que el cliente NO ha recibido, por esto:\n" +
+        observaciones.map((o) => `- ${o}`).join("\n") +
+        "\nEscríbelo de nuevo corrigiendo solo eso. Lo que consultaste en este turno sigue valiendo y lo que ya " +
+        "reservaste o avisaste quedó hecho: no repitas herramientas, salvo que para corregir falte un dato. " +
+        "No menciones el filtro ni te disculpes por él.",
+    }];
+  }
+
+  let respuesta: Anthropic.Message;
+  try {
+    respuesta = await pedir(ctx, mensajes);
+  } catch (error) {
+    if (!hilo) throw error;
+    // Si seguir la conversación falla, se redacta desde cero: la persona no se queda sin respuesta.
+    await anotar("error", "claude", "la corrección corta falló", { error: String(error) });
+    return await redactar(ctx, previos, observaciones);
+  }
 
   for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta += 1) {
     if (respuesta.stop_reason !== "tool_use") break;
@@ -1475,12 +1500,27 @@ export async function redactar(
     return "";
   }
 
+  // Se guarda la conversación solo si el turno cerró bien y con texto: es lo que la corrección necesita.
+  if (respuesta.stop_reason === "end_turn" && limpio) {
+    ctx.hilo = [...mensajes, { role: "assistant", content: respuesta.content }];
+  }
+
   // Si el modelo escribió la bandera de pausa en vez de usar la herramienta, se transfiere igual.
   if (pausa) {
     await transferirAHumano(ctx, "el modelo pidió pausar el bot");
     return fraseTraspaso(ctx);
   }
   return limpio;
+}
+
+// ── Filtro de estándares: cuándo hace falta el segundo pase ───────────────
+// El revisor es otra llamada al modelo. Un saludo o una pregunta para entender el caso no llevan nada que él
+// pueda comprobar; lo que habla de dinero, plazos, citas, resultados o promesas sí. Ante la duda, se revisa.
+const PIDE_REVISION =
+  /\d|s\/|\bsoles?\b|preci|cuesta|costo|cobr|invers|tarifa|paquete|\bplan(es)?\b|plazo|\bdias?\b|semana|\bmes(es)?\b|hora|manana|\bhoy\b|lunes|martes|miercoles|jueves|viernes|sabado|domingo|\bcita|reunion|agend|reserv|confirm|\bmeet\b|enlace|\blink\b|gratis|sin costo|descuent|promo|ofert|garanti|resultado|asegur|promet|\bpag|yape|transfer|contrat|anot|registr|cancel/;
+
+export function revisionNecesaria(borrador: string, ctx: Contexto): boolean {
+  return !!ctx.citaCreada || !!ctx.efectos && Object.keys(ctx.efectos).length > 0 || PIDE_REVISION.test(SIN_TILDES(borrador));
 }
 
 // ── Filtro de estándares: reglas duras ─────────────────────────────────────
@@ -1671,6 +1711,15 @@ export function bloqueOrigenRevisor(ctx: Contexto): string {
     "hecho, es exactamente lo pedido. Los «siempre» y «nunca» de los estándares siguen valiendo.\n\n";
 }
 
+// Las respuestas que el equipo afinó. Quien redacta las usa; sin ellas el revisor frenaba como inventado
+// justo lo que el equipo había dado por bueno.
+function criteriosParaRevisor(ctx: Contexto): string {
+  const lineas = (ctx.criterios ?? []).map((c) => `- ${c.pregunta} → ${c.respuesta_pulida}`);
+  return lineas.length
+    ? `# Respuestas aprobadas por el equipo (información válida: lo que dicen no se rechaza)\n${lineas.join("\n")}\n\n`
+    : "";
+}
+
 export async function revisar(
   borrador: string,
   ctx: Contexto,
@@ -1734,6 +1783,7 @@ export async function revisar(
     `Nunca:\n${estandares.nunca.map((r) => `- ${r}`).join("\n") || "- (nada)"}\n` +
     `Límites: ${JSON.stringify(estandares.limites)}\n\n` +
     `# Conocimiento disponible\n${bloqueConocimiento(ctx.conocimiento)}\n\n` +
+    criteriosParaRevisor(ctx) +
     // Sin esto el revisor frena el paso intermedio de la reserva. La primera llamada a
     // reservar_cita no reserva: devuelve el resumen para que el asistente lo enseñe y pida
     // confirmación. Ese mensaje —«el jueves a las 9 está disponible, ¿te lo confirmo?»— le
@@ -2021,7 +2071,8 @@ export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resu
   if (ctx.transferido) {
     return { texto: fraseTraspaso(ctx), borrador: primero, veredicto: "aprobado", observaciones: [], intentos: 1, citaCreada: ctx.citaCreada, transferido: true };
   }
-  const observaciones = [...reglasDuras(primero, ctx), ...(primero ? await revisar(primero, ctx, previos) : [])];
+  const hayQueRevisar = !!primero && revisionNecesaria(primero, ctx);
+  const observaciones = [...reglasDuras(primero, ctx), ...(hayQueRevisar ? await revisar(primero, ctx, previos) : [])];
 
   if (primero && !observaciones.length) {
     return {
