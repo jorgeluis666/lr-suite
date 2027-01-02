@@ -283,3 +283,18 @@ console.log('PASS el bot por módulos: con los cuatro el prompt sigue entero, ap
   assert.ok(A.promptSistema(ctx({lead, origenes: []})).includes('30 minutos, por Google Meet y sin costo'),
     'el guion de respaldo del demo lleva la frase estándar de la reunión');
 }
+
+// ── La reunión que ya tiene la ven el que redacta y el que revisa ──
+{
+  const cita = {inicio: '2031-01-06T20:00:00.000Z', meet: 'https://meet.example/abc'};
+  const con = ctx({cita});
+  assert.match(A.bloqueCita(con), /ya tiene confirmada[\s\S]*06 de enero[\s\S]*meet\.example/);
+  assert.ok(A.promptSistema(con).includes('Reunión que esta persona ya tiene confirmada'));
+  assert.equal(A.bloqueCita(ctx()), '', 'sin cita no añade nada');
+  assert.equal(A.bloqueCita(ctx({cita, citaCreada: {inicio: cita.inicio, etiqueta: 'x', meet: null}})), '', 'la nueva reemplaza a la anterior');
+  const frena = (texto, c) => A.reglasDuras(texto, c).some((o) => o.includes('por confirmada'));
+  assert.ok(!frena('Tu llamada quedó agendada el miércoles 6 de enero.', con), 'recordar la suya no es inventarla');
+  assert.ok(frena('Listo, quedó agendada para el jueves 7.', con), 'otra fecha sí se frena');
+  assert.ok(frena('Tu llamada quedó agendada el miércoles 6 de enero.', ctx()), 'sin cita se frena como antes');
+}
+console.log('✓ cita vigente: el asistente sabe qué reunión tiene la persona');

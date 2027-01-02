@@ -110,6 +110,8 @@ export type Contexto = {
   // agendado» cuando no se agendó nada.
   citaCreada: null | { inicio: string; etiqueta: string; meet: string | null };
   huecosOfrecidos: string[];
+  // La reunión confirmada que ya tenía antes de este mensaje.
+  cita?: { inicio: string; meet: string | null } | null;
   agendaDelDia?: string;
   // Lo pone responder(): el cliente dijo que aún no quiere reunión, o se despide.
   sinPresion?: "no_quiere" | "despedida" | null;
@@ -238,6 +240,19 @@ ${lineas.join("\n")}
 Si elige uno de estos, ya está confirmado: no se lo preguntes otra vez ni le ofrezcas otros.
 Llama a reservar_cita con ese inicio exacto. Ofrece horarios nuevos solo si los rechaza o pide
 otro día.
+`;
+}
+
+// La reunión que ya tiene. Va para el que redacta y para el que revisa: sin ella el primero no la sabe y el
+// segundo la daría por inventada. Si en este turno se reservó otra, esa la reemplaza y esto sobra.
+export function bloqueCita(ctx: Contexto): string {
+  if (!ctx.cita || ctx.citaCreada) return "";
+  return `
+# Reunión que esta persona ya tiene confirmada
+${etiquetaFecha(ctx.cita.inicio, ctx.config.zona_horaria)}${ctx.cita.meet ? `. Enlace de Meet: ${ctx.cita.meet}` : ""}
+Si pregunta por su reunión (día, hora o enlace), respóndele con estos datos y no le ofrezcas horarios.
+Decirle que la tiene agendada a esa hora es correcto. Si pide cambiarla o cancelarla, sigue igual hasta
+que el equipo lo haga: no digas que ya cambió.
 `;
 }
 
@@ -724,7 +739,7 @@ atendiendo con normalidad o deriva al equipo.
 
 `;
 
-  const variable = `${moduloSeguimiento(ctx, activos)}${moduloCierre(ctx, activos)}${bloqueLead(ctx)}${activos.has("reserva") ? bloqueReserva(ctx) + (ctx.agendaDelDia ?? "") : ""}
+  const variable = `${moduloSeguimiento(ctx, activos)}${moduloCierre(ctx, activos)}${bloqueLead(ctx)}${bloqueCita(ctx)}${activos.has("reserva") ? bloqueReserva(ctx) + (ctx.agendaDelDia ?? "") : ""}
 # Estado de esta conversación
 Etapa: ${conversacion.etapa}. ${conversacion.resumen ? `\nNota del equipo sobre esta conversación (es lo más reciente que se sabe y manda sobre lo que se dijo antes en el chat; tenla presente y no la contradigas): ${conversacion.resumen}` : ""}
 ${bloqueSinPresion(ctx)}`;
@@ -1691,7 +1706,9 @@ export function reglasDuras(borrador: string, ctx: Contexto): string[] {
   // Confirmar una cita que no existe es el error más caro: alguien se presenta y no hay reunión.
   // Negado no confirma nada: «la llamada no quedó reservada» se frenaba como cita dada por hecha.
   const confirma = /(?<!\bno\s)(?<!\bno\sse\s)(qued[oó]|est[aá]|ya la)\s+(agendad|reservad|confirmad)|te espero el|nos vemos el/i;
-  if (confirma.test(borrador) && !ctx.citaCreada) {
+  // Recordarle la que ya tiene no es inventarla: pasa si el mensaje nombra el día de esa reunión.
+  const recuerdaLaSuya = !!ctx.cita && new RegExp(`\\b0?${Number(new Intl.DateTimeFormat("en-CA", { timeZone: ctx.config.zona_horaria, day: "numeric" }).format(new Date(ctx.cita.inicio)))}\\b`).test(borrador);
+  if (confirma.test(borrador) && !ctx.citaCreada && !recuerdaLaSuya) {
     observaciones.push("Da la cita por confirmada y no se reservó ninguna.");
   }
 
@@ -1842,6 +1859,7 @@ export async function revisar(
         "rechaces por no proponer la reunión.\n\n"
       : "") +
     bloqueOrigenRevisor(ctx) +
+    bloqueCita(ctx) +
     `# Lo que no ves\n` +
     `No recibes la conversación entera: solo lo de abajo. No rechaces nada que no puedas ` +
     `comprobar con eso. En concreto: si el mensaje llama a la persona por su nombre, dalo por ` +

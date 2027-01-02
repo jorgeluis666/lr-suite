@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 const CON_CLIENTE = [
   'leerConfig', 'leerEstandares', 'leerConocimiento', 'leerCriterios', 'abrirConversacion',
   'guardarMensajeCliente', 'guardarMensajePropio', 'historial', 'marcarConversacion',
-  'anotarRevision', 'claveAcrm', 'asegurarLeadAcrm', 'anotarDelEquipoEnAcrm', 'leerLead',
+  'anotarRevision', 'claveAcrm', 'asegurarLeadAcrm', 'anotarDelEquipoEnAcrm', 'leerLead', 'leerCitaVigente',
   'anotarEnAcrm',
   // Y el envío, que es la otra mitad: escribir desde el número equivocado es tan grave como
   // guardar en el cliente equivocado, y además lo ve el cliente final.

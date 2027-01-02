@@ -306,6 +306,26 @@ export async function abrirConversacion(
   return data as Conversacion;
 }
 
+// La reunión confirmada que esta persona tiene por delante, o null. Sin esto el asistente no sabe cuál es:
+// a «¿a qué hora es mi reunión?» ofrecía otros horarios (01-01-2027).
+export async function leerCitaVigente(cliente: Cliente, waId: string): Promise<{ inicio: string; meet: string | null } | null> {
+  try {
+    const { data, error } = await db()
+      .from("lr_suite_agenda_citas")
+      .select("inicio, meet_url")
+      .eq("tenant_id", cliente.tenantId)
+      .eq("wa_id", waId)
+      .eq("estado", "confirmada")
+      .gte("inicio", new Date().toISOString())
+      .order("inicio")
+      .limit(1);
+    if (error || !data?.length) return null;
+    return { inicio: data[0].inicio, meet: data[0].meet_url ?? null };
+  } catch {
+    return null;
+  }
+}
+
 // El adjunto de un mensaje, cuando no es solo texto. ruta es la del bucket privado «wa-media»;
 // null significa «llegó pero no se pudo guardar», y el hilo lo dirá en vez de ofrecer un enlace
 // roto. Ver _shared/media.ts.
