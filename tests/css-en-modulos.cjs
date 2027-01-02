@@ -76,18 +76,58 @@ for (const {sel, props} of reglas(estilo)) {
 }
 
 // Cuanto pesa un selector. El <style> va despues que las hojas, así que con el mismo peso gana él.
+//
+// Los dos puntos cuentan, y durante muchísimas tandas no contaron: esta función los borraba junto
+// con su nombre antes de contar nada, así que «.btn:hover» pesaba lo mismo que «.btn». CSS dice otra
+// cosa: una pseudo-clase (:hover, :focus, :disabled) pesa como una clase, y un pseudo-elemento
+// (::before, ::after) como un elemento. Con el peso mal, «.btn:hover» salía a 100 y «.x.btn» a 200,
+// y ninguna comparación los emparejaba nunca: en el navegador empatan a 200 y gana el <style> por
+// ir después. De ahí salieron los tres botones de borrar que se encendían en azul (tandas 74 y 76),
+// y por eso hubo que encontrarlos a mano.
+//
+// «:not(X)» e «:is(X)» no pesan por sí mismos: pesa lo que llevan dentro.
 function especificidad(sel) {
-  const limpio = sel.replace(/::?[a-z-]+(\([^)]*\))?/g, " ");
+  let limpio = sel.replace(/:(not|is)\(([^)]*)\)/g, " $2 ");
+  const pseudoElementos = (limpio.match(/::[a-z-]+/g) || []).length;
+  limpio = limpio.replace(/::[a-z-]+/g, " ");
+  const pseudoClases = (limpio.match(/:[a-z-]+(\([^)]*\))?/g) || []).length;
+  limpio = limpio.replace(/:[a-z-]+(\([^)]*\))?/g, " ");
   return (limpio.match(/#[\w-]+/g) || []).length * 10000
-    + ((limpio.match(/\.[\w-]+/g) || []).length + (limpio.match(/\[[^\]]+\]/g) || []).length) * 100
-    + (limpio.match(/(^|[\s>+~])[a-zA-Z][\w-]*/g) || []).length;
+    + ((limpio.match(/\.[\w-]+/g) || []).length + (limpio.match(/\[[^\]]+\]/g) || []).length
+      + pseudoClases) * 100
+    + (limpio.match(/(^|[\s>+~])[a-zA-Z][\w-]*/g) || []).length + pseudoElementos;
 }
 
 // Las clases que un selector simple exige: el elemento ha de llevarlas todas a la vez.
+//
+// Lo de dentro de un «:not(…)» se tira antes de contar, y es justo lo contrario de lo que estas
+// funciones buscan: en «.keywords-sync-status:not(.error)» el elemento NO lleva «error». Contarla
+// como exigida pedia que las dos clases convivieran en un class= real, cosa que no pasa nunca, asi
+// que la regla se saltaba todas sus comparaciones. La guarda se relajaba sola, en verde.
+function sinLoQueNiega(sel) {
+  return sel.replace(/:not\([^)]*\)/g, "");
+}
+
 function clasesQueExige(sel) {
   if (/[\s>+~]/.test(sel)) return null;
   if (/:(?!not\()/.test(sel.replace(/\.[\w-]+/g, ""))) return null;
-  const clases = (sel.match(/\.[\w-]+/g) || []).map((c) => c.slice(1));
+  const clases = (sinLoQueNiega(sel).match(/\.[\w-]+/g) || []).map((c) => c.slice(1));
+  return clases.length ? clases : null;
+}
+
+// Los estados que un elemento toma y suelta solo, sin que el codigo le cambie el class=.
+const ESTADOS = /:(hover|focus|focus-visible|focus-within|active|disabled|checked|valid|invalid)\b/;
+
+// Lo mismo que clasesQueExige, pero sin rendirse ante un estado: «.btn:hover» exige «.btn» igual
+// que «.btn», solo que ademas pide que el raton este encima. Los pseudo-ELEMENTOS si la hacen
+// rendirse, y no es lo mismo: «::before» no viste al elemento, viste a una caja que el elemento
+// genera, asi que no le disputa ninguna propiedad.
+function clasesQueExigeAunEnUnEstado(sel) {
+  if (/[\s>+~]/.test(sel)) return null;
+  if (/::/.test(sel)) return null;
+  const sinClases = sel.replace(/\.[\w-]+/g, "");
+  if (/:(?!not\()/.test(sinClases.replace(ESTADOS, ""))) return null;
+  const clases = (sinLoQueNiega(sel).match(/\.[\w-]+/g) || []).map((c) => c.slice(1));
   return clases.length ? clases : null;
 }
 
@@ -336,6 +376,112 @@ test("la lista de las que ya perdían no se queda pasada", () => {
   const arreglados = PIERDEN_DESDE_ANTES.filter((c) => !vivos.has(c));
   assert.deepEqual(arreglados, [],
     "esto ya está arreglado: quítalo de PIERDEN_DESDE_ANTES para que la lista diga la verdad");
+});
+
+// Una regla de hoja puede ganar en reposo y perderse en cuanto el elemento entra en un estado. Es
+// el defecto que salio tres veces en esta campana, las tres en el mismo sitio: un boton de borrar
+// que lleva «.btn» ademas de su clase propia. «.btn:hover» pone color, background y border-color y
+// pesa (0,2,0); la regla de la hoja pesaba menos o empataba, y se carga antes, asi que en cuanto el
+// raton llegaba el rojo se perdia y el boton se encendia en el azul de marca. El de confirmar un
+// borrado se volvia azul entero.
+//
+// Ninguna guarda lo vio, por dos motivos que estan arreglados mas arriba: «especificidad» borraba
+// los dos puntos antes de contar, asi que «.btn:hover» pesaba 100 y no se emparejaba con nada, y
+// «clasesQueExige» se rendia al verlos. Los tres defectos se encontraron a mano, leyendo la regla
+// de al lado.
+//
+// Lo que se mira aqui es estrecho a proposito: solo avisa cuando la regla que gana NO es una
+// version mas especifica de la de la hoja. Que «.x.is-synced» pise a «.x» es el patron normal; lo
+// que no lo es, es que «.btn:hover» -otra clase, la compartida- le quite el color a
+// «.agentes-borrar» porque el estado le da el peso que le faltaba.
+function loQuePierdeUnEstado() {
+  const delEstilo = reglas(estilo);
+  const deLasHojas = HOJAS.flatMap((h) => reglas(fs.readFileSync(path.join(RAIZ, h), "utf8")));
+  const avisos = new Set();
+  for (const hoja of HOJAS) {
+    const css = fs.readFileSync(path.join(RAIZ, hoja), "utf8");
+    for (const mia of reglas(css)) {
+      const clasesMias = clasesQueExigeAunEnUnEstado(mia.sel);
+      if (!clasesMias) continue;
+      const peso = especificidad(mia.sel);
+      for (const suya of delEstilo) {
+        if (suya.sel === mia.sel) continue;
+        if (!ESTADOS.test(suya.sel) && !ESTADOS.test(mia.sel)) continue;  // sin estado ya lo miran otras
+        // Un boton apagado tiene que verse apagado: que «.btn:disabled» se imponga a lo que el
+        // modulo pinta es justamente lo que se quiere, en todos los casos y sin excepcion conocida.
+        // Declararlo uno a uno llenaria la lista de abajo de entradas que nadie va a querer tocar.
+        if (/:disabled/.test(suya.sel)) continue;
+        if (especificidad(suya.sel) < peso) continue;  // pesa menos: la hoja gana igual
+        const clasesSuyas = clasesQueExigeAunEnUnEstado(suya.sel);
+        if (!clasesSuyas) continue;
+        // Si la del <style> pide todas las clases de la mia y alguna mas, es una version mas
+        // especifica de la misma regla y que pise es lo que se espera de ella.
+        if (clasesMias.every((c) => clasesSuyas.includes(c))) continue;
+        const conviven = COMBINACIONES.some((juntas) =>
+          clasesMias.every((c) => juntas.has(c)) && clasesSuyas.every((c) => juntas.has(c)));
+        if (!conviven) continue;
+        const estado = (suya.sel.match(ESTADOS) || [""])[0];
+        for (const [prop, valor] of mia.props) {
+          if (!suya.props.has(prop) || suya.props.get(prop) === valor) continue;
+          // Si el modulo ya se ha ocupado del estado -una regla suya, en ese mismo estado, que
+          // declare la propiedad y pese mas-, no hay nada que avisar: es justo el arreglo que se
+          // pide. Asi quedaron los tres botones de borrar de las tandas 74 y 76.
+          const cubierto = deLasHojas.some((otra) => {
+            if (!otra.sel.includes(estado)) return false;
+            if (!otra.props.has(prop)) return false;
+            if (especificidad(otra.sel) <= especificidad(suya.sel)) return false;
+            const suyas = clasesQueExigeAunEnUnEstado(otra.sel);
+            return suyas && clasesMias.every((c) => suyas.includes(c));
+          });
+          if (cubierto) continue;
+          avisos.add(`${hoja} «${mia.sel}» la pierde en «${suya.sel}» { ${prop} }`);
+        }
+      }
+    }
+  }
+  return avisos;
+}
+
+const PIERDEN_EN_UN_ESTADO = [];
+// Las dos funciones de arriba se arreglaron en la tanda 77 y nada de lo que hay hoy en el CSS las
+// ejercita en los casos que fallaban: el unico selector con «:not(» de una hoja no tiene rival a su
+// peso. Asi que el contrato se fija aqui, a mano. Si alguien las vuelve a dejar como estaban, estas
+// dos saltan aunque el CSS no haya cambiado.
+test("el peso de un selector cuenta los dos puntos como manda CSS", () => {
+  assert.equal(especificidad(".btn"), 100, "una clase");
+  assert.equal(especificidad(".btn:hover"), 200, "una pseudo-clase pesa como una clase");
+  assert.equal(especificidad(".btn:disabled"), 200);
+  assert.equal(especificidad(".a.b"), 200, "y por eso «.btn:hover» empata con «.a.b»");
+  assert.equal(especificidad(".btn::before"), 101, "un pseudo-elemento pesa como un elemento");
+  assert.equal(especificidad("a:hover"), 101);
+  assert.equal(especificidad(".a:not(.b)"), 200, "«:not» no pesa; pesa lo que lleva dentro");
+  assert.equal(especificidad("#x .a span"), 10101, "un id, una clase y un elemento");
+});
+
+test("clasesQueExige no cuenta como exigida la clase que el selector niega", () => {
+  assert.deepEqual(clasesQueExige(".a:not(.b)"), ["a"],
+    "en «.a:not(.b)» el elemento lleva «a» y justamente NO lleva «b»");
+  assert.deepEqual(clasesQueExige(".a.b"), ["a", "b"]);
+  assert.equal(clasesQueExige(".a:hover"), null, "esta si se rinde ante un estado; la otra no");
+  assert.deepEqual(clasesQueExigeAunEnUnEstado(".a:hover"), ["a"]);
+  assert.deepEqual(clasesQueExigeAunEnUnEstado(".a.b:hover"), ["a", "b"]);
+  assert.equal(clasesQueExigeAunEnUnEstado(".a::before"), null,
+    "un pseudo-elemento no viste al elemento, viste a una caja que el elemento genera");
+  assert.equal(clasesQueExigeAunEnUnEstado(".a .b"), null, "descendientes, todavia fuera");
+});
+test("ninguna regla de una hoja la pierde cuando el elemento entra en un estado", () => {
+  const nuevos = [...loQuePierdeUnEstado()].filter((c) => !PIERDEN_EN_UN_ESTADO.includes(c)).sort();
+  assert.deepEqual(nuevos, [],
+    "en ese estado manda la regla del <style>, que pesa igual o mas y se carga despues: lo que pone "
+    + "la hoja no se ve. Declara la propiedad tambien en el estado, o subele el peso al selector "
+    + "poniendole la otra clase que el elemento ya lleva");
+});
+
+test("la lista de las que pierden en un estado no se queda pasada", () => {
+  const vivos = loQuePierdeUnEstado();
+  const arreglados = PIERDEN_EN_UN_ESTADO.filter((c) => !vivos.has(c));
+  assert.deepEqual(arreglados, [],
+    "esto ya esta arreglado: quitalo de PIERDEN_EN_UN_ESTADO para que la lista diga la verdad");
 });
 
 // Una clase que el <style> viste y que nadie se pone. Es el otro modo de que el CSS del index
