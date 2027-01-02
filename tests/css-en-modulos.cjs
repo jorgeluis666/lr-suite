@@ -27,6 +27,21 @@ function reglas(css) {
   let nivel = 0;
   let buffer = "";
   let pendientes = null;
+  // Guardar lo que haya en el buffer como declaración. Hace falta en el «;» y TAMBIÉN en el «}»:
+  // la última declaración de un bloque puede no llevar punto y coma, y así está escrita media Suite
+  // —«.acrm-msg-editar{visibility:visible}»—. Mientras esto solo miraba el «;», esa última
+  // declaración no existía para ninguna de estas pruebas. No fallaba nada: simplemente medían de
+  // menos, en verde, desde la tanda 69. Apareció al morder la prueba del @media y ver que no saltaba
+  // con un choque que era evidente a mano.
+  const soltar = () => {
+    const corte = buffer.indexOf(":");
+    const prop = corte < 0 ? "" : buffer.slice(0, corte).trim();
+    const valor = corte < 0 ? "" : buffer.slice(corte + 1).trim().replace(/\s+/g, " ");
+    if (prop && pendientes) {
+      for (const r of fuera.slice(-pendientes.length)) r.props.set(prop, valor);
+    }
+    buffer = "";
+  };
   for (const ch of limpio) {
     if (ch === "{") {
       const t = buffer.trim();
@@ -37,17 +52,12 @@ function reglas(css) {
       nivel += 1;
       buffer = "";
     } else if (ch === "}") {
+      if (nivel > 0) soltar();
       nivel -= 1;
       pendientes = null;
       buffer = "";
     } else if (ch === ";" && nivel > 0) {
-      const corte = buffer.indexOf(":");
-      const prop = corte < 0 ? "" : buffer.slice(0, corte).trim();
-      const valor = corte < 0 ? "" : buffer.slice(corte + 1).trim().replace(/\s+/g, " ");
-      if (prop && pendientes) {
-        for (const r of fuera.slice(-pendientes.length)) r.props.set(prop, valor);
-      }
-      buffer = "";
+      soltar();
     } else {
       buffer += ch;
     }
@@ -256,6 +266,15 @@ const PIERDEN_DESDE_ANTES = [
   // y «.empty» pesa lo mismo, así que le gana el color desde que pendientes.css salió del <style>.
   // Es de otro módulo y de otra tanda: se declara, no se arregla aquí.
   "src/modules/lista-pendientes/pendientes.css «.task-date» vs «.empty» { color }",
+  // Estas tres salieron cuando el parser dejó de perderse la última declaración de cada bloque, que
+  // en las hojas del ACRM va sin punto y coma. Son del mismo tipo que las de abajo y de la misma
+  // época: el botón de borrar se dibuja gris en vez de rojo, y los dos textos de tandas pierden su
+  // color —ámbar el aviso— a manos de «.small». Verificado que las clases conviven de verdad
+  // (acrm-mensajes.js:372, acrm-tandas.js:476 y :535). Son de otro módulo y cada una cambia algo que
+  // se ve, así que se declaran aquí y se arreglan mirándolas, no de paso.
+  "src/modules/prospeccion/acrm-mensajes.css «.acrm-msg-borrar» vs «.btn» { color }",
+  "src/modules/prospeccion/acrm-tandas.css «.acrm-tanda-aviso» vs «.small» { color }",
+  "src/modules/prospeccion/acrm-tandas.css «.acrm-tanda-que» vs «.small» { color }",
   "src/modules/prospeccion/acrm-tandas.css «.acrm-tanda-aviso» vs «.small» { font-size }",
   "src/modules/prospeccion/acrm-tandas.css «.acrm-tanda-que» vs «.small» { font-size }",
   "src/modules/prospeccion/acrm-mensajes.css «.acrm-msg-refrescar» vs «.btn» { height }",
@@ -420,13 +439,19 @@ test("la lista de muertas toleradas no se queda pasada", () => {
 // Ojo con lo que NO es un caso: «.gasto-canal-card > .small» redefine «.small» solo dentro de una
 // tarjeta del módulo, y eso está bien; es el patrón normal y hay medio centenar así. Lo que se mide
 // aquí es el selector SIN ancla, que es otra cosa.
+//
+// De los seis que hubo, cinco se arreglaron en la tanda 73 subiendo la regla al <style>: las dos de
+// «.ads-filter», que Anuncios y Clientes comparten de hecho, y las cuatro del panel de la campana
+// que vivían en la hoja del agente de Pendientes. Cada base subió CON su @media, que es la parte
+// que se puede olvidar: si la base sube y el @media se queda abajo, pesan lo mismo y el <style> se
+// carga después, así que el @media deja de aplicarse y el fallo solo se ve al estrechar la ventana.
+//
+// El que queda no se arregla moviendo CSS. «.acrm-mensajes-toggle» la escribe el propio index.html
+// (línea 8262), porque el panel del ACRM todavía está ahí en vez de en su módulo. Subir su regla al
+// <style> sería llevar CSS del ACRM al CSS compartido, justo al revés de lo que busca todo esto, y
+// no arreglaría nada: el botón seguiría en el index de un proyecto que no instale el ACRM. Se
+// arregla cuando el panel se vaya a su módulo, no antes. Queda aquí para que no se pierda.
 const ALCANZAN_A_OTRO_MODULO = [
-  "src/modules/anuncios/anuncios.css «.ads-filter» -> clientes",
-  "src/modules/anuncios/anuncios.css «.ads-filter.active» -> (index) agenda analisis-palabras-clave " +
-    "clientes estado-perdidas-ganancias lista-pendientes prospeccion suite",
-  "src/modules/lista-pendientes/agente-guia.css «.notif-panel.funciones-ia» -> suite",
-  "src/modules/lista-pendientes/agente-guia.css «.notif-tabs» -> suite",
-  "src/modules/lista-pendientes/agente-guia.css «.notif-panel .notif-tabs button» -> suite",
   "src/modules/prospeccion/acrm-mensajes.css «.acrm-mensajes-toggle span» -> (index)",
 ];
 
@@ -574,4 +599,54 @@ test("ninguna regla de una hoja le gana a su propio @media", () => {
   assert.deepEqual([...new Set(tapadas)].sort(), [],
     "la regla de fuera pesa más, así que el @media no llega a aplicarse. Dale a la de dentro el "
     + "mismo peso (las mismas clases en el selector) para que vuelva a ganar por ir después");
+});
+
+// La prueba de arriba mira una hoja contra sí misma. Falta el otro lado, y es el que casi se lleva
+// por delante la tanda 73: un @media que se queda en la hoja cuando su regla base sube al <style>.
+// Las dos pesan igual y el <style> se carga después, así que gana el <style> y el @media no llega a
+// aplicarse nunca. Por encima del corte todo se ve bien, y el fallo solo aparece al estrechar la
+// ventana, que es donde menos se mira.
+//
+// Se acota igual que las demás: la regla del <style> tiene que alcanzar a los mismos elementos
+// —pedir un subconjunto de las clases del @media— y declarar la misma propiedad con otro valor.
+const MEDIA_QUE_EL_ESTILO_TAPA = [];
+test("ningún @media de una hoja lo tapa el <style> del index", () => {
+  const tapados = [];
+  const delEstilo = reglas(estilo);
+  for (const hoja of HOJAS) {
+    const css = fs.readFileSync(path.join(RAIZ, hoja), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of css.matchAll(/@media[^{]*\{/g)) {
+      let i = m.index + m[0].length;
+      let nivel = 1;
+      while (i < css.length && nivel > 0) {
+        if (css[i] === "{") nivel += 1;
+        if (css[i] === "}") nivel -= 1;
+        i += 1;
+      }
+      for (const suya of reglas(css.slice(m.index + m[0].length, i - 1))) {
+        const cd = clasesQueExige(suya.sel);
+        if (!cd) continue;
+        for (const suyaDelEstilo of delEstilo) {
+          const cf = clasesQueExige(suyaDelEstilo.sel);
+          if (!cf) continue;
+          // Mismo peso exactamente: solo entonces decide el orden, y el orden lo gana el <style>.
+          // Si el del <style> pesa MÁS es porque pide algo más —«.x.is-synced» frente a «.x»—, y que
+          // un estado pise a la base es el patrón normal, no un defecto. Con «<» en vez de «!==»
+          // salía justamente uno de esos, el toggle de sincronizar de las subtareas.
+          if (especificidad(suyaDelEstilo.sel) !== especificidad(suya.sel)) continue;
+          if (!cd.every((c) => cf.includes(c))) continue;
+          for (const [prop, valor] of suya.props) {
+            if (suyaDelEstilo.props.has(prop) && suyaDelEstilo.props.get(prop) !== valor) {
+              tapados.push(hoja + " @media «" + suya.sel + "» lo tapa el <style> «"
+                + suyaDelEstilo.sel + "» { " + prop + " }");
+            }
+          }
+        }
+      }
+    }
+  }
+  const nuevos = [...new Set(tapados)].filter((c) => !MEDIA_QUE_EL_ESTILO_TAPA.includes(c)).sort();
+  assert.deepEqual(nuevos, [],
+    "el <style> se carga después y pesa igual o más, así que este @media no se aplica. Si la regla "
+    + "base ya subió al <style>, sube también su @media; si no, dale más peso al selector del @media");
 });

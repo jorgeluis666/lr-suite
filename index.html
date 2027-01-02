@@ -1781,6 +1781,29 @@
         box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
       }
 
+      /* El otro grupo de botones compartido. Nació en Anuncios, con sus tres filtros, y Clientes lo
+         tomó prestado para su botón de sincronizar carpetas (clientes/pantalla.js), que no filtra
+         nada: solo quería la misma píldora. Mientras vivía en anuncios.css, Clientes necesitaba la
+         hoja de Anuncios para verse bien, y un proyecto que instalara Clientes sin Anuncios se
+         quedaba con un botón sin estilo. Renombrarlo para separar los dos usos toca JavaScript de
+         dos módulos y es otra tanda; mientras tanto es vocabulario de dos, y lo de dos vive aquí. */
+      .ads-filter {
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--white);
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 700;
+        padding: 4px 11px;
+        cursor: pointer;
+      }
+
+      .ads-filter.active {
+        border-color: var(--green-line);
+        background: var(--green-soft);
+        color: var(--green-700);
+      }
+
       .indicator-table th,
       .indicator-table td {
         min-width: 84px;
@@ -4544,6 +4567,7 @@
          Puestos aqui se ven desde cualquier modulo, asi que el panel se ensancha en esa pestana. */
       .notif-tabs {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 6px;
         border-bottom: 1px solid var(--line-soft);
@@ -4573,6 +4597,18 @@
 
       .notif-tabs .notif-close {
         margin-left: auto;
+      }
+
+      /* La pestaña de Funciones IA ensancha el panel de la campana. La clase la pone la campana
+         (suite/avisos.js) y el panel es suyo; esto vivía en la hoja del agente de Pendientes solo
+         porque el agente se dibuja dentro. Un proyecto que instale la campana sin el agente se
+         quedaba sin estas medidas, que no son del agente. Va antes de .notif-panel.pendientes para
+         conservar el orden que tenía cuando llegaba desde una hoja, que se carga antes: las dos
+         pesan igual, y aunque un ternario impide que coincidan, el orden se respeta igual. */
+      .notif-panel.funciones-ia {
+        width: min(560px, calc(100vw - 32px));
+        max-height: calc(100dvh - 100px);
+        overflow-y: auto;
       }
 
       .notif-panel.pendientes {
@@ -4866,6 +4902,22 @@
       @media (max-width: 720px) {
         .notif-toggle-text {
           display: none;
+        }
+      }
+
+      /* Estas dos suben con su regla base, no después. Si la base sube al <style> y su @media se
+         queda en la hoja, las dos pesan lo mismo y el <style> se carga después, así que el @media
+         puede dejar de aplicarse. Medido: en estas dos en concreto no habría pasado, porque no
+         comparten ninguna propiedad con lo que el <style> ya les pone. Suben igual, porque dejar un
+         @media huérfano en la hoja de otro módulo es la forma de que la próxima sí rompa, y el
+         fallo solo se vería al estrechar la ventana. Hay una prueba para eso. */
+      @media (max-width: 480px) {
+        .notif-panel.funciones-ia {
+          padding: 10px;
+        }
+
+        .notif-panel .notif-tabs button {
+          padding: 6px 8px;
         }
       }
 

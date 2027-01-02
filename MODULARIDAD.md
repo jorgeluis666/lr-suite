@@ -3236,6 +3236,90 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 73 — las reglas que vestían a otro módulo suben al CSS compartido
+
+De las seis reglas de la hoja de un módulo que alcanzaban elementos de otro, cinco suben al `<style>`
+del index. La sexta no se arregla moviendo CSS.
+
+### Por qué suben en vez de renombrarse
+
+Las cinco tienen la misma forma: **la clase la escribe un módulo y la viste la hoja de otro.**
+
+| Regla | La clase la pone | La vestía |
+| --- | --- | --- |
+| `.ads-filter`, `.ads-filter.active` | Anuncios **y** Clientes | `anuncios.css` |
+| `.notif-panel.funciones-ia` (×2, una en `@media`) | la campana (`suite/avisos.js`) | `agente-guia.css` |
+| `.notif-tabs` | la campana | `agente-guia.css` |
+| `.notif-panel .notif-tabs button` (en `@media`) | la campana | `agente-guia.css` |
+
+Renombrar sería lo ideal en el caso de `.ads-filter` —Clientes la usa para un botón de sincronizar
+que no filtra nada, así que son dos cosas con un nombre—, pero toca JavaScript de dos módulos y es
+otra tanda. Mientras tanto, lo que usan dos módulos es vocabulario compartido, y el vocabulario
+compartido vive en el `<style>`. Las cuatro de la campana ni siquiera son discutibles: el panel es
+suyo, y estaban en la hoja del agente solo porque el agente se dibuja dentro.
+
+### El riesgo de mover en esta dirección
+
+Las tandas 69-71 sacaban CSS del `<style>` a una hoja, y ahí una regla **pierde** donde antes ganaba
+por orden. Esta lo hace al revés, así que **gana donde antes perdía**. Se midió regla por regla:
+ninguna de las cinco cambia de ganador, porque o gana por especificidad en los dos sitios o nadie más
+declara sus propiedades sobre el mismo elemento.
+
+Lo que sí hay que cuidar es otra cosa: **cada base sube con su `@media`**. Si la base sube y el
+`@media` se queda en la hoja, las dos pesan igual y el `<style>` se carga después, así que el `@media`
+puede dejar de aplicarse — y eso solo se ve al estrechar la ventana. Medido: en estas dos en concreto
+no habría pasado, porque no comparten propiedad con lo que el `<style>` ya les pone. Subieron juntas
+igualmente, y ahora hay una prueba para el caso general.
+
+### La sexta no es un defecto de CSS
+
+`.acrm-mensajes-toggle span{display:none}` oculta el texto del botón en móvil. La clase la escribe el
+**propio `index.html`** (línea 8262), porque el panel del ACRM sigue ahí en vez de en su módulo.
+Subir su regla al `<style>` sería llevar CSS del ACRM al CSS compartido, justo al revés de lo que
+busca todo esto, y no arreglaría nada: el botón seguiría en el index de un proyecto que no instale el
+ACRM. Se arregla cuando el panel se vaya a su módulo. Queda declarada para que no se pierda.
+
+### El parser llevaba cuatro tandas midiendo de menos
+
+Al morder la prueba nueva del `@media` con un choque evidente, no saltó. El motivo no estaba en la
+prueba: **`reglas()` se perdía la última declaración de cada bloque cuando no lleva punto y coma.**
+Cortaba por `;` y tiraba el buffer al llegar al `}`. Media Suite está escrita así:
+
+```css
+.acrm-msg-editar{visibility:visible}
+.acrm-msg-borrar{margin-left:auto;color:#b91c1c}
+```
+
+Ese `visibility`, ese `color`, no existían para ninguna guarda de CSS desde la tanda 69. No fallaba
+nada: medían de menos, en verde. Es el mismo patrón que el extractor de clases de la 72, y van dos
+seguidas: **cuando una guarda no encuentra nada, la primera sospecha debe ser la guarda.**
+
+Con el parser arreglado aparecen tres colisiones más, todas preexistentes y todas del ACRM:
+
+- `.acrm-msg-borrar` vs `.btn` { color } — el botón de borrar se dibuja gris en vez de rojo.
+- `.acrm-tanda-aviso` vs `.small` { color } — el aviso pierde su ámbar.
+- `.acrm-tanda-que` vs `.small` { color }.
+
+Verificado que las clases conviven de verdad (`acrm-mensajes.js:372`, `acrm-tandas.js:476` y `:535`).
+Son hermanas de las que ya estaban declaradas con otra propiedad, y cada una cambia algo que se ve,
+así que se declaran y se arreglan mirándolas, no de paso.
+
+### Comprobado
+
+- Los siete pasos en CRLF y en LF: 71 piezas, **755 + 1 + 8 + 16 + 102 + 2**.
+- Navegador, rama contra `main`, a 1500 y 400 px, con el DOM sacado de los tres módulos que escriben
+  estas clases: **huellas idénticas** (`-441608280` y `-621947877`), 13 elementos × 16 propiedades, y
+  **2662 reglas cargadas en las cuatro medidas**. El movimiento es invisible, que es de lo que se
+  trata.
+- Cinco mordidas de seis.
+
+### El hueco que esta tanda deja a la vista
+
+La sexta mordida fue quitar `.ads-filter` del `<style>` después de subirla: el botón de Clientes se
+queda sin estilo y **las quince pruebas siguen en verde**. Hay guarda para una clase del `<style>` que
+nadie se pone, y no la hay para lo contrario: una clase que alguien se pone y nadie viste. Es
+justamente el fallo que deja una instalación parcial, así que conviene que esté escrito.
+
 ## Tanda 72 — la guarda medía con un extractor roto, y tapaba un fallo mío de la 69
 
 Esta tanda iba a arreglar las cinco reglas que visten a otro módulo. Al abrir la primera resultó que
