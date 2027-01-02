@@ -6458,3 +6458,73 @@ la bandeja ya dibuja hoy. El color empieza a moverse cuando se despliegue **a ma
 tanda —es el webhook que contesta a clientes reales y no debe reiniciarse porque alguien tocó una
 utilidad compartida—. Tocar `_shared` sí despliega otras cuatro funciones, y para ellas el cambio es
 aditivo: `sinBanderas()` devuelve un campo más y nadie más lo lee.
+
+## Tanda 76 - Las cinco que se habian quedado de Agentes IA, y dos botones que se encendian en azul
+
+La tanda 75 dejo cinco reglas de Agentes IA arriba, en el `<style>`, porque pesaban lo mismo que una
+clase compartida que el elemento tambien lleva y ganaban solo por ir escritas despues. Desde una hoja,
+que se carga antes, habrian perdido. Esta tanda las baja poniendo en el selector la otra clase:
+
+| Antes | Ahora | Contra quien peleaba |
+| --- | --- | --- |
+| `.agentes-borrar` | `.agentes-borrar.btn` | `.btn` { color } |
+| `.agentes-borrar:hover` | `.agentes-borrar.btn:hover` | `.btn:hover` |
+| `.agentes-borrar-si` | `.agentes-borrar-si.btn` | `.btn` { background, color } |
+| `.agentes-area-larga` | `.agentes-area-larga.agenda-area` | `.agenda-area` { min-height } |
+
+Antes de tocar nada se midio, regla por regla y propiedad por propiedad, quien gana hoy y quien
+ganaria despues. El rival que habia que vigilar no era `.btn` sino **`.btn.compacto`**: el boton se
+escribe `class="btn compacto agentes-borrar"`, y `.btn.compacto` pesa lo mismo que el selector nuevo.
+No declara ninguna de las propiedades en juego, asi que el empate no decide nada. Es la leccion de la
+tanda 72 aplicada antes y no despues: subirle el peso a un selector para ganar una pelea puede meterlo
+en otra.
+
+### La quinta no bajo: no existia
+
+`.agentes-cola-rotulo` pedia `margin: 0` sobre un parrafo que era `class="small muted
+agentes-cola-rotulo"`. `.small` ya pone ese mismo `margin: 0` y `.muted` no toca el margen: la regla
+no hacia nada desde que se escribio. Se borro, y con ella la clase del `class=` en
+`agentes-pantalla.js`, que tampoco era gancho de JavaScript.
+
+Lo destapo una mordida que no saltaba. Las otras cuatro, al quitarles la segunda clase, ponian en rojo
+la guarda de colisiones; esta no. No era un hueco de la guarda -no hay conflicto que cazar cuando los
+dos valores coinciden-: era la regla la que sobraba. Una mordida que no salta merece mirarse antes de
+darla por un fallo de la prueba.
+
+### Dos botones de borrar que se encendian en azul
+
+Midiendo el `:hover` en el navegador, main y la rama daban lo mismo y las dos daban mal:
+
+| Boton | Al pasar el raton, antes | Ahora |
+| --- | --- | --- |
+| Borrar un agente | texto en azul de marca sobre fondo rojo claro | rojo sobre rojo claro |
+| Si, borrar (confirmar) | azul entero: fondo, borde y texto | no cambia nada |
+
+`.btn:hover` pone `color`, `background` y `border-color`, y pesa (0,2,0). `.agentes-borrar` a secas
+pesaba (0,1,0), asi que el rojo del reposo se perdia en cuanto el raton llegaba; y el boton de
+confirmar no tenia `:hover` propio, asi que `.btn:hover` se lo quedaba entero. Es el mismo defecto que
+la tanda 74 arreglo en el ACRM (`.acrm-msg-borrar`), y se arregla igual: con las dos clases y el
+`color` declarado. Son defectos viejos, no del movimiento: se midieron en main antes de tocar nada.
+
+Ninguna guarda los vio, y no por descuido: `clasesQueExige` devuelve `null` en cuanto ve dos puntos
+que no sean `:not(`, asi que **ninguna regla con pseudo-estado pasa por ninguna comprobacion**. El
+hueco sigue abierto y es el candidato natural a la siguiente tanda: los dos ultimos defectos de color
+que han aparecido en esta campana estaban los dos en un `:hover`.
+
+### De paso
+
+Un `@media (max-width: 1100px)` que solo contenia un comentario -sus reglas se habian ido en alguna
+tanda anterior, ya estaba asi en `df445da`- salio del `<style>`. Un `@media` vacio no lo ve ninguna
+prueba.
+
+### Lo que queda arriba
+
+`.agentes-nota`, y no por peso: la usa tambien el modulo de agenda, asi que es de los dos y su sitio
+es el CSS compartido. Con eso, Agentes IA esta entero en su hoja.
+
+### Comprobado
+
+Huella del navegador en reposo **identica** a main, sobre el DOM que escribe `agentes-pantalla.js`.
+Los `:hover`, que la huella de reposo no mira, se midieron uno a uno en las dos copias. Las reglas
+pasan de 2662 a 2661: dos menos por la regla muerta y el `@media` vacio, una mas por el `:hover` nuevo
+del boton de confirmar.

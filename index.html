@@ -6872,31 +6872,8 @@
          y empezaba Instrucciones. Dentro de una sección las tarjetas siguen a 12 px, así la
          distancia entre secciones es mayor que la de las tarjetas de una misma. */
 
-      .agentes-cola-rotulo {
-        margin: 0;
-      }
-
 /* El formulario a mano se queda, plegado: ya casi nunca hace falta, pero sirve para un
          ejemplo que no salió de ninguna conversación. */
-
-      /* Borrar un agente se ofrece sin gritar: al otro extremo de la fila, sin borde, y solo se
-         pone rojo de verdad cuando ya se tocó y hay que confirmar. */
-      .agentes-borrar {
-        margin-left: auto;
-        border-color: transparent;
-        color: #b91c1c;
-      }
-
-      .agentes-borrar:hover {
-        border-color: #fecaca;
-        background: #fef2f2;
-      }
-
-.agentes-borrar-si {
-        border-color: #fecaca;
-        background: #fef2f2;
-        color: #b91c1c;
-      }
 
       /* Cada herramienta tal como está declarada en el código del agente. Es un inventario de
          solo lectura: lo que manda es la Edge Function, no esta tarjeta. */
@@ -6914,18 +6891,6 @@
 
       /* El registro de una conversación: una línea por cosa que pasó, con la hora a la izquierda
          y quién la hizo en una etiqueta, para poder recorrerla sin leerla entera. */
-
-/* Con el panel angosto —o en el teléfono— la fila se apila en vez de encogerse hasta que
-         las cifras no se lean. */
-      @media (max-width: 1100px) {
-
-        /* Apilada ya no hay columnas que cuadrar, así que el hueco del agente sin dibujo sobra. */
-
-}
-
-.agentes-area-larga {
-        min-height: 140px;
-      }
 
       /* Una cabecera con nombre y controles; el alta interna va justo debajo. */
       .task-module .task-title-row {

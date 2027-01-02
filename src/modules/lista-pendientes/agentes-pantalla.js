@@ -1485,7 +1485,7 @@
     }
     return `
       <div class="agentes-cola">
-        <p class="small muted agentes-cola-rotulo">
+        <p class="small muted">
           ${fmtNumber(panelAgentes.waCola.length)} ${panelAgentes.waCola.length === 1 ? "respuesta sin mirar" : "respuestas sin mirar"}.
           Las que el filtro tuvo que corregir o frenar salen primero.
         </p>
