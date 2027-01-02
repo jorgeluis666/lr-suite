@@ -266,17 +266,12 @@ const PIERDEN_DESDE_ANTES = [
   // y «.empty» pesa lo mismo, así que le gana el color desde que pendientes.css salió del <style>.
   // Es de otro módulo y de otra tanda: se declara, no se arregla aquí.
   "src/modules/lista-pendientes/pendientes.css «.task-date» vs «.empty» { color }",
-  // Estas tres salieron cuando el parser dejó de perderse la última declaración de cada bloque, que
-  // en las hojas del ACRM va sin punto y coma. Son del mismo tipo que las de abajo y de la misma
-  // época: el botón de borrar se dibuja gris en vez de rojo, y los dos textos de tandas pierden su
-  // color —ámbar el aviso— a manos de «.small». Verificado que las clases conviven de verdad
-  // (acrm-mensajes.js:372, acrm-tandas.js:476 y :535). Son de otro módulo y cada una cambia algo que
-  // se ve, así que se declaran aquí y se arreglan mirándolas, no de paso.
-  "src/modules/prospeccion/acrm-mensajes.css «.acrm-msg-borrar» vs «.btn» { color }",
-  "src/modules/prospeccion/acrm-tandas.css «.acrm-tanda-aviso» vs «.small» { color }",
-  "src/modules/prospeccion/acrm-tandas.css «.acrm-tanda-que» vs «.small» { color }",
-  "src/modules/prospeccion/acrm-tandas.css «.acrm-tanda-aviso» vs «.small» { font-size }",
-  "src/modules/prospeccion/acrm-tandas.css «.acrm-tanda-que» vs «.small» { font-size }",
+  // Las cinco del botón de borrar y de los dos textos de tandas se arreglaron en la tanda 74,
+  // poniéndoles en el selector la otra clase que el elemento ya lleva. Quedan las dos del botón de
+  // refrescar, que son de tamaño y no de color: pide 28px de alto y «0 10px» de relleno, y «.btn» le
+  // impone 40px y «0 14px». Se dibuja como un botón normal en vez de como el botoncito que quería
+  // ser. Arreglarlo encoge un botón que hoy se ve a su tamaño en dos sitios (acrm-mensajes.js:446 y
+  // :492), así que es un cambio que se nota y va con su propia mirada, no de paso.
   "src/modules/prospeccion/acrm-mensajes.css «.acrm-msg-refrescar» vs «.btn» { height }",
   "src/modules/prospeccion/acrm-mensajes.css «.acrm-msg-refrescar» vs «.btn» { padding }",
 ];
