@@ -62,7 +62,7 @@
     <script src="./src/modules/lista-pendientes/formato.js?v=1"></script>
     <script src="./src/modules/lista-pendientes/cronometro.js?v=1"></script>
     <script src="./src/modules/lista-pendientes/operaciones.js?v=1"></script>
-    <script src="./src/modules/lista-pendientes/agentes-pantalla.js?v=1"></script>
+    <script src="./src/modules/lista-pendientes/agentes-pantalla.js?v=2"></script>
     <script src="./src/modules/lista-pendientes/sincronizacion.js?v=1"></script>
     <script src="./src/modules/lista-pendientes/lista.js?v=1"></script>
     <script src="./src/modules/lista-pendientes/orden.js?v=1"></script>
@@ -7800,6 +7800,17 @@
          WhatsApp. Los colores son los de las burbujas del chat para que se reconozcan de un
          vistazo cuál es de quién. */
 
+      .mejora-cuerpo { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; }
+      .mejora-hilo { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
+      .mejora-msg { max-width: 82%; padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .mejora-msg.usuario { align-self: flex-end; background: #eff6ff; border-color: #dbeafe; }
+      .mejora-msg.asistente { align-self: flex-start; background: #fff; }
+      .mejora-botones { display: flex; flex-wrap: wrap; gap: 8px; }
+      .mejora-cambio { display: flex; flex-direction: column; gap: 6px; }
+      .mejora-lados { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+      .mejora-lados > div { border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px; }
+      .mejora-lados > div.nuevo { background: #eff6ff; border-color: #dbeafe; }
+      .mejora-lados p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
       .agentes-cola-rotulo {
         margin: 0;
       }

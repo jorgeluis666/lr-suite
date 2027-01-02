@@ -36,6 +36,7 @@ import {
 import { clienteCero } from "../_shared/cliente.ts";
 import { borrarEvento, crearEvento, moverEvento, ocupado, pisa } from "../_shared/google.ts";
 import { responder, type Contexto } from "../_shared/asistente.ts";
+import { aplicarMejora, MejoraError, proponerMejora } from "../_shared/mejora.ts";
 
 import { sincronizarCalendarios } from "../_shared/agenda-calendarios.ts";
 
@@ -135,6 +136,22 @@ Deno.serve(async (peticion) => {
   const accion = String(cuerpo.accion || "");
 
   try {
+    // ── Mejora con IA ─────────────────────────────────────────────────────
+    // Proponer no escribe nada; aplicar escribe como quien llama. Ver _shared/mejora.ts.
+    if (accion === "mejora_proponer" || accion === "mejora_aplicar") {
+      try {
+        const cliente = await clienteCero();
+        const salida = accion === "mejora_proponer"
+          ? await proponerMejora(comoQuienLlama(peticion), cliente, cuerpo, correo)
+          : await aplicarMejora(comoQuienLlama(peticion), cliente, cuerpo);
+        if (accion === "mejora_aplicar") await anotar("info", "panel", "mejora con IA aplicada", { por: correo });
+        return respuesta({ ok: true, ...salida });
+      } catch (error) {
+        if (error instanceof MejoraError) return respuesta({ error: error.message }, 422);
+        throw error;
+      }
+    }
+
     // ── Dar de alta a un cliente ──────────────────────────────────────────
     // El orden importa y es el motivo de que esto viva en una Edge Function y no en la pantalla:
     // primero se le pregunta a Meta si el número y el token existen y van juntos, y solo si

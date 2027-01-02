@@ -1567,6 +1567,126 @@
     `;
   }
 
+  // ── Mejora con IA ────────────────────────────────────────────────────
+  // Se escribe qué cambiar, la IA muestra el antes y el después y solo se guarda con «Aplicar
+  // cambios». El chat vive en memoria: al recargar la Suite empieza de cero, y no se pierde nada
+  // porque lo aplicado ya está en sus tablas.
+  const MEJORA_SUGERENCIAS = [
+    "Que las respuestas sean más cortas y directas",
+    "Que antes de ofrecer la reunión pregunte qué vende el cliente",
+    "Agrega a lo que sabe que…",
+    "Cambia el horario de reuniones de los viernes a…",
+    "Revisa si hay reglas o fichas que se contradigan"
+  ];
+
+  function agentesWaMejora() {
+    return (panelAgentes.waMejora ||= { turnos: [], propuesta: null, borrador: "", ocupado: "", error: "" });
+  }
+
+  function agentesWaMejoraHtml() {
+    if (panelAgentes.waError) return "";
+    const m = agentesWaMejora();
+    const p = m.propuesta;
+    const mensaje = (rol, texto) => `<div class="mejora-msg ${rol === "usuario" ? "usuario" : "asistente"}">${escapeHtml(texto)}</div>`;
+    return `
+      <div class="panel">
+        <div class="panel-head">
+          <strong>Cuéntale qué quieres cambiar</strong>
+          <p class="small">
+            Escríbelo como se lo dirías a una persona. La IA te muestra el antes y el después, y no
+            se guarda nada hasta que pulsas «Aplicar cambios».
+          </p>
+        </div>
+        <div class="mejora-cuerpo">
+          <div class="mejora-hilo" role="log" aria-live="polite">
+            ${mensaje("asistente", "¿Qué quieres cambiar o mejorar en cómo atiende el asistente?")}
+            ${m.turnos.map((t) => mensaje(t.rol, t.texto)).join("")}
+            ${m.ocupado === "proponer" ? mensaje("asistente", "Pensando…") : ""}
+          </div>
+          ${m.error ? `<p class="agenda-estado" role="alert">${escapeHtml(m.error)}</p>` : ""}
+          <textarea class="agenda-area" maxlength="4000" data-wa-mejora-texto aria-label="Qué quieres cambiar" placeholder="Ej.: cuando pregunten por la reunión, que diga que dura 30 minutos">${escapeHtml(m.borrador)}</textarea>
+          <div class="mejora-botones">
+            <button class="btn primary" type="button" data-agentes-wa="mejora-enviar" ${m.ocupado ? "disabled" : ""}>Enviar</button>
+            <button class="btn" type="button" data-agentes-wa="mejora-reiniciar" ${m.ocupado || !m.turnos.length ? "disabled" : ""}>Reiniciar chat</button>
+          </div>
+          <div class="mejora-botones">
+            ${MEJORA_SUGERENCIAS.map((s, i) => `<button class="btn compacto" type="button" data-agentes-wa="mejora-sugerencia" data-id="${i}" ${m.ocupado ? "disabled" : ""}>${escapeHtml(s)}</button>`).join("")}
+          </div>
+        </div>
+      </div>
+      ${p ? `
+        <div class="panel">
+          <div class="panel-head"><strong>Propuesta de cambio</strong> ${badge("Sin aplicar", "")}</div>
+          <div class="mejora-cuerpo">
+            ${p.vista.map((c) => `
+              <div class="mejora-cambio">
+                <strong>${escapeHtml(c.etiqueta)}</strong>
+                <div class="mejora-lados">
+                  <div><span class="small muted">Ahora</span><p>${escapeHtml(c.antes)}</p></div>
+                  <div class="nuevo"><span class="small muted">Propuesta</span><p>${escapeHtml(c.despues)}</p></div>
+                </div>
+                ${c.aviso ? `<p class="small">${escapeHtml(c.aviso)}</p>` : ""}
+              </div>`).join("")}
+            <div class="mejora-botones">
+              <button class="btn primary" type="button" data-agentes-wa="mejora-aplicar" ${m.ocupado ? "disabled" : ""}>${m.ocupado === "aplicar" ? "Aplicando…" : "Aplicar cambios"}</button>
+              <button class="btn" type="button" data-agentes-wa="mejora-descartar" ${m.ocupado ? "disabled" : ""}>Descartar</button>
+            </div>
+          </div>
+        </div>` : ""}
+    `;
+  }
+
+  async function agentesWaMejoraAccion(accion, id) {
+    const m = agentesWaMejora();
+    if (m.ocupado) return;
+    m.error = "";
+
+    if (accion === "mejora-reiniciar") { m.turnos = []; m.propuesta = null; render(); return; }
+    if (accion === "mejora-descartar") { m.propuesta = null; render(); return; }
+    // Una sugerencia solo rellena el cuadro: varias piden completar el dato antes de enviar.
+    if (accion === "mejora-sugerencia") { m.borrador = MEJORA_SUGERENCIAS[Number(id)] || ""; render(); return; }
+
+    if (accion === "mejora-enviar") {
+      const mensaje = m.borrador.trim();
+      if (!mensaje) { m.error = "Escribe lo que quieres cambiar."; render(); return; }
+      const turnos = m.turnos.slice();
+      m.turnos.push({ rol: "usuario", texto: mensaje });
+      m.borrador = "";
+      m.ocupado = "proponer";
+      render();
+      try {
+        const salida = await agendaLlamar("mejora_proponer", { mensaje, turnos, pendiente: m.propuesta?.cambios || null });
+        m.turnos.push({ rol: "asistente", texto: salida.texto });
+        if (salida.propuesta) m.propuesta = salida.propuesta;
+      } catch (error) {
+        // El mensaje vuelve al cuadro para reintentar sin reescribirlo.
+        m.turnos.pop();
+        m.borrador = mensaje;
+        m.error = error?.message || String(error);
+      }
+      m.ocupado = "";
+      render();
+      return;
+    }
+
+    if (accion === "mejora-aplicar" && m.propuesta) {
+      m.ocupado = "aplicar";
+      render();
+      try {
+        const salida = await agendaLlamar("mejora_aplicar", { cambios: m.propuesta.cambios, turnos: m.turnos });
+        m.turnos.push({ rol: "asistente", texto: `Listo, quedó aplicado: ${salida.aplicado.join(", ")}.` });
+        m.propuesta = null;
+        // Lo escrito en las otras secciones se relee: si no, mostraría lo de antes del cambio.
+        panelAgentes.waModulosBorrador = {};
+        await agentesWaCargar(true);
+      } catch (error) {
+        m.error = error?.message || String(error);
+      }
+      m.ocupado = "";
+      render();
+    }
+  }
+
   function agentesWaCriterioHtml() {
     if (panelAgentes.waError || !panelAgentes.waCriterio) return "";
     const activos = panelAgentes.waCriterio.filter((fila) => fila.activo).length;
@@ -2569,6 +2689,11 @@
     const accion = boton.dataset.agentesWa;
     const id = boton.dataset.id;
 
+    if (accion.startsWith("mejora-")) {
+      await agentesWaMejoraAccion(accion, id);
+      return;
+    }
+
     if (accion === "guardar-estandares") {
       const limites = { ...(panelAgentes.waEstandares?.limites || {}) };
       limites.descuento_max_pct = Number(agendaValor("waDescuento")) || 0;
@@ -3109,6 +3234,8 @@
     // todos los agentes.
     const esWa = panelAgentes.abierto === AGENTES_WA;
     const secciones = [
+      ["ag-mejora", "Mejora con IA", "Pide un cambio con tus palabras y revísalo antes de aplicarlo",
+        esWa ? agentesWaMejoraHtml() : "", "Configurable"],
       ["ag-identidad", "Identidad", "Quién es, dónde corre y con qué modelo",
         `${esWa ? agentesWaCanalHtml() : ""}${agentesFichaCabeceraHtml(fila, agente)}${esWa ? agentesWaModelosHtml() : ""}`,
         esWa ? "Configurable" : "Solo informativo"],
@@ -3608,12 +3735,17 @@
       });
     });
 
+    // El borrador se guarda al teclear: cualquier repintado lo devolvería vacío.
+    document.querySelector("[data-wa-mejora-texto]")?.addEventListener("input", (evento) => {
+      agentesWaMejora().borrador = evento.target.value;
+    });
+
     document.querySelectorAll("[data-agentes-wa]").forEach((boton) => {
       boton.addEventListener("click", () => { void agentesWaAccion(boton); });
     });
   }
 
-  const api = {configurar, agentesModule, agentesUsd, agentesRotulo, agentesNombre, agentesFila, agentesMotivo, agentesWaMedir, agentesWaCuentas, agentesWaMedidasHtml, agentesWaEventos, agentesDelMes, agentesCorto, agentesResumenHtml, agentesAlertas, agentesRayitaHtml, agentesFilaHtml, agentesListaHtml, agentesPorPersonaHtml, agentesPorDiaHtml, agentesAltaHtml, agentesRecursoHtml, agentesRecursosHtml, agentesGastoFichaHtml, agentesWaEstandaresHtml, agentesWaModulosLeerBorrador, agentesWaModulosHtml, agentesWaDerivacionHtml, agentesWaCanalHtml, agentesWaModelosHtml, agentesWaCierreHtml, agentesWaSeguimientoHtml, agentesWaConocimientoHtml, agentesWaColaHtml, agentesWaCriterioHtml, agentesWaOrigenesHtml, agentesWaPermitidosHtml, agentesWaPruebaHtml, agentesWaRegistroHtml, agentesWaRevisionesHtml, agentesHerramientasDe, agentesHerramientasHtml, agentesPermisosHtml, agentesSeccionHtml, agentesWaTandasHtml, agentesCrmEtiquetasHtml};
+  const api = {configurar, agentesModule, agentesUsd, agentesRotulo, agentesNombre, agentesFila, agentesMotivo, agentesWaMedir, agentesWaCuentas, agentesWaMedidasHtml, agentesWaEventos, agentesDelMes, agentesCorto, agentesResumenHtml, agentesAlertas, agentesRayitaHtml, agentesFilaHtml, agentesListaHtml, agentesPorPersonaHtml, agentesPorDiaHtml, agentesAltaHtml, agentesRecursoHtml, agentesRecursosHtml, agentesGastoFichaHtml, agentesWaEstandaresHtml, agentesWaModulosLeerBorrador, agentesWaModulosHtml, agentesWaDerivacionHtml, agentesWaCanalHtml, agentesWaModelosHtml, agentesWaCierreHtml, agentesWaSeguimientoHtml, agentesWaConocimientoHtml, agentesWaColaHtml, agentesWaMejoraHtml, agentesWaMejoraAccion, agentesWaCriterioHtml, agentesWaOrigenesHtml, agentesWaPermitidosHtml, agentesWaPruebaHtml, agentesWaRegistroHtml, agentesWaRevisionesHtml, agentesHerramientasDe, agentesHerramientasHtml, agentesPermisosHtml, agentesSeccionHtml, agentesWaTandasHtml, agentesCrmEtiquetasHtml};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LRAgentesPantalla = api;
