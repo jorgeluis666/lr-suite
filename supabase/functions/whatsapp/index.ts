@@ -49,6 +49,7 @@ import {
 } from "../_shared/datos.ts";
 import { hiloDelDemo, responder, type Contexto } from "../_shared/asistente.ts";
 import { agenteApagado } from "../_shared/uso.ts";
+import { reenviarARegion } from "../_shared/region.mjs";
 
 // Lo que se responde a lo que no se puede leer. Dice qué llegó, para que no parezca que el
 // mensaje se perdió, y qué hacer para avanzar igual.
@@ -432,6 +433,17 @@ Deno.serve(async (peticion) => {
     });
     return new Response("firma inválida", { status: 403 });
   }
+
+  // Con la firma ya comprobada, el trabajo se hace en la región de la base. Ver _shared/region.mjs.
+  const regional = await reenviarARegion({
+    cuerpo,
+    firma: peticion.headers.get("x-hub-signature-256"),
+    regionActual: Deno.env.get("SB_REGION"),
+    regionDeseada: secreto("REGION_WEBHOOK", false),
+    base: Deno.env.get("SUPABASE_URL"),
+    yaReenviado: peticion.headers.has("x-lr-regional"),
+  });
+  if (regional) return regional;
 
   let payload: unknown = {};
   try {
