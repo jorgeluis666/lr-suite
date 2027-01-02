@@ -3236,6 +3236,92 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 67 — la fusión baja de 44 cables a 9, y el encendido se queda donde está
+
+Se fueron del `index.html` a `src/modules/lista-pendientes/estado.js` las tres piezas del estado que
+seguían allí: `applyTaskSyncPayload` (la puerta de entrada de todo lo que llega de otra pestaña o de
+la base compartida), `refreshTaskStateFromStorage` (esa misma puerta leyendo del almacenamiento) y
+`retirarClavesAntiguas`. Son **48 líneas menos** en el índice, que queda en **11.668**.
+
+### Lo que enseñó el precio
+
+La tanda 64 había dejado estas piezas fuera a propósito, y su guarda lo explicaba: juntas con el
+encendido costaban **44 cables** en vez de los 17 del guardado. Al medirlas ahora, la fusión cuesta
+**9**, y las tres juntas **14**.
+
+La función no ha cambiado ni una línea. Lo que cambió es lo que hay debajo: las tandas 65 y 66
+metieron en este módulo justo lo que ella necesitaba —el almacén, las claves de almacenamiento,
+`ensureTaskIds`, `ensureTaskStartDates`, `saveTaskState`, `tablero`—, así que al llegar se encontró
+con media factura pagada. De los 38 cables en bruto que el parser cuenta para el grupo, **11 ya los
+tenía el módulo**.
+
+Eso cambia cómo conviene leer un «cuesta demasiado» de una tanda vieja: **no es un veredicto, es una
+medición con fecha**. Antes de descartar una mudanza por cara, hay que volver a medirla contra el
+módulo de hoy, no contra el de entonces.
+
+Un caso concreto: `readStoredJson` no aparece entre los cables. Las tres la usan, y sin embargo el
+índice no se la pasa a nadie, porque la trae el almacén del núcleo. Ese cable lo pagó la tanda 66.
+
+### Por qué `loadTaskState` se queda en el índice
+
+No por lo que cuesta —18 cables—, sino por lo que es. Se leyó entera antes de decidir, y no es
+estado: es **el encendido de Pendientes**. Arranca el tiempo real, la base compartida, la presencia,
+el monitor de conectividad y dos `setInterval`. Traerla aquí le daría a este módulo temporizadores
+vivos y el orden de arranque de toda la pestaña, que es justo lo contrario de un módulo portátil.
+
+Su sitio es un módulo de arranque propio. Que cuatro funciones compartan el prefijo `TaskState` no
+las hace del mismo grupo.
+
+### Los respaldos que no mienten, y la guarda que los mide uno a uno
+
+Los trece cables nuevos entran con valor por defecto, como todos. La lección de la 66 es que un
+respaldo tiene que **devolver lo que le piden**, y aquí eso importa más que nunca:
+`mergePendingTaskLists` y `mergeCompletedTaskHistory` deciden qué lista queda en el tablero. Un
+respaldo que devuelva `[]` donde tenía que devolver la lista que ya había **vacía el tablero del
+usuario sin dar un solo error**. Los suyos devuelven `(actuales) => actuales`.
+
+Lo mismo con `completedTaskIdentity`, que por defecto devuelve el propio registro: así el `Set` no
+casa con nada y `retirarClavesAntiguas` no retira ninguna clave. Y `LEGACY_COMPLETED_STORAGE_KEYS`
+llega vacía, de modo que sin configurar no hay ninguna que recorrer.
+
+La guarda de `tests/estado-guardado.cjs` compara ahora **el texto exacto de cada respaldo**, no que
+exista: en la 66 una guarda que solo miraba si había respaldo dejó pasar uno que mentía.
+
+`retirarClavesAntiguas` además respeta la bandera `configurado` que puso la 66. Es la única de las
+tres que **borra** del almacenamiento, y un cableado a medias podría darle las claves viejas sin
+darle el historial contra el que compararlas.
+
+### Una guarda que cambió de sitio, no de propósito
+
+La tanda 56 exigía que el índice **llamara** a `renderTasksIfActive`. Su única llamada estaba dentro
+de `applyTaskSyncPayload`, así que al mudarse la función el índice dejó de llamarla y la guarda se
+puso roja. No se borró: lo que importaba no era quién la llama, sino **que algo repinte el tablero
+cuando entra trabajo de otra pestaña**. Eso es lo que mide ahora, y en el archivo donde vive hoy.
+
+### Lo comprobado
+
+- `check-index` ✓ 68 piezas.
+- Los siete pasos del CI **en CRLF y en LF**, cero fallos: 725 + 1 + 8 + 16 + 99 + 2.
+- **15 de 15 mordidas** vistas por las guardas, incluidas las cuatro sutiles: un respaldo sin valor,
+  `readStoredJson` inventado en vez de pedido al núcleo, el `configurar` que deja de recoger una
+  clave, y el índice volviendo a declarar la función por su cuenta.
+- Navegador, copia nueva contra `main`, misma secuencia limpia: **idénticos clave por clave** —las
+  once claves, los títulos, las fechas, las marcas de edición y las filas pintadas—, y también en
+  las dos piezas que no toca el camino principal: `retirarClavesAntiguas` retira la clave vieja y
+  deja intacto el historial, y `refreshTaskStateFromStorage` recoge un cambio hecho por debajo.
+  Consola con los mismos seis mensajes, todos de Supabase sin sesión.
+- El indicador del cambio: en `main`, `window.applyTaskSyncPayload` es una función (las `function` de
+  nivel superior del índice van a `window`); en la rama es `undefined`, y la función vive en
+  `window.LRPendientesEstado`.
+
+### Lo que queda del estado
+
+`loadTaskState`, y con ella la pregunta de si Pendientes necesita un módulo de arranque. Los trece
+cables nuevos salen de otros seis módulos y el índice solo los reparte; que `estado.js` se los pida
+a ellos, como pidió el almacén en la 66, exige antes resolver el orden de carga, porque `lista.js`
+depende a su vez de este módulo. Ahí hay un ciclo, y no se toca en una tanda que mueve código.
+
+---
 ## Tanda 66 — los diez módulos piden el almacén, y la red que se cayó al quitar los cables
 
 La tanda 65 subió el almacén al núcleo pero dejó a medias lo que de verdad importaba: los diez

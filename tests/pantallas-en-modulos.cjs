@@ -878,7 +878,21 @@ test('el index recupera del tablero los nueve nombres que usa', () => {
     assert.ok(desest[0].includes(n), `el index no recupera ${n}`);
   }
   assert.match(index, /tasksModule\(\)/, 'nadie llama a tasksModule desde el index');
-  assert.match(index, /renderTasksIfActive\(\)/, 'nadie llama a renderTasksIfActive desde el index');
+});
+
+// La tanda 56 puso aquí que el index tenía que LLAMAR a renderTasksIfActive. Su única llamada
+// estaba dentro de applyTaskSyncPayload, y la 67 se llevó esa función a estado.js, así que el
+// index ya solo la reparte. Lo que importaba no era quién la llama, sino que algo repinte el
+// tablero cuando entra trabajo de otra pestaña: eso es lo que se mide ahora, y en su sitio nuevo.
+test('quien repinta el tablero al entrar algo de fuera es el módulo del estado', () => {
+  const estado = fs.readFileSync(
+    path.join(raiz, 'src', 'modules', 'lista-pendientes', 'estado.js'), 'utf8');
+  assert.match(estado, /renderTasksIfActive\(\);/,
+    'nadie repinta el tablero tras aplicar lo que llega: los pendientes de otra pestaña entrarían '
+    + 'en el tablero y no se verían hasta que el usuario cambiara de pestaña a mano');
+  assert.match(index, /renderTasksIfActive,/,
+    'el index ya no le pasa renderTasksIfActive a nadie: el módulo se queda con su valor por '
+    + 'defecto, que no pinta nada, y el repintado se pierde en silencio');
 });
 
 // La tanda 56 dejó aquí dos nombres que parecían del tablero y eran de otros grupos. Los dos

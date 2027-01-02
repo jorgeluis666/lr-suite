@@ -247,9 +247,19 @@ const TANDAS = [
     ]},
   {archivo: 'estado.js', global: 'LRPendientesEstado',
     inyecta: [
-      // La tanda 64: el guardado y las marcas de edición. El encendido (loadTaskState) y la
-      // fusión (applyTaskSyncPayload) se quedaron en el index porque llamaban a media Suite y
-      // costaban 44 cables en vez de 17; por eso las dos siguen pidiéndole piezas a este módulo.
+      // La tanda 64: el guardado y las marcas de edición. Dejó fuera el encendido (loadTaskState)
+      // y la fusión (applyTaskSyncPayload) porque juntas costaban 44 cables en vez de 17.
+      //
+      // La tanda 67 se trajo la fusión, y ya no cuesta 44: cuesta 9. No porque la función haya
+      // cambiado, sino porque las tandas 65 y 66 fueron metiendo aquí dentro justo lo que ella
+      // necesitaba —el almacén, las claves, ensureTaskIds, saveTaskState—, así que al llegar se
+      // encontró media factura pagada. Con ella vinieron refreshTaskStateFromStorage, que no sabe
+      // hacer nada sin la fusión, y retirarClavesAntiguas.
+      //
+      // loadTaskState sigue en el index A PROPÓSITO, y no por lo que cuesta: no es estado, es el
+      // encendido de Pendientes. Arranca el tiempo real, la BBDD compartida, la presencia y dos
+      // setInterval. Su sitio es un módulo de arranque; traerla aquí le daría a este módulo
+      // temporizadores vivos y el orden de arranque de toda la pestaña.
       //
       // tablero, sincro y taskTimer entran como VALOR y aquí es seguro: son const que nadie
       // reasigna, solo se mutan por dentro. Si alguien reemplazara uno entero, este módulo
@@ -257,7 +267,16 @@ const TANDAS = [
       'tablero', 'sincro', 'taskTimer', 'taskId', 'taskCreatedAt', 'taskTombstones',
       'saveLocalPendingBackup', 'publishTaskSync',
       'queueSharedPendingSave', 'pendingSubtaskStamp', 'taskDateInputValue', 'localDayKey',
-      'COMPLETED_STORAGE_KEY', 'TASK_UPDATED_AT_INDEX', 'TASK_SUBTASKS_INDEX'
+      'COMPLETED_STORAGE_KEY', 'TASK_UPDATED_AT_INDEX', 'TASK_SUBTASKS_INDEX',
+      // Los trece de la 67. Salen de otros seis módulos y el index solo los reparte; que estado.js
+      // se los pidiera a ellos, como pidió el almacén en la 66, exige antes resolver el orden de
+      // carga, porque lista.js depende a su vez de este módulo. readStoredJson NO está aquí: esa
+      // la trae el almacén del núcleo, y es lo que la 66 dejó pagado.
+      'pendingSyncSourceId', 'mergeTaskTombstones', 'mergePendingTaskLists',
+      'mergeCompletedTaskHistory', 'mergeTaskTimerSnapshot', 'hasActiveTaskTimers',
+      'ensureTaskTimerInterval', 'stopTaskTimerIntervalIfIdle', 'renderTasksIfActive',
+      'retirarCopiaDeSincronizacion', 'completedTaskIdentity', 'LEGACY_COMPLETED_STORAGE_KEYS',
+      'TIMER_STORAGE_KEY'
     ]},
 ];
 

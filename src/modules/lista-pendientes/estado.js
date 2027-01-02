@@ -46,6 +46,7 @@
     ? require('../../core/almacen.js') : null) || {};
   const writeStoredJson = almacen.writeStoredJson || (() => false);
   const writeStoredValue = almacen.writeStoredValue || (() => false);
+  const readStoredJson = almacen.readStoredJson || ((clave, respaldo) => respaldo);
   let saveLocalPendingBackup = () => {};
   let publishTaskSync = () => {};
   let queueSharedPendingSave = () => {};
@@ -59,6 +60,25 @@
   let COMPLETED_STORAGE_KEY = "lr-suite-standalone-completed-v4";
   let TASK_UPDATED_AT_INDEX = 13;
   let TASK_SUBTASKS_INDEX = 9;
+  // La tanda 67: lo que las tres piezas recien llegadas necesitan y el modulo no tenia. Los
+  // respaldos no mienten, como enseno la 66: el que fusiona listas devuelve la lista que ya
+  // habia —nunca una vacia, que borraria el tablero—, el que identifica completadas devuelve el
+  // propio registro, de modo que el Set no casa con nada y retirarClavesAntiguas no retira nada,
+  // y la lista de claves viejas llega vacia: sin configurar no hay ninguna que recorrer.
+  let pendingSyncSourceId = null;
+  let mergeTaskTombstones = () => {};
+  let mergePendingTaskLists = (actuales) => actuales;
+  let mergeCompletedTaskHistory = (actuales) => actuales;
+  let mergeTaskTimerSnapshot = () => {};
+  let hasActiveTaskTimers = () => false;
+  let ensureTaskTimerInterval = () => {};
+  let stopTaskTimerIntervalIfIdle = () => {};
+  let renderTasksIfActive = () => {};
+  let retirarCopiaDeSincronizacion = () => {};
+  let completedTaskIdentity = (registro) => registro;
+  let LEGACY_COMPLETED_STORAGE_KEYS = [];
+  // La misma clave que usa cronometro.js, por lo mismo que COMPLETED_STORAGE_KEY aqui arriba.
+  let TIMER_STORAGE_KEY = "lr-suite-standalone-task-timer-v4";
 
   // Los valores de arriba son para que las funciones no revienten antes de configurar(), no para
   // trabajar con ellos, y por eso TIENEN QUE SER INERTES: writeStoredJson y writeStoredValue no
@@ -95,6 +115,19 @@
     if (deps.COMPLETED_STORAGE_KEY !== undefined) COMPLETED_STORAGE_KEY = deps.COMPLETED_STORAGE_KEY;
     if (deps.TASK_UPDATED_AT_INDEX !== undefined) TASK_UPDATED_AT_INDEX = deps.TASK_UPDATED_AT_INDEX;
     if (deps.TASK_SUBTASKS_INDEX !== undefined) TASK_SUBTASKS_INDEX = deps.TASK_SUBTASKS_INDEX;
+    if (deps.pendingSyncSourceId !== undefined) pendingSyncSourceId = deps.pendingSyncSourceId;
+    if (deps.mergeTaskTombstones !== undefined) mergeTaskTombstones = deps.mergeTaskTombstones;
+    if (deps.mergePendingTaskLists !== undefined) mergePendingTaskLists = deps.mergePendingTaskLists;
+    if (deps.mergeCompletedTaskHistory !== undefined) mergeCompletedTaskHistory = deps.mergeCompletedTaskHistory;
+    if (deps.mergeTaskTimerSnapshot !== undefined) mergeTaskTimerSnapshot = deps.mergeTaskTimerSnapshot;
+    if (deps.hasActiveTaskTimers !== undefined) hasActiveTaskTimers = deps.hasActiveTaskTimers;
+    if (deps.ensureTaskTimerInterval !== undefined) ensureTaskTimerInterval = deps.ensureTaskTimerInterval;
+    if (deps.stopTaskTimerIntervalIfIdle !== undefined) stopTaskTimerIntervalIfIdle = deps.stopTaskTimerIntervalIfIdle;
+    if (deps.renderTasksIfActive !== undefined) renderTasksIfActive = deps.renderTasksIfActive;
+    if (deps.retirarCopiaDeSincronizacion !== undefined) retirarCopiaDeSincronizacion = deps.retirarCopiaDeSincronizacion;
+    if (deps.completedTaskIdentity !== undefined) completedTaskIdentity = deps.completedTaskIdentity;
+    if (deps.LEGACY_COMPLETED_STORAGE_KEYS !== undefined) LEGACY_COMPLETED_STORAGE_KEYS = deps.LEGACY_COMPLETED_STORAGE_KEYS;
+    if (deps.TIMER_STORAGE_KEY !== undefined) TIMER_STORAGE_KEY = deps.TIMER_STORAGE_KEY;
     configurado = true;
   }
 
@@ -228,10 +261,78 @@
     if (options.shared !== false) queueSharedPendingSave();
   }
 
+  // ── Lo que entra de fuera, y la limpieza de claves viejas ──────────────
+  // Las tres llegaron del index en la tanda 67. applyTaskSyncPayload es la puerta de entrada de
+  // todo lo que llega de otra pestana o de la BBDD; refreshTaskStateFromStorage es esa misma
+  // puerta leyendo del almacenamiento, y por eso viajan juntas: la segunda no sabe hacer nada
+  // sin la primera. loadTaskState se quedo en el index a proposito: no es estado, es el
+  // encendido de Pendientes —arranca el tiempo real, la presencia y dos setInterval—, y su
+  // sitio es un modulo de arranque, no este. Ver MODULARIDAD.md.
+  function applyTaskSyncPayload(payload) {
+    if (!payload || payload.sourceId === pendingSyncSourceId) return;
+    if (!Array.isArray(payload.tasks) || !Array.isArray(payload.completedTasks)) return;
+    const incomingVersion = Number(payload.stateVersion ?? payload.updatedAt ?? 0);
+    mergeTaskTombstones(payload.tombstonesById, payload.taskTimer?.tombstonesById);
+    const isNewer = !tablero.version || incomingVersion >= tablero.version;
+    tablero.version = Math.max(tablero.version, incomingVersion || 0);
+    persistTaskStateVersion();
+    tablero.tareas = mergePendingTaskLists(tablero.tareas, payload.tasks);
+    rememberTaskFieldSignatures();
+    tablero.completadas = mergeCompletedTaskHistory(tablero.completadas, payload.completedTasks);
+    if (isNewer && payload.taskTimer && typeof payload.taskTimer === "object") {
+      mergeTaskTimerSnapshot(payload.taskTimer, {
+        actorName: payload.actorName,
+        updatedAt: incomingVersion
+      });
+    }
+    ensureTaskIds();
+    const normalizedStartDates = ensureTaskStartDates();
+    if (normalizedStartDates) {
+      tablero.version = Date.now();
+      saveTaskState();
+      return;
+    }
+    if (hasActiveTaskTimers()) ensureTaskTimerInterval();
+    else stopTaskTimerIntervalIfIdle();
+    renderTasksIfActive();
+  }
+
+  function refreshTaskStateFromStorage() {
+    applyTaskSyncPayload({
+      completedTasks: readStoredJson(COMPLETED_STORAGE_KEY, tablero.completadas),
+      sourceId: "storage",
+      taskTimer: readStoredJson(TIMER_STORAGE_KEY, taskTimer),
+      tasks: readStoredJson(TASKS_STORAGE_KEY, tablero.tareas),
+      updatedAt: Date.now()
+    });
+  }
+
+  function retirarClavesAntiguas() {
+    // Esto BORRA claves. Sin configurar, LEGACY_COMPLETED_STORAGE_KEYS llega vacia y no
+    // recorreria ninguna, pero un cableado a medias si podria darle claves y no el resto:
+    // la bandera lo corta antes, igual que en saveTaskState.
+    if (!configurado) return;
+    retirarCopiaDeSincronizacion();
+    const guardado = readStoredJson(COMPLETED_STORAGE_KEY, null);
+    if (!Array.isArray(guardado)) return;
+    const enHistorial = new Set(guardado.filter((r) => r && typeof r === "object").map(completedTaskIdentity));
+    LEGACY_COMPLETED_STORAGE_KEYS.forEach((key) => {
+      const viejos = readStoredJson(key, null);
+      if (viejos === null) return;
+      const lista = Array.isArray(viejos) ? viejos.filter((r) => r && typeof r === "object") : [];
+      if (lista.some((r) => !enHistorial.has(completedTaskIdentity(r)))) return;
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        // Sin acceso al almacenamiento, la clave se queda; se vuelve a intentar al cargar.
+      }
+    });
+  }
   const api = {configurar, TASKS_STORAGE_KEY, TASK_STATE_VERSION_STORAGE_KEY, nextTaskStamp,
     taskEditStamp, taskFieldSignature, rememberTaskFieldSignatures, stampLocallyEditedTasks,
     ensureTaskIds, ensureTaskStartDates, persistTaskStateVersion, touchTaskStateVersion,
-    pruneTaskTombstones, saveTaskState};
+    pruneTaskTombstones, saveTaskState, applyTaskSyncPayload, refreshTaskStateFromStorage,
+    retirarClavesAntiguas};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LRPendientesEstado = api;
