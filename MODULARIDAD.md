@@ -6528,3 +6528,89 @@ Huella del navegador en reposo **identica** a main, sobre el DOM que escribe `ag
 Los `:hover`, que la huella de reposo no mira, se midieron uno a uno en las dos copias. Las reglas
 pasan de 2662 a 2661: dos menos por la regla muerta y el `@media` vacio, una mas por el `:hover` nuevo
 del boton de confirmar.
+
+## Tanda 77 - Los dos puntos pesan, y durante toda la campana no pesaron
+
+Las tandas 74 y 76 arreglaron tres botones de borrar que se encendian en el azul de marca al pasar
+el raton. Los tres se encontraron a mano, leyendo la regla de al lado, y las quince guardas de
+`tests/css-en-modulos.cjs` los dieron por buenos. Esta tanda no mueve CSS: arregla por que no los
+vieron.
+
+### El fallo de fondo estaba en `especificidad`
+
+La funcion empezaba borrando los dos puntos y su nombre antes de contar nada:
+
+```js
+const limpio = sel.replace(/::?[a-z-]+(\([^)]*\))?/g, " ");
+```
+
+Asi `.btn:hover` pesaba **100**, lo mismo que `.btn`. CSS dice otra cosa: una pseudo-clase (`:hover`,
+`:focus`, `:disabled`) pesa como una clase, y un pseudo-elemento (`::before`, `::after`) como un
+elemento. Con el peso mal, `.btn:hover` salia a 100 y `.agentes-borrar.btn` a 200, y **ninguna
+comparacion los emparejaba nunca**: las guardas solo miran reglas del mismo peso. En el navegador
+los dos pesan 200, empatan, y gana el `<style>` por ir escrito despues. Ese empate invisible es el
+que dejo pasar los tres defectos.
+
+Arreglado, a 357 selectores de los 2556 les cambia el peso, todos hacia lo que dice CSS.
+
+### El segundo fallo: `clasesQueExige` se rendia al ver dos puntos
+
+Devolvia `null` en cuanto veia un `:` que no fuera `:not(`, asi que **ninguna regla con estado pasaba
+por ninguna comprobacion**: 233 de las 2927 reglas, mas 131 que ademas son descendientes. Se le
+anade al lado `clasesQueExigeAunEnUnEstado`, que no se rinde ante una pseudo-clase pero si ante un
+pseudo-elemento -`::before` no viste al elemento, viste a una caja que el elemento genera, asi que
+no le disputa ninguna propiedad-.
+
+### El tercero, de paso: `:not(` contaba al reves
+
+En `.keywords-sync-status:not(.error)`, `clasesQueExige` devolvia `["keywords-sync-status", "error"]`
+-o sea, exigia la clase que el selector precisamente niega-. Como las dos no conviven nunca en un
+`class=` real, la regla se saltaba todas sus comparaciones. La guarda se relajaba sola, en verde.
+
+### La prueba nueva
+
+**"ninguna regla de una hoja la pierde cuando el elemento entra en un estado"**. Avisa cuando una
+regla del `<style>` con estado le quita una propiedad a una de hoja. Es estrecha a proposito:
+
+- Solo si la que gana **no** es una version mas especifica de la de la hoja. Que `.x.is-synced` pise
+  a `.x` es el patron normal; lo que no lo es, es que `.btn:hover` -otra clase, la compartida- le
+  quite el color a `.agentes-borrar`.
+- No avisa si el modulo ya se ha ocupado del estado, con una regla suya en ese mismo estado que
+  declare la propiedad y pese mas. Es justo el arreglo que se pide, y es como quedaron los tres
+  botones.
+- **`:disabled` no cuenta.** Un boton apagado tiene que verse apagado: que `.btn:disabled` se imponga
+  es lo que se quiere, siempre. Declararlo caso por caso llenaria la lista de entradas que nadie va
+  a querer tocar.
+
+Con el CSS de hoy sale en verde y su lista de excepciones esta **vacia**: los tres defectos ya
+estaban arreglados. No hereda deuda.
+
+### Comprobado
+
+Ocho mordidas, y la quinta es la que importa:
+
+| Mordida | Salta |
+| --- | --- |
+| Deshacer la doble clase del borrar (76) | la guarda vieja, `vs .btn { color }` |
+| Quitarle el color al `:hover` del borrar (76) | **la prueba nueva** |
+| Deshacer la doble clase del ACRM (74) | la guarda vieja |
+| Quitarle el color al `:hover` del ACRM (74) | **la prueba nueva** |
+| Lo mismo, pero con el peso viejo | **nada: 17/17 en verde** |
+| Dejar una entrada pasada en la lista nueva | su gemela |
+| Devolver `especificidad` a como estaba | el contrato |
+| Devolver el bug del `:not(` | el contrato |
+
+La quinta es la demostracion: con el peso mal, el defecto del hover pasa sin que nadie diga nada.
+
+Las dos funciones arregladas no las ejercita hoy ningun CSS en los casos que fallaban -el unico
+selector con `:not(` de una hoja no tiene rival a su peso-, asi que su contrato se fija con dos
+pruebas directas. Si alguien las vuelve a dejar como estaban, saltan aunque el CSS no cambie.
+
+**Esta tanda no toca el CSS servido**: el unico archivo que cambia es `tests/css-en-modulos.cjs`. No
+hay nada que mirar en el navegador.
+
+### Lo que sigue fuera
+
+Los **selectores descendientes**: 1168 reglas, el grueso de lo que las guardas no miran. `.a .b`
+obliga a saber quien cuelga de quien, y eso no se saca del `class=` como se saca la co-ocurrencia.
+Es una tanda entera, y mas dificil que esta.
