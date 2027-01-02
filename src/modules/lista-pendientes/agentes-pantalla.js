@@ -284,6 +284,7 @@
     const llamadas = Number(ms.llamadas || 0);
     return [
       `${s(ms.total)} s en total`,
+      ms.recibir ? `recibir ${s(ms.recibir)}` : "",
       `espera ${s(ms.espera)}`,
       `datos ${s(ms.datos)}`,
       `redactar ${s(ms.modelo)} (${llamadas} ${llamadas === 1 ? "llamada" : "llamadas"}${ms.corregida ? ", con corrección" : ""})`,
