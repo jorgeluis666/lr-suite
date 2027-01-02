@@ -263,3 +263,87 @@ test("la lista de las que ya perdían no se queda pasada", () => {
   assert.deepEqual(arreglados, [],
     "esto ya está arreglado: quítalo de PIERDEN_DESDE_ANTES para que la lista diga la verdad");
 });
+
+// Una clase que el <style> viste y que nadie se pone. Es el otro modo de que el CSS del index
+// engorde: no por lo que se escribe, sino por lo que se deja. Una regla cuya clase ya no aparece en
+// ningún class= no se puede probar en el navegador ni se nota al borrarla, así que sobrevive a
+// cualquier limpieza hecha a ojo. La tanda 70 encontró 23 en el <style>, de ocho módulos, y quitó
+// las ocho de Clientes (90 líneas). Las otras quince quedan aquí declaradas, con su módulo, para
+// que se vea de quién es cada una y para que el número no vuelva a subir sin que nadie lo note.
+//
+// Dos de ellas son una funcionalidad a medias, no un descuido: «tono-gasto» y «tono-acrm» son el
+// color de la burbuja del agente de Alertas de Gasto y del ACRM. El comentario del index promete
+// tres colores —azul Pendientes, ámbar Gasto, verde ACRM— y solo el azul llega a pintarse. Borrar
+// esas dos reglas dejaría además pasada una guarda ajena (tests/css-pendientes.cjs las nombra), así
+// que se quedan hasta que se decida si los otros dos agentes tendrán su color.
+const MUERTAS_TOLERADAS = {
+  "acrm-accion": "prospeccion",
+  "acrm-agente-boton": "prospeccion",
+  "acrm-seguimiento-boton": "prospeccion",
+  "tono-acrm": "prospeccion",
+  "tono-gasto": "alertas-gasto",
+  "agenda-cal-todo": "agenda",
+  "agenda-dia": "agenda",
+  "category-create-panel": "categorias",
+  "module-access-details": "usuarios-claves",
+  "module-access-summary": "usuarios-claves",
+  "month-chip": "calendario",
+  "month-period": "calendario",
+  "quote-actions": "prospeccion (cotizaciones)",
+  "quote-kpi-inputs": "prospeccion (cotizaciones)",
+  "quote-kpis": "prospeccion (cotizaciones)",
+  "user-form": "usuarios-claves",
+};
+
+// Dónde buscar si alguien se pone la clase: SOLO donde se construye la interfaz. Acotarlo importa,
+// y las dos veces que me lo salté la guarda se quedó ciega:
+//
+//   - Con el index entero, el <style> se encuentra a sí mismo y toda clase parece viva (cero
+//     muertas). Por eso aquí se lee el index sin su <style>.
+//   - Con tests/ y los .md dentro, este mismo archivo y MODULARIDAD.md nombran las clases muertas
+//     al declararlas, así que volvían a parecer vivas y la prueba pasaba sin medir nada.
+//
+// La pregunta es si el código que pinta la pantalla se pone la clase, y eso solo ocurre en los .js
+// de src y en los .html. Una mención en una prueba o en la documentación no viste a nadie.
+function dondeSePonenLasClases() {
+  const textos = [html.slice(0, html.indexOf("<style>")) + html.slice(html.indexOf("</style>"))];
+  for (const otro of fs.readdirSync(RAIZ)) {
+    if (otro === "index.html" || !otro.endsWith(".html")) continue;
+    textos.push(fs.readFileSync(path.join(RAIZ, otro), "utf8"));
+  }
+  (function rec(dir) {
+    for (const e of fs.readdirSync(dir, {withFileTypes: true})) {
+      if (e.name === "node_modules") continue;
+      const ruta = path.join(dir, e.name);
+      if (e.isDirectory()) { rec(ruta); continue; }
+      if (!/\.(js|html)$/.test(e.name)) continue;
+      textos.push(fs.readFileSync(ruta, "utf8"));
+    }
+  })(path.join(RAIZ, "src"));
+  return textos.join("\n");
+}
+
+test("ninguna clase nueva del <style> se queda sin que nadie se la ponga", () => {
+  const vestidas = new Set();
+  for (const m of estilo.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/\.([a-zA-Z][\w-]*)/g)) {
+    vestidas.add(m[1]);
+  }
+  const enElRepo = dondeSePonenLasClases();
+  const muertas = [...vestidas].filter((c) => !enElRepo.includes(c)).sort();
+  const nuevas = muertas.filter((c) => !(c in MUERTAS_TOLERADAS));
+  assert.deepEqual(nuevas, [],
+    "el <style> viste clases que nadie se pone: o alguien dejó de usarlas y sobra la regla, o la " +
+    "clase se escribe mal en algún sitio. Si de verdad sobran, bórralas; si no, arregla el class=");
+});
+
+test("la lista de muertas toleradas no se queda pasada", () => {
+  const vestidas = new Set();
+  for (const m of estilo.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/\.([a-zA-Z][\w-]*)/g)) {
+    vestidas.add(m[1]);
+  }
+  const enElRepo = dondeSePonenLasClases();
+  const resueltas = Object.keys(MUERTAS_TOLERADAS)
+    .filter((c) => !vestidas.has(c) || enElRepo.includes(c));
+  assert.deepEqual(resueltas, [],
+    "estas ya no están muertas (o ya no existen): quítalas de MUERTAS_TOLERADAS");
+});
