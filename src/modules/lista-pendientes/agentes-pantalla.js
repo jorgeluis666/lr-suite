@@ -1600,13 +1600,108 @@
     "Revisa si hay reglas o fichas que se contradigan"
   ];
 
+  // La conversación se guarda en este navegador: recargar no la borra. Una propuesta de hace más de un día
+  // ya no se ofrece, porque su «Ahora» puede no ser lo que hay.
+  const MEJORA_CLAVE = "lr-suite:mejora-whatsapp";
+  const MEJORA_VIGENCIA_MS = 24 * 60 * 60 * 1000;
+
+  function agentesWaMejoraLeer() {
+    const vacia = { turnos: [], propuesta: null, borrador: "", ocupado: "", error: "" };
+    try {
+      const g = JSON.parse(localStorage.getItem(MEJORA_CLAVE) || "null");
+      if (!g || !Array.isArray(g.turnos)) return vacia;
+      const turnos = g.turnos.slice();
+      let borrador = String(g.borrador || "");
+      // Se recargó mientras pensaba: lo escrito vuelve al cuadro para reenviarlo.
+      if (turnos.length && turnos[turnos.length - 1].rol === "usuario") borrador = turnos.pop().texto;
+      return { ...vacia, turnos, borrador, propuesta: Date.now() - g.cuando < MEJORA_VIGENCIA_MS ? g.propuesta || null : null };
+    } catch {
+      return vacia;
+    }
+  }
+
+  function agentesWaMejoraGuardar(m) {
+    try {
+      localStorage.setItem(MEJORA_CLAVE, JSON.stringify({ turnos: m.turnos.slice(-30), propuesta: m.propuesta, borrador: m.borrador, cuando: m.cuando || (m.cuando = Date.now()) }));
+    } catch {
+      // Sin sitio en el navegador se sigue igual, solo que sin memoria.
+    }
+  }
+
   function agentesWaMejora() {
-    return (panelAgentes.waMejora ||= { turnos: [], propuesta: null, borrador: "", ocupado: "", error: "" });
+    return (panelAgentes.waMejora ||= agentesWaMejoraLeer());
+  }
+
+  // ── Dictar y adjuntar audios ──────────────────────────────────────────
+  // El audio se pasa a texto y cae en el cuadro: se revisa antes de enviarlo.
+  const MEJORA_AUDIO_MAX = 8 * 1024 * 1024;
+  const MEJORA_GRABACION_MS = 2 * 60 * 1000;
+  let mejoraGrabadora = null;
+
+  function agentesWaFormatoGrabacion() {
+    if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) return "";
+    return ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t)) || "";
+  }
+
+  function agentesBase64(blob) {
+    return new Promise((listo, fallo) => {
+      const lector = new FileReader();
+      lector.onload = () => listo(String(lector.result).split(",")[1] || "");
+      lector.onerror = () => fallo(new Error("No se pudo leer el audio."));
+      lector.readAsDataURL(blob);
+    });
+  }
+
+  async function agentesWaDictar(audios) {
+    const m = agentesWaMejora();
+    m.ocupado = "dictar";
+    m.error = "";
+    render();
+    try {
+      for (const audio of audios) {
+        if (audio.size > MEJORA_AUDIO_MAX) throw new Error("El audio pesa demasiado. Súbelo en partes (hasta 8 MB).");
+        const salida = await agendaLlamar("mejora_dictar", { audio: await agentesBase64(audio), mime: String(audio.type || "audio/ogg").split(";")[0] });
+        m.borrador = [m.borrador.trim(), salida.texto].filter(Boolean).join("\n").slice(0, 4000);
+      }
+    } catch (error) {
+      m.error = error?.message || String(error);
+    }
+    m.ocupado = "";
+    render();
+  }
+
+  async function agentesWaGrabar() {
+    const m = agentesWaMejora();
+    const formato = agentesWaFormatoGrabacion();
+    let flujo;
+    try {
+      flujo = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      m.error = "No se pudo usar el micrófono. Revisa el permiso del navegador.";
+      render();
+      return;
+    }
+    const partes = [];
+    const grabadora = new MediaRecorder(flujo, { mimeType: formato, audioBitsPerSecond: 32000 });
+    const tope = setTimeout(() => { if (grabadora.state !== "inactive") grabadora.stop(); }, MEJORA_GRABACION_MS);
+    grabadora.ondataavailable = (evento) => partes.push(evento.data);
+    grabadora.onstop = () => {
+      clearTimeout(tope);
+      flujo.getTracks().forEach((pista) => pista.stop());
+      mejoraGrabadora = null;
+      agentesWaDictar([new Blob(partes, { type: formato })]);
+    };
+    mejoraGrabadora = grabadora;
+    grabadora.start();
+    m.ocupado = "grabar";
+    m.error = "";
+    render();
   }
 
   function agentesWaMejoraHtml() {
     if (panelAgentes.waError) return "";
     const m = agentesWaMejora();
+    agentesWaMejoraGuardar(m);
     const p = m.propuesta;
     const mensaje = (rol, texto) => `<div class="mejora-msg ${rol === "usuario" ? "usuario" : "asistente"}">${escapeHtml(texto)}</div>`;
     return `
@@ -1628,6 +1723,11 @@
           <textarea class="agenda-area" maxlength="4000" data-wa-mejora-texto aria-label="Qué quieres cambiar" placeholder="Ej.: cuando pregunten por la reunión, que diga que dura 30 minutos">${escapeHtml(m.borrador)}</textarea>
           <div class="mejora-botones">
             <button class="btn primary" type="button" data-agentes-wa="mejora-enviar" ${m.ocupado ? "disabled" : ""}>Enviar</button>
+            ${m.ocupado === "grabar"
+              ? `<button class="btn" type="button" data-agentes-wa="mejora-detener">Detener y pasar a texto</button>`
+              : `${agentesWaFormatoGrabacion() ? `<button class="btn" type="button" data-agentes-wa="mejora-grabar" ${m.ocupado ? "disabled" : ""}>${m.ocupado === "dictar" ? "Pasando a texto…" : "Dictar"}</button>` : ""}
+                 <button class="btn" type="button" data-agentes-wa="mejora-adjuntar" ${m.ocupado ? "disabled" : ""}>Adjuntar audio</button>
+                 <input type="file" accept="audio/*,.ogg,.opus,.m4a,.mp3,.wav" multiple hidden data-wa-mejora-audio>`}
             <button class="btn" type="button" data-agentes-wa="mejora-reiniciar" ${m.ocupado || !m.turnos.length ? "disabled" : ""}>Reiniciar chat</button>
           </div>
           <div class="mejora-botones">
@@ -1659,7 +1759,12 @@
 
   async function agentesWaMejoraAccion(accion, id) {
     const m = agentesWaMejora();
+    if (accion === "mejora-detener") { mejoraGrabadora?.stop(); return; }
     if (m.ocupado) return;
+    if (accion === "mejora-grabar") { await agentesWaGrabar(); return; }
+    if (accion === "mejora-adjuntar") { document.querySelector("[data-wa-mejora-audio]")?.click(); return; }
+    // La vigencia de la propuesta cuenta desde lo último que se hizo.
+    m.cuando = Date.now();
     m.error = "";
 
     if (accion === "mejora-reiniciar") { m.turnos = []; m.propuesta = null; render(); return; }
@@ -3761,6 +3866,10 @@
     if (hilo) hilo.scrollTop = hilo.scrollHeight;
 
     // El borrador se guarda al teclear: cualquier repintado lo devolvería vacío.
+    document.querySelector("[data-wa-mejora-audio]")?.addEventListener("change", (evento) => {
+      const audios = [...(evento.target.files || [])];
+      if (audios.length) agentesWaDictar(audios);
+    });
     document.querySelector("[data-wa-mejora-texto]")?.addEventListener("input", (evento) => {
       agentesWaMejora().borrador = evento.target.value;
     });
