@@ -296,3 +296,218 @@
       display: none;
     }
 }
+
+
+/* ---- La otra mitad del panel, bajada en la tanda 82 ----------------------------------------------
+
+   La tanda 81 bajo lo que se llama «notif-». Esto es el resto de lo que pinta avisos.js y que seguia
+   en el index con otros nombres: el historial de tareas hechas («completed-»), las pestanas del
+   historial, el resumen de metricas («task-overview»), la rejilla de presencia, la actividad en vivo
+   y los avisos de asignacion. Son 31 reglas; el nombre no decia que fueran de la campana, pero el
+   unico que escribe esas clases es avisos.js.
+
+   Tres grupos se quedaron arriba a proposito, y vale la pena el renglon:
+
+   - Siete reglas ancladas en «.task-module», que es clase de lista-pendientes. Dicen como se ve este
+     panel CUANDO esta dentro del modulo de tareas: hablan de dos modulos a la vez, asi que su sitio
+     es el CSS compartido. Bajarlas habria metido vocabulario de Pendientes en esta hoja.
+   - «.notif-panel.pendientes» y las dos de «.notif-panel.from-board», que son modificadores de una
+     base que se queda arriba. Bajar un modificador sin su base es partir un mecanismo en dos
+     archivos, que es justo lo que la tanda 80 tuvo que venir a arreglar.
+   - Las de «notif-panel», «notif-tabs» y «notif-toggle», que otras hojas ya visten por su cuenta.
+
+   Las «metric-» de aqui abajo son vocabulario de media Suite, pero van ancladas en «.task-overview»,
+   que es propia, asi que no alcanzan a nada de otra pantalla. */
+
+.completed-list {
+  display: grid;
+}
+
+.completed-task {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(4, max-content);
+  gap: 14px;
+  align-items: center;
+  border-bottom: 1px solid var(--line-soft);
+  padding: 12px 18px;
+}
+
+.completed-task:last-child {
+  border-bottom: 0;
+}
+
+.completed-task strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.completed-meta {
+  color: var(--subtle);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.completed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.completed-head > div {
+  min-width: 0;
+}
+
+.completed-head .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.history-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.history-actions > .btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11px;
+  border-radius: 6px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+/* El boton lleva las tres clases a la vez (avisos.js:336: class="btn history-tab ${… ? "active" : ""}"),
+   asi que «.btn:hover» del index pesaba lo mismo que «.history-tab.active» y, por cargarse despues, le
+   quitaba el borde azul de marca a la pestana activa en cuanto pasabas el raton: justo el momento en
+   que mas falta hace ver cual esta elegida. Ya pasaba antes de bajar la regla aqui -en main
+   «.btn:hover» estaba 1383 lineas mas abajo-, asi que no es deuda de la mudanza, pero se arregla al
+   pasar, como la tanda 74 hizo con otros cinco casos de color: se le pone en el selector la otra clase
+   que el elemento ya lleva y sube a 30, por encima de los 20 del hover. */
+.btn.history-tab.active {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green-700);
+}
+
+.presence-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.task-overview {
+  display: grid;
+  grid-template-columns: minmax(340px, 0.9fr) minmax(560px, 1.6fr);
+  gap: 10px;
+  align-items: stretch;
+}
+
+.task-footer-status {
+  display: grid;
+  gap: 10px;
+}
+
+.task-overview .metrics {
+  gap: 8px;
+}
+
+.task-overview .metric-card {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-content: center;
+  padding: 9px 11px;
+}
+
+.task-overview .metric-head {
+  min-width: 0;
+}
+
+.task-overview .metric-label {
+  overflow: hidden;
+  font-size: 10px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.task-overview .metric-value {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  margin: 0;
+  font-size: 20px;
+}
+
+.task-overview .metric-detail {
+  overflow: hidden;
+  margin: 0;
+  font-size: 9px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.live-activity {
+  border: 1px solid var(--green-line);
+  border-radius: 8px;
+  background: var(--green-soft);
+  color: var(--green-700);
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.live-activity[hidden] {
+  display: none;
+}
+
+.assignment-notices {
+  display: grid;
+  gap: 8px;
+}
+
+.assignment-notices[hidden] {
+  display: none;
+}
+
+@media (max-width: 1380px) {
+    .task-overview {
+      grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 1040px) {
+    .task-overview {
+      grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 760px) {
+    .task-overview .metrics {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+  .completed-head {
+      align-items: stretch;
+      flex-direction: column;
+    }
+
+    .history-actions {
+      justify-content: flex-start;
+    }
+
+    .completed-task {
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+}
