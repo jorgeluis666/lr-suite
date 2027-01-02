@@ -278,6 +278,21 @@
   }
 
   // Las cinco tablas en una sola línea de tiempo, de lo más viejo a lo más nuevo.
+  // «6,2 s · espera 2,0 · datos 0,3 · redactar 2,4 (1 llamada) · revisar 0,9 · enviar 0,6»
+  function agentesWaTiempos(ms) {
+    const s = (valor) => (Number(valor || 0) / 1000).toFixed(1).replace(".", ",");
+    const llamadas = Number(ms.llamadas || 0);
+    return [
+      `${s(ms.total)} s en total`,
+      `espera ${s(ms.espera)}`,
+      `datos ${s(ms.datos)}`,
+      `redactar ${s(ms.modelo)} (${llamadas} ${llamadas === 1 ? "llamada" : "llamadas"}${ms.corregida ? ", con corrección" : ""})`,
+      ms.herramientas ? `herramientas ${s(ms.herramientas)}` : "",
+      `revisar ${ms.revisor ? s(ms.revisor) : "no hizo falta"}`,
+      `enviar ${s(ms.envio)}`
+    ].filter(Boolean).join(" · ");
+  }
+
   function agentesWaEventos({ mensajes, revisiones, bitacora, citas, solicitudes }) {
     const eventos = [];
     for (const m of mensajes) {
@@ -319,7 +334,13 @@
     }
     for (const l of bitacora) {
       // «respondido» ya se ve en el mensaje y en el filtro: repetirlo solo alarga la lista.
-      if (l.nivel === "info" && l.evento === "respondido") continue;
+      if (l.nivel === "info" && l.evento === "respondido") {
+        const ms = l.detalle?.ms;
+        if (ms?.total) {
+          eventos.push({ cuando: l.creado_at, quien: "Tiempo", tono: ms.total > 8000 ? "amber" : "green", que: agentesWaTiempos(ms) });
+        }
+        continue;
+      }
       const detalle = l.detalle && typeof l.detalle === "object"
         ? Object.entries(l.detalle).map(([k, v]) => `${k}: ${String(v)}`).join(" · ")
         : "";
