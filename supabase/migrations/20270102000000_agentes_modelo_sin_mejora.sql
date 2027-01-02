@@ -1,6 +1,7 @@
 -- «Mejora con IA» anota su gasto en el agente «whatsapp» con la llamada «mejora», y corre en Sonnet.
 -- Sin esto, el tablero tomaba ese modelo como el del asistente y marcaba «Modelo cambiado».
 -- El gasto y las llamadas siguen sumando igual; solo se ignora al decir con qué modelo corre.
+-- La puerta lleva también el permiso del módulo, que le puso 20261210120000_permisos_por_modulo.sql.
 BEGIN;
 
 CREATE OR REPLACE FUNCTION public.lr_suite_agentes_panel(p_dias integer DEFAULT 30)
@@ -15,7 +16,7 @@ DECLARE
   v_mitad timestamptz;
   v_salida jsonb;
 BEGIN
-  IF NOT public.is_lr_suite_pending_user() THEN
+  IF NOT (public.is_lr_suite_pending_user() and public.lr_suite_tiene_modulo('agentes')) THEN
     RAISE EXCEPTION 'Cuenta no autorizada' USING ERRCODE = '42501';
   END IF;
 
