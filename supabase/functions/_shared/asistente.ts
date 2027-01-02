@@ -1679,7 +1679,17 @@ export function reglasDuras(borrador: string, ctx: Contexto): string[] {
   // agencia vende Google Ads y la nombra en casi cada respuesta, así que un «clave» suelto daba
   // por dato sensible la explicación más común del servicio y la frenaba siempre.
   const sinKeywords = plano.replace(/palabras?[\s-]+clave/g, " ");
-  if (/tarjeta|cvv|contrasen|clave|codigo de verificacion/.test(sinKeywords)) {
+  // Nombrar «tarjetas» como medio de cobro de una tienda no es pedir una: el 1-1-2027 ese veto frenó
+  // la respuesta sobre Yape. Se frena pedir el dato, no decir la palabra.
+  const sensible = "(tarjeta|clave|contrasen|codigo)";
+  if (
+    /\bcvv\b|codigo de verificacion/.test(sinKeywords) ||
+    new RegExp(`\\b(numero|datos|foto|digitos) (de (la |tu |su )?)?${sensible}`).test(sinKeywords) ||
+    new RegExp(`\\b(tu|su) (numero de )?(tarjeta|clave|contrasen)`).test(sinKeywords) ||
+    new RegExp(
+      `\\b(pasa|envia|manda|comparte|compartes|dame|das|indica|escribe|dicta|dime)(me|nos)?\\b[^.?!\\n]{0,30}\\b${sensible}`,
+    ).test(sinKeywords)
+  ) {
     observaciones.push("Pide o menciona datos sensibles (tarjeta, clave, código).");
   }
 

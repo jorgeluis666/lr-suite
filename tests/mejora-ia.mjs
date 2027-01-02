@@ -1,7 +1,7 @@
 // La lista cerrada de «Mejora con IA»: qué acepta, qué rechaza y qué acaba escribiendo.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { revisarCambios } from "../supabase/functions/_shared/mejora-ia.mjs";
+import { revisarCambios, contextoActual } from "../supabase/functions/_shared/mejora-ia.mjs";
 
 const actual = () => ({
   config: { horario: { 1: [["15:00", "19:00"]], 2: [["09:00", "19:00"]] }, tope_respuestas: 5 },
@@ -49,4 +49,10 @@ test("lo que no está en la lista cerrada se rechaza entero", () => {
     { tipo: "ajuste", campo: "calendar_id", valor: "otro" },
   ], actual());
   assert.equal(r.ok, false);
+});
+
+test("el modelo lee cada ficha entera: si la ve cortada, al editarla borra el final", () => {
+  const contenido = `${"a".repeat(1900)} FINAL`;
+  const texto = contextoActual({ config: {}, estandares: {}, reglas: {}, criterios: [], conocimiento: [{ id: 1, tipo: "servicio", titulo: "E", contenido }] });
+  assert.match(texto, /FINAL/);
 });

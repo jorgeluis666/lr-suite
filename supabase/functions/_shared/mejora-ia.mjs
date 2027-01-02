@@ -351,8 +351,8 @@ export function contextoActual(actual) {
     ...Object.entries(LISTAS).map(([k, n]) => `Lista ${k} (${n}):\n${lineas(actual.estandares?.[k])}`),
     ...Object.entries(MOMENTOS).flatMap(([m, n]) => ['siempre', 'nunca'].map((p) => `Momento ${m} (${n}) · ${p}:\n${lineas(actual.reglas?.[m]?.[p])}`)),
     'Conocimiento (lo que puede decir al cliente):',
-    ...actual.conocimiento.map((x) => `- id ${x.id} · ${x.tipo}${x.activo === false ? ' · APAGADA' : ''} · ${x.titulo}: ${corto(x.contenido, 500)}`),
+    ...actual.conocimiento.map((x) => `- id ${x.id} · ${x.tipo}${x.activo === false ? ' · APAGADA' : ''} · ${x.titulo}: ${corto(x.contenido, 2000)}`),
     'Ejemplos de respuesta (criterio):',
-    ...actual.criterios.map((x) => `- id ${x.id}${x.activo === false ? ' · APAGADO' : ''} · P: ${corto(x.pregunta, 200)} · R: ${corto(x.respuesta_pulida, 300)}`),
+    ...actual.criterios.map((x) => `- id ${x.id}${x.activo === false ? ' · APAGADO' : ''} · P: ${corto(x.pregunta, 300)} · R: ${corto(x.respuesta_pulida, 700)}`),
   ].join('\n');
 }

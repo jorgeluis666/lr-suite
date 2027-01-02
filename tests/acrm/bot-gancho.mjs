@@ -461,3 +461,14 @@ assert.doesNotMatch(await alRevisor(0), /Tiene que reconocer lo que preguntaron/
 assert.match(await alRevisor(3), /Tiene que reconocer lo que preguntaron/);
 
 console.log('✓ revisor: antes del tope no exige vender la llamada');
+
+// ── Nombrar tarjetas no es pedir una ─────────────────────────────────────
+const sensible = (t) => A.reglasDuras(t, ctx()).some((o) => /datos sensibles/.test(o));
+assert.equal(sensible('La tienda cobra con Yape y tarjetas por Mercado Pago.'), false);
+assert.equal(sensible('Puedes aceptar pagos con tarjeta de crédito.'), false);
+assert.equal(sensible('Pásame el número de tu tarjeta.'), true);
+assert.equal(sensible('¿Me compartes tu clave?'), true);
+assert.equal(sensible('Envíame el código que te llegó.'), true);
+assert.equal(sensible('Necesito el CVV.'), true);
+
+console.log('✓ datos sensibles: se frena pedirlos, no nombrar el medio de pago');
