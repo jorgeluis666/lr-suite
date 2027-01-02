@@ -28,11 +28,10 @@ const estilo = () => {
 const SE_QUEDAN = [
   ".agente-burbuja:focus-visible",  // «.agente-burbuja:focus-visible» pierde contra «.agente-burbuja:hover» en box-shadow
   ".agente-burbuja:hover",  // «.agente-burbuja:hover» pierde contra «.agente-burbuja.tono-gasto» en background
-  ".agentes-area-larga",  // «.agentes-area-larga» pierde contra «.agenda-area» en min-height
-  ".agentes-borrar",  // «.agentes-borrar» pierde contra «.btn» en color
-  ".agentes-borrar-si",  // «.agentes-borrar-si» pierde contra «.btn» en background, color
-  ".agentes-borrar:hover",  // «.agentes-borrar:hover» pierde contra «.btn.acrm-wa-devolver» en border-color, background
-  ".agentes-cola-rotulo",  // «.agentes-cola-rotulo» pierde contra «.small» en margin
+  // Las cinco de Agentes IA salieron en la tanda 76. Cuatro bajaron a agentes.css con la otra
+  // clase del elemento en el selector, así que ya no dependen del orden y ganan por peso; se midió
+  // antes que ninguna propiedad cambiara de dueño. La quinta, «.agentes-cola-rotulo», no bajó:
+  // pedía el mismo «margin: 0» que «.small» ya le pone, así que se borró.
   // «.agentes-config .agentes-wa-filtro» se quedaba porque perdía contra «.agentes-config
   // .panel-head», que seguía en el <style>. En la tanda 75 las dos se fueron juntas a
   // agentes.css, en el mismo orden, así que la de abajo sigue ganando y el motivo desapareció.
@@ -84,7 +83,7 @@ test('el <link> de Pendientes es el último, justo antes del <style>', () => {
     'el <link> de Pendientes tiene que ir ANTES del <style>');
 });
 
-test('las treinta y cuatro reglas que se quedaron siguen en el index', () => {
+test('las veintinueve reglas que se quedaron siguen en el index', () => {
   // Solo se comprueba que estén. Lo contrario —que no haya ninguna regla de Pendientes sin
   // anotar— se intentó y se quitó: distinguir «se queda porque perdería la pelea» de «se queda
   // porque su clase la usa alguien más» pide rehacer aquí todo el reparto de dueños, y la

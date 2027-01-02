@@ -2,16 +2,12 @@
    El modulo vive en agentes-pantalla.js, aqui al lado; la carpeta agentes-ia/ solo guarda
    su documentacion.
 
-   Cinco reglas se quedaron en el <style> del index a proposito, porque moverlas cambiaria lo
-   que se ve: pesan lo mismo que una clase compartida que el elemento tambien lleva, y hoy
-   ganan por ir escritas despues. Desde una hoja, que se carga antes, perderian:
+   De la tanda 75 se quedaron arriba cinco reglas que pesaban lo mismo que una clase compartida
+   y ganaban solo por el orden; en la 76 bajaron con las dos clases en el selector, y estan al
+   final de esta hoja con su propia explicacion.
 
-     .agentes-borrar, .agentes-borrar:hover, .agentes-borrar-si   contra .btn y sus estados
-     .agentes-cola-rotulo   contra .small     (class="small muted agentes-cola-rotulo")
-     .agentes-area-larga    contra .agenda-area (class="agenda-area agentes-area-larga")
-
-   La sexta, .agentes-nota, tampoco baja: la usa el modulo de agenda, asi que es de los dos.
-   Bajarlas es una tanda de arreglo como la del ACRM, no un movimiento.
+   Sigue arriba .agentes-nota, y no por peso: la usa tambien el modulo de agenda, asi que es de
+   los dos y su sitio es el CSS compartido.
 
    El <link> de esta hoja va ANTES del de pendientes.css, que tiene que seguir siendo el ultimo
    -hay una prueba para eso-. Entre estas reglas hay parejas que se resuelven por orden
@@ -198,4 +194,62 @@
    encender, y borrarlo para probar algo es cómo se pierde un prompt escrito con tiempo. */
 .agentes-recurso.apagado {
   opacity: 0.6;
+}
+
+/* Las cinco de abajo bajaron en la tanda 76, despues que el resto. Cada una lleva en el selector
+   la otra clase que su elemento ya trae, porque sin ella pesaban lo mismo que la regla compartida
+   y ganaban solo por ir escritas mas abajo en el <style>; desde aqui, que se carga antes,
+   perderian. Con las dos clases ganan por peso y da igual el orden.
+
+   Medido regla por regla antes de moverlas: en ninguna propiedad cambia quien gana, salvo los dos
+   «:hover» de abajo, que son arreglos declarados de un defecto viejo y no del movimiento. El rival que
+   habia que vigilar era «.btn.compacto» -el boton es class="btn compacto agentes-borrar"-, que
+   pesa lo mismo que el selector nuevo; no declara ninguna de estas propiedades, asi que el empate
+   no decide nada. Subir un selector para ganar una pelea puede meterlo en otra: por eso se mira
+   antes y no despues. */
+
+/* Borrar un agente se ofrece sin gritar: al otro extremo de la fila, sin borde, y solo se
+   pone rojo de verdad cuando ya se tocó y hay que confirmar. */
+.agentes-borrar.btn {
+  margin-left: auto;
+  border-color: transparent;
+  color: #b91c1c;
+}
+
+/* El «color» no estaba, y por eso al pasar el raton el boton de borrar se encendia en el azul de
+   marca sobre el fondo rojo claro: «.btn:hover» pone color y pesa mas que «.agentes-borrar» a
+   secas, que es quien ponia el rojo. Medido en main y aqui antes de tocar nada: las dos lo hacian
+   igual, asi que el defecto es viejo y no lo trajo el movimiento. Es el mismo de la tanda 74 en el
+   ACRM, y se arregla igual. */
+.agentes-borrar.btn:hover {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.agentes-borrar-si.btn {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+/* El de confirmar no tenia hover propio, asi que «.btn:hover» se lo quedaba entero: al pasar el
+   raton, el boton que remata un borrado se volvia azul -fondo, borde y texto- y no quedaba rastro
+   del rojo. Tambien pasa en main; se midio alli antes. Repite los valores del reposo a proposito:
+   lo que se pide es que no cambie nada al pasar por encima. */
+.agentes-borrar-si.btn:hover {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+/* .agentes-cola-rotulo no baja: ya no existe. Pedia «margin: 0» sobre un parrafo que era
+   class="small muted agentes-cola-rotulo", y «.small» ya se lo pone mientras «.muted» no toca el
+   margen: la regla no hacia nada desde que se escribio. Lo destapo una mordida que no saltaba, y
+   no era un hueco de la guarda -no hay conflicto que cazar cuando los dos valores coinciden-,
+   era la regla la que sobraba. La clase tampoco era gancho de JavaScript, asi que salio tambien
+   del class= en agentes-pantalla.js. */
+
+.agentes-area-larga.agenda-area {
+  min-height: 140px;
 }
