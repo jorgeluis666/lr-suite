@@ -1,9 +1,8 @@
-.notif-panel.funciones-ia {
-  width: min(560px, calc(100vw - 32px));
-  max-height: calc(100dvh - 100px);
-  overflow-y: auto;
-}
-.notif-tabs { flex-wrap: wrap; }
+/* Aquí vivían cuatro reglas del panel de la campana (.notif-panel.funciones-ia y .notif-tabs, más
+   las dos de su @media). La clase la pone suite/avisos.js y el panel es suyo; estaban aquí solo
+   porque el agente se dibuja dentro de él. Subieron al <style> del index en la tanda 73: un proyecto
+   que instale la campana sin este agente ya no se queda sin ellas. Lo que queda abajo sí es del
+   agente, y puede viajar solo. */
 .agente-guia { display: grid; gap: 10px; min-width: 0; }
 .agente-guia-aviso {
   margin: 0;
@@ -41,7 +40,5 @@
 .agente-guia-vacio { margin: 12px; font-size: 13px; line-height: 1.5; color: var(--subtle, #64748b); }
 .agente-guia [hidden] { display: none; }
 @media (max-width: 480px) {
-  .notif-panel.funciones-ia { padding: 10px; }
-  .notif-panel .notif-tabs button { padding: 6px 8px; }
   .agente-guia-buscar input { font-size: 16px; }
 }

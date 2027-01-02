@@ -1,6 +1,7 @@
 /* Anuncios. Salio del <style> del index.html sin cambiar una regla, solo la sangria.
-   Clientes reutiliza .ads-filter para su boton de sincronizar carpetas: en otro proyecto
-   ese boton se queda sin estilo si este archivo no viaja. Ver MODULARIDAD.md. */
+   .ads-filter volvio al <style> en la tanda 73: Clientes la reutiliza para su boton de sincronizar
+   carpetas, asi que es vocabulario de dos modulos y ya no se queda aqui. Lo demas de este archivo
+   solo lo usa Anuncios. Ver MODULARIDAD.md. */
 
 /* ── Anuncios ─────────────────────────────────────────── */
 .ads-bar {
@@ -21,22 +22,6 @@ font-size: 12px;
 padding: 5px 8px;
 }
 
-.ads-filter {
-border: 1px solid var(--line);
-border-radius: 999px;
-background: var(--white);
-color: var(--muted);
-font-size: 11px;
-font-weight: 700;
-padding: 4px 11px;
-cursor: pointer;
-}
-
-.ads-filter.active {
-border-color: var(--green-line);
-background: var(--green-soft);
-color: var(--green-700);
-}
 
 .ads-totals {
 display: flex;
