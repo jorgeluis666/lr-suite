@@ -6671,3 +6671,63 @@ De las cinco mordidas, cuatro saltan: quitar el `<link>`, ponerlo detras del de 
 ancla a una regla y dejar declarada una muerta que ya no existe. **La quinta no salta**: si las reglas
 de un `@media` se quedan sin bajar, desaparecen y ninguna prueba lo nota. No hay nada que compruebe
 que lo que sale del `<style>` llega a la hoja. Aqui lo caza la huella del navegador, que es manual.
+
+## Tanda 79 - La guarda del hueco que destapo la anterior, y tres reglas partidas que nadie veia
+
+La tanda 78 termino con una mordida que no saltaba: si las reglas de un `@media` se quedan sin bajar,
+nadie lo nota. Esta tanda escribe la guarda, `tests/css-media-con-su-base.cjs`, y de paso encuentra que
+el hueco **ya estaba costando algo**.
+
+### Lo que la guarda exige
+
+Una sola cosa: **si un selector aparece dentro de un `@media`, su regla base -el mismo selector fuera de
+todo `@media`- tiene que estar en el MISMO archivo**. No exige que exista: un `@media` puede introducir
+una regla sin base en ningun sitio, y eso es corriente -94 de las 311 reglas dentro de un `@media` de
+hoy-. Lo que no puede es estar partida entre dos archivos.
+
+Por que importa, dicho sin rodeos: una regla partida **no rompe la pantalla**. El `<style>` se carga
+despues de las hojas, asi que su `@media` gana igual y todo se ve bien. Rompe lo que esta campana
+persigue: quien copie la hoja se lleva la regla y **no** se lleva su responsive, asi que el modulo se ve
+bien en el escritorio del cliente y se descuadra en su movil, que es donde menos se mira.
+
+### Lo que encontro: tres reglas de las subtareas
+
+De 311 reglas dentro de un `@media`, 212 tienen su base en el mismo archivo, 94 no tienen base en
+ninguno -legitimo- y **cinco estaban partidas**, que son tres selectores:
+
+| Selector | Su `@media` | Su base |
+| --- | --- | --- |
+| `.task-subtask-form` | tres, en el index (1380px, 1040px, 760px) | `pendientes.css` |
+| `.task-subtask-sync-toggle.is-synced` | `(hover: hover)`, en el index | `pendientes.css` |
+| `.task-subtask-sync-toggle:focus-visible` | `(hover: hover)`, en el index | `pendientes.css` |
+
+La base bajo a la hoja en una tanda anterior y el `@media` se quedo arriba. Quedan **declaradas** en
+`PARTIDAS_DESDE_ANTES`, no arregladas: juntarlas obliga a partir tres `@media` compartidos del index,
+que llevan ademas `.content`, `.metrics`, `.task-form` y una docena mas de reglas que no son de
+pendientes. Eso es una tanda de movimiento, como fue la 78, y no la de escribir la guarda. La lista
+lleva una segunda prueba que obliga a sacar de ella lo que se junte, para que no proteja a una partida
+nueva que por casualidad lleve el mismo selector.
+
+### Una mordida enseno que mi propio codigo sobraba
+
+El extractor nuevo tiene que saber de que `@media` cuelga cada regla, cosa que el de `css-en-modulos.cjs`
+no hace -aquel aplana-. Lo escribi con un `if` que comprobaba dos cosas al desapilar: la profundidad, y
+si veniamos de una regla normal. La quinta mordida rompia la segunda comprobacion **y no saltaba nada**.
+
+El motivo: sobraba. El `@media` se apila anotando el nivel que habia antes de entrar en el, asi que al
+cerrar una regla de dentro el nivel todavia no ha vuelto a ese numero y no se desapila. La comparacion
+de profundidad lo cubre entero. Fuera la variable, y el comentario que la explicaba reescrito para que
+diga lo que de verdad protege. **Un comentario que explica un mecanismo que no existe es peor que no
+tener comentario**: la proxima persona lo cree.
+
+Con el `if` de mas fuera, la mordida correcta -romper la comparacion de profundidad- tumba dos pruebas.
+Seis mordidas, seis saltan: el `@media` arriba con las bases abajo (el caso exacto de la 78), la base
+arriba con el `@media` abajo, quitar una declarada sin juntarla, dejar declarada una que ya no existe,
+romper la profundidad y hacer que `@supports` cuente como `@media`.
+
+### Lo que esta guarda NO cierra
+
+Cubre que una regla quede **partida**. No cubre que desaparezca: si alguien borra un `@media` entero de
+una hoja, con sus reglas, no queda nada partido y ninguna prueba lo nota. Para eso hace falta comparar
+con el estado anterior -git o un censo declarado-, y un censo se actualiza a mano en cada tanda hasta
+que deja de proteger y se vuelve ritual. Hoy eso solo lo caza la huella del navegador, que es manual.
