@@ -444,3 +444,10 @@ assert.equal(cierreDe(A.reglasDuras('Gracias a ti, aquí estamos cuando quieras.
 assert.ok(A.reglasDuras('¿Te queda el lunes a las 3:00 pm?', sinPresion).some((o) => /no ofrezcas horarios/.test(o)));
 
 console.log('✓ sin presión: a quien no quiere o se despide no se le ofrecen horarios');
+
+const ordena = (extra) => A.promptSistema(ctx({tope_respuestas: 3, modo_gancho: true}, {respuestasDadas: 5, ...extra}));
+assert.match(ordena({}), /propón dos horarios/);
+assert.doesNotMatch(ordena({sinPresion: 'no_quiere'}), /propón dos horarios|Cuánto cuentas por aquí/);
+assert.match(ordena({sinPresion: 'no_quiere'}), /En este mensaje no se cierra/);
+
+console.log('✓ sin presión: el prompt no manda cerrar');

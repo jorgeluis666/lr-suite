@@ -432,7 +432,9 @@ export function seRepite(texto: string, previos: Mensaje[]): boolean {
 
 function bloqueCierre(ctx: Contexto): string {
   const { gancho, cerrando, quedan } = etapaDeCierre(ctx);
-  if (!gancho && !ctx.config.tope_respuestas) return "";
+  // Sin presión no va ni una línea del cierre: con las dos órdenes a la vista el redactor seguía
+  // ofreciendo horarios, el filtro lo frenaba dos veces y salía la respuesta segura.
+  if (ctx.sinPresion || (!gancho && !ctx.config.tope_respuestas)) return "";
 
   const partes: string[] = [
     "# Cuánto cuentas por aquí",
@@ -506,8 +508,10 @@ function bloqueSinPresion(ctx: Contexto): string {
   const que = ctx.sinPresion === "no_quiere"
     ? "Acaba de decir que todavía no quiere reunión. Contesta lo que pregunta y termina ahí."
     : "Se está despidiendo. Agradece y deja la puerta abierta en una sola frase corta.";
-  return `# En este mensaje no se cierra (manda sobre lo anterior)
-${que} No ofrezcas horarios, no pidas el correo y no argumentes la llamada.
+  const largo = ctx.config.modo_gancho === true ? ` Como máximo ${ctx.config.largo_gancho} caracteres.` : "";
+  return `
+# En este mensaje no se cierra (manda sobre lo anterior)
+${que} No ofrezcas horarios, no pidas el correo y no menciones la llamada.${largo}
 
 `;
 }
@@ -720,9 +724,10 @@ atendiendo con normalidad o deriva al equipo.
 
 `;
 
-  const variable = `${moduloSeguimiento(ctx, activos)}${moduloCierre(ctx, activos)}${bloqueSinPresion(ctx)}${bloqueLead(ctx)}${activos.has("reserva") ? bloqueReserva(ctx) + (ctx.agendaDelDia ?? "") : ""}
+  const variable = `${moduloSeguimiento(ctx, activos)}${moduloCierre(ctx, activos)}${bloqueLead(ctx)}${activos.has("reserva") ? bloqueReserva(ctx) + (ctx.agendaDelDia ?? "") : ""}
 # Estado de esta conversación
-Etapa: ${conversacion.etapa}. ${conversacion.resumen ? `\nNota del equipo sobre esta conversación (es lo más reciente que se sabe y manda sobre lo que se dijo antes en el chat; tenla presente y no la contradigas): ${conversacion.resumen}` : ""}`;
+Etapa: ${conversacion.etapa}. ${conversacion.resumen ? `\nNota del equipo sobre esta conversación (es lo más reciente que se sabe y manda sobre lo que se dijo antes en el chat; tenla presente y no la contradigas): ${conversacion.resumen}` : ""}
+${bloqueSinPresion(ctx)}`;
   return { fijo, variable };
 }
 
@@ -1715,6 +1720,7 @@ const ESQUEMA_REVISION = {
 // matan la conversación con la respuesta segura. Ahora recibe el último mensaje del cliente y los
 // huecos que devolvió la agenda, y se le dice que no rechace por lo que no pueda comprobar.
 function bloqueCierreRevisor(ctx: Contexto): string {
+  if (ctx.sinPresion) return "";
   const { gancho, cerrando } = etapaDeCierre(ctx);
   if (!gancho && !cerrando && !ctx.seguimiento) return "";
   const lineas = ["# Cómo se contesta aquí a propósito"];
