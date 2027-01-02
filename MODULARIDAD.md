@@ -6731,3 +6731,63 @@ Cubre que una regla quede **partida**. No cubre que desaparezca: si alguien borr
 una hoja, con sus reglas, no queda nada partido y ninguna prueba lo nota. Para eso hace falta comparar
 con el estado anterior -git o un censo declarado-, y un censo se actualiza a mano en cada tanda hasta
 que deja de proteger y se vuelve ritual. Hoy eso solo lo caza la huella del navegador, que es manual.
+
+## Tanda 80 - Las tres partidas se juntan, y una resulta que no hacia nada
+
+La guarda de la tanda 79 dejo anotadas tres reglas partidas entre el index y `pendientes.css`. Esta
+tanda las junta y deja `PARTIDAS_DESDE_ANTES` **vacia**: de 311 reglas dentro de un `@media`, cero
+partidas.
+
+### La primera: un mecanismo cortado por la mitad
+
+El boton de sincronizar una subtarea se esconde y solo aparece cuando hace falta. Son dos reglas:
+
+| | Donde estaba | Que hace |
+| --- | --- | --- |
+| `.task-subtask-sync-toggle` | `pendientes.css`, dentro de `@media (hover: hover)` | `opacity: 0` -escondelo- |
+| `.is-synced`, `:focus-visible`, `:hover` del item | el `<style>` del index, en otro `@media (hover: hover)` | `opacity: 1` -muestralo- |
+
+**Las dos mitades del mismo mecanismo vivian en archivos distintos.** Funcionaba, porque el `<style>`
+se carga despues y gana; pero quien copiara `pendientes.css` a su proyecto se llevaba solo el
+«escondelo», y el boton le quedaba **invisible para siempre**. No descuadrado: invisible. Es el dano
+concreto que la guarda de la 79 describia en abstracto.
+
+Ahora el mecanismo entero esta en un solo bloque de la hoja. Los cuatro selectores que bajan pesan 200
+o 300 y el de arriba 100, asi que ganan por peso y da igual el orden: bajar no les quita nada.
+
+### La segunda: tres reglas que no hacian nada
+
+`.task-subtask-form, .task-subtask-item` tenian un `grid-template-columns` en tres `@media`
+-3 columnas a 1380px, 2 a 1040px, 1 a 760px-. Los dos elementos son **`display: flex`**, y en un
+contenedor flex esa propiedad no coloca nada.
+
+Comprobado de tres maneras antes de borrarlas: nadie declara `display` sobre ellos salvo ese `flex`
+-medido contra las 2546 reglas con selector de la pagina-; apagandolas en el navegador a 1024px y a
+700px, las posiciones y los tamanos de los hijos no se mueven ni un pixel; y comparando main con la
+rama, **las cajas de los 28 elementos salen identicas** y lo unico que cambia en todo el volcado es el
+propio `grid-template-columns`, que pasa de `1fr` a `none` donde no pinta nada. Borradas.
+
+Asi que de las tres partidas, dos se juntaron bajando y la tercera se resolvio **borrandola**. Vale la
+pena decirlo: una regla partida puede ser una regla que sobra.
+
+### Una guarda ajena daba un aviso que no era cierto
+
+Al bajar el `@media (hover: hover)`, `tests/css-pendientes.cjs` aviso de que
+`.task-subtask-item:hover .task-subtask-sync-toggle` perdia contra
+`.task-subtask-item[data-subtask-draggable].dragging` en `opacity`. Pesan lo mismo, pero **no caen sobre
+el mismo elemento**: uno viste el boton de dentro y el otro la fila entera mientras se arrastra.
+
+Esa guarda daba por enfrentados a dos selectores en cuanto compartian **una clase cualquiera**, sin
+mirar donde caia. Ahora exige que la clase compartida este en el **sujeto** de los dos -lo que va
+despues del ultimo combinador, que es el elemento al que de verdad le cae el estilo-. Compartirla en un
+ancestro no enfrenta a nadie.
+
+Que el afinado no abre un agujero se comprobo con cuatro mordidas: un choque real sin descendencia sigue
+saltando, uno con descendencia en los dos y el mismo sujeto tambien, devolver la condicion vieja trae de
+vuelta el aviso falso, y un `sujeto()` que devuelva el primer trozo en vez del ultimo lo trae tambien.
+
+### Lo medido
+
+Siete mordidas, siete saltan -tres del movimiento y cuatro de la guarda afinada-. Con el raton encima
+de verdad, el boton pasa a `opacity: 1` igual en main que en la rama, y la regla que lo hace sale ahora
+de `pendientes.css`. `?v=2` en la hoja, que ha cambiado.
