@@ -2417,9 +2417,24 @@
 .pending-undo-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--green-line); border-radius: 8px; background: var(--green-soft); font-size: 12px; }
 .pending-undo-notice > span { flex: 1 1 220px; }
 
+/* El boton de sincronizar una subtarea se esconde y solo aparece cuando hace falta. Las dos mitades
+   del mecanismo vivian en archivos distintos: el «escondelo» aqui y el «muestralo» en el <style> del
+   index, que ganaba por cargarse despues. Quien copiara esta hoja a su proyecto se llevaba solo la
+   primera, asi que el boton le quedaba invisible para siempre. En la tanda 80 bajo la otra mitad y el
+   mecanismo entero esta en este bloque, que es donde se entiende.
+
+   Los cuatro selectores de abajo pesan 200 o 300 y el de arriba 100, asi que ganan por peso y da igual
+   el orden; bajar no les quita nada. */
 @media (hover: hover) {
   .task-subtask-sync-toggle {
       opacity: 0;
+    }
+
+  .task-subtask-item:hover .task-subtask-sync-toggle,
+  .task-subtask-item:focus-within .task-subtask-sync-toggle,
+  .task-subtask-sync-toggle.is-synced,
+  .task-subtask-sync-toggle:focus-visible {
+      opacity: 1;
     }
 }
 

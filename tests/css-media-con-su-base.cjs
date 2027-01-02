@@ -6,6 +6,9 @@
 // copie la hoja se lleva la regla y NO se lleva su responsive, asi que el modulo se ve bien en el
 // escritorio del cliente y se descuadra en su movil, que es donde menos se mira.
 //
+// La lista de partidas declaradas esta VACIA desde la tanda 80: no hay deuda pendiente, asi que la
+// primera prueba de abajo no perdona nada y cualquier regla partida la pone en rojo.
+//
 // Lo que esta prueba exige es una sola cosa: si un selector aparece dentro de un @media, su regla base
 // -el mismo selector fuera de todo @media- tiene que estar EN EL MISMO ARCHIVO. No exige que exista:
 // un @media puede introducir una regla que no tiene base en ningun sitio, y eso es corriente (94 de las
@@ -92,13 +95,9 @@ for (const [nombre, rs] of Object.entries(POR_ARCHIVO)) {
 // prueba. NO es una lista de perdonados para siempre: es la deuda que la guarda encontro el dia que se
 // escribio, anotada para que la proxima no pase inadvertida.
 const PARTIDAS_DESDE_ANTES = [
-  // Las subtareas de Pendientes. Su base bajo a pendientes.css en una tanda anterior y los @media se
-  // quedaron en el index, dentro de bloques que comparten con .content, .metrics, .task-form y una
-  // docena mas de reglas que NO son de pendientes. Juntarlas es partir tres @media compartidos, que es
-  // el trabajo de una tanda de movimiento y no de esta.
-  ["el <style> del index", ".task-subtask-form", "src/modules/lista-pendientes/pendientes.css"],
-  ["el <style> del index", ".task-subtask-sync-toggle.is-synced", "src/modules/lista-pendientes/pendientes.css"],
-  ["el <style> del index", ".task-subtask-sync-toggle:focus-visible", "src/modules/lista-pendientes/pendientes.css"],
+  // Vacia desde la tanda 80, que junto las tres que esta guarda encontro el dia que se escribio. Dos
+  // eran las mitades del boton de sincronizar una subtarea y bajaron a pendientes.css con su mecanismo;
+  // la tercera eran tres «grid-template-columns» sobre un contenedor flex, inertes, y se borraron.
 ];
 
 const clave = (a, s, d) => `${a} | ${s} | ${d}`;

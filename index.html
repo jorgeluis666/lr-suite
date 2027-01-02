@@ -127,7 +127,7 @@
     <script src="./src/modules/control-automatizacion/panel.js?v=1"></script>
     <link rel="stylesheet" href="./src/modules/lista-pendientes/agentes.css?v=1" />
     <link rel="stylesheet" href="./src/modules/acceso/acceso.css?v=1" />
-    <link rel="stylesheet" href="./src/modules/lista-pendientes/pendientes.css?v=1" />
+    <link rel="stylesheet" href="./src/modules/lista-pendientes/pendientes.css?v=2" />
     <style>
       :root {
         /* Alto de los controles pequeños de la barra de un módulo: el desplegable de periodo y
@@ -3548,16 +3548,6 @@
         height: 14px;
       }
 
-      @media (hover: hover) {
-
-        .task-subtask-item:hover .task-subtask-sync-toggle,
-        .task-subtask-item:focus-within .task-subtask-sync-toggle,
-        .task-subtask-sync-toggle.is-synced,
-        .task-subtask-sync-toggle:focus-visible {
-          opacity: 1;
-        }
-      }
-
       /* El desplegable que ocupa el sitio del boton mientras se elige el tablero. */
       .task-subtask-sync-select {
         min-width: 150px;
@@ -5718,10 +5708,12 @@
           grid-template-columns: repeat(3, minmax(0, 1fr));
         }
 
-        .task-subtask-form,
-        .task-subtask-item {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
+        /* Aqui habia un «grid-template-columns» para «.task-subtask-form, .task-subtask-item», y en los
+           otros dos @media de abajo lo mismo con otro numero de columnas. Los tres eran inertes: los dos
+           elementos son «display: flex» y nadie los pasa a grid en ningun sitio -medido contra las 2546
+           reglas con selector de la pagina-, y en un contenedor flex esa propiedad no coloca nada. Se
+           comprobo apagandolos en el navegador a 1024px y a 700px, donde los tres @media estan activos:
+           las posiciones y los tamanos de los hijos no se mueven ni un pixel. Borrados en la tanda 80. */
 
       }
 
@@ -5742,12 +5734,6 @@
         .category-create-panel .task-form {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
-
-        .task-subtask-form,
-        .task-subtask-item {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-
         .task-overview {
           grid-template-columns: 1fr;
         }
@@ -5807,12 +5793,6 @@
         .category-create-panel .task-form {
           grid-template-columns: 1fr;
         }
-
-.task-subtask-form,
-        .task-subtask-item {
-          grid-template-columns: 1fr;
-        }
-
         .task-overview .metrics {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }

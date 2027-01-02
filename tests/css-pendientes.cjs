@@ -190,6 +190,13 @@ test('ninguna regla del módulo pierde una pelea que ganaba en el index', () => 
     return false;
   };
   const clasesDe = (s) => [...new Set([...s.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((m) => m[1]))];
+  // El SUJETO de un selector es el elemento al que de verdad le cae el estilo: lo que va despues del
+  // ultimo combinador. En «.task-subtask-item:hover .task-subtask-sync-toggle» el sujeto es el boton,
+  // no la fila; la fila solo es la condicion. Hace falta porque dos selectores que comparten una clase
+  // pueden hablar de elementos distintos, y entonces no pelean por nada: uno pone opacidad a la fila
+  // mientras se arrastra y el otro al boton de dentro. Sin esto, la tanda 80 no podia bajar el
+  // «@media (hover: hover)» de las subtareas a la hoja sin un aviso que no era cierto.
+  const sujeto = (s) => s.split(/[\s>+~]+/).filter(Boolean).pop() || s;
   const espec = (s0) => { const s = s0.replace(/::[\w-]+/g, ' ');
     return [(s.match(/#[\w-]+/g) || []).length,
       (s.match(/\.[\w-]+|\[[^\]]+\]|:(?!:)[\w-]+(\([^)]*\))?/g) || []).length,
@@ -215,7 +222,10 @@ test('ninguna regla del módulo pierde una pelea que ganaba en el index', () => 
           if (espec(pb) !== ea) continue;
           const cb = clasesDe(pb);
           const mismaForma = cola(pb) === fa || cola(pb).replace(/:¶/g, '.§') === fa.replace(/:¶/g, '.§');
-          if (!ca.some((x) => cb.includes(x)) && !(mismaForma && coinciden(ca, cb))) continue;
+          // La clase que comparten tiene que caer sobre el MISMO elemento, o sea estar en el sujeto de los
+          // dos. Compartirla en un ancestro no enfrenta a nadie.
+          const sa = clasesDe(sujeto(pa)), sb = clasesDe(sujeto(pb));
+          if (!sa.some((x) => sb.includes(x)) && !(mismaForma && coinciden(ca, cb))) continue;
           const com = [...props(estiloTexto, o)].filter((p) => pr.has(p));
           if (com.length) { choques.push(`«${pa}» pierde contra «${pb}» en ${com.join(', ')}`); hecho = true; break; }
         }
