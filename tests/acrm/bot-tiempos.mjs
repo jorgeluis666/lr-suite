@@ -13,4 +13,7 @@ assert.equal(
 );
 const webhook = readFileSync(new URL('../../supabase/functions/whatsapp/index.ts', import.meta.url), 'utf8');
 assert.match(webhook, /ms: tiempos/);
+assert.match(tiempos({total: 9000, recibir: 700, espera: 2300}), /recibir 0,7 · espera 2,3/);
+// El alta en el CRM corre a la vez que la espera de tanda, no antes.
+assert.match(webhook, /Promise\.all\(\[\s*asegurarLeadAcrm\([^\n]*\n\s*new Promise\(\(listo\) => setTimeout\(listo, ESPERA_TANDA_MS\)\)/);
 console.log('✓ tiempos: cada respuesta deja sus pasos y el Registro los muestra');

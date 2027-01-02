@@ -177,15 +177,18 @@ async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
   }
   await corrida("asistente-webhook", "ok", inicio, { mensaje: "texto" });
 
-  // Antes de contestar, que exista en el CRM. Se hace aquí y no al final para que esté también
-  // cuando el asistente esté apagado o el número no sea de la lista de prueba: el lead no depende
-  // de que le contestemos.
-  await asegurarLeadAcrm(cliente, entrante.waId, entrante.nombre, entrante.texto);
-
   // La gente escribe en varios mensajes seguidos y cada uno llega como un aviso aparte: se
   // contestaban por separado y salían respuestas dobles (30-12-2026). Se espera un momento y, si ya
   // escribió algo más, responde el aviso del último, que ve todos en el historial.
-  await new Promise((listo) => setTimeout(listo, ESPERA_TANDA_MS));
+  //
+  // Mientras tanto se asegura el lead en el CRM: así su alta no le suma tiempo a la respuesta. Se
+  // hace aquí y no al final para que esté también cuando el asistente esté apagado o el número no
+  // sea de la lista de prueba: el lead no depende de que le contestemos.
+  const antesDeEsperar = Date.now();
+  await Promise.all([
+    asegurarLeadAcrm(cliente, entrante.waId, entrante.nombre, entrante.texto),
+    new Promise((listo) => setTimeout(listo, ESPERA_TANDA_MS)),
+  ]);
   if (await llegoOtroDespues(cliente, entrante.waId, entrante.waMessageId)) return;
   const trasEspera = Date.now();
 
@@ -267,7 +270,8 @@ async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
   const trasEnviar = Date.now();
   const tiempos = {
     total: trasEnviar - inicio,
-    espera: ESPERA_TANDA_MS,
+    recibir: antesDeEsperar - inicio,
+    espera: trasEspera - antesDeEsperar,
     datos: antesDeResponder - trasEspera,
     envio: trasEnviar - trasResponder,
     ...(ctx.ms ?? {}),
