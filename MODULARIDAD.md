@@ -3236,6 +3236,96 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 70 — el CSS «de Clientes» no era de Clientes, y 23 clases no las lleva nadie
+
+La tanda 69 dejó a Clientes como el siguiente candidato: 593 líneas en tres secciones contiguas y
+«cero colisiones» por el criterio de entonces. Medirlo con el criterio nuevo —el que la 69 aprendió
+a golpes— lo desmontó entero. **No se movió nada**, y esa es la conclusión de la tanda.
+
+### Qué son esas 593 líneas
+
+Cuatro cosas distintas bajo un mismo título:
+
+| qué | cuánto | de quién |
+|---|---|---|
+| clases exclusivas de Clientes | 25 | `cbrand*`, `ctree*`, `nexus-*`, `cmap-legend` |
+| clases `clients-*` que usan otros módulos | 7 | agenda, alertas-gasto, lista-pendientes, prospeccion |
+| clases `gasto-*` | 16 | alertas-gasto, que ya tiene carpeta propia |
+| `.notif-vejez` | 1 | la campana (`suite/avisos.js`) |
+
+Lo segundo es lo que impide mover. `.clients-bar`, `.clients-title`, `.clients-sub`,
+`.clients-bar-head`, `.clients-module`, `.clients-filter` y `.clients-search` se las ponen **cuatro
+módulos más**. Con el nombre de un módulo, `.clients-*` se ha vuelto de hecho **vocabulario
+compartido de la Suite**. Sacarlo a `src/modules/clientes/clientes.css` obligaría a la agenda, al
+gasto, a pendientes y a prospección a cargar la hoja de Clientes: una dependencia de cuatro módulos
+sobre uno, que es justo lo contrario de lo que busca la campaña.
+
+Moverlo de verdad pide antes **renombrar** lo compartido a algo neutro, y eso toca cinco módulos a la
+vez. No es una tanda de CSS: es otra cosa, y más grande.
+
+### Las dos colisiones que habría provocado
+
+Por si hiciera falta más razón, la comprobación de clases que conviven encontró dos, ambas
+verificadas en el código:
+
+- `class="module clients-module"` → `.clients-module` (flex, gap 12px) contra `.module` (grid, gap
+  22px), misma especificidad. **Exactamente el fallo de la tanda 69**, otra vez.
+- `class="panel clients-bar agenda-header"` (lo escribe `agenda/pantalla.js`) → `.clients-bar` (gap
+  10px) contra `.agenda-header` (gap 12px), misma especificidad.
+
+La segunda tiene además su gracia: `.agenda-header` **ya vive en una hoja de módulo**, cargada antes
+del `<style>`, así que hoy gana `.clients-bar`. Si Clientes se fuera a una hoja, el resultado
+dependería de cuál de las dos hojas cargara después — que es ordenar por suerte.
+
+### Lo que sí se fue: el CSS que nadie puede ver
+
+Buscando dueños apareció otra cosa: **clases que el `<style>` viste y que no aparecen en ningún
+`class=` del repo**. Son 23, de ocho módulos. No las ve nadie, no se pueden probar en el navegador, y
+no se nota al borrarlas: sobreviven a cualquier limpieza hecha a ojo.
+
+Se fueron las ocho de Clientes — `client-row`, `client-row-head`, `client-row-name`, `client-dot`,
+`clients-board`, `clients-group-title`, `clients-group-count`, `cbrand-project` —: **12 reglas, un
+`@media` que se quedó sin nada dentro, 90 líneas**. El índice baja a **11.201**.
+
+Dos de las quince que quedan no son descuido sino **funcionalidad a medias**: `tono-gasto` y
+`tono-acrm` son el color de la burbuja del agente de Alertas de Gasto y del ACRM. El comentario del
+index promete tres colores —azul Pendientes, ámbar Gasto, verde ACRM— y solo el azul llega a
+pintarse. Se quedan hasta que se decida si los otros dos agentes tendrán el suyo.
+
+### La guarda nueva, y las dos veces que estuvo ciega
+
+`tests/css-en-modulos.cjs` comprueba ahora que ninguna clase del `<style>` se quede sin que nadie se
+la ponga. Lo delicado no es la comprobación, es **dónde se busca**:
+
+1. Con el índice entero, el `<style>` **se encuentra a sí mismo** y toda clase parece viva. Primer
+   intento: cero muertas, con 23 delante.
+2. Con `tests/` y los `.md` dentro, **este mismo archivo y `MODULARIDAD.md` las nombran al
+   declararlas**, así que volvían a parecer vivas. La prueba pasaba sin medir nada.
+
+Las dos veces la prueba daba verde. Es la misma forma de fallo que la 69: **una prueba que se
+contesta sola**. Ahora busca solo en los `.js` de `src` y en los `.html`, que es donde una clase se
+pone de verdad; una mención en una prueba o en la documentación no viste a nadie.
+
+### Comprobado
+
+- `check-index` ✓ 70 piezas. Los siete pasos **en CRLF y en LF**: 748 + 1 + 8 + 16 + 102 + 2.
+- **5 de 5 mordidas**, entre ellas las dos que importan: volver a meter una de las ocho borradas, y
+  escribir mal en el `class=` una clase viva (la guarda la da por muerta, que es justo lo que debe
+  hacer: una clase vestida que nadie se pone es un error, venga de donde venga).
+- El índice **solo pierde líneas: ninguna añadida**. Es un borrado puro.
+- Navegador, con el DOM sacado de `clientes/*.js`: **53 elementos × 45 propiedades idénticos a
+  `main`** a 1500, 1100 y 800 px, y **13 reglas menos** cargadas. Consola sin un solo mensaje.
+
+### Para la próxima
+
+El camino limpio que queda en el CSS ya no es «la siguiente sección grande». Es, en este orden:
+
+1. Las **`gasto-*`** a `src/modules/alertas-gasto/`, resolviendo antes el `.notif-vejez` que comparte
+   con la campana (igual que `.trend.neutral` en la 69).
+2. Las **15 clases muertas** de los otros siete módulos.
+3. Y solo después, si se quiere, renombrar el vocabulario `.clients-*` compartido.
+
+---
 ## Tanda 69 — empieza el CSS, y en CSS lo que decide es la especificidad, no el orden
 
 El `<style>` del `index.html` tenía **7.966 líneas**, el 68 % del archivo. Esta es la primera tanda
