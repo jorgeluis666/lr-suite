@@ -34,8 +34,14 @@ assert.ok(mCuerpo, 'no encuentro el cierre de configurar(): revisa este recorte'
 const sincronizacion = fs.readFileSync(
   path.join(__dirname, '..', 'src', 'modules', 'lista-pendientes', 'sincronizacion.js'), 'utf8')
   .replace(/^ {2}/gm, ' '.repeat(6));
+// Y en la tanda 78 salio tambien su CSS, a src/modules/acceso/acceso.css. Los homonimos que la
+// prueba de mas abajo cuenta -«.access-users» entre ellos- viven ahora ahi, asi que la hoja entra en
+// el texto que se mira. Lo que se protege no cambia: que un renombrado por texto de la palabra
+// «users» no se lleve por delante la clase CSS ni la clave de la hoja de almacenamiento.
+const estilos = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'modules', 'acceso', 'acceso.css'), 'utf8');
 const html = indexHtml + modulo.slice(iConf + mCuerpo.index).replace(/^ {2}/gm, ' '.repeat(6))
-  + sincronizacion;
+  + sincronizacion + estilos;
 
 const CAMPOS = ['users', 'accessSession', 'authStorageError', 'authVolcadoPendiente', 'authVolcando',
   'clockSkewSeconds', 'sessionSavedAtLogin', 'sessionAtFailure', 'lastRefreshError', 'cerrarSesion',

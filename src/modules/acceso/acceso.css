@@ -1,0 +1,388 @@
+/* Acceso: quien entra en la Suite y que modulos ve cada uno. La pantalla de usuarios y claves, el
+   alta de uno nuevo, la recuperacion de contrasena y la lista de modulos que se le marcan.
+
+   El modulo entero vive en sesion.js, aqui al lado, y es el unico que escribe estas clases: se
+   midieron las 23 contra todo src/ y ninguna la usa otro modulo. Por eso baja completo, sin dejarse
+   nada arriba -la primera vez en esta campana que pasa-.
+
+   Lo que SI se queda en el <style> del index es el vocabulario que el propio index escribe:
+   «suite-gate-*» -la puerta de entrada, que es HTML del indice y no de este modulo-, y las clases
+   compartidas que este modulo solo usa prestadas: btn, panel, panel-head, module, small, primary.
+
+   Seis reglas redefinen una clase compartida dentro de un contenedor propio -«.access-recovery .btn»,
+   «.access-new-user p.small» y cuatro mas-. Eso es el patron normal y no el defecto: tienen ancla
+   propia, asi que no alcanzan a nada de otro modulo. Se midio ademas que ninguna pierde al bajar:
+   declaran propiedades que nadie les disputa a su peso -«flex: none», «height: 38px», un margen-.
+
+   El @media del final estaba dentro de uno compartido del index, con doce reglas de la barra lateral
+   y de pendientes. Sus siete reglas bajan con su propio @media, que es como hay que moverlas: una
+   base sin su @media se rompe solo al estrechar la ventana, donde menos se mira. */
+
+.auth-input {
+  display: grid;
+  gap: 6px;
+  color: var(--subtle);
+  font-size: 13px;
+}
+
+.auth-input input {
+  width: 100%;
+  height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  outline: 0;
+  padding: 0 12px;
+}
+
+.auth-input input:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.auth-message {
+  margin: 0;
+  border: 1px solid var(--green-line);
+  border-radius: 8px;
+  background: var(--green-soft);
+  color: var(--green-700);
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.auth-message.error {
+  border-color: #fecdd3;
+  background: var(--rose-soft);
+  color: #be123c;
+}
+
+.user-key {
+  color: var(--subtle);
+  font-size: 12px;
+}
+
+/* Usuarios y Claves: la lista es una fila por usuario, sin tarjetas ni fondos.
+   Lo que antes era un formulario desplegado en cada tarjeta (clave, orden,
+   contraseña) vive ahora en la propia fila, y el cambio de contraseña se abre
+   debajo solo cuando se pide. */
+.access-recovery {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 18px;
+}
+
+.access-recovery strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.access-recovery > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.access-recovery p {
+  margin: 4px 0 0;
+  max-width: 86ch;
+}
+
+.access-recovery .btn {
+  flex: none;
+}
+
+/* Las columnas se alinean entre filas: la rejilla es la lista entera y cada fila
+   reparte sus cuatro celdas con display:contents. Si cada fila tuviera su propia
+   rejilla, el rol y el orden de un usuario sin «Cerrar sesión» quedarían corridos. */
+.access-users {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
+  column-gap: 18px;
+  align-items: center;
+  padding: 0 18px 6px;
+}
+
+.access-row {
+  display: contents;
+}
+
+.access-row > * {
+  border-top: 1px solid var(--line-soft);
+  padding: 12px 0;
+}
+
+.access-row-id {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.access-row-id strong {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.access-row-id .user-key {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.access-role {
+  color: var(--subtle);
+  font-size: 12px;
+}
+
+.access-role.is-admin {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.access-order {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--subtle);
+  font-size: 12px;
+}
+
+.access-order input {
+  width: 58px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  outline: 0;
+  padding: 0 8px;
+  text-align: center;
+}
+
+.access-order input:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.access-row-actions {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.access-link {
+  border: 0;
+  background: none;
+  color: var(--green-700);
+  font: inherit;
+  font-size: 13px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.access-link:hover {
+  text-decoration: underline;
+}
+
+.access-link.is-quiet {
+  color: var(--subtle);
+}
+
+.access-row-form {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+  border-top: 1px dashed var(--line-soft);
+  padding: 12px 0 14px;
+}
+
+.access-row-form .btn {
+  height: 38px;
+}
+
+.access-row-form .auth-input input {
+  height: 38px;
+}
+
+/* El panel de permisos de una fila: ocupa el ancho entero de la rejilla, debajo de la
+   persona a la que pertenece. */
+.access-row-panel {
+  grid-column: 1 / -1;
+  border-top: 1px dashed var(--line-soft);
+  padding: 14px 0 16px;
+}
+
+.access-row-panel-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 220px);
+  gap: 12px;
+  align-items: end;
+}
+
+.access-row-panel .auth-input input,
+.access-row-panel .auth-input select {
+  height: 38px;
+}
+
+.access-row-panel p.small {
+  margin: 10px 0 0;
+  max-width: 86ch;
+}
+
+.access-row-panel /* Aqui vivian «.module-access-details» y «.module-access-summary», con el summary y su flechita.
+   Estaban declaradas como muertas desde la tanda 70 y al bajar aqui la lista se habria quedado
+   pasada, asi que se borran: nadie escribe esas clases y sesion.js no usa un <details> siquiera.
+   Las que si se usan, «.module-access-list» y «.module-access-option», se quedan. */
+.module-access-list {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-top: 10px;
+  padding: 12px;
+}
+
+.access-row-panel-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.access-panel-head {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.access-panel-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.access-panel-head .btn {
+  flex: none;
+}
+
+.access-new-user {
+  border-top: 1px solid var(--line-soft);
+  padding: 14px 18px 18px;
+}
+
+.access-new-user p.small {
+  margin: 0 0 12px;
+  max-width: 86ch;
+}
+
+.access-new-user-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 110px;
+  gap: 12px;
+  align-items: end;
+}
+
+.access-new-user .auth-input input {
+  height: 38px;
+}
+
+.access-new-user .module-access-list {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-top: 12px;
+  padding: 12px;
+}
+
+.access-new-user-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+@media (max-width: 760px) {
+  .access-row-panel-head,
+  .access-new-user-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-access-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  border-top: 1px solid var(--line-soft);
+  padding: 12px;
+}
+
+.module-access-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  border: 1px solid var(--line-soft);
+  border-radius: 7px;
+  background: var(--soft);
+  color: var(--muted);
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.module-access-option input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--green);
+}
+
+.auth-input input[readonly] {
+  background: var(--surface-subtle);
+  color: var(--muted);
+}
+
+@media (max-width: 760px) {
+.access-recovery {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.access-users {
+  grid-template-columns: 1fr;
+}
+
+.access-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  align-items: start;
+  border-top: 1px solid var(--line-soft);
+  padding: 12px 0;
+}
+
+.access-row > * {
+  border-top: 0;
+  padding: 0;
+}
+
+.access-row-id {
+  flex-direction: column;
+  gap: 2px;
+}
+
+.access-row-actions {
+  justify-content: flex-start;
+}
+
+.access-row-form {
+  grid-template-columns: 1fr;
+}
+}
