@@ -26,7 +26,13 @@
   min-width: 220px;
 }
 
-.keywords-sync-status {
+/* El «.small» pegado detrás tiene la misma historia que el «.metrics» de la rejilla de arriba, y se
+   me escapó en la tanda 69. El párrafo lleva las dos clases a la vez (pantalla.js:
+   class="small keywords-sync-status ${tone}") y «.small» pesa lo mismo, así que mientras esta regla
+   vivía en el <style> ganaba por ir escrita más abajo. Desde que la hoja se carga antes, «.small»
+   le ponía su color —gris claro en vez de tinta— y así estuvo en producción dos tandas. Lo
+   encontró la guarda en cuanto dejó de medir con un extractor de clases roto, no un ojo. */
+.keywords-sync-status.small {
   max-width: 320px;
   color: var(--ink);
   font-weight: 500;
@@ -340,7 +346,11 @@
     justify-items: start;
   }
 
-  .keywords-sync-status {
+  /* Con «.small» también aquí. Al subirle el peso a la regla de arriba para ganarle a «.small»,
+     esta se quedó pesando menos que ella y dejó de aplicarse: el párrafo seguía a 320px y alineado
+     a la derecha por debajo de 1040px, que es justo lo que este bloque existe para evitar. Subir un
+     selector para ganar una pelea lo mete en otra, contra su propio @media. */
+  .keywords-sync-status.small {
     max-width: none;
     text-align: left;
   }
