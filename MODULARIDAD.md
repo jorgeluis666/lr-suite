@@ -6844,3 +6844,53 @@ no uno nuevo.
 
 Huella del panel entero -59 elementos, 32 propiedades y las cajas- identica a main a los tres anchos
 que el bloque distingue: 1024, 850 y 700.
+
+## Tanda 82 - El resto del panel, y una pestana que perdia su color
+
+La tanda 81 bajo lo que se llamaba «notif-». Esto es el resto de lo que pinta `avisos.js` y seguia en
+el index con otros nombres: el historial de tareas hechas, sus pestanas, el resumen de metricas, la
+rejilla de presencia, la actividad en vivo y los avisos de asignacion. **31 reglas**, y el index baja
+de 9.967 a 9.788 lineas.
+
+El nombre no decia que fueran de la campana -«completed-task» suena a Pendientes y «task-overview»
+tambien-, pero el unico que escribe esas clases es `avisos.js`. Es la misma leccion de la 81 vista
+desde el otro lado: alli un nombre ajeno resulto propio, aqui tambien.
+
+### Tres grupos se quedaron arriba, y por tres razones distintas
+
+| Que | Por que |
+| --- | --- |
+| Siete ancladas en `.task-module` | Es clase de lista-pendientes. Dicen como se ve este panel CUANDO esta dentro del modulo de tareas: hablan de dos modulos, asi que su sitio es el CSS compartido |
+| `.notif-panel.pendientes` y las dos de `.from-board` | Son modificadores de una base que se queda arriba. Bajar un modificador sin su base es partir un mecanismo, que es lo que la tanda 80 vino a arreglar |
+| `notif-panel`, `notif-tabs`, `notif-toggle` | Otras hojas ya las visten por su cuenta |
+
+Conviene ser honesto con el primero: **la guarda no lo exige**. Se comprobo con una mordida -bajar
+`.task-module .presence-grid` a la hoja- y no salto ninguna prueba, porque `presence-grid` es clase
+propia y por alcance no hay nada que objetar. Dejarlas arriba es un criterio mas estricto que el de
+la red, por la misma razon que las de «vejez» en la tanda 71: una regla que nombra dos modulos no
+viaja entera en la maleta de ninguno.
+
+### La pestana que perdia su color
+
+Al bajar el historial, la guarda de estados aviso de algo que no era de la mudanza:
+
+La pestana activa lleva las tres clases a la vez (`class="btn history-tab active"`). `.history-tab.active`
+y `.btn:hover` pesan lo mismo, asi que **al pasar el raton por encima la pestana elegida perdia su
+borde azul de marca** y se quedaba con el azul palido del hover normal: justo en el momento en que
+mas falta hace ver cual esta elegida.
+
+Ya pasaba antes -en main `.btn:hover` estaba 1.383 lineas mas abajo, asi que ya ganaba por orden-, y
+se midio con el raton encima de verdad en main y en la rama para estar seguro de que la mudanza no lo
+causaba: las dos daban `rgb(191, 219, 254)`.
+
+Se arreglo al pasar, como la tanda 74 hizo con otros cinco casos de color: poniendole en el selector
+la otra clase que el elemento ya lleva, `.btn.history-tab.active`, que sube a 30 contra los 20 del
+hover. Medido despues: la activa mantiene `rgb(37, 99, 235)` con el raton encima, y **la inactiva
+conserva su hover normal sin cambios**, que era lo que habia que comprobar para no arreglar una cosa
+rompiendo otra. La lista `PIERDEN_EN_UN_ESTADO` sigue vacia.
+
+### Lo medido
+
+Cinco mordidas, cuatro saltan. La quinta es la de `.task-module` explicada arriba. Huella del bloque
+-35 elementos, 32 propiedades y las cajas- identica a main a los cuatro anchos que los tres @media
+distinguen: 1200, 1024, 900 y 700.

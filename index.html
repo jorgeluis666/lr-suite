@@ -127,7 +127,7 @@
     <script src="./src/modules/control-automatizacion/panel.js?v=1"></script>
     <link rel="stylesheet" href="./src/modules/lista-pendientes/agentes.css?v=1" />
     <link rel="stylesheet" href="./src/modules/acceso/acceso.css?v=1" />
-    <link rel="stylesheet" href="./src/modules/suite/avisos.css?v=1" />
+    <link rel="stylesheet" href="./src/modules/suite/avisos.css?v=2" />
     <link rel="stylesheet" href="./src/modules/lista-pendientes/pendientes.css?v=2" />
     <style>
       :root {
@@ -3932,80 +3932,7 @@
         color: #be123c;
       }
 
-.completed-list {
-        display: grid;
-      }
-
-      .completed-task {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) repeat(4, max-content);
-        gap: 14px;
-        align-items: center;
-        border-bottom: 1px solid var(--line-soft);
-        padding: 12px 18px;
-      }
-
-      .completed-task:last-child {
-        border-bottom: 0;
-      }
-
-      .completed-task strong {
-        display: block;
-        font-size: 14px;
-        font-weight: 600;
-      }
-
-      .completed-meta {
-        color: var(--subtle);
-        font-size: 12px;
-        white-space: nowrap;
-      }
-
-      .completed-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 14px;
-      }
-
-      .completed-head > div {
-        min-width: 0;
-      }
-
-      .completed-head .btn {
-        flex: 0 0 auto;
-        white-space: nowrap;
-      }
-
-      .history-actions {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 10px;
-      }
-
-      .history-tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
-
       .history-tabs .btn,
-      .history-actions > .btn {
-        height: 28px;
-        padding: 0 10px;
-        font-size: 11px;
-        border-radius: 6px;
-        font-weight: 500;
-        letter-spacing: 0.01em;
-      }
-
-      .history-tab.active {
-        border-color: var(--green);
-        background: var(--green-soft);
-        color: var(--green-700);
-      }
-
       /* Pestanas del tablero: Todos, el robot de Claude, Día a día y Proyectos */
       /* La fila de arriba del tablero: pestañas a la izquierda, filtros a la derecha. */
 
@@ -4185,12 +4112,6 @@
         }
       }
 
-      .presence-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-      }
-
       .presence-card {
         border: 1px solid var(--line);
         border-radius: 8px;
@@ -4253,57 +4174,6 @@
         margin-top: 2px;
       }
 
-      .task-overview {
-        display: grid;
-        grid-template-columns: minmax(340px, 0.9fr) minmax(560px, 1.6fr);
-        gap: 10px;
-        align-items: stretch;
-      }
-
-      .task-footer-status {
-        display: grid;
-        gap: 10px;
-      }
-      .task-overview .metrics {
-        gap: 8px;
-      }
-
-      .task-overview .metric-card {
-        display: grid;
-        min-height: 0;
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: 2px 8px;
-        align-content: center;
-        padding: 9px 11px;
-      }
-
-      .task-overview .metric-head {
-        min-width: 0;
-      }
-
-      .task-overview .metric-label {
-        overflow: hidden;
-        font-size: 10px;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-      }
-
-      .task-overview .metric-value {
-        grid-column: 2;
-        grid-row: 1 / span 2;
-        align-self: center;
-        margin: 0;
-        font-size: 20px;
-      }
-
-      .task-overview .metric-detail {
-        overflow: hidden;
-        margin: 0;
-        font-size: 9px;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-      }
-
 .pending-sync-label.ok {
         background: #f0fdf4;
         color: #15803d;
@@ -4354,29 +4224,6 @@
         white-space: normal;
         color: #b45309;
         font-size: 12px;
-      }
-
-      .live-activity {
-        border: 1px solid var(--green-line);
-        border-radius: 8px;
-        background: var(--green-soft);
-        color: var(--green-700);
-        padding: 10px 14px;
-        font-size: 13px;
-        font-weight: 700;
-      }
-
-      .live-activity[hidden] {
-        display: none;
-      }
-
-      .assignment-notices {
-        display: grid;
-        gap: 8px;
-      }
-
-      .assignment-notices[hidden] {
-        display: none;
       }
 
 /* Zona de notificaciones: campana en la barra superior con los pendientes
@@ -5445,10 +5292,6 @@
           padding: 24px;
         }
 
-        .task-overview {
-          grid-template-columns: 1fr;
-        }
-
         .task-form {
           grid-template-columns: repeat(3, minmax(0, 1fr));
         }
@@ -5484,10 +5327,6 @@
         .category-create-panel .task-form {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
-        .task-overview {
-          grid-template-columns: 1fr;
-        }
-
         .split {
           grid-template-columns: 1fr;
         }
@@ -5543,24 +5382,6 @@
         .category-create-panel .task-form {
           grid-template-columns: 1fr;
         }
-        .task-overview .metrics {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-
-.completed-head {
-          align-items: stretch;
-          flex-direction: column;
-        }
-
-        .history-actions {
-          justify-content: flex-start;
-        }
-
-        .completed-task {
-          grid-template-columns: 1fr;
-          gap: 6px;
-        }
-
         .user-form,
       }
 
