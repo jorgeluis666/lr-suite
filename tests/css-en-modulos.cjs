@@ -505,8 +505,8 @@ const MUERTAS_TOLERADAS = {
   "agenda-cal-todo": "agenda",
   "agenda-dia": "agenda",
   "category-create-panel": "categorias",
-  "module-access-details": "usuarios-claves",
-  "module-access-summary": "usuarios-claves",
+  // Las dos de «module-access-» salieron en la tanda 78, al bajar Acceso a su hoja: eran muertas de
+  // verdad -nadie las escribe y sesion.js no usa un <details>- y se borraron en vez de mudarse.
   "month-chip": "calendario",
   "month-period": "calendario",
   "quote-actions": "prospeccion (cotizaciones)",

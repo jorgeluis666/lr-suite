@@ -6614,3 +6614,60 @@ hay nada que mirar en el navegador.
 Los **selectores descendientes**: 1168 reglas, el grueso de lo que las guardas no miran. `.a .b`
 obliga a saber quien cuelga de quien, y eso no se saca del `class=` como se saca la co-ocurrencia.
 Es una tanda entera, y mas dificil que esta.
+
+## Tanda 78 - El primer modulo que se lleva su CSS entero
+
+Acceso -quien entra en la Suite y que modulos ve cada uno- baja completo a
+`src/modules/acceso/acceso.css`: 57 reglas, 388 lineas. Es la primera vez en toda la campana que un
+bloque se va sin dejarse nada arriba, y el motivo es el que mas ha pesado desde el principio: **dueno
+unico**. Las 23 clases propias del modulo se midieron contra todo `src/` y ninguna la escribe otro
+sitio; `sesion.js` es el unico que las pinta. Todos los lios de esta campana vinieron de vocabulario
+compartido, asi que cuando no lo hay el movimiento es mecanico.
+
+Lo que SI se queda en el `<style>` es lo que escribe el propio indice: `suite-gate-*` -la puerta de
+entrada es HTML del index, no del modulo- y las clases prestadas (`btn`, `panel`, `panel-head`,
+`module`, `small`, `primary`).
+
+### Las tres cosas que habia que medir
+
+**Seis reglas redefinen una clase compartida dentro de un contenedor propio** -`.access-recovery .btn`,
+`.access-new-user p.small` y cuatro mas-. Eso es el patron normal, no el defecto: tienen ancla propia,
+asi que no alcanzan a nada ajeno. Se midio ademas que ninguna pierde al bajar, porque declaran
+propiedades que nadie les disputa a su peso (`flex: none`, `height: 38px`, un margen).
+
+**El `@media` estaba metido en uno compartido.** Las siete reglas responsive de acceso vivian dentro de
+un `@media (max-width: 760px)` del index que lleva ademas doce reglas de la barra lateral y de
+pendientes. Se extrajeron solo las siete y bajan **con su propio `@media`**, que es la leccion de la
+tanda 73: una base sin su `@media` se rompe solo al estrechar la ventana, donde menos se mira.
+
+**Dos clases muertas se borran en vez de mudarse.** `module-access-details` y `module-access-summary`
+estaban declaradas en `MUERTAS_TOLERADAS` desde la tanda 70. Al bajar, la lista se habria quedado
+pasada, y la guarda lo dijo: nadie escribe esas clases y `sesion.js` no usa un `<details>` siquiera.
+Fuera sus cuatro reglas.
+
+### Una guarda vieja tuvo que aprender donde mirar
+
+`tests/estado-suite.cjs` cuenta que `.access-users` siga existiendo, para que un renombrado por texto
+de la palabra «users» -la mas repetida del repositorio- no se lleve por delante la clase CSS. Esa
+prueba ya venia sumando piezas segun el modulo se repartia (el index, luego `sesion.js`, luego
+`sincronizacion.js`); ahora suma tambien la hoja. Lo que protege no cambia, y se comprobo: renombrar
+`.access-users` dentro de `acceso.css` la sigue poniendo en rojo.
+
+### Lo que el navegador verifico, y un fallo mio por el camino
+
+Veinte de las reglas son selectores descendientes, que el medidor de las guardas no juzga. Esas las
+comprobo la huella: el DOM de la pantalla sacado de `sesion.js`, medido en main y en la rama **a dos
+anchos** -1024px y 700px, porque el `@media` los distingue-. Las cuatro huellas salieron identicas por
+pares, y un surtido de control de otros modulos tampoco se movio.
+
+La primera medicion NO coincidio, y la culpa era mia: habia metido en el DOM de prueba un
+`<details class="module-access-details">`, que es justo la clase muerta que ningun codigo escribe. Al
+borrar sus reglas mi caja inventada cambiaba, pero la pantalla real no. **El DOM de prueba no se
+inventa ni en los detalles**: se saca del codigo, y una clase muerta no esta en el codigo.
+
+### Un hueco que esta tanda destapo y no cierra
+
+De las cinco mordidas, cuatro saltan: quitar el `<link>`, ponerlo detras del de pendientes, quitarle el
+ancla a una regla y dejar declarada una muerta que ya no existe. **La quinta no salta**: si las reglas
+de un `@media` se quedan sin bajar, desaparecen y ninguna prueba lo nota. No hay nada que compruebe
+que lo que sale del `<style>` llega a la hoja. Aqui lo caza la huella del navegador, que es manual.
