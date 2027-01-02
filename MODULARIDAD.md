@@ -3236,6 +3236,36 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 74 - el ACRM recupera su rojo y su ambar
+
+Las tres colisiones que la tanda 73 destapo al arreglar el parser eran reales y se veian. El arreglo
+es el mismo en los tres: poner en el selector la otra clase que el elemento ya lleva, para que pese
+mas que la regla compartida en vez de empatar con ella.
+
+| Elemento | Se veia | Se ve |
+| --- | --- | --- |
+| `.acrm-msg-borrar` | tinta, y **azul de marca al pasar el raton** | rojo, y rojo claro al pasar |
+| `.acrm-tanda-aviso` | gris a 12px | ambar a 10px |
+| `.acrm-tanda-que` | `--subtle` a 12px | `--muted` a 11px |
+
+El hover es el que mas dolia y el que ninguna guarda veia: `.acrm-msg-borrar:hover` y `.btn:hover`
+pesan lo mismo, asi que el boton de **borrar** se encendia en el azul de confirmar. La guarda no mira
+los pseudo-estados -`clasesQueExige` devuelve null en cuanto ve dos puntos que no son `:not(`-, asi
+que esto salio de leer la regla de al lado, no de una prueba. Queda como hueco conocido.
+
+Lo que no se toco, y por que:
+
+- **`.acrm-msg-refrescar`** pierde `height` y `padding` contra `.btn` igual que los otros, pero es un
+  cambio de tamano, no de color: hoy se dibuja como un boton normal de 40px y arreglarlo lo encogeria
+  a 28px en dos sitios. Se nota mas que un color, asi que se queda declarado hasta que alguien lo
+  mire de frente.
+- **`.acrm-msg-borrar:disabled`** sigue ganandole al arreglo, que es lo correcto: un boton apagado
+  debe verse apagado.
+
+La leccion de arriba se confirma al reves: estas tres colisiones llevaban cuatro tandas existiendo y
+la guarda las declaro el dia que el parser empezo a leer bien. Un defecto que una guarda no nombra no
+esta arreglado, esta invisible.
+
 ## Tanda 73 — las reglas que vestían a otro módulo suben al CSS compartido
 
 De las seis reglas de la hoja de un módulo que alcanzaban elementos de otro, cinco suben al `<style>`

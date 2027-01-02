@@ -47,8 +47,13 @@
 .acrm-msg-form small{font-weight:400;font-size:9px;line-height:1.45;color:var(--subtle)}
 .acrm-msg-form-pie{display:flex;flex-wrap:wrap;gap:6px}
 .acrm-msg-form-pie .btn{height:28px;min-height:28px;padding:0 10px;font-size:11px}
-.acrm-msg-borrar{margin-left:auto;color:#b91c1c}
-.acrm-msg-borrar:hover{border-color:#fecaca;background:#fef2f2;color:#b91c1c}
+/* El «.btn» pegado detras no es adorno: el boton lleva las dos clases (acrm-mensajes.js:372,
+   class="btn acrm-msg-borrar") y «.btn» pesa lo mismo, asi que desde que este CSS salio del <style>
+   ganaba el, que se carga despues. El boton de borrar se dibujaba en tinta en vez de rojo, y al
+   pasar el raton en el azul de marca —el de confirmar— en vez de en rojo claro. Con las dos clases
+   vuelve a pesar mas que «.btn» y que «.btn:hover». */
+.acrm-msg-borrar.btn{margin-left:auto;color:#b91c1c}
+.acrm-msg-borrar.btn:hover{border-color:#fecaca;background:#fef2f2;color:#b91c1c}
 
 /* ── El calendario ───────────────────────────────────────────────────── */
 .acrm-msg-vista{min-width:0}

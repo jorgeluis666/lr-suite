@@ -45,7 +45,9 @@
 .acrm-tanda-fila-cab .small{font-size:10px;color:var(--subtle);font-variant-numeric:tabular-nums}
 .acrm-tanda-texto{margin:0;font-size:11px;line-height:1.55;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
 .acrm-tanda-motivo{margin:0;font-size:10px;line-height:1.5;color:#92400e}
-.acrm-tanda-aviso{margin:0;font-size:10px;line-height:1.5;color:#92400e}
+/* Con «.small», que es la otra clase del parrafo (acrm-tandas.js:535). Las dos pesaban igual y el
+   <style> se carga despues, asi que el aviso salia a 12px y en gris en vez de a 10px y en ambar. */
+.acrm-tanda-aviso.small{margin:0;font-size:10px;line-height:1.5;color:#92400e}
 .acrm-tanda-fila-acciones{display:flex;flex-wrap:wrap;gap:6px}
 .acrm-tanda-edita{width:100%;padding:7px 9px;border:1px solid #2563eb;border-radius:7px;background:#fff;
  font:inherit;font-size:11px;line-height:1.5;color:var(--ink);resize:vertical}
@@ -85,7 +87,9 @@
 
 .acrm-tanda-modo{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .acrm-tanda-modo .label{margin:0 auto 0 0}
-.acrm-tanda-que{margin:0;grid-column:1/-1;font-size:11px;color:var(--muted)}
+/* Lo mismo que el aviso de arriba: el parrafo lleva «.small» (acrm-tandas.js:476) y perdia el
+   tamano y el color contra ella. */
+.acrm-tanda-que.small{margin:0;grid-column:1/-1;font-size:11px;color:var(--muted)}
 .acrm-tanda-seg{padding:1px 7px;border-radius:999px;background:#e0e7ff;color:#3730a3;font-size:9px;font-weight:700}
 
 .acrm-tanda-estado{margin-left:auto;padding:1px 7px;border-radius:999px;font-size:9px;font-weight:700;letter-spacing:.02em}
