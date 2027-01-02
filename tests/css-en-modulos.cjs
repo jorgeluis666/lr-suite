@@ -32,7 +32,7 @@ function reglas(css) {
       const t = buffer.trim();
       if (t && !t.startsWith("@")) {
         pendientes = t.split(",").map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean);
-        for (const sel of pendientes) fuera.push({sel, props: new Set()});
+        for (const sel of pendientes) fuera.push({sel, props: new Map()});
       }
       nivel += 1;
       buffer = "";
@@ -41,9 +41,11 @@ function reglas(css) {
       pendientes = null;
       buffer = "";
     } else if (ch === ";" && nivel > 0) {
-      const prop = buffer.split(":")[0].trim();
+      const corte = buffer.indexOf(":");
+      const prop = corte < 0 ? "" : buffer.slice(0, corte).trim();
+      const valor = corte < 0 ? "" : buffer.slice(corte + 1).trim().replace(/\s+/g, " ");
       if (prop && pendientes) {
-        for (const r of fuera.slice(-pendientes.length)) r.props.add(prop);
+        for (const r of fuera.slice(-pendientes.length)) r.props.set(prop, valor);
       }
       buffer = "";
     } else {
@@ -59,9 +61,40 @@ function selectores(css) {
 
 const DEL_ESTILO = new Map();
 for (const {sel, props} of reglas(estilo)) {
-  if (!DEL_ESTILO.has(sel)) DEL_ESTILO.set(sel, new Set());
-  for (const prop of props) DEL_ESTILO.get(sel).add(prop);
+  if (!DEL_ESTILO.has(sel)) DEL_ESTILO.set(sel, new Map());
+  for (const [prop, valor] of props) DEL_ESTILO.get(sel).set(prop, valor);
 }
+
+// Cuanto pesa un selector. El <style> va despues que las hojas, así que con el mismo peso gana él.
+function especificidad(sel) {
+  const limpio = sel.replace(/::?[a-z-]+(\([^)]*\))?/g, " ");
+  return (limpio.match(/#[\w-]+/g) || []).length * 10000
+    + ((limpio.match(/\.[\w-]+/g) || []).length + (limpio.match(/\[[^\]]+\]/g) || []).length) * 100
+    + (limpio.match(/(^|[\s>+~])[a-zA-Z][\w-]*/g) || []).length;
+}
+
+// Las clases que un selector simple exige: el elemento ha de llevarlas todas a la vez.
+function clasesQueExige(sel) {
+  if (/[\s>+~]/.test(sel)) return null;
+  if (/:(?!not\()/.test(sel.replace(/\.[\w-]+/g, ""))) return null;
+  const clases = (sel.match(/\.[\w-]+/g) || []).map((c) => c.slice(1));
+  return clases.length ? clases : null;
+}
+
+// Las combinaciones de clases que el código escribe de verdad en un class="…".
+const COMBINACIONES = [];
+(function recorrer(dir) {
+  for (const e of fs.readdirSync(dir, {withFileTypes: true})) {
+    if (["node_modules", ".git", "assets", "tests"].includes(e.name)) continue;
+    const ruta = path.join(dir, e.name);
+    if (e.isDirectory()) { recorrer(ruta); continue; }
+    if (!/\.(js|html)$/.test(e.name)) continue;
+    for (const m of fs.readFileSync(ruta, "utf8").matchAll(/class="([^"${}]*)"/g)) {
+      const cs = m[1].trim().split(/\s+/).filter(Boolean);
+      if (cs.length > 1) COMBINACIONES.push(new Set(cs));
+    }
+  }
+})(RAIZ);
 
 // Nueve selectores están escritos en una hoja de módulo Y en el <style>: ocho de pendientes.css y
 // uno de agente-guia.css. Parece que el <style> los pisa, porque se carga después. Se midió
@@ -76,8 +109,8 @@ test("ninguna propiedad de una hoja de módulo la pisa el <style> del index", ()
     const css = fs.readFileSync(path.join(RAIZ, hoja), "utf8");
     const suyas = new Map();
     for (const {sel, props} of reglas(css)) {
-      if (!suyas.has(sel)) suyas.set(sel, new Set());
-      for (const prop of props) suyas.get(sel).add(prop);
+      if (!suyas.has(sel)) suyas.set(sel, new Map());
+      for (const [prop, valor] of props) suyas.get(sel).set(prop, valor);
     }
     for (const [sel, props] of suyas) {
       // :root y * son del documento entero: repetirlos no le quita nada a nadie.
@@ -85,8 +118,10 @@ test("ninguna propiedad de una hoja de módulo la pisa el <style> del index", ()
       const fuera = DEL_ESTILO.get(sel);
       if (!fuera) continue;
       const sabidas = (PISADAS[hoja] || {})[sel] || [];
-      for (const prop of props) {
-        if (fuera.has(prop) && !sabidas.includes(prop)) choques.push(`${hoja} «${sel}» { ${prop} }`);
+      for (const [prop, valor] of props) {
+        if (!fuera.has(prop) || fuera.get(prop) === valor) continue;   // mismo valor: da igual quién gane
+        if (sabidas.includes(prop)) continue;
+        choques.push(`${hoja} «${sel}» { ${prop} }: la hoja pide ${valor} y el <style> ${fuera.get(prop)}`);
       }
     }
   }
@@ -102,13 +137,16 @@ test("la lista de propiedades pisadas no se queda pasada", () => {
     const css = fs.readFileSync(path.join(RAIZ, hoja), "utf8");
     const suyas = new Map();
     for (const {sel, props} of reglas(css)) {
-      if (!suyas.has(sel)) suyas.set(sel, new Set());
-      for (const prop of props) suyas.get(sel).add(prop);
+      if (!suyas.has(sel)) suyas.set(sel, new Map());
+      for (const [prop, valor] of props) suyas.get(sel).set(prop, valor);
     }
     for (const [sel, props] of Object.entries(porSelector)) {
       for (const prop of props) {
-        const sigue = suyas.get(sel)?.has(prop) && DEL_ESTILO.get(sel)?.has(prop);
-        if (!sigue) fantasmas.push(`${hoja} «${sel}» { ${prop} }`);
+        const mia = suyas.get(sel)?.get(prop);
+        const suya = DEL_ESTILO.get(sel)?.get(prop);
+        if (mia === undefined || suya === undefined || mia === suya) {
+          fantasmas.push(`${hoja} «${sel}» { ${prop} }`);
+        }
       }
     }
   }
@@ -144,4 +182,84 @@ test("las tres variantes de .trend siguen juntas en el CSS compartido", () => {
   assert.ok(posicion(".trend.neutral") - posicion(".trend") < 900,
     ".trend.neutral volvió a quedarse lejos de .trend: las variantes de una pieza compartida van "
     + "juntas, o la siguiente persona no sabe que existen");
+});
+
+// El agujero que dejó la primera versión de este archivo, y que encontró el revisor automático del
+// PR 230: dos selectores DISTINTOS, con el mismo peso, que alcanzan al mismo elemento porque lleva
+// varias clases a la vez. `.keywords-metrics` en la hoja y `.metrics` en el <style> no comparten ni
+// una letra, pero el contenedor lleva las dos (class="metrics keywords-metrics"), así que compiten.
+// Mientras las dos reglas vivían en el <style> ganaba la del módulo por ir escrita más abajo; al
+// sacarla a una hoja que se carga antes, pasó a perder, y los seis indicadores habrían salido en
+// cuatro columnas. Comparar nombres de selector no lo ve. Hay que cruzar las combinaciones de clases
+// que el código escribe de verdad con el peso de cada regla.
+//
+// Estas tres llevan así desde antes de la tanda 69 y son de módulos que no toca: el valor de la
+// hoja no se aplica y manda el del <style>. Se nombran con los dos valores para que arreglar una
+// sea quitarla de aquí, y para que ninguna nueva pase.
+const PIERDEN_DESDE_ANTES = [
+  "src/modules/prospeccion/acrm-tandas.css «.acrm-tanda-aviso» vs «.small» { font-size }",
+  "src/modules/prospeccion/acrm-tandas.css «.acrm-tanda-que» vs «.small» { font-size }",
+  "src/modules/prospeccion/acrm-mensajes.css «.acrm-msg-refrescar» vs «.btn» { height }",
+  "src/modules/prospeccion/acrm-mensajes.css «.acrm-msg-refrescar» vs «.btn» { padding }",
+];
+
+test("ninguna regla de una hoja la gana otra del <style> por llegar después", () => {
+  const delEstilo = reglas(estilo);
+  const choques = new Set();
+  for (const hoja of HOJAS) {
+    const css = fs.readFileSync(path.join(RAIZ, hoja), "utf8");
+    for (const mia of reglas(css)) {
+      const clasesMias = clasesQueExige(mia.sel);
+      if (!clasesMias) continue;
+      const peso = especificidad(mia.sel);
+      for (const suya of delEstilo) {
+        if (suya.sel === mia.sel) continue;            // ese caso lo mira la prueba de arriba
+        if (especificidad(suya.sel) !== peso) continue; // distinto peso: decide el peso, no el orden
+        const clasesSuyas = clasesQueExige(suya.sel);
+        if (!clasesSuyas) continue;
+        // ¿Hay algún elemento de verdad que lleve a la vez las clases de las dos reglas?
+        const coinciden = COMBINACIONES.some((juntas) =>
+          clasesMias.every((c) => juntas.has(c)) && clasesSuyas.every((c) => juntas.has(c)));
+        if (!coinciden) continue;
+        for (const [prop, valor] of mia.props) {
+          if (!suya.props.has(prop) || suya.props.get(prop) === valor) continue;
+          choques.add(`${hoja} «${mia.sel}» vs «${suya.sel}» { ${prop} }`);
+        }
+      }
+    }
+  }
+  const nuevos = [...choques].filter((c) => !PIERDEN_DESDE_ANTES.includes(c));
+  assert.deepEqual(nuevos, [],
+    "el <style> se carga después y pesa lo mismo, así que gana él: la regla de la hoja no se aplica. "
+    + "Súbele el peso al selector de la hoja (por ejemplo .a.b en vez de .a) o deja la regla donde "
+    + "estaba");
+});
+
+test("la lista de las que ya perdían no se queda pasada", () => {
+  const delEstilo = reglas(estilo);
+  const vivos = new Set();
+  for (const hoja of HOJAS) {
+    const css = fs.readFileSync(path.join(RAIZ, hoja), "utf8");
+    for (const mia of reglas(css)) {
+      const clasesMias = clasesQueExige(mia.sel);
+      if (!clasesMias) continue;
+      const peso = especificidad(mia.sel);
+      for (const suya of delEstilo) {
+        if (suya.sel === mia.sel || especificidad(suya.sel) !== peso) continue;
+        const clasesSuyas = clasesQueExige(suya.sel);
+        if (!clasesSuyas) continue;
+        const coinciden = COMBINACIONES.some((juntas) =>
+          clasesMias.every((c) => juntas.has(c)) && clasesSuyas.every((c) => juntas.has(c)));
+        if (!coinciden) continue;
+        for (const [prop, valor] of mia.props) {
+          if (suya.props.has(prop) && suya.props.get(prop) !== valor) {
+            vivos.add(`${hoja} «${mia.sel}» vs «${suya.sel}» { ${prop} }`);
+          }
+        }
+      }
+    }
+  }
+  const arreglados = PIERDEN_DESDE_ANTES.filter((c) => !vivos.has(c));
+  assert.deepEqual(arreglados, [],
+    "esto ya está arreglado: quítalo de PIERDEN_DESDE_ANTES para que la lista diga la verdad");
 });

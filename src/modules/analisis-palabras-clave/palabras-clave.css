@@ -73,8 +73,14 @@
 /* Los seis indicadores, en una sola fila. Con las cuatro columnas que trae .metrics se partían
    en 4 + 2 y quedaba medio renglón vacío a la derecha. La tarjeta se estrecha a un tercio, así
    que el rótulo encoge un punto, el relleno se ajusta y la cifra puede partirse antes que
-   desbordar (USD 1,234.56 con el porcentaje al lado). */
-.keywords-metrics {
+   desbordar (USD 1,234.56 con el porcentaje al lado).
+
+   El «.metrics» pegado detrás no es adorno. El contenedor lleva las dos clases a la vez
+   (pantalla.js: class="metrics keywords-metrics") y .metrics es igual de específica, así que
+   mientras las dos reglas vivían en el <style> ganaba esta por ir escrita más abajo. Desde que la
+   hoja se carga antes que el <style>, estar más abajo ya no vale de nada: hay que pesar más. Las
+   cuatro reglas de este archivo que apuntan al contenedor llevan el mismo añadido. */
+.keywords-metrics.metrics {
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
 }
@@ -324,7 +330,7 @@
 /* Por debajo de unos 1360px seis tarjetas dejan la cifra sin aire; tres y tres se leen mejor
    que seis apretadas. */
 @media (max-width: 1360px) {
-  .keywords-metrics {
+  .keywords-metrics.metrics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
@@ -344,14 +350,14 @@
   }
 
   .keywords-filters,
-  .keywords-metrics {
+  .keywords-metrics.metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 760px) {
   .keywords-filters,
-  .keywords-metrics {
+  .keywords-metrics.metrics {
     grid-template-columns: 1fr;
   }
 
