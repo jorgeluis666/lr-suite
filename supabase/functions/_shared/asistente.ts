@@ -111,6 +111,8 @@ export type Contexto = {
   citaCreada: null | { inicio: string; etiqueta: string; meet: string | null };
   huecosOfrecidos: string[];
   agendaDelDia?: string;
+  // Lo pone responder(): el cliente dijo que aún no quiere reunión, o se despide.
+  sinPresion?: "no_quiere" | "despedida" | null;
   // Lo que ya se hizo fuera en este mensaje, por herramienta. El revisor puede mandar reescribir,
   // y al reintentar el modelo vuelve a llamar a las mismas herramientas: sin esto, el efecto se
   // repite. Vive en el contexto, que dura lo que el mensaje, no lo que el intento.
@@ -477,6 +479,39 @@ cada una.`,
   return partes.join("\n") + "\n\n";
 }
 
+// ¿Lo último que escribió el cliente es que todavía no quiere reunión, o es una despedida? El
+// 1-1-2027 a «todavía no quiero reunión» y a «lo voy a pensar» se les contestó con dos horarios.
+// Se decide en código porque el cierre empuja desde el prompt, el filtro y el revisor a la vez.
+export function noQuiereReunionAhora(previos: Mensaje[]): "no_quiere" | "despedida" | null {
+  let desde = previos.length;
+  while (desde > 0 && previos[desde - 1].rol === "cliente") desde--;
+  const tanda = previos.slice(desde).map((m) => m.texto).join("\n")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  // Si en la misma tanda pide la reunión, manda eso.
+  if (/\b(agendemos|agendame|agendalo|reservame|reservalo|confirmo|confirmado)\b/.test(tanda)) return null;
+  if (
+    /\bno (quiero|deseo|necesito|me interesa)[^.,;\n]{0,20}\b(reunion|llamada|cita|agendar|reunirme)/.test(tanda) ||
+    /\b(todavia|aun) no\b[^.,;\n]{0,25}\b(reunion|llamada|cita|agendar|reunirme)/.test(tanda) ||
+    /\bsin (reunion|llamada)\b/.test(tanda)
+  ) return "no_quiere";
+  if (
+    /\b(lo (voy a|tengo que|quiero) (pensar|evaluar|revisar|consultar|conversar)|lo (pensare|evaluare|consultare)|dejame pensarlo|(yo )?(te|les) (aviso|escribo) (luego|despues|mas adelante|cualquier cosa)|(luego|despues|mas adelante) (te|les) (aviso|escribo))\b/
+      .test(tanda)
+  ) return "despedida";
+  return null;
+}
+
+function bloqueSinPresion(ctx: Contexto): string {
+  if (!ctx.sinPresion) return "";
+  const que = ctx.sinPresion === "no_quiere"
+    ? "Acaba de decir que todavía no quiere reunión. Contesta lo que pregunta y termina ahí."
+    : "Se está despidiendo. Agradece y deja la puerta abierta en una sola frase corta.";
+  return `# En este mensaje no se cierra (manda sobre lo anterior)
+${que} No ofrezcas horarios, no pidas el correo y no argumentes la llamada.
+
+`;
+}
+
 // ── Los módulos del prompt ─────────────────────────────────────────────────
 // El prompt es un núcleo que va siempre (cómo te presentas, formato de WhatsApp, conocimiento,
 // estándares y seguridad) y cuatro módulos. Cada módulo lleva su texto y, si el equipo las escribió,
@@ -639,6 +674,9 @@ ayudándole en lo que preguntaba.
 - Si preguntan por un servicio, contesta por ese servicio: no respondas con otro.
 - El correo para la invitación se pide una vez. Si no lo dio y pregunta otra cosa, contesta eso sin
   volver a pedirlo ni repetir la hora en cada mensaje.
+- Una hora que tú propusiste y la persona no aceptó no está elegida: no pidas el correo «para» esa
+  hora ni la des por hecha. Preguntar otra cosa no es aceptarla.
+- Si dice que todavía no quiere reunión o que lo va a pensar, respétalo: sin horarios ni correo.
 - Si todavía no sabes qué vende o qué quiere lograr, pregúntalo en una sola frase antes de pedirle
   datos para la reunión.
 
@@ -682,7 +720,7 @@ atendiendo con normalidad o deriva al equipo.
 
 `;
 
-  const variable = `${moduloSeguimiento(ctx, activos)}${moduloCierre(ctx, activos)}${bloqueLead(ctx)}${activos.has("reserva") ? bloqueReserva(ctx) + (ctx.agendaDelDia ?? "") : ""}
+  const variable = `${moduloSeguimiento(ctx, activos)}${moduloCierre(ctx, activos)}${bloqueSinPresion(ctx)}${bloqueLead(ctx)}${activos.has("reserva") ? bloqueReserva(ctx) + (ctx.agendaDelDia ?? "") : ""}
 # Estado de esta conversación
 Etapa: ${conversacion.etapa}. ${conversacion.resumen ? `\nNota del equipo sobre esta conversación (es lo más reciente que se sabe y manda sobre lo que se dijo antes en el chat; tenla presente y no la contradigas): ${conversacion.resumen}` : ""}`;
   return { fijo, variable };
@@ -1576,7 +1614,13 @@ export function reglasDuras(borrador: string, ctx: Contexto): string[] {
   // maneras, porque el cierre no siempre se escribe igual: ya se reservó, se ofrecieron huecos
   // reales en este turno, o el texto nombra la llamada. Sin ninguna de las tres, el asistente
   // estaría siguiendo la conversación justo cuando debía cerrarla.
-  if (cerrando) {
+  if (ctx.sinPresion) {
+    if (/\b\d{1,2}(:\d{2})?\s?(a\.?m\b|p\.?m\b)|\bcorreo\b/i.test(borrador)) {
+      observaciones.push(
+        "El cliente no quiere reunión ahora o se está despidiendo: no ofrezcas horarios ni pidas el correo.",
+      );
+    }
+  } else if (cerrando) {
     const nombraLaCita = /reuni[oó]n|llamada|agendar|agendamos|cita|horario|videollamada|meet/i.test(borrador);
     if (!ctx.citaCreada && !ctx.huecosOfrecidos.length && !nombraLaCita) {
       observaciones.push(
@@ -1774,6 +1818,11 @@ export async function revisar(
     // preguntaron», así que daba por esquiva justo la respuesta corta que la agencia pide, y
     // frenaba el cierre que acababa de redactar bien. Se lo decimos antes de que juzgue.
     bloqueCierreRevisor(ctx) +
+    (ctx.sinPresion
+      ? "El cliente no quiere reunión ahora o se está despidiendo: lo correcto es NO ofrecer " +
+        "horarios ni pedir el correo, aunque algún estándar o el cierre digan lo contrario. No lo " +
+        "rechaces por no proponer la reunión.\n\n"
+      : "") +
     bloqueOrigenRevisor(ctx) +
     `# Lo que no ves\n` +
     `No recibes la conversación entera: solo lo de abajo. No rechaces nada que no puedas ` +
@@ -2018,6 +2067,7 @@ disculpes por haberla ofrecido. Para saber si una hora concreta sigue libre, lla
 }
 
 export async function responder(ctx: Contexto, previos: Mensaje[]): Promise<Resultado> {
+  ctx.sinPresion = ctx.seguimiento ? null : noQuiereReunionAhora(previos);
   const finde = ctx.seguimiento ? null : pideFinDeSemana(previos);
   if (finde) {
     await avisarEquipo(

@@ -430,3 +430,17 @@ assert.equal(solicitudes[0].tipo, 'reprogramar');
 assert.match(dosIntentos.texto, /Queda anotado/);
 
 console.log('✓ reintento: lo que escribe fuera se hace una vez por mensaje, no una por intento');
+
+// ── «Todavía no» y «lo voy a pensar»: ahí no se cierra ───────────────────
+const dice = (texto) => A.noQuiereReunionAhora([{rol: 'cliente', texto}]);
+assert.equal(dice('Todavía no quiero reunión, solo quiero entender. ¿Hacen apps?'), 'no_quiere');
+assert.equal(dice('Ok, gracias por la info, lo voy a pensar'), 'despedida');
+assert.equal(dice('Luego te aviso'), 'despedida');
+assert.equal(dice('Todavía no tengo web, ¿hacen una?'), null);
+assert.equal(dice('Quiero una reunión'), null);
+assert.equal(dice('Lo voy a pensar... no, mejor agéndame'), null);
+const sinPresion = ctx({tope_respuestas: 3}, {respuestasDadas: 5, sinPresion: 'despedida'});
+assert.equal(cierreDe(A.reglasDuras('Gracias a ti, aquí estamos cuando quieras.', sinPresion)), undefined);
+assert.ok(A.reglasDuras('¿Te queda el lunes a las 3:00 pm?', sinPresion).some((o) => /no ofrezcas horarios/.test(o)));
+
+console.log('✓ sin presión: a quien no quiere o se despide no se le ofrecen horarios');
