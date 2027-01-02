@@ -3236,6 +3236,93 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 69 — empieza el CSS, y en CSS lo que decide es la especificidad, no el orden
+
+El `<style>` del `index.html` tenía **7.966 líneas**, el 68 % del archivo. Esta es la primera tanda
+que saca CSS: se fue el de **Análisis de Palabras Clave**, 351 líneas, a
+`src/modules/analisis-palabras-clave/palabras-clave.css`. El índice baja **347 líneas netas** y
+queda en **11.292**; su CSS, en **7.619**. `check-index` pasa a **70 piezas**.
+
+### Lo que hay que medir antes de mover CSS
+
+Las hojas de los módulos se cargan con `<link>` en la cabecera, o sea **antes** del `<style>`. Eso
+suena peligroso, y casi siempre no lo es: entre dos reglas que alcanzan al mismo elemento manda la
+**especificidad**, y el orden del documento solo decide cuando las dos tienen la misma. Así que la
+pregunta no es «¿se carga antes?», sino «¿hay algún selector repetido, igual de específico, en los
+dos sitios?».
+
+Medido con un analizador, no con regex: de los **65 selectores** del bloque, **64 anclaban en algo
+`.keywords-*`**, ninguno repetía un selector del resto del `<style>`, y ninguno compartía raíz y
+especificidad con uno de fuera. Por eso el bloque se podía sacar entero.
+
+### El selector número 65
+
+El que no anclaba era `.trend.neutral`, y estaba ahí por costumbre: `.trend` y `.trend.bad` viven en
+el CSS compartido y esta era su **tercera variante**, escrita 380 líneas más abajo porque quien la
+añadió estaba trabajando en Palabras Clave.
+
+No se vino a la hoja del módulo. La pone únicamente `pantalla.js` de Palabras Clave, sí, pero
+`.trend` es del sistema visual de la Suite: si su tercera variante se va en la maleta de un módulo,
+el día que otra pantalla quiera un «trend» neutro no lo tendrá. Se subió con su familia. Antes se
+comprobó que el cambio de orden no podía afectar a nada: el ternario que escribe las clases pone
+`neutral`, o `bad`, o ninguna — **nunca las dos**, así que nunca compiten.
+
+### Verificar CSS es otra cosa que verificar código
+
+Que pasen las pruebas no dice nada del aspecto. Se verificó **midiendo el navegador**, en dos
+niveles:
+
+1. **Las reglas que el navegador tiene cargadas**, vengan del `<style>` o del `<link>`, sacadas de
+   `document.styleSheets` y comparadas una a una contra `main`. Salieron las mismas 60, con los
+   mismos selectores, ninguno de más ni de menos.
+2. **Los valores que el navegador calcula**, sobre un DOM de prueba que ejercita los 60 selectores:
+   68 elementos × 38 propiedades. Idénticos a `main`, y estables al medirlos dos veces.
+
+El segundo nivel hizo falta. El primero marcó **una** regla distinta, `.keywords-evolution
+.selected`, y resultó que su valor multilínea de `box-shadow` lleva un `\r` literal dentro: en un
+archivo `.css` servido tal cual se conserva, y dentro del `<style>` del HTML el navegador lo
+normaliza. El texto difiere; el valor calculado, no (`rgb(191, 219, 254) 2px 0px 0px 0px inset, …`
+en las dos). Era texto, no aspecto — pero eso se midió, no se dedujo.
+
+### Una guarda que protege a las tandas que vengan
+
+`tests/css-en-modulos.cjs` no mira solo la hoja de esta tanda: mide **las trece**. Y no compara
+nombres de selector, sino **propiedades**, porque un selector repetido en dos sitios solo hace daño
+si las dos reglas declaran la misma propiedad; si una pone el color y la otra el margen, se aplican
+las dos.
+
+Esa distinción importó. La primera versión comparaba solo nombres y encontró **nueve** selectores
+escritos en una hoja y en el `<style>` —ocho de `pendientes.css`, uno de `agente-guia.css`—, lo que
+parecía un defecto de la tanda 219. Al medir propiedad por propiedad: **ninguna pisada**. El
+`<style>` les pone `overflow-wrap` y `word-break`; las hojas les ponen otras cosas. La lista de
+deuda quedó vacía porque no había deuda.
+
+También se cayó una prueba que escribí: exigía que el `<link>` de una hoja fuera detrás del
+`<script>` de su módulo. Dos hojas que llevan tandas funcionando no lo cumplían, y la regla era
+**mía**, no del proyecto, y no cambia nada para el navegador. Se quitó. No se inventa una norma
+para luego tocar código ajeno hasta que cuadre.
+
+### Lo comprobado
+
+- `check-index` ✓ 70 piezas. Los siete pasos **en CRLF y en LF**: 744 + 1 + 8 + 16 + 101 + 2.
+- **7 de 7 mordidas**, entre ellas que una propiedad pisada de verdad se detecta, y que volver a
+  escribir CSS `.keywords-*` dentro del `<style>` rompe.
+- Navegador: 60 reglas iguales y 68 elementos con los mismos valores calculados que `main`.
+- La hoja responde **200** y la consola sale sin un solo mensaje.
+- `TOPE_BLANCAS` baja de 1308 a 1246, que es lo que su propia guarda pide al adelgazar el índice.
+
+### Lo que queda del CSS
+
+7.619 líneas. Medidas por secciones y por colisiones, las que siguen limpias son **Clientes** (593
+líneas en tres secciones, 0 colisiones), **Agentes IA** (67) y los campos compartidos (38). Las
+caras son «Agente IA del módulo Pendientes» (37 selectores repetidos fuera) y «La ventana de Nueva
+lista» (14): ahí hay que desenredar antes de mover.
+
+Y un hallazgo suelto: **`metricool-analysis.css` no lo carga nadie**. Su README dice «copiar dentro
+del `<style>`», así que es una hoja para copiar a mano, justo lo contrario de lo que necesita una
+Suite que se instala en casa de un cliente.
+
+---
 ## Tanda 68 — el encendido sale del index, y pedir al llamar disuelve el ciclo
 
 `loadTaskState` se fue del `index.html` a `src/modules/lista-pendientes/arranque.js`, un archivo
