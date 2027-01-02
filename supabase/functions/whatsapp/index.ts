@@ -38,6 +38,7 @@ import {
   asegurarLeadAcrm,
   leerLead,
   leerOrigenes,
+  leerCitaVigente,
   guardarMensajeCliente,
   guardarMensajePropio,
   historial,
@@ -193,13 +194,14 @@ async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
   if (await llegoOtroDespues(cliente, entrante.waId, entrante.waMessageId)) return;
   const trasEspera = Date.now();
 
-  const [config, estandares, conocimiento, criterios, lead, origenes] = await Promise.all([
+  const [config, estandares, conocimiento, criterios, lead, origenes, cita] = await Promise.all([
     leerConfig(cliente),
     leerEstandares(cliente),
     leerConocimiento(cliente),
     leerCriterios(cliente),
     leerLead(cliente, entrante.waId),
     leerOrigenes(cliente),
+    leerCitaVigente(cliente, entrante.waId),
   ]);
 
   // El asistente calla si lo apagaron —en la Agenda o con el interruptor de su fila en Agentes
@@ -239,6 +241,7 @@ async function atender(entrante: Entrante, inicio: number, cliente: Cliente) {
     criterios,
     citaCreada: null,
     huecosOfrecidos: [],
+    cita,
     // El id de este mensaje identifica el turno: una reserva propuesta aquí solo puede
     // confirmarse en otro mensaje, nunca en este.
     turno: entrante.waMessageId,
