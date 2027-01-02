@@ -2,8 +2,10 @@
 (function(){
 'use strict';
 const KEY='acrm-rubros-publicidad';
-const SOURCE='https://docs.google.com/spreadsheets/d/15co7-JfItz4JN5eBvXc6-gvy-6-aPykVzAKE4FG-39U/edit';
+// La hoja de origen no se nombra aquí: el repositorio es público. Viaja dentro del corte
+// privado, que quien lo importa genera pasando la URL a publicidad().
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const enlace=v=>{try{const u=new URL(String(v));return u.protocol==='https:'||u.protocol==='http:'?u.href:null;}catch{return null;}};
 const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLowerCase();
 const missing=v=>['','-','—','n/a','sin rubro','sin dato','sin datos','no especificado','por definir','pendiente'].includes(norm(v));
 const rubro=v=>missing(v)?'Sin rubro':String(v).trim().replace(/\s+/g,' ');
@@ -20,7 +22,9 @@ function fecha(v){const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(v));if(!m)th
 // Empresas: B:D (dominio, segmento, rubro); Historial: A:G. Solo se emiten agregados.
 // La última fila de cada dominio manda, incluso si ahora figura sin verificar: no se rescata
 // una observación antigua como si fuera vigente. Cero verificado es distinto de desconocido.
-function publicidad(empresas,historial){
+function publicidad(empresas,historial,fuente){
+ const source=enlace(fuente);
+ if(!source)throw Error('Falta la URL de la hoja de origen, o no es una dirección http(s) válida.');
  const companies=new Map();
  for(const row of empresas.slice(1)){const key=domain(row[0]);if(key)companies.set(key,rubro(row[2]));}
  const latest=new Map();
@@ -52,7 +56,7 @@ function publicidad(empresas,historial){
  }
  cobertura.fueraCatalogo=[...latest.keys()].filter(k=>!companies.has(k)).length;
  dates.sort();
- return {version:1,metrica:'anunciantes',fuente:SOURCE,actualizadoEn:new Date().toISOString(),desde:dates[0]||null,hasta:dates.at(-1)||null,cobertura,
+ return {version:1,metrica:'anunciantes',fuente:source,actualizadoEn:new Date().toISOString(),desde:dates[0]||null,hasta:dates.at(-1)||null,cobertura,
   series:Object.fromEntries(Object.entries(series).map(([k,rows])=>[k,{total:rows.length,rubros:agrupar(rows)}]))};
 }
 async function leerCrm(client,activo=()=>true){
@@ -93,6 +97,7 @@ function render(){
  const body=root.querySelector('[data-rubros-body]');
  const missingCount=crm?.rubros.find(x=>x.rubro==='Sin rubro')?.valor||0;
  const chart=ads?.series?.[plataforma];
+ const hoja=enlace(ads?.fuente);
  body.innerHTML=`<div class="acrm-rubros-bar"><span class="small" role="status">${busy?'Actualizando…':'CRM completo y muestra de prospección publicitaria'}</span><button class="btn" type="button" data-rubros-refresh ${busy?'disabled':''}>Actualizar</button></div>
  <div class="acrm-rubros-grid"><article><h3>Rubros del CRM</h3><p class="small">${crm?nf(crm.total)+' leads · todos los orígenes':'Todos los leads, independientemente del filtro de la tabla'}</p>
  ${errors.crm?`<p class="acrm-rubros-error" role="alert">${esc(errors.crm)}</p>`:''}
@@ -101,7 +106,7 @@ function render(){
  <p class="small">${chart?nf(chart.total)+' anunciantes únicos en la muestra':'Muestra de anunciantes de Google y Meta'}. Volumen de anunciantes, no inversión.</p>
  ${errors.ads?`<p class="acrm-rubros-error" role="alert">${esc(errors.ads)}</p>`:''}${pie(chart,'anunciantes')}
  ${ads?`<p class="small">Cortes: ${esc(ads.desde)} a ${esc(ads.hasta)} · Perú.<br>${nf(ads.cobertura.empresas)} empresas en la muestra; ${nf(ads.cobertura.sinVerificar)} sin verificación y ${nf(ads.cobertura.parciales)} con verificación parcial.</p>`:''}
- <p class="small"><a href="${SOURCE}" target="_blank" rel="noopener noreferrer">Ver hoja de prospección ↗</a></p>
+ ${hoja?`<p class="small"><a href="${esc(hoja)}" target="_blank" rel="noopener noreferrer">Ver hoja de prospección ↗</a></p>`:''}
  <details class="acrm-rubros-otros"><summary>Cómo se cuenta</summary><p class="small">Una empresa por dominio, usando su último corte. Google: anuncios de los últimos 30 días; Meta: anuncios activos al revisar. Google + Meta cuenta una vez a cada empresa con anuncios confirmados en al menos una plataforma. Los casos sin verificación no se consideran cero. Esta muestra sirve para priorizar la prospección; no representa todo el mercado. Actualizar relee el CRM y el último corte importado de la hoja; no realiza un barrido nuevo de anuncios.</p></details></article></div>`;
  body.querySelector('[data-rubros-refresh]').onclick=()=>load();
  body.querySelector('[data-rubros-plataforma]').onchange=e=>{plataforma=e.target.value;render();};

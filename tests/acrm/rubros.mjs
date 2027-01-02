@@ -9,13 +9,18 @@ const hist=[['Fecha de corte','Dominio','Google','Precisión','Link','Meta','Est
  ['19/11/2026','a.pe',200,'Exacto','',20,'Aproximado'],['21/11/2026','a.pe',4,'Exacto','',5,'Aproximado'],
  ['21/11/2026','b.pe',0,'Exacto','',null,'Sin verificar'],['21/11/2026','c.pe',6,'Exacto','',null,'Página por validar'],
  ['21/11/2026','d.pe',0,'Exacto','',0,'Sin resultados'],['21/11/2026','ajeno.pe',20,'Exacto','',40,'Aproximado']];
-const sample=api.publicidad(companies,hist);
+const HOJA='https://example.com/hoja-de-prospeccion';
+const sample=api.publicidad(companies,hist,HOJA);
+assert.equal(sample.fuente,HOJA,'el corte lleva la hoja de origen, que no vive en el código');
+assert.doesNotMatch(js,/docs\.google\.com|spreadsheets\/d\//,'el repositorio es público: el módulo no puede nombrar la hoja');
+assert.throws(()=>api.publicidad(companies,hist),/URL/,'no genera un corte sin hoja de origen');
+assert.throws(()=>api.publicidad(companies,hist,'javascript:alert(1)'),/URL/,'rechaza un origen que no sea http(s)');
 assert.equal(sample.series.ambas.total,2,'un anunciante aunque tenga muchos anuncios o aparezca en ambas plataformas');
 assert.equal(sample.series.google.total,2);assert.equal(sample.series.meta.total,1);
 assert.equal(sample.cobertura.empresas,5);assert.equal(sample.cobertura.sinVerificar,1);assert.equal(sample.cobertura.parciales,2);assert.equal(sample.cobertura.sinAnuncios,1);assert.equal(sample.cobertura.fueraCatalogo,1);
-const unknown=api.publicidad(companies,[...hist,['22/11/2026','a.pe',null,'Sin verificar','',null,'Sin verificar']]);
+const unknown=api.publicidad(companies,[...hist,['22/11/2026','a.pe',null,'Sin verificar','',null,'Sin verificar']],HOJA);
 assert.equal(unknown.series.ambas.total,1,'no recicla un corte antiguo cuando el último no está verificado');
-assert.throws(()=>api.publicidad(companies,[hist[0],['fecha mala','a.pe',3,'Exacto']]),/Fecha/);
+assert.throws(()=>api.publicidad(companies,[hist[0],['fecha mala','a.pe',3,'Exacto']],HOJA),/Fecha/);
 assert.deepEqual(plain(api.agrupar([{rubro:'  Tecnología  '},{rubro:'tecnologia'},{rubro:''},{rubro:null},{rubro:' — '}])).map(r=>r.valor),[3,2]);
 let calls=0;
 const rows=Array.from({length:1201},(_,i)=>({clave:String(i).padStart(5,'0'),rubro:i<1000?'':i<1200?'Retail':'<img src=x onerror=alert(1)>'}));
@@ -47,7 +52,14 @@ const before=reads;root.open=false;root.open=true;root.dispatchEvent(new dom.win
 await new Promise(r=>setTimeout(r,20));assert.equal(reads,before,'reabrir usa el corte cargado');
 const select=root.querySelector('select');select.value='meta';select.dispatchEvent(new dom.window.Event('change'));
 assert.match(root.textContent,/1 anunciantes únicos/);assert.equal(reads,before,'el selector no repite lecturas');
+assert.match(root.innerHTML,/href="https:\/\/example\.com\/hoja-de-prospeccion"/,'el enlace a la hoja sale del corte');
 root.querySelector('[data-rubros-refresh]').click();await new Promise(r=>setTimeout(r,40));assert.ok(reads>before);
+api.unmount();
+const trampa={...plain(sample),fuente:'javascript:alert(1)'};
+const dbTrampa={from(table){if(table==='lr_acrm_capturas')return client.from(table);return {select(){return this},eq(){return this},async maybeSingle(){return {data:{payload:trampa}}}};}};
+api.mount(root,dbTrampa);root.open=false;root.open=true;root.dispatchEvent(new dom.window.Event('toggle'));
+await new Promise(r=>setTimeout(r,40));
+assert.doesNotMatch(root.innerHTML,/javascript:/,'un corte manipulado no puede inyectar un enlace peligroso');
 if(process.env.CRM_RUBROS_PREVIEW){
  const html=readFileSync(new URL('../../index.html',import.meta.url),'utf8'),css=readFileSync(new URL('../../src/modules/prospeccion/acrm-rubros.css',import.meta.url),'utf8');
  const base=html.slice(html.indexOf('<style>'),html.indexOf('</style>')+8);
