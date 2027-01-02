@@ -3236,6 +3236,147 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 69 — empieza el CSS, y en CSS lo que decide es la especificidad, no el orden
+
+El `<style>` del `index.html` tenía **7.966 líneas**, el 68 % del archivo. Esta es la primera tanda
+que saca CSS: se fue el de **Análisis de Palabras Clave**, 351 líneas, a
+`src/modules/analisis-palabras-clave/palabras-clave.css`. El índice baja **347 líneas netas** y
+queda en **11.292**; su CSS, en **7.619**. `check-index` pasa a **70 piezas**.
+
+### Lo que hay que medir antes de mover CSS
+
+Las hojas de los módulos se cargan con `<link>` en la cabecera, o sea **antes** del `<style>`. Eso
+suena peligroso, y casi siempre no lo es: entre dos reglas que alcanzan al mismo elemento manda la
+**especificidad**, y el orden del documento solo decide cuando las dos tienen la misma. Así que la
+pregunta no es «¿se carga antes?», sino «¿hay algún selector repetido, igual de específico, en los
+dos sitios?».
+
+Medido con un analizador, no con regex: de los **65 selectores** del bloque, **64 anclaban en algo
+`.keywords-*`**, ninguno repetía un selector del resto del `<style>`, y ninguno compartía raíz y
+especificidad con uno de fuera.
+
+**Esa medición tenía un agujero**, y lo encontró el revisor automático del PR. Mirar si dos
+selectores comparten raíz solo ve las parejas que se parecen. `.keywords-metrics` y `.metrics` no
+comparten ni una letra de raíz, pesan lo mismo, y alcanzan al mismo elemento porque el contenedor
+lleva **las dos clases a la vez**: `class="metrics keywords-metrics"`. Mientras las dos reglas
+vivían en el `<style>`, la del módulo ganaba por ir escrita 250 líneas más abajo. Sacarla a una hoja
+que se carga antes le quitó esa ventaja, y los seis indicadores habrían salido **en cuatro
+columnas**, con 16 px de hueco en vez de 12. Entre 1041 y 1360 px, en 4 + 2 en vez de 3 + 3.
+
+El propio comentario del CSS lo avisaba —«con las cuatro columnas que trae `.metrics` se partían en
+4 + 2»— y aun así la medición no lo vio, porque preguntaba por el parecido de los nombres en lugar
+de por **qué elementos existen de verdad**.
+
+Arreglado subiendo el peso: las cuatro reglas que apuntan al contenedor son ahora
+`.keywords-metrics.metrics`. Dice exactamente lo que pasa —cuando el elemento lleva las dos clases,
+manda la del módulo— y ya no depende de quién se cargue antes.
+
+### El selector número 65
+
+El que no anclaba era `.trend.neutral`, y estaba ahí por costumbre: `.trend` y `.trend.bad` viven en
+el CSS compartido y esta era su **tercera variante**, escrita 380 líneas más abajo porque quien la
+añadió estaba trabajando en Palabras Clave.
+
+No se vino a la hoja del módulo. La pone únicamente `pantalla.js` de Palabras Clave, sí, pero
+`.trend` es del sistema visual de la Suite: si su tercera variante se va en la maleta de un módulo,
+el día que otra pantalla quiera un «trend» neutro no lo tendrá. Se subió con su familia. Antes se
+comprobó que el cambio de orden no podía afectar a nada: el ternario que escribe las clases pone
+`neutral`, o `bad`, o ninguna — **nunca las dos**, así que nunca compiten.
+
+### Verificar CSS es otra cosa que verificar código
+
+Que pasen las pruebas no dice nada del aspecto. Se verificó **midiendo el navegador**, en dos
+niveles:
+
+1. **Las reglas que el navegador tiene cargadas**, vengan del `<style>` o del `<link>`, sacadas de
+   `document.styleSheets` y comparadas una a una contra `main`. Salieron las mismas 60, con los
+   mismos selectores, ninguno de más ni de menos.
+2. **Los valores que el navegador calcula**, sobre un DOM de prueba que ejercita los 60 selectores,
+   **a cuatro anchos de ventana** (1500, 1200, 900 y 700 px, los puntos de ruptura del módulo):
+   69 elementos × 43 propiedades. Idénticos a `main` en los cuatro, y estables al medir dos veces.
+
+La primera versión de ese DOM **lo escribí yo a mano, y por eso no sirvió**: puse
+`class="keywords-metrics"` donde el módulo escribe `class="metrics keywords-metrics"`, y lo mismo
+con otros cuatro (`keywords-module` lleva también `module`; `keywords-campaign`, `keywords-filters`
+y `keywords-notes` llevan `panel`). Medía un DOM que no existe, así que daba verde sobre el fallo.
+Ahora las combinaciones salen **del propio `pantalla.js`**, leídas de sus `class="…"`. La lección no
+es que me equivocara al teclear: es que **una prueba que inventa su entrada comprueba lo que uno ya
+creía**, y eso vale cero.
+
+También hacía falta mover la ventana. Cambiar el ancho de la caja no cambia las `@media`, que miran
+el viewport: con la ventana estrecha del panel, las cuatro mediciones caían todas en la misma rama
+del CSS y parecían cubrir cuatro casos cuando cubrían uno.
+
+El segundo nivel hizo falta. El primero marcó **una** regla distinta, `.keywords-evolution
+.selected`, y resultó que su valor multilínea de `box-shadow` lleva un `\r` literal dentro: en un
+archivo `.css` servido tal cual se conserva, y dentro del `<style>` del HTML el navegador lo
+normaliza. El texto difiere; el valor calculado, no (`rgb(191, 219, 254) 2px 0px 0px 0px inset, …`
+en las dos). Era texto, no aspecto — pero eso se midió, no se dedujo.
+
+### Una guarda que protege a las tandas que vengan
+
+`tests/css-en-modulos.cjs` no mira solo la hoja de esta tanda: mide **las trece**. Y la comprobación
+se afinó tres veces, cada una quitando falsos positivos o tapando un agujero:
+
+1. **Por nombre de selector.** Encontró nueve repetidos entre hojas y `<style>`. Casi todos
+   inofensivos.
+2. **Por propiedad.** De esos nueve, ninguno declaraba la misma propiedad en los dos sitios: el
+   `<style>` les pone `overflow-wrap` y `word-break`, las hojas les ponen otras cosas.
+3. **Por valor, y por las clases que conviven de verdad.** Lo primero quita los casos en que las dos
+   reglas dicen lo mismo (`.cobranzas-note` y `.small` ponen las dos `margin: 0`: gane quien gane,
+   igual da). Lo segundo es lo que faltaba: cruzar cada regla con **las combinaciones de clases que
+   el código escribe**, para ver si dos selectores distintos alcanzan al mismo elemento.
+
+Con el tercer nivel aparecieron **tres casos que ya perdían antes de esta tanda**, en módulos que no
+toca: `.acrm-tanda-aviso` y `.acrm-tanda-que` piden 10 y 11 px de letra y el `.small` del `<style>`
+se los pone a 12; `.acrm-msg-refrescar` pide un botón de 28 px de alto y el `.btn` del `<style>` lo
+deja en 40, con 14 px de relleno en vez de 10. Están en producción así. Quedan declarados con su
+valor, uno a uno, para que arreglarlos sea quitarlos de la lista y para que ninguno nuevo pase.
+
+Esa distinción importó. La primera versión comparaba solo nombres y encontró **nueve** selectores
+escritos en una hoja y en el `<style>` —ocho de `pendientes.css`, uno de `agente-guia.css`—, lo que
+parecía un defecto de la tanda 219. Al medir propiedad por propiedad: **ninguna pisada**. El
+`<style>` les pone `overflow-wrap` y `word-break`; las hojas les ponen otras cosas. La lista de
+deuda quedó vacía porque no había deuda.
+
+También se cayó una prueba que escribí: exigía que el `<link>` de una hoja fuera detrás del
+`<script>` de su módulo. Dos hojas que llevan tandas funcionando no lo cumplían, y la regla era
+**mía**, no del proyecto, y no cambia nada para el navegador. Se quitó. No se inventa una norma
+para luego tocar código ajeno hasta que cuadre.
+
+### Lo comprobado
+
+- `check-index` ✓ 70 piezas. Los siete pasos **en CRLF y en LF**: 746 + 1 + 8 + 16 + 101 + 2.
+- **11 de 11 mordidas**, entre ellas la importante: deshacer el arreglo de `.keywords-metrics.metrics`
+  y comprobar que la guarda nombra la colisión. Antes no la veía.
+- Navegador: 60 reglas iguales, y 69 elementos con los mismos valores calculados que `main` a los
+  cuatro anchos, con el DOM sacado del código y no inventado.
+- La hoja responde **200** y la consola sale sin un solo mensaje.
+- `TOPE_BLANCAS` baja de 1308 a 1246, que es lo que su propia guarda pide al adelgazar el índice.
+
+### Lo que queda del CSS
+
+7.619 líneas. Medidas por secciones y por colisiones, las que siguen limpias son **Clientes** (593
+líneas en tres secciones, 0 colisiones), **Agentes IA** (67) y los campos compartidos (38). Las
+caras son «Agente IA del módulo Pendientes» (37 selectores repetidos fuera) y «La ventana de Nueva
+lista» (14): ahí hay que desenredar antes de mover.
+
+Y un hallazgo suelto: **`metricool-analysis.css` no lo carga nadie**. Su README dice «copiar dentro
+del `<style>`», así que es una hoja para copiar a mano, justo lo contrario de lo que necesita una
+Suite que se instala en casa de un cliente.
+
+### Lo que hay que medir, en orden, antes de la próxima
+
+1. Que ningún selector del bloque se repita, **con el mismo valor para la misma propiedad**, en el
+   `<style>`.
+2. Que ninguna regla del bloque **pese lo mismo** que otra del `<style>` y alcance al mismo elemento
+   por las clases que conviven en un `class="…"` de verdad. Este es el que se escapa.
+3. Que los valores calculados coincidan con `main`, sobre un DOM **sacado del código** y a todos los
+   anchos que el bloque distingue.
+
+Los tres están en `tests/css-en-modulos.cjs` salvo el último, que es de navegador.
+
+---
 ## Tanda 68 — el encendido sale del index, y pedir al llamar disuelve el ciclo
 
 `loadTaskState` se fue del `index.html` a `src/modules/lista-pendientes/arranque.js`, un archivo
