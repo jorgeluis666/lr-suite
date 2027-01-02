@@ -143,7 +143,13 @@ test('el contrato con la página: el index pide lo que hay y pasa lo que hace fa
   const etiqueta = html.indexOf('<script src="./src/core/almacen.js');
   assert.notEqual(etiqueta, -1, 'falta la etiqueta <script>: todo sería undefined');
   assert.ok(etiqueta < html.indexOf('window.LRAlmacen'), 'se usa antes de cargarse');
-  assert.ok(cfg.index < html.indexOf('function loadTaskState'),
+  // La tanda 68 se llevó el encendido al módulo, así que el ancla ya no es «function loadTaskState»
+  // sino la llamada que lo arranca. El ancla vieja devolvía -1 y la comparación pasaba a ser falsa:
+  // la prueba se ponía roja sin que nada estuviera mal. Se cambia el ancla, no lo que comprueba.
+  const encendido = html.indexOf('window.LRPendientesArranque.arrancar()');
+  assert.notEqual(encendido, -1,
+    'el index ya no arranca Pendientes: las tareas guardadas no vuelven al tablero');
+  assert.ok(cfg.index < encendido,
     'el configurar quedó después del encendido de Pendientes: durante el arranque no sabría liberar sitio');
 });
 

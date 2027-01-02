@@ -99,7 +99,10 @@ assert.equal(publicados.length, 5, 'el latido no se puede silenciar');
 
 // ── Los tiempos tienen que ser coherentes entre sí ────────────────────────
 // Si el latido fuera más lento que la tolerancia del lector, la gente parpadearía.
-const cadencia = Number((html.match(/\}, (\d+)\);\s*\n\s*window\.setInterval\(renderPresenceFromSync/) || [])[1]);
+// La tanda 68 se llevó el latido al módulo de arranque y allí va por root, no por window: el
+// módulo ya recibe root y asumir window de más es lo que impide copiar un archivo. A esta prueba
+// le da igual por qué objeto se llame —mide la CADENCIA, 30 s—, así que acepta los dos.
+const cadencia = Number((html.match(/\}, (\d+)\);\s*\n\s*(?:window|root)\.setInterval\(renderPresenceFromSync/) || [])[1]);
 const tolerancia = Number((html.match(/now - Number\(entry\.updatedAt \|\| 0\) < (\d+)/) || [])[1]);
 assert.equal(cadencia, 30000, 'el latido pasó a 30 s');
 assert.equal(tolerancia, 75000);
@@ -108,7 +111,7 @@ assert.ok(tolerancia > cadencia * 2, 'la tolerancia tiene que aguantar al menos 
 // Con la pestaña oculta no se late: nadie está mirando esa pantalla.
 // Hay otro `}, 30000);` antes en el archivo, así que el intervalo del latido se busca por su
 // contenido, no por el primer 30000 que aparezca.
-const cuerpoDelLatido = (html.match(/window\.setInterval\(\(\) => \{[\s\S]{0,700}?\}, 30000\);/g) || [])
+const cuerpoDelLatido = (html.match(/(?:window|root)\.setInterval\(\(\) => \{[\s\S]{0,700}?\}, 30000\);/g) || [])
   .find((bloque) => bloque.includes('writePendingPresence'));
 assert.ok(cuerpoDelLatido, 'no se encontró el intervalo de 30 s que publica la presencia');
 assert.match(cuerpoDelLatido, /visibilityState === "hidden" \|\| !getSuiteAccessSession\(\)\) return;/);

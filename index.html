@@ -86,6 +86,9 @@
     <script src="./src/modules/alertas-gasto/gasto-diario.js?v=2"></script>
     <script src="./src/modules/alertas-gasto/gasto-panel.js?v=1"></script>
     <link rel="stylesheet" href="./src/modules/alertas-gasto/gasto-diario.css?v=2" />
+    <!-- El arranque de Pendientes. Puede ir en cualquier sitio: no pide nada al cargar, solo al
+         arrancar, y para entonces los demas modulos ya pasaron. Ver su cabecera. -->
+    <script src="./src/modules/lista-pendientes/arranque.js?v=1"></script>
     <script src="./src/modules/lista-pendientes/control.js?v=1"></script>
     <script src="./src/modules/lista-pendientes/agente-catalogo.js?v=1"></script>
     <script src="./src/modules/lista-pendientes/agente-guia.js?v=1"></script>
@@ -8139,6 +8142,7 @@
       // Estos se llevan por delante su pestaña y nada más.
       const SUITE_PESTANAS = {
         LRPendientesEstado: ["src/modules/lista-pendientes/estado.js", "Pendientes"],
+        LRPendientesArranque: ["src/modules/lista-pendientes/arranque.js", "Pendientes"],
         LRPendientesFormato: ["src/modules/lista-pendientes/formato.js", "Pendientes"],
         LRPendientesSubtareas: ["src/modules/lista-pendientes/subtareas.js", "Pendientes"],
         LRPendientesCronometro: ["src/modules/lista-pendientes/cronometro.js", "Pendientes"],
@@ -9799,60 +9803,6 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
         return true;
       }
 
-      function loadTaskState() {
-        const savedTasks = readStoredJson(TASKS_STORAGE_KEY, null);
-        const savedCompleted = readStoredJson(COMPLETED_STORAGE_KEY, null);
-        const savedTimer = readStoredJson(TIMER_STORAGE_KEY, null);
-        tablero.version =
-          Number(readStoredJson(TASK_STATE_VERSION_STORAGE_KEY, 0) || 0) || 0;
-
-        if (Array.isArray(savedTasks)) tablero.tareas = savedTasks;
-        if (Array.isArray(savedCompleted)) tablero.completadas = savedCompleted;
-        recoverLegacyCompletedTasks();
-        if (savedTimer && typeof savedTimer === "object") {
-          applyTaskTimerSnapshot(savedTimer);
-        }
-
-        ensureTaskIds();
-        const normalizedStartDates = ensureTaskStartDates();
-        if (normalizedStartDates) tablero.version = Date.now();
-        recoverLocalPendingBackups();
-        migrateCompletedFromTasks();
-        // Lo cargado de este navegador es el punto de partida: no cuenta como edicion nueva.
-        rememberTaskFieldSignatures();
-        initTaskRealtimeSync();
-        initSharedPendingLive();
-        // Tampoco se espera: el catch evita que el fallo se pierda en la consola.
-        initSharedPendingDb().catch((error) => {
-          console.warn("No se pudo iniciar la BBDD compartida de pendientes:", error);
-          sincro.estado = "error";
-          sincro.error = sincro.error || (error?.message || String(error));
-        });
-        saveTaskState({ broadcast: false, shared: false, version: normalizedStartDates, reason: "inicio" });
-        saveTimerState({ broadcast: false, shared: false, version: false });
-        retirarClavesAntiguas();
-        if (hasActiveTaskTimers()) ensureTaskTimerInterval();
-        writePendingPresence(null, { latido: true });
-        // Cada 10 s era un envío por pestaña y por persona, también con la pestaña en segundo
-        // plano, donde nadie mira. A 30 s, con los 75 s de tolerancia del lector, siguen
-        // apareciendo como conectados sin un hueco visible.
-        window.setInterval(() => {
-          if (document.visibilityState === "hidden" || !getSuiteAccessSession()) return;
-          writePendingPresence(
-            editingState.taskId
-              ? {
-                  id: editingState.taskId,
-                  title: editingState.taskTitle,
-                  action: editingState.taskAction
-                }
-              : null,
-            { latido: true }
-          );
-        }, 30000);
-        window.setInterval(renderPresenceFromSync, 5000);
-        setupPendingConnectivityMonitor();
-      }
-
       function updateTaskTimerDom() {
         document.querySelectorAll("[data-timer-value]").forEach((element) => {
           const id = element.dataset.timerValue;
@@ -11509,7 +11459,14 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
       async function bootSuite() {
         try {
           loadSuiteUsers();
-          loadTaskState();
+          // Del módulo desde la tanda 68. Sin «?.» a propósito: si el archivo no llegó, que reviente
+          // aquí y el catch de abajo lo escriba en la portada. Y con el nombre del archivo delante,
+          // porque el error de JavaScript a secas dice «Cannot read properties of undefined (reading
+          // "arrancar")», que a quien esté instalando la Suite no le dice dónde mirar.
+          if (!window.LRPendientesArranque) {
+            throw new Error("falta el archivo src/modules/lista-pendientes/arranque.js");
+          }
+          window.LRPendientesArranque.arrancar();
           await restoreSuiteAccessSession();
         } catch (error) {
           console.error("LR Suite no pudo restaurar el estado local.", error);
@@ -11581,6 +11538,9 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
         mergeTaskTimerSnapshot, hasActiveTaskTimers, ensureTaskTimerInterval,
         stopTaskTimerIntervalIfIdle, renderTasksIfActive, retirarCopiaDeSincronizacion,
         completedTaskIdentity, LEGACY_COMPLETED_STORAGE_KEYS, TIMER_STORAGE_KEY,
+      });
+      window.LRPendientesArranque?.configurar?.({
+        tablero, sincro, editingState, renderPresenceFromSync,
       });
       window.LRPendientesAsignaciones?.configurar?.({
         escapeHtml, fmtDateTime, isSameSuitePerson, currentSuiteUserName,

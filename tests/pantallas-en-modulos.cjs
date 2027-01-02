@@ -1224,6 +1224,21 @@ test('la capa compartida no se evalúa al cargar', () => {
     'alguien arranca la capa compartida al cargar el archivo: los muñones aún están vacíos');
 });
 
+// La tanda 68 abrió una excepción que NO es deuda, y por eso no va en la lista de DEUDA de abajo:
+// un módulo puede pedirle piezas a otros si lo hace A SABIENDAS. arranque.js necesita 23 nombres de
+// seis módulos; recibirlos por configurar() obligaría al index a repartir los 23, y pedirlos al
+// cargar sería un ciclo, porque lista.js depende de estado.js. Los pide al ARRANCAR, que es cuando
+// todos los <script> ya pasaron.
+//
+// El permiso viene con deberes, y se comprueban en la prueba de más abajo: declarar qué pide, saber
+// decir qué falta y lanzar un error que lo nombre. Sin los tres, el TypeError opaco de la tanda 61
+// vuelve, que es justo lo que esta prueba existe para impedir. Los dos de DEUDA no cumplen ninguno.
+const PIDEN_A_SABIENDAS = {
+  'lista-pendientes/arranque.js': ['LRAlmacen', 'LRAcceso', 'LRPendientesEstado',
+    'LRPendientesCronometro', 'LRPendientesCompletadas', 'LRPendientesLista',
+    'LRPendientesSincronizacion'],
+};
+
 test('ningún módulo llama a otro módulo de la casa como global suelta', () => {
   // La tanda 61 descubrió esto en la campana: llamaba a LRPendientesGuia sin recibirlo por
   // configurar(). En el index funcionaba, porque allí todo está en el mismo window; copiado el
@@ -1249,6 +1264,7 @@ test('ningún módulo llama a otro módulo de la casa como global suelta', () =>
     }
     const clave = `${m.modulo}/${m.archivo}`;
     for (const n of DEUDA[clave] || []) sueltas.delete(n);
+    for (const n of PIDEN_A_SABIENDAS[clave] || []) sueltas.delete(n);
     for (const n of sueltas) malos.push(`${clave} llama a ${n} sin recibirlo por configurar()`);
   }
   assert.deepStrictEqual(malos, [],
@@ -1273,3 +1289,33 @@ test('la deuda de globales sueltas sigue siendo la que dice la lista, ni una má
   }
 });
 
+test('quien pide a otros módulos a sabiendas cumple sus tres deberes', () => {
+  // El permiso de PIDEN_A_SABIENDAS no es gratis. Si alguien se apunta a la lista para callar esta
+  // prueba sin cumplir los deberes, rompe aquí.
+  for (const [clave, globales] of Object.entries(PIDEN_A_SABIENDAS)) {
+    const m = modulos.find((x) => `${x.modulo}/${x.archivo}` === clave);
+    assert.ok(m, `ya no existe ${clave}: quítalo de PIDEN_A_SABIENDAS`);
+
+    // Deber 1: decir qué pide, en un sitio que se pueda leer sin seguir el código.
+    const contrato = m.texto.match(/const PIEZAS = \{[\s\S]*?\n  \};/);
+    assert.ok(contrato, `${clave} no declara un PIEZAS: nadie puede saber qué le hace falta`);
+    for (const g of globales) {
+      assert.ok(contrato[0].includes(g + ':'),
+        `${clave} pide ${g} pero no lo declara en PIEZAS: si cambia de archivo, falla por dentro`);
+    }
+    // Y al revés: lo que declara es lo que pide. Un PIEZAS que miente es peor que no tenerlo.
+    for (const g of [...contrato[0].matchAll(/^    (LR[A-Za-z]+):/gm)].map((x) => x[1])) {
+      assert.ok(globales.includes(g),
+        `${clave} declara ${g} en PIEZAS pero no está en PIDEN_A_SABIENDAS: la lista se quedó corta`);
+    }
+
+    // Deber 2: saber decir qué falta, pieza por pieza y no solo «algo falla».
+    assert.match(m.texto, /function piezasQueFaltan\(\) \{/,
+      `${clave} no sabe decir qué le falta: el fallo saldría como un TypeError sin nombre`);
+
+    // Deber 3: lanzarlo, no callárselo. Un return silencioso aquí deja el tablero vacío y el
+    // usuario cree que perdió su trabajo.
+    assert.match(m.texto, /const faltan = piezasQueFaltan\(\);[\s\S]{0,200}?throw new Error\([\s\S]{0,160}?faltan\.join/,
+      `${clave} comprueba lo que falta pero no lo lanza: un fallo de instalación no se vería`);
+  }
+});
