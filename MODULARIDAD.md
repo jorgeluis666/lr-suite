@@ -3236,6 +3236,56 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 75 - Agentes IA baja a su hoja, menos lo que al bajar cambiaria de color
+
+El CSS de Agentes IA estaba apuntado como «67 lineas limpias». Al medirlo resultaron **42 reglas
+y once choques reales**: la nota venia de antes del criterio de ahora. Bajan 33; cinco se quedan
+arriba porque pesan lo mismo que una clase compartida que el elemento tambien lleva, y hoy ganan
+solo por ir escritas despues:
+
+| Se queda | Contra | Se veria |
+| --- | --- | --- |
+| `.agentes-borrar` y sus dos estados | `.btn`, `.btn:hover`, `.btn:disabled` | el boton de borrar, gris |
+| `.agentes-cola-rotulo` | `.small` | otro margen |
+| `.agentes-area-larga` | `.agenda-area` | el area, mas baja |
+
+La sexta, `.agentes-nota`, tampoco baja: la usa tambien el modulo de agenda. Bajar las cinco es
+una tanda de arreglo como la 74, no un movimiento, y por eso no se mezcla aqui.
+
+El modulo vive en `lista-pendientes/agentes-pantalla.js`, asi que la hoja es
+`lista-pendientes/agentes.css`: la carpeta `agentes-ia/` solo guarda documentacion.
+
+### Dos guardas de otra tanda cazaron esta
+
+Los siete pasos salieron rojos dos veces, y las dos por pruebas que yo no habia mirado:
+
+- **El `<link>` de Pendientes tiene que ser el ultimo.** Lo puse detras suyo y salto. Es su
+  tanda la que lo exige: cargado antes que otra hoja, Pendientes perderia empates que ganaba
+  cuando vivia en el `<style>`. La hoja nueva va delante.
+- **`.agentes-config .agentes-wa-filtro` estaba declarada como «se queda».** Se quedaba porque
+  perdia contra `.agentes-config .panel-head`, que seguia en el `<style>`. Ahora las dos bajan
+  juntas y en el mismo orden, asi que la de abajo sigue ganando y el motivo desaparecio: se
+  quita de esa lista, con la razon escrita al lado.
+
+Las dos son del tipo bueno: te paran antes de romper algo, y explican por que.
+
+### Una hoja que nadie carga no la echaba en falta nadie
+
+La mordida de quitarle el `<link>` a la hoja recien creada **no la cazaba nada**: las quince
+pruebas seguian verdes y el modulo se dibujaba sin estilo. Es la forma exacta del fallo que deja
+una instalacion a medias en casa de un cliente -el archivo viaja y el `<link>` se queda-, asi que
+la tanda cierra el hueco: una prueba nueva recorre `src/`, exige que cada `.css` este enlazado, y
+al reves, que cada `<link>` tenga archivo. La unica excepcion declarada es
+`metricool-analysis.css`, cuyo README dice que se copia dentro del `<style>`.
+
+Queda un hueco hermano, sin cubrir: una **clase que alguien se pone y nadie viste**.
+
+### Lo que no se toco
+
+Los comentarios del bloque viajaron tal cual, varios descolocados: describen reglas que se fueron
+en tandas anteriores y ahora parecen hablar de la regla que tienen debajo. Ya estaban asi en el
+`<style>`; ordenarlos es otra cosa que mover, y mezclarlo habria hecho ilegible el diff.
+
 ## Tanda 74 - el ACRM recupera su rojo y su ambar
 
 Las tres colisiones que la tanda 73 destapo al arreglar el parser eran reales y se veian. El arreglo

@@ -645,3 +645,36 @@ test("ningún @media de una hoja lo tapa el <style> del index", () => {
     "el <style> se carga después y pesa igual o más, así que este @media no se aplica. Si la regla "
     + "base ya subió al <style>, sube también su @media; si no, dale más peso al selector del @media");
 });
+
+// Una hoja que nadie carga no la echa en falta nadie: el modulo se ve sin estilo y todas las
+// demas pruebas siguen verdes, porque miran lo que el index carga. Lo encontro una mordida de la
+// tanda 75 -quitar el <link> recien puesto-, y es justo la forma del fallo que deja una
+// instalacion a medias en casa de un cliente: el archivo viaja y el <link> se queda.
+const HOJAS_QUE_NADIE_CARGA = [
+  // Su README dice que se copia dentro del <style> del proyecto que la use, no que se enlace.
+  "src/modules/metricool-analysis/metricool-analysis.css",
+];
+
+test("el index carga todas las hojas que hay en src", () => {
+  const enDisco = [];
+  (function anda(d) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (e.name === "node_modules") continue;
+      const r = path.join(d, e.name);
+      if (e.isDirectory()) anda(r);
+      else if (e.name.endsWith(".css")) enDisco.push(path.relative(RAIZ, r).replace(/\\/g, "/"));
+    }
+  })(path.join(RAIZ, "src"));
+  const huerfanas = enDisco
+    .filter((h) => !HOJAS.includes(h) && !HOJAS_QUE_NADIE_CARGA.includes(h))
+    .sort();
+  assert.deepEqual(huerfanas, [],
+    "esta hoja existe y el index no la enlaza: su modulo se dibuja sin estilo y ninguna otra "
+    + "prueba lo nota. Ponle su <link>, o declarala arriba si de verdad no se carga");
+
+  const sinArchivo = HOJAS.filter((h) => !fs.existsSync(path.join(RAIZ, h))).sort();
+  assert.deepEqual(sinArchivo, [], "el index enlaza una hoja que no existe");
+
+  const pasadas = HOJAS_QUE_NADIE_CARGA.filter((h) => HOJAS.includes(h));
+  assert.deepEqual(pasadas, [], "esta hoja ya se carga: quitala de HOJAS_QUE_NADIE_CARGA");
+});

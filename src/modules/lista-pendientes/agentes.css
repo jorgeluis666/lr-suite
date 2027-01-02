@@ -1,0 +1,201 @@
+/* Agentes IA: la pantalla que los lista y el panel donde se configura cada uno.
+   El modulo vive en agentes-pantalla.js, aqui al lado; la carpeta agentes-ia/ solo guarda
+   su documentacion.
+
+   Cinco reglas se quedaron en el <style> del index a proposito, porque moverlas cambiaria lo
+   que se ve: pesan lo mismo que una clase compartida que el elemento tambien lleva, y hoy
+   ganan por ir escritas despues. Desde una hoja, que se carga antes, perderian:
+
+     .agentes-borrar, .agentes-borrar:hover, .agentes-borrar-si   contra .btn y sus estados
+     .agentes-cola-rotulo   contra .small     (class="small muted agentes-cola-rotulo")
+     .agentes-area-larga    contra .agenda-area (class="agenda-area agentes-area-larga")
+
+   La sexta, .agentes-nota, tampoco baja: la usa el modulo de agenda, asi que es de los dos.
+   Bajarlas es una tanda de arreglo como la del ACRM, no un movimiento.
+
+   El <link> de esta hoja va ANTES del de pendientes.css, que tiene que seguir siendo el ultimo
+   -hay una prueba para eso-. Entre estas reglas hay parejas que se resuelven por orden
+   (.agentes-config .agentes-wa-filtro gana a .panel-head y a .agenda-select por ir debajo), y
+   bajaron juntas y en el mismo orden justamente para que siga decidiendo lo mismo. */
+
+/* La barra nunca baja de 2px: un día con gasto diminuto tiene que seguir viéndose como un
+   día con gasto, no como uno en blanco. */
+
+.agentes-dia.vacio .agentes-dia-barra {
+  background: #e2e8f0;
+}
+
+/* La cabecera del panel lleva su raya de separación, y aquí caía justo encima del borde de
+   la primera tarjeta: dos líneas plomas pegadas, sin un respiro entre el texto y la lista.
+   En este panel la raya sobra: las tarjetas ya se separan solas. */
+.agentes-panel-lista > .panel-head {
+  border-bottom: 0;
+}
+
+/* Un agente por fila, de lado a lado: quién es y cómo está configurado, su gasto dibujado,
+   sus cifras y sus alertas. Cada fila es un botón para poder abrirla con el teclado. */
+
+.agentes-fila.apagado {
+  opacity: 0.65;
+}
+
+/* El detalle de la configuración, en una línea: dónde vive, qué función corre, con qué
+   modelo y esfuerzo, si tiene marco y cuánto material lleva encima. */
+
+.agentes-rayita.grande {
+  height: 110px;
+  gap: 3px;
+}
+
+/* Los días sin gasto siguen ocupando su sitio, pero no se pintan: dibujados en gris formaban
+   una raya ploma de lado a lado en cada agente callado, que era lo primero que se veía. */
+.agentes-rayita-barra.vacio {
+  background: transparent;
+}
+
+/* ── La ficha, más liviana ────────────────────────────────────────────
+   Los formularios son los mismos en toda la Suite, pero aquí van cuatro o cinco campos por
+   fila, cada uno con su rótulo en mayúsculas encima, y la pantalla pesaba más que lo que
+   dice. Se rebaja solo dentro de la ficha: rótulos tenues, cajas bajas, tarjetas planas. */
+.agentes-config .panel {
+  box-shadow: none;
+}
+
+.agentes-config .panel-head {
+  padding: 13px 16px;
+}
+
+/* El título de cada tarjeta, un escalón por debajo del de la sección. */
+.agentes-config .panel-head > strong {
+  font-size: 14px;
+  color: #06132b;
+}
+
+.agentes-config .agenda-form {
+  gap: 14px 16px;
+  padding: 14px 16px 16px;
+}
+
+/* Sin esto los campos de una misma fila no arrancan a la misma altura: al que lleva pista
+   debajo le crece la celda y la caja se le sube, que es lo que pasaba con «Modelo
+   declarado». */
+.agentes-config .agenda-field {
+  align-content: start;
+  gap: 5px;
+}
+
+.agentes-config .agenda-field > span {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+}
+
+.agentes-config .agenda-input,
+.agentes-config .agenda-area,
+.agentes-config .agenda-select {
+  border-color: #e6edf7;
+  border-radius: 7px;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+
+.agentes-config .agenda-area {
+  min-height: 72px;
+}
+
+/* El filtro de la tabla de conocimiento ocupa el sitio del rótulo «TIPO», así que se viste
+   como encabezado y no como campo: sin fondo ni borde propios, con la letra de th, y solo al
+   pasar el ratón se ve que es un control. Va después de la regla de .agenda-select de arriba
+   a propósito: comparten especificidad y gana la última. */
+.agentes-config .agentes-wa-filtro {
+  width: auto;
+  max-width: 100%;
+  margin: -4px 0;
+  padding: 4px 6px;
+  border-color: transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+/* Los ejemplos de la Afinación de criterio. Cuatro textos por ejemplo no caben en una tabla
+   sin que todo quede ilegible, así que cada uno va en su propia ficha. */
+
+.agentes-criterio-item {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px 14px;
+}
+
+.agentes-criterio-item.apagado {
+  background: #fafbfd;
+}
+
+.agentes-criterio-item.apagado .agenda-input,
+.agentes-criterio-item.apagado .agenda-area {
+  color: var(--subtle);
+}
+
+/* La cola: la pregunta y la respuesta de verdad, una encima de otra, como se leyeron en
+   WhatsApp. Los colores son los de las burbujas del chat para que se reconozcan de un
+   vistazo cuál es de quién. */
+
+.mejora-cuerpo { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; }
+
+.mejora-hilo { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
+
+.mejora-msg { max-width: 82%; padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.mejora-msg.usuario { align-self: flex-end; background: #eff6ff; border-color: #dbeafe; }
+
+.mejora-msg.asistente { align-self: flex-start; background: #fff; }
+
+.mejora-botones { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.mejora-cambio { display: flex; flex-direction: column; gap: 6px; }
+
+.mejora-lados { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+
+.mejora-lados > div { border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px; }
+
+.mejora-lados > div.nuevo { background: #eff6ff; border-color: #dbeafe; }
+
+.mejora-lados p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.agentes-cola-item {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px 14px;
+}
+
+.agentes-cola-item.abierta {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
+}
+
+/* La fila de botones ocupa el ancho entero: antes «Guardar la ficha» caía en la columna de
+   al lado del último campo y parecía parte de él. */
+.agentes-config .agenda-acciones {
+  grid-column: 1 / -1;
+  padding: 2px 0 0;
+}
+
+/* Todos los botones de la ficha al alto compacto. Con siete secciones, cada una con su
+   «Guardar», los de 40 px la llenaban de bultos. */
+.agentes-config .btn {
+  height: var(--alto-control);
+  padding: 0 11px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Un recurso apagado sigue a la vista, atenuado: lo que se apaga casi siempre se vuelve a
+   encender, y borrarlo para probar algo es cómo se pierde un prompt escrito con tiempo. */
+.agentes-recurso.apagado {
+  opacity: 0.6;
+}

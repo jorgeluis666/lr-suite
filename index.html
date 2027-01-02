@@ -125,6 +125,7 @@
     <script src="./src/modules/analisis-palabras-clave/pantalla.js?v=1"></script>
     <link rel="stylesheet" href="./src/modules/analisis-palabras-clave/palabras-clave.css?v=1" />
     <script src="./src/modules/control-automatizacion/panel.js?v=1"></script>
+    <link rel="stylesheet" href="./src/modules/lista-pendientes/agentes.css?v=1" />
     <link rel="stylesheet" href="./src/modules/lista-pendientes/pendientes.css?v=1" />
     <style>
       :root {
@@ -6843,13 +6844,6 @@
          Lo demás del módulo reusa las piezas de siempre (.metrics, .table-wrap, .panel). Solo la
          tira de días necesita CSS propio: es un gráfico, y no hay otro igual en la Suite. */
 
-/* La barra nunca baja de 2px: un día con gasto diminuto tiene que seguir viéndose como un
-         día con gasto, no como uno en blanco. */
-
-      .agentes-dia.vacio .agentes-dia-barra {
-        background: #e2e8f0;
-      }
-
 /* «claude-sonnet-5-5» partido en dos líneas por el guion se lee como dos cosas. La tabla ya
          va dentro de .table-wrap, así que si no cabe se desplaza, no se rompe. */
 
@@ -6863,36 +6857,8 @@
       /* La tira de cifras de arriba: minimal a propósito. Cuatro tarjetas de KPI empujaban a los
          agentes —que son lo que se viene a ver— fuera de la primera pantalla. */
 
-/* La cabecera del panel lleva su raya de separación, y aquí caía justo encima del borde de
-         la primera tarjeta: dos líneas plomas pegadas, sin un respiro entre el texto y la lista.
-         En este panel la raya sobra: las tarjetas ya se separan solas. */
-      .agentes-panel-lista > .panel-head {
-        border-bottom: 0;
-      }
-
-      /* Un agente por fila, de lado a lado: quién es y cómo está configurado, su gasto dibujado,
-         sus cifras y sus alertas. Cada fila es un botón para poder abrirla con el teclado. */
-
-.agentes-fila.apagado {
-        opacity: 0.65;
-      }
-
       /* El dibujo del agente. El hueco se reserva aunque todavía no tenga dibujo: si no, la fila
          sin foto correría el nombre a la columna de la foto y la lista quedaría desalineada. */
-
-/* El detalle de la configuración, en una línea: dónde vive, qué función corre, con qué
-         modelo y esfuerzo, si tiene marco y cuánto material lleva encima. */
-
-.agentes-rayita.grande {
-        height: 110px;
-        gap: 3px;
-      }
-
-/* Los días sin gasto siguen ocupando su sitio, pero no se pintan: dibujados en gris formaban
-         una raya ploma de lado a lado en cada agente callado, que era lo primero que se veía. */
-      .agentes-rayita-barra.vacio {
-        background: transparent;
-      }
 
 /* El interruptor de un agente. Es un botón de verdad, con role y aria-checked, para que lo
          alcance el teclado y se anuncie como lo que es; el dibujo entero sale del CSS. */
@@ -6906,142 +6872,12 @@
          y empezaba Instrucciones. Dentro de una sección las tarjetas siguen a 12 px, así la
          distancia entre secciones es mayor que la de las tarjetas de una misma. */
 
-/* ── La ficha, más liviana ────────────────────────────────────────────
-         Los formularios son los mismos en toda la Suite, pero aquí van cuatro o cinco campos por
-         fila, cada uno con su rótulo en mayúsculas encima, y la pantalla pesaba más que lo que
-         dice. Se rebaja solo dentro de la ficha: rótulos tenues, cajas bajas, tarjetas planas. */
-      .agentes-config .panel {
-        box-shadow: none;
-      }
-
-      .agentes-config .panel-head {
-        padding: 13px 16px;
-      }
-
-      /* El título de cada tarjeta, un escalón por debajo del de la sección. */
-      .agentes-config .panel-head > strong {
-        font-size: 14px;
-        color: #06132b;
-      }
-
-      .agentes-config .agenda-form {
-        gap: 14px 16px;
-        padding: 14px 16px 16px;
-      }
-
-      /* Sin esto los campos de una misma fila no arrancan a la misma altura: al que lleva pista
-         debajo le crece la celda y la caja se le sube, que es lo que pasaba con «Modelo
-         declarado». */
-      .agentes-config .agenda-field {
-        align-content: start;
-        gap: 5px;
-      }
-
-      .agentes-config .agenda-field > span {
-        font-size: 10px;
-        font-weight: 600;
-        letter-spacing: 0.05em;
-        color: #94a3b8;
-      }
-
-      .agentes-config .agenda-input,
-      .agentes-config .agenda-area,
-      .agentes-config .agenda-select {
-        border-color: #e6edf7;
-        border-radius: 7px;
-        padding: 7px 10px;
-        font-size: 13px;
-      }
-
-      .agentes-config .agenda-area {
-        min-height: 72px;
-      }
-
-      /* El filtro de la tabla de conocimiento ocupa el sitio del rótulo «TIPO», así que se viste
-         como encabezado y no como campo: sin fondo ni borde propios, con la letra de th, y solo al
-         pasar el ratón se ve que es un control. Va después de la regla de .agenda-select de arriba
-         a propósito: comparten especificidad y gana la última. */
-      .agentes-config .agentes-wa-filtro {
-        width: auto;
-        max-width: 100%;
-        margin: -4px 0;
-        padding: 4px 6px;
-        border-color: transparent;
-        border-radius: 6px;
-        background: transparent;
-        color: var(--subtle);
-        font-size: 12px;
-        font-weight: 500;
-        text-transform: uppercase;
-        cursor: pointer;
-      }
-
-/* Los ejemplos de la Afinación de criterio. Cuatro textos por ejemplo no caben en una tabla
-         sin que todo quede ilegible, así que cada uno va en su propia ficha. */
-
-      .agentes-criterio-item {
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        padding: 12px 14px 14px;
-      }
-
-      .agentes-criterio-item.apagado {
-        background: #fafbfd;
-      }
-
-      .agentes-criterio-item.apagado .agenda-input,
-      .agentes-criterio-item.apagado .agenda-area {
-        color: var(--subtle);
-      }
-
-/* La cola: la pregunta y la respuesta de verdad, una encima de otra, como se leyeron en
-         WhatsApp. Los colores son los de las burbujas del chat para que se reconozcan de un
-         vistazo cuál es de quién. */
-
-      .mejora-cuerpo { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; }
-      .mejora-hilo { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
-      .mejora-msg { max-width: 82%; padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-      .mejora-msg.usuario { align-self: flex-end; background: #eff6ff; border-color: #dbeafe; }
-      .mejora-msg.asistente { align-self: flex-start; background: #fff; }
-      .mejora-botones { display: flex; flex-wrap: wrap; gap: 8px; }
-      .mejora-cambio { display: flex; flex-direction: column; gap: 6px; }
-      .mejora-lados { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
-      .mejora-lados > div { border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px; }
-      .mejora-lados > div.nuevo { background: #eff6ff; border-color: #dbeafe; }
-      .mejora-lados p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
       .agentes-cola-rotulo {
         margin: 0;
       }
 
-      .agentes-cola-item {
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        padding: 12px 14px 14px;
-      }
-
-      .agentes-cola-item.abierta {
-        border-color: var(--brand);
-        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
-      }
-
 /* El formulario a mano se queda, plegado: ya casi nunca hace falta, pero sirve para un
          ejemplo que no salió de ninguna conversación. */
-
-/* La fila de botones ocupa el ancho entero: antes «Guardar la ficha» caía en la columna de
-         al lado del último campo y parecía parte de él. */
-      .agentes-config .agenda-acciones {
-        grid-column: 1 / -1;
-        padding: 2px 0 0;
-      }
-
-      /* Todos los botones de la ficha al alto compacto. Con siete secciones, cada una con su
-         «Guardar», los de 40 px la llenaban de bultos. */
-      .agentes-config .btn {
-        height: var(--alto-control);
-        padding: 0 11px;
-        font-size: 13px;
-        font-weight: 500;
-      }
 
       /* Borrar un agente se ofrece sin gritar: al otro extremo de la fila, sin borde, y solo se
          pone rojo de verdad cuando ya se tocó y hay que confirmar. */
@@ -7086,12 +6922,6 @@
         /* Apilada ya no hay columnas que cuadrar, así que el hueco del agente sin dibujo sobra. */
 
 }
-
-/* Un recurso apagado sigue a la vista, atenuado: lo que se apaga casi siempre se vuelve a
-         encender, y borrarlo para probar algo es cómo se pierde un prompt escrito con tiempo. */
-      .agentes-recurso.apagado {
-        opacity: 0.6;
-      }
 
 .agentes-area-larga {
         min-height: 140px;
