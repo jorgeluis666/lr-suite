@@ -3236,6 +3236,107 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 68 — el encendido sale del index, y pedir al llamar disuelve el ciclo
+
+`loadTaskState` se fue del `index.html` a `src/modules/lista-pendientes/arranque.js`, un archivo
+nuevo. Era lo último que quedaba del estado en el índice, que baja **44 líneas netas** y queda en
+**11.634**. `check-index` pasa de 68 piezas a **69**.
+
+### Los 27 cables que eran 4
+
+La tanda 67 midió 18 cables y dejó esta pieza fuera. Al mirar de quién es cada cable, el número se
+desploma: de los 27 que usa, **23 son de otros seis módulos** y solo **4 los declara el índice**
+—`tablero`, `sincro`, `editingState` y `renderPresenceFromSync`—. El índice no era el dueño de casi
+nada: era el repartidor.
+
+### La razón por la que el ciclo no existe
+
+La tanda 67 escribió aquí que un módulo no podía pedirle piezas a otro «porque `lista.js` depende a
+su vez de este módulo». Eso era cierto **para el caso de la 66**, donde los módulos piden al CARGAR.
+Este no necesita nada al cargar, solo al ARRANCAR, y para entonces todos los `<script>` ya pasaron.
+
+Así que pide en el momento de la llamada. El ciclo no era del patrón, era del momento. Son 23
+cables que el índice no tiene que repartir, y la diferencia entre los dos casos no está en quién
+depende de quién, sino en **cuándo** se necesita.
+
+### Y no lleva red, al revés que la 66
+
+En la tanda 66 la red (`|| {}` y respaldos inertes) estaba bien: perder el guardado es malo, perder
+la pantalla entera es peor. Aquí es al revés. Si falta un módulo y el arranque sigue como si nada,
+el usuario ve **el tablero vacío y cree que perdió su trabajo**. Un fallo callado en el encendido es
+el peor de todos.
+
+Por eso `arrancar()` comprueba lo que le falta y **lanza** un `Error` que lo nombra, pieza por pieza.
+No escribe en la pantalla: de eso ya sabía `bootSuite()`, que recoge el error y lo pone en la portada
+con la versión. No hizo falta inventar un mecanismo; ya estaba probado.
+
+La misma regla vale dentro: sin `configurar()`, `arrancar()` lanza en vez de callarse. En `estado.js`
+la bandera hace un `return` silencioso, y ahí es lo correcto; en el encendido, no.
+
+### Una excepción con deberes, no una entrada en la lista de deuda
+
+La guarda de la tanda 61 prohíbe que un módulo llame a otro como global suelta, porque copiado a
+otro proyecto lanza un `TypeError` opaco en la primera llamada. Este módulo lo hace por diseño.
+
+No se apuntó a la lista de DEUDA —sería mentir, y esa lista dice que arreglar sus dos casos es
+quitarlos de ella—. Se abrió `PIDEN_A_SABIENDAS`, y **el permiso viene con tres deberes que la
+prueba comprueba**: declarar qué pide (`PIEZAS`), saber decir qué falta (`piezasQueFaltan`), y
+lanzarlo con los nombres dentro. Además la prueba exige que `PIEZAS` no mienta en ninguno de los dos
+sentidos, y que cada pieza siga exportada por el archivo que la declara. Los dos casos de deuda no
+cumplen ninguno de los tres, así que siguen siendo deuda. Se mordió: otro módulo que llame a una
+global suelta sigue rompiendo.
+
+### `window` donde ya había `root`
+
+El cuerpo traía dos `window.setInterval`. El módulo ya recibe `root` —`window` en el navegador,
+`globalThis` en Node—, así que asumir `window` de más era justo lo que impide copiar un archivo: en
+el índice funcionaba porque allí `window` existe siempre. Es el único cambio al cuerpo; el resto
+viajó palabra por palabra. Con `root`, el arranque entero se puede probar en Node.
+
+### Dos anclas de texto que medían lo que no era
+
+Se pusieron rojas dos guardas con todo bien puesto, y las dos por el mismo motivo: **medían la
+posición en el texto donde importaba el orden de ejecución**.
+
+- La del almacén comparaba contra `function loadTaskState`. Al irse del índice, `indexOf` devolvía
+  `-1` y la comparación pasaba a ser falsa. Se le cambió el ancla, no lo que comprueba.
+- Una mía, recién escrita, comparaba el `configurar` con la llamada a `arrancar()`. Esa llamada se
+  escribe dentro de `bootSuite()`, que se declara arriba del todo; quien la dispara de verdad es
+  `arrancarSuite()`, al final. El orden real se midió: 443.609 contra 448.041.
+
+Es un patrón que conviene reconocer: una guarda anclada a un nombre se pudre cuando ese nombre se
+muda, y se pudre **en verde o en rojo según la forma del `assert`** —`indexOf` devolviendo `-1`
+puede dejar pasar tanto como puede romper—.
+
+### El mensaje que nombra el archivo
+
+Sirviendo una copia sin `arranque.js`, la portada decía «no pudo iniciar: Cannot read properties of
+undefined (reading "arrancar")». Es cierto y es inútil: quien esté instalando la Suite en su empresa
+no sabe dónde mirar. El índice comprueba ahora y lanza **«falta el archivo
+src/modules/lista-pendientes/arranque.js»**. Los otros 68 archivos siguen dando el error críptico;
+esta tanda arregla el que introduce.
+
+### Lo comprobado
+
+- `check-index` ✓ 69 piezas.
+- Los siete pasos del CI **en CRLF y en LF**, cero fallos: 738 + 1 + 8 + 16 + 99 + 2.
+- **14 de 14 mordidas**, entre ellas que otro módulo con una global suelta sigue rompiendo: la
+  excepción no abrió la puerta.
+- Navegador contra `main`, y la prueba de verdad del encendido: aplicar tareas, guardar, **recargar**
+  y ver si vuelven al tablero. Vuelven, las dos, con los mismos identificadores y las mismas cuatro
+  filas pintadas que `main`, y sin error en la portada.
+- `piezasQueFaltan()` devuelve `[]` contra los módulos de verdad, en el navegador.
+- Los dos caminos de fallo, servidos en local: sin `arranque.js`, la portada nombra el archivo; con
+  el archivo pero sin `cronometro.js`, dice «a Pendientes le faltan piezas de sus modulos:
+  LRPendientesCronometro (entero)».
+
+### Lo que queda
+
+Del estado, nada: era la última pieza. Quedan los cuatro cables del índice, y de ellos
+`renderPresenceFromSync` se midió y **no conviene mover**: llevársela sube el coste de 4 a 6 y la
+usan cinco sitios del índice.
+
+---
 ## Tanda 67 — la fusión baja de 44 cables a 9, y el encendido se queda donde está
 
 Se fueron del `index.html` a `src/modules/lista-pendientes/estado.js` las tres piezas del estado que
