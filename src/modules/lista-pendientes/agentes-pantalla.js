@@ -1608,7 +1608,7 @@
     if (panelAgentes.waError) return "";
     const m = agentesWaMejora();
     const p = m.propuesta;
-    const mensaje = (rol, texto) => `<div class="mejora-msg ${rol === "usuario" ? "usuario" : "asistente"}">${escapeHtml(texto)}</div>`;
+    const mensaje = (rol, texto) => `<div class="mejora-msg ${rol === "usuario" ? "usuario" : "asistente"}">${escapeHtml(String(texto ?? "").replace(/\*\*/g, ""))}</div>`;
     return `
       <div class="panel">
         <div class="panel-head">
