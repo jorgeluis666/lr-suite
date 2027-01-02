@@ -81,6 +81,46 @@ function clasesQueExige(sel) {
   return clases.length ? clases : null;
 }
 
+// El contenido de cada class="…" de un archivo. Parece que bastaría un regex, y no basta: la Suite
+// escribe casi todas sus clases dentro de plantillas, y ahí dentro hay comillas dobles.
+//
+//   class="notif-panel ${tab === "funciones-ia" ? "funciones-ia" : ""}"
+//
+// Con /class="([^"]*)"/ eso se corta en la comilla de «funciones-ia» y la clase nunca se ve. Con
+// /class="([^"${}]*)"/ —lo que hacía esta guarda— el class= entero se descarta por llevar un ${}.
+// Las dos formas dejaban fuera 90 clases, y no en silencio inofensivo: una clase que no se ve
+// cuenta como «de nadie», y una regla que la menciona se da por anclada en algo propio cuando no lo
+// está. La guarda medía menos de lo que decía medir, en verde.
+//
+// Esto avanza a mano hasta la comilla que cierra de verdad, saltándose lo que haya dentro de ${…}.
+function trozosDeClass(txt) {
+  const fuera = [];
+  let i = 0;
+  while ((i = txt.indexOf('class="', i)) !== -1) {
+    i += 7;
+    let j = i;
+    let prof = 0;
+    while (j < txt.length) {
+      if (txt[j] === "$" && txt[j + 1] === "{") { prof += 1; j += 2; continue; }
+      if (prof > 0 && txt[j] === "{") { prof += 1; j += 1; continue; }
+      if (prof > 0 && txt[j] === "}") { prof -= 1; j += 1; continue; }
+      if (prof === 0 && txt[j] === '"') break;
+      j += 1;
+    }
+    fuera.push(txt.slice(i, j));
+    i = j;
+  }
+  return fuera;
+}
+
+// De un trozo de class=, los nombres que pueden ser una clase. Lo de dentro de un ${…} viene con
+// operadores y nombres de variable pegados, así que se parte por todo eso y se queda lo que tiene
+// forma de clase. Cuela alguna palabra suelta («gasto», «con»), y eso no hace daño: una palabra de
+// más en el mapa solo puede añadir un caso a revisar, nunca esconder uno.
+function clasesDelTrozo(trozo) {
+  return trozo.split(/[\s${}'"+()?:]+/).filter((x) => /^[a-zA-Z][\w-]*$/.test(x));
+}
+
 // Las combinaciones de clases que el código escribe de verdad en un class="…".
 const COMBINACIONES = [];
 (function recorrer(dir) {
@@ -89,8 +129,8 @@ const COMBINACIONES = [];
     const ruta = path.join(dir, e.name);
     if (e.isDirectory()) { recorrer(ruta); continue; }
     if (!/\.(js|html)$/.test(e.name)) continue;
-    for (const m of fs.readFileSync(ruta, "utf8").matchAll(/class="([^"${}]*)"/g)) {
-      const cs = m[1].trim().split(/\s+/).filter(Boolean);
+    for (const trozo of trozosDeClass(fs.readFileSync(ruta, "utf8"))) {
+      const cs = clasesDelTrozo(trozo);
       if (cs.length > 1) COMBINACIONES.push(new Set(cs));
     }
   }
@@ -196,7 +236,26 @@ test("las tres variantes de .trend siguen juntas en el CSS compartido", () => {
 // Estas tres llevan así desde antes de la tanda 69 y son de módulos que no toca: el valor de la
 // hoja no se aplica y manda el del <style>. Se nombran con los dos valores para que arreglar una
 // sea quitarla de aquí, y para que ninguna nueva pase.
+// Dos reglas pueden estar en el mismo class= y no encontrarse nunca, porque las pone un ternario
+// que elige una u otra. Eso no es un choque: es la misma decisión escrita en dos sitios. Ya pasaba
+// con .trend.bad y .trend.neutral, y el panel de avisos trae dos más:
+//
+//   class="notif-panel ${tab === "funciones-ia" ? "funciones-ia" : ""} ${… === "pendientes" ? …}"
+//
+// «funciones-ia» pide que la pestaña sea funciones-ia; «from-board» y «pendientes» piden que sea
+// pendientes, y «tab» sale de «notificationsTab». Son el mismo dato con dos valores, así que no hay
+// un panel que lleve las dos clases. Se declaran con la condición para que se pueda comprobar en el
+// código en vez de fiarse de esta nota.
+const NUNCA_COINCIDEN = [
+  "src/modules/lista-pendientes/agente-guia.css «.notif-panel.funciones-ia» vs «.notif-panel.pendientes» { width }",
+  "src/modules/lista-pendientes/agente-guia.css «.notif-panel.funciones-ia» vs «.notif-panel.from-board» { max-height }",
+];
+
 const PIERDEN_DESDE_ANTES = [
+  // Una fecha sin valor lleva las dos clases (tablero-pantalla.js: class="task-date ${… : "empty"}")
+  // y «.empty» pesa lo mismo, así que le gana el color desde que pendientes.css salió del <style>.
+  // Es de otro módulo y de otra tanda: se declara, no se arregla aquí.
+  "src/modules/lista-pendientes/pendientes.css «.task-date» vs «.empty» { color }",
   "src/modules/prospeccion/acrm-tandas.css «.acrm-tanda-aviso» vs «.small» { font-size }",
   "src/modules/prospeccion/acrm-tandas.css «.acrm-tanda-que» vs «.small» { font-size }",
   "src/modules/prospeccion/acrm-mensajes.css «.acrm-msg-refrescar» vs «.btn» { height }",
@@ -228,7 +287,8 @@ test("ninguna regla de una hoja la gana otra del <style> por llegar después", (
       }
     }
   }
-  const nuevos = [...choques].filter((c) => !PIERDEN_DESDE_ANTES.includes(c));
+  const nuevos = [...choques]
+    .filter((c) => !PIERDEN_DESDE_ANTES.includes(c) && !NUNCA_COINCIDEN.includes(c));
   assert.deepEqual(nuevos, [],
     "el <style> se carga después y pesa lo mismo, así que gana él: la regla de la hoja no se aplica. "
     + "Súbele el peso al selector de la hoja (por ejemplo .a.b en vez de .a) o deja la regla donde "
@@ -362,7 +422,9 @@ test("la lista de muertas toleradas no se queda pasada", () => {
 // aquí es el selector SIN ancla, que es otra cosa.
 const ALCANZAN_A_OTRO_MODULO = [
   "src/modules/anuncios/anuncios.css «.ads-filter» -> clientes",
-  "src/modules/anuncios/anuncios.css «.ads-filter.active» -> agenda clientes",
+  "src/modules/anuncios/anuncios.css «.ads-filter.active» -> (index) agenda analisis-palabras-clave " +
+    "clientes estado-perdidas-ganancias lista-pendientes prospeccion suite",
+  "src/modules/lista-pendientes/agente-guia.css «.notif-panel.funciones-ia» -> suite",
   "src/modules/lista-pendientes/agente-guia.css «.notif-tabs» -> suite",
   "src/modules/lista-pendientes/agente-guia.css «.notif-panel .notif-tabs button» -> suite",
   "src/modules/prospeccion/acrm-mensajes.css «.acrm-mensajes-toggle span» -> (index)",
@@ -381,8 +443,8 @@ function quienSePoneCadaClase() {
       const rel = path.relative(RAIZ, ruta).replace(/\\/g, "/");
       const m = rel.match(/^src\/modules\/([^/]+)\//);
       const duenno = m ? m[1] : "(index)";
-      for (const c of fs.readFileSync(ruta, "utf8").matchAll(/class="([^"]*)"/g)) {
-        for (const cl of c[1].split(/[\s${}'"+()?:]+/).filter(Boolean)) {
+      for (const trozo of trozosDeClass(fs.readFileSync(ruta, "utf8"))) {
+        for (const cl of clasesDelTrozo(trozo)) {
           if (!fuera.has(cl)) fuera.set(cl, new Set());
           fuera.get(cl).add(duenno);
         }
@@ -460,4 +522,56 @@ test("el aviso de informe atrasado sigue siendo de los dos que lo pintan", () =>
     assert.ok(selectores(estilo).some((s) => s.startsWith(sel)),
       `${sel} ya no está en el CSS compartido del index`);
   }
+});
+
+// Subirle el peso a un selector para que gane una pelea lo mete en otra, contra su propio @media.
+// Pasó al arreglar «.keywords-sync-status» en esta misma tanda: la regla base subió a dos clases
+// para ganarle a «.small», y con eso empezó a ganarle también al @media de 1040px que la devuelve a
+// «max-width: none» en pantalla estrecha. El arreglo de un defecto había traído otro, invisible por
+// encima de 1040px. Lo vio la comparación de valores calculados a los dos lados del corte, no una
+// prueba: por eso existe esta, para que la próxima no dependa de acordarse de mirar.
+//
+// Una regla de dentro del @media pierde cuando otra de fuera, más específica, exige un subconjunto
+// de sus clases (así que alcanza a los mismos elementos) y declara la misma propiedad.
+test("ninguna regla de una hoja le gana a su propio @media", () => {
+  const tapadas = [];
+  for (const hoja of HOJAS) {
+    const css = fs.readFileSync(path.join(RAIZ, hoja), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    // Las de fuera de todo @media y las de dentro, por separado.
+    const fuera = [];
+    const dentro = [];
+    let resto = css;
+    for (const m of css.matchAll(/@media[^{]*\{/g)) {
+      let i = m.index + m[0].length;
+      let nivel = 1;
+      while (i < css.length && nivel > 0) {
+        if (css[i] === "{") nivel += 1;
+        if (css[i] === "}") nivel -= 1;
+        i += 1;
+      }
+      const cuerpo = css.slice(m.index + m[0].length, i - 1);
+      for (const r of reglas(cuerpo)) dentro.push(r);
+      resto = resto.replace(css.slice(m.index, i), "");
+    }
+    for (const r of reglas(resto)) fuera.push(r);
+
+    for (const suya of dentro) {
+      const cd = clasesQueExige(suya.sel);
+      if (!cd) continue;
+      for (const otra of fuera) {
+        const cf = clasesQueExige(otra.sel);
+        if (!cf) continue;
+        if (especificidad(otra.sel) <= especificidad(suya.sel)) continue;
+        if (!cd.every((c) => cf.includes(c))) continue;  // no alcanza a los mismos elementos
+        for (const [prop, valor] of suya.props) {
+          if (otra.props.has(prop) && otra.props.get(prop) !== valor) {
+            tapadas.push(hoja + " @media «" + suya.sel + "» la tapa «" + otra.sel + "» { " + prop + " }");
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual([...new Set(tapadas)].sort(), [],
+    "la regla de fuera pesa más, así que el @media no llega a aplicarse. Dale a la de dentro el "
+    + "mismo peso (las mismas clases en el selector) para que vuelva a ganar por ir después");
 });

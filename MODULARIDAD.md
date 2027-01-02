@@ -3236,6 +3236,101 @@ vuelta y obligó a escribir la décima prueba: lo que se pierde al borrarla no s
 de los treinta segundos seguiría pidiendo conversaciones desde otro módulo, para nadie, hasta cerrar
 la pestaña. Nada se rompe; solo se gasta.
 
+## Tanda 72 — la guarda medía con un extractor roto, y tapaba un fallo mío de la 69
+
+Esta tanda iba a arreglar las cinco reglas que visten a otro módulo. Al abrir la primera resultó que
+la lista de cinco no era de fiar, y arreglarla costó más que las reglas.
+
+### Noventa clases que la guarda no veía
+
+Las tres comprobaciones que leen el código para saber quién se pone cada clase lo hacían con un
+regex sobre `class="…"`. La Suite escribe casi todas sus clases dentro de plantillas, y ahí dentro
+hay comillas dobles:
+
+```js
+class="notif-panel ${tab === "funciones-ia" ? "funciones-ia" : ""}"
+```
+
+`/class="([^"]*)"/` se corta en la comilla de «funciones-ia». `/class="([^"${}]*)"/` —lo que hacía
+la comprobación de co-ocurrencia— descarta el `class=` entero por llevar un `${}`. Entre las dos
+formas se quedaban fuera **90 clases**.
+
+Y no fallaba en silencio inofensivo. Una clase que no se ve cuenta como «de nadie», y por cómo está
+escrito el criterio, **una regla que menciona una clase de nadie se da por anclada en algo propio**.
+La guarda medía menos de lo que decía medir, y lo hacía en verde.
+
+El arreglo es un recorrido a mano que salta lo que hay dentro de `${…}` y busca la comilla que cierra
+de verdad. Con él, las combinaciones que se ven pasan de 343 a 511.
+
+### Lo que estaba tapado
+
+Cuatro colisiones y una dependencia entre módulos. No todas eran defectos:
+
+| Lo que aparece | Qué es |
+| --- | --- |
+| `.keywords-sync-status` vs `.small` | **fallo mío de la tanda 69**, en producción |
+| `.task-date` vs `.empty` | preexistente, de otro módulo: declarado |
+| `.notif-panel.funciones-ia` vs `.pendientes` / `.from-board` | imposibles: las pone un ternario |
+| `.notif-panel.funciones-ia` alcanza a suite | real, se suma a la lista |
+
+Las dos «imposibles» estrenan lista propia, `NUNCA_COINCIDEN`. `funciones-ia` pide que la pestaña
+sea funciones-ia; `from-board` y `pendientes` piden que sea pendientes. Salen de la misma variable
+con valores distintos, así que no hay un panel que lleve las dos clases. Eso no es un choque: es la
+misma decisión escrita en dos sitios.
+
+### El fallo de la 69, y por qué nadie lo vio
+
+La tanda 69 sacó el CSS de Palabras Clave del `<style>` a una hoja. El párrafo del estado de
+sincronización lleva dos clases (`class="small keywords-sync-status"`) y `.small` pesa lo mismo, así
+que mientras las dos reglas vivían en el `<style>` ganaba la del módulo por ir escrita más abajo.
+Desde que la hoja se carga antes, `.small` le ponía su color: **gris claro en vez de tinta, dos
+tandas en producción**.
+
+Es el mismo fallo que el revisor automático encontró en la 69 con `.keywords-metrics` y `.metrics`.
+Arreglé aquel caso y no busqué los hermanos, porque la guarda que escribí para no repetirlo era
+precisamente la que medía con el extractor roto. **La prueba que debía cubrirme estaba ciega por la
+misma razón que el fallo existía.**
+
+Medido en las dos copias con el DOM sacado de `pantalla.js`: en `main` el estado calcula
+`rgb(100, 116, 139)`; en la rama, `rgb(15, 23, 42)`, que es lo que la hoja pide.
+
+### El arreglo trajo otro fallo, y ahí sí hubo suerte
+
+Subir el selector a `.keywords-sync-status.small` le gana a `.small`. También le ganó a **su propio
+`@media`**: el bloque de 1040px, que devuelve el párrafo a `max-width: none` y alineado a la
+izquierda en pantalla estrecha, seguía escrito con una sola clase y pasó a pesar menos que la regla
+base. Por debajo de 1040px el párrafo se quedaba a 320px y a la derecha, que es justo lo que ese
+bloque existe para evitar.
+
+No lo vio ninguna prueba. Lo vio comparar los valores calculados a los dos lados del corte, con el
+pane del navegador estrecho por casualidad. Esa casualidad es la única razón por la que no se fue
+con el PR.
+
+De ahí la prueba nueva, **«ninguna regla de una hoja le gana a su propio `@media`»**: una regla de
+dentro del `@media` pierde cuando otra de fuera, más específica, exige un subconjunto de sus clases
+—así que alcanza a los mismos elementos— y declara la misma propiedad. La mordida la confirma en dos
+hojas distintas, no solo en la mía.
+
+Lo que esto enseña: **subirle el peso a un selector para que gane una pelea lo mete en otra**. El
+criterio de las tandas 69-71 miraba la hoja contra el `<style>`; faltaba mirar la hoja contra sí
+misma.
+
+### Comprobado
+
+- Los siete pasos en CRLF y en LF: 71 piezas, **754 + 1 + 8 + 16 + 102 + 2**.
+- **Siete mordidas de ocho.** Entre ellas, volver al regex roto pone **tres** pruebas en rojo, porque
+  las listas declaradas se quedan sin materia: el extractor queda blindado por sus propias
+  declaraciones, no por un comentario que pida no tocarlo.
+- Navegador, rama contra `main`, a 1500 y 900 px, con el DOM sacado del código: **cambia exactamente
+  un valor en un elemento**, el color del estado. El `@media` calcula lo mismo en las dos.
+
+### El hueco que sigue abierto
+
+La octava mordida no salta: una clase muerta **dentro de una hoja de módulo** no la ve nadie. La
+comprobación de clases muertas se escribió para el `<style>` del index y solo mira ahí. Una regla
+inventada en `palabras-clave.css` pasa las catorce pruebas. No es de esta tanda, pero conviene que
+esté escrito antes de que alguien lo descubra por las malas.
+
 ## Tanda 71 — el panel de Alertas de Gasto se va, y aparece la tercera forma de perder un módulo
 
 **423 líneas** del `<style>` a `src/modules/alertas-gasto/gasto-panel.css`: la tabla de marcas, las
