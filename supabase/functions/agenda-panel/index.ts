@@ -37,6 +37,7 @@ import { clienteCero } from "../_shared/cliente.ts";
 import { borrarEvento, crearEvento, moverEvento, ocupado, pisa } from "../_shared/google.ts";
 import { responder, type Contexto } from "../_shared/asistente.ts";
 import { aplicarMejora, MejoraError, proponerMejora } from "../_shared/mejora.ts";
+import { hayTranscripcion, transcribir } from "../_shared/voz.ts";
 
 import { sincronizarCalendarios } from "../_shared/agenda-calendarios.ts";
 
@@ -150,6 +151,21 @@ Deno.serve(async (peticion) => {
         if (error instanceof MejoraError) return respuesta({ error: error.message }, 422);
         throw error;
       }
+    }
+
+    // ── Dictar al chat de Mejora ──────────────────────────────────────────
+    // Solo pasa el audio a texto: lo escrito vuelve al cuadro y nada se guarda.
+    if (accion === "mejora_dictar") {
+      if (!hayTranscripcion()) return respuesta({ error: "El dictado no está configurado todavía." }, 422);
+      const audio = String(cuerpo.audio || "");
+      const mime = String(cuerpo.mime || "");
+      if (!audio || audio.length > 11_500_000 || !/^audio\/[a-z0-9.+-]+$/i.test(mime)) {
+        return respuesta({ error: "Manda un audio de hasta 8 MB." }, 422);
+      }
+      const bytes = Uint8Array.from(atob(audio), (c) => c.charCodeAt(0));
+      const texto = await transcribir(bytes, mime);
+      if (!texto) return respuesta({ error: "No se entendió el audio. Prueba grabarlo otra vez." }, 422);
+      return respuesta({ ok: true, texto });
     }
 
     // ── Dar de alta a un cliente ──────────────────────────────────────────
