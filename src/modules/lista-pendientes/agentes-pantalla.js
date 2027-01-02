@@ -3735,6 +3735,10 @@
       });
     });
 
+    // Cada repintado devuelve el hilo al principio: se baja para que se vea lo último.
+    const hilo = document.querySelector(".mejora-hilo");
+    if (hilo) hilo.scrollTop = hilo.scrollHeight;
+
     // El borrador se guarda al teclear: cualquier repintado lo devolvería vacío.
     document.querySelector("[data-wa-mejora-texto]")?.addEventListener("input", (evento) => {
       agentesWaMejora().borrador = evento.target.value;
