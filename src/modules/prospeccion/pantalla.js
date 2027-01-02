@@ -2326,8 +2326,10 @@
       if (!encontrada) return { ok: false, motivo: "Ese prospecto no está en la cola que tienes delante." };
       const etapa = texto("etapa");
       // Contactado y respondio los mueven los mensajes: dejarlos a mano desincroniza el hilo.
-      if (!["cotizado", "ganado", "perdido"].includes(etapa)) {
-        return { ok: false, motivo: "A mano solo se marca cotizado, ganado o perdido: el resto lo mueven los mensajes." };
+      // Esta lista tiene que ser la misma del enum de mover_etapa en acrm-agente: lo que acepte
+      // la función y rechace la pantalla es una propuesta que el agente hace y nunca se aplica.
+      if (!["no_interesado", "cotizado", "ganado", "perdido"].includes(etapa)) {
+        return { ok: false, motivo: "A mano solo se marca no interesado, cotizado, ganado o perdido: el resto lo mueven los mensajes." };
       }
       if (encontrada.etapa_version === null || encontrada.etapa_version === undefined) {
         return { ok: false, motivo: "Ese prospecto todavía no está en el embudo; actualiza la lista." };

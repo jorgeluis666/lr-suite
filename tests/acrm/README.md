@@ -22,6 +22,8 @@ Desde este directorio: `npm ci`, y después `node database.mjs`, `node pacing.mj
 
 `embudo.mjs` cubre la parte comercial: que la etapa la muevan los mensajes y no el teclado, que un entrante sin respuesta no cuente como contacto, que el embudo no retroceda, y las rachas y conversiones del marcador.
 
+`agente-no-interesado.mjs` cubre que los agentes de IA puedan marcar «No interesado»: que la lista de etapas que admite `mover_etapa` en `acrm-agente` y la que valida el panel sean la misma —lo que una acepte y la otra rechace es una propuesta que nunca se aplica—, que «contactado» y «respondio» sigan cerrados a mano, que la propuesta llegue a la base con la versión de la fila y el rótulo con el texto de la etapa, y que la ficha también la ofrezca.
+
 Las pruebas usan PostgreSQL embebido (PGlite) y DOM simulado; no requieren credenciales ni escriben en Supabase real. Comprueban permisos, estados, rechazos de versiones antiguas y de reservas duplicadas, y actualización de la interfaz ante eventos. PGlite usa una conexión: no sustituye una prueba de carga con varias conexiones reales.
 
 `seguimiento.mjs` verifica la vista de cotizaciones independiente de la página de leads: prioridad por próximo contacto, búsqueda, filtros de vencidas/para hoy y cerradas, acceso a la ficha, registro de contactos, error y reintento, conservación de filtros al volver y edición de inversión desde la barra superior.

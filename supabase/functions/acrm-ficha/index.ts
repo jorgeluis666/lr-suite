@@ -61,8 +61,11 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
     name: "proponer_cambio",
     description:
       "Propone cambiar UN dato de la ficha. La persona lo ve con tu motivo y decide si se aplica. " +
-      "Valores: etapa = nuevo | contactado | respondio | cotizado | ganado | perdido (el embudo no " +
-      "retrocede salvo desde perdido); estado_cotizacion = Enviado | En revisión | Aprobado | Perdido; " +
+      "Valores: etapa = nuevo | contactado | respondio | no_interesado | cotizado | ganado | perdido " +
+      "(el embudo no retrocede salvo desde perdido, y desde no_interesado, que puede volver a " +
+      "respondio si cambió de opinión). no_interesado es quien contestó que no busca esto: es una " +
+      "respuesta, no una venta caída, así que un «no, gracias» va ahí y nunca a perdido; " +
+      "estado_cotizacion = Enviado | En revisión | Aprobado | Perdido; " +
       "servicio = Google Ads | Meta Ads | Google Ads + Meta Ads | Diseño de Landing Page | Diseño de " +
       "Página Web | Diseño de E-Commerce | Otro servicio; monto = número en soles con IGV, sin símbolo; " +
       "fecha_envio = AAAA-MM-DD. contacto, telefono, email, servicio, monto, fecha_envio y " +
@@ -140,7 +143,7 @@ Construyes, sobre la caja de **hitos** de la ficha, el plan de contactos que ter
 - Si no hay hitos pendientes, propón la secuencia completa: 3 a 5 hitos espaciados (por ejemplo hoy o mañana, +2 días, +5 días, +9 días), alternando canales cuando el lead los tenga, y el último con canal **reunion**: la propuesta concreta de dos horarios.
 - Si hay hitos sin mensaje o sin fecha, complétalos con completar_hito antes de proponer otros nuevos.
 - Si el lead ya respondió, el plan se acelera: el siguiente hito propone la reunión directamente.
-- Lo que pasa en el hilo manda: si ya dijo que sí, el hito es confirmar día y hora; si dijo que no, no insistas y propón «perdido».
+- Lo que pasa en el hilo manda: si ya dijo que sí, el hito es confirmar día y hora; si dijo que no, no insistas con más hitos y propón «no interesado», que es una respuesta y no una venta caída. «perdido» es para una oportunidad que se cayó, y si el lead tiene cotización eso va por estado_cotizacion.
 - Fechas en días hábiles y horario de oficina de Lima (9:00 a 18:00), nunca en el pasado.
 - Los mensajes: segunda persona, cortos (LinkedIn y WhatsApp hasta 60 palabras), sin precios, sin adjuntos, sin promesas de resultado; dicen por qué le escribes y piden una sola cosa. Usa lo que sabes del lead y de su negocio; si te falta, búscalo en la web.
 
