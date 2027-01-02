@@ -8218,7 +8218,8 @@
       // entender lo contrario a quien lea.
       const {TASKS_STORAGE_KEY, TASK_STATE_VERSION_STORAGE_KEY, nextTaskStamp, taskEditStamp,
         rememberTaskFieldSignatures, ensureTaskIds, ensureTaskStartDates, persistTaskStateVersion,
-        touchTaskStateVersion, pruneTaskTombstones, saveTaskState} = window.LRPendientesEstado || {};
+        touchTaskStateVersion, pruneTaskTombstones, saveTaskState, applyTaskSyncPayload,
+        refreshTaskStateFromStorage, retirarClavesAntiguas} = window.LRPendientesEstado || {};
       // La tanda 61: la campana de la Suite, sus ajustes y el aviso en vivo.
       const {
         suiteNotificationsHtml, wireSuiteNotifications, wireSuiteNotificationControls,
@@ -9323,23 +9324,6 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
       // uno de sus registros está ya en el historial guardado: si el navegador no tuvo espacio para
       // escribirlo, o si trae registros que el historial no admite (de alguien que ya no está en la
       // Suite), sigue siendo la única copia y se queda.
-      function retirarClavesAntiguas() {
-        retirarCopiaDeSincronizacion();
-        const guardado = readStoredJson(COMPLETED_STORAGE_KEY, null);
-        if (!Array.isArray(guardado)) return;
-        const enHistorial = new Set(guardado.filter((r) => r && typeof r === "object").map(completedTaskIdentity));
-        LEGACY_COMPLETED_STORAGE_KEYS.forEach((key) => {
-          const viejos = readStoredJson(key, null);
-          if (viejos === null) return;
-          const lista = Array.isArray(viejos) ? viejos.filter((r) => r && typeof r === "object") : [];
-          if (lista.some((r) => !enHistorial.has(completedTaskIdentity(r)))) return;
-          try {
-            localStorage.removeItem(key);
-          } catch {
-            // Sin acceso al almacenamiento, la clave se queda; se vuelve a intentar al cargar.
-          }
-        });
-      }
 
       function volcarSesionGuardada() {
         panelSuite.authVolcando = true;
@@ -9576,45 +9560,6 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
         suiteGate(`
           <p class="suite-gate-text"><strong>Sin módulos asignados.</strong> Tu usuario está activo, pero aún no tiene permisos para visualizar módulos.</p>
         `);
-      }
-
-      function applyTaskSyncPayload(payload) {
-        if (!payload || payload.sourceId === pendingSyncSourceId) return;
-        if (!Array.isArray(payload.tasks) || !Array.isArray(payload.completedTasks)) return;
-        const incomingVersion = Number(payload.stateVersion ?? payload.updatedAt ?? 0);
-        mergeTaskTombstones(payload.tombstonesById, payload.taskTimer?.tombstonesById);
-        const isNewer = !tablero.version || incomingVersion >= tablero.version;
-        tablero.version = Math.max(tablero.version, incomingVersion || 0);
-        persistTaskStateVersion();
-        tablero.tareas = mergePendingTaskLists(tablero.tareas, payload.tasks);
-        rememberTaskFieldSignatures();
-        tablero.completadas = mergeCompletedTaskHistory(tablero.completadas, payload.completedTasks);
-        if (isNewer && payload.taskTimer && typeof payload.taskTimer === "object") {
-          mergeTaskTimerSnapshot(payload.taskTimer, {
-            actorName: payload.actorName,
-            updatedAt: incomingVersion
-          });
-        }
-        ensureTaskIds();
-        const normalizedStartDates = ensureTaskStartDates();
-        if (normalizedStartDates) {
-          tablero.version = Date.now();
-          saveTaskState();
-          return;
-        }
-        if (hasActiveTaskTimers()) ensureTaskTimerInterval();
-        else stopTaskTimerIntervalIfIdle();
-        renderTasksIfActive();
-      }
-
-      function refreshTaskStateFromStorage() {
-        applyTaskSyncPayload({
-          completedTasks: readStoredJson(COMPLETED_STORAGE_KEY, tablero.completadas),
-          sourceId: "storage",
-          taskTimer: readStoredJson(TIMER_STORAGE_KEY, taskTimer),
-          tasks: readStoredJson(TASKS_STORAGE_KEY, tablero.tareas),
-          updatedAt: Date.now()
-        });
       }
 
       // Qué falta exactamente para poder hablar con Supabase. Devuelve "" cuando no falta nada.
@@ -11629,6 +11574,13 @@ setCriticalRouteHeading, setCriticalRouteResponsible} = window.LRPendientesOrden
         COMPLETED_STORAGE_KEY, TASK_SUBTASKS_INDEX, TASK_UPDATED_AT_INDEX, localDayKey,
         pendingSubtaskStamp, publishTaskSync, queueSharedPendingSave, saveLocalPendingBackup,
         sincro, tablero, taskCreatedAt, taskDateInputValue, taskId, taskTimer, taskTombstones,
+        // La tanda 67: lo que las tres piezas recién mudadas necesitan. Los trece salen de otros
+        // seis módulos y el index solo los reparte; que estado.js se los pida directamente pide
+        // antes resolver el orden de carga, porque lista.js depende a su vez de este módulo.
+        pendingSyncSourceId, mergeTaskTombstones, mergePendingTaskLists, mergeCompletedTaskHistory,
+        mergeTaskTimerSnapshot, hasActiveTaskTimers, ensureTaskTimerInterval,
+        stopTaskTimerIntervalIfIdle, renderTasksIfActive, retirarCopiaDeSincronizacion,
+        completedTaskIdentity, LEGACY_COMPLETED_STORAGE_KEYS, TIMER_STORAGE_KEY,
       });
       window.LRPendientesAsignaciones?.configurar?.({
         escapeHtml, fmtDateTime, isSameSuitePerson, currentSuiteUserName,

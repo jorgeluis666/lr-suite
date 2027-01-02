@@ -180,3 +180,127 @@ test('los valores por defecto son inertes', () => {
   if (antes === undefined) delete global.localStorage; else global.localStorage = antes;
   assert.strictEqual(escrituras, 0, 'escribió sin que nadie lo configurara');
 });
+
+// ── La tanda 67: la fusión, la relectura y la limpieza de claves viejas ──────────────────────
+//
+// Las tres llegaron del index. La 64 las había dejado fuera porque costaban 44 cables; al llegar
+// costaron 14, porque las tandas 65 y 66 ya habían metido aquí dentro lo que necesitaban. Lo que
+// estas pruebas atan es lo que puede romperse en silencio: que los trece respaldos nuevos digan la
+// verdad. Un respaldo que devuelva una lista vacía donde tenía que devolver la que ya había no da
+// ningún error: vacía el tablero del usuario y parece que no pasó nada.
+const RESPALDO = {
+  pendingSyncSourceId: 'null',
+  mergeTaskTombstones: '() => {}',
+  mergePendingTaskLists: '(actuales) => actuales',
+  mergeCompletedTaskHistory: '(actuales) => actuales',
+  mergeTaskTimerSnapshot: '() => {}',
+  hasActiveTaskTimers: '() => false',
+  ensureTaskTimerInterval: '() => {}',
+  stopTaskTimerIntervalIfIdle: '() => {}',
+  renderTasksIfActive: '() => {}',
+  retirarCopiaDeSincronizacion: '() => {}',
+  completedTaskIdentity: '(registro) => registro',
+  LEGACY_COMPLETED_STORAGE_KEYS: '[]',
+  TIMER_STORAGE_KEY: '"lr-suite-standalone-task-timer-v4"',
+};
+
+const fuente = (archivo) => require('node:fs').readFileSync(
+  require('node:path').join(__dirname, '..', 'src', 'modules', 'lista-pendientes', archivo), 'utf8');
+const elIndex = () => require('node:fs').readFileSync(
+  require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+
+test('las tres viven en el módulo y el index ya no las declara', () => {
+  const texto = fuente('estado.js');
+  const html = elIndex();
+  for (const n of ['applyTaskSyncPayload', 'refreshTaskStateFromStorage', 'retirarClavesAntiguas']) {
+    assert.match(texto, new RegExp(`^  function ${n}\\(`, 'm'), `${n} no está en el módulo`);
+    assert.ok(typeof estado[n] === 'function', `el módulo no exporta ${n}`);
+    assert.doesNotMatch(html, new RegExp(`^      function ${n}\\(`, 'm'),
+      `el index vuelve a declarar ${n}: habría dos versiones y ganaría la del index`);
+  }
+});
+
+test('los trece respaldos nuevos dicen la verdad, uno por uno', () => {
+  // Por valor y no por existir: en la tanda 66 una guarda que solo miraba que hubiera respaldo dejó
+  // pasar un «() => ({})» donde tenía que devolver lo que le pedían. Aquí se compara el texto exacto.
+  const texto = fuente('estado.js');
+  for (const [pieza, valor] of Object.entries(RESPALDO)) {
+    assert.ok(texto.includes(`  let ${pieza} = ${valor};`),
+      `el respaldo de ${pieza} tiene que ser exactamente «${valor}»: otro valor miente a quien llama`);
+  }
+});
+
+test('el index le pasa los trece, y la clave del cronómetro es la de verdad', () => {
+  const html = elIndex();
+  const bloque = html.match(/window\.LRPendientesEstado\?\.configurar\?\.\(\{[\s\S]*?\}\);/);
+  assert.ok(bloque, 'no encuentro el configurar de LRPendientesEstado en el index');
+  for (const pieza of Object.keys(RESPALDO)) {
+    assert.ok(bloque[0].includes(pieza),
+      `el index no le pasa ${pieza}: el módulo se queda con el respaldo y falla en silencio`);
+  }
+  // Misma razón que con COMPLETED_STORAGE_KEY: una clave nunca puede ser inerte, apunta a algún
+  // sitio. Si apunta al equivocado, el cronómetro se lee de donde nadie escribe.
+  const suya = fuente('estado.js').match(/let TIMER_STORAGE_KEY = "([^"]+)"/);
+  const ajena = fuente('cronometro.js').match(/const TIMER_STORAGE_KEY = "([^"]+)"/);
+  assert.ok(suya && ajena, 'no encuentro alguna de las dos claves del cronómetro');
+  assert.strictEqual(suya[1], ajena[1],
+    'el respaldo de TIMER_STORAGE_KEY no es la clave que usa cronometro.js');
+});
+
+test('sin los cables, lo que llega de fuera NO vacía el tablero', () => {
+  // La prueba que de verdad importa de esta tanda. mergePendingTaskLists y mergeCompletedTaskHistory
+  // deciden qué lista queda. Con el respaldo puesto devuelven la que ya había, así que un payload
+  // entrante no puede hacer daño. Si alguien cambia ese respaldo por «() => []», aquí se ve.
+  const {tablero} = banco();
+  estado.applyTaskSyncPayload({
+    sourceId: 'otra-pestana', stateVersion: 99,
+    tasks: [TAREA('id9', 'Llegada de fuera')], completedTasks: [],
+  });
+  assert.deepEqual(tablero.tareas.map((t) => t[0]), ['Revisar'],
+    'el tablero se quedó con lo que traía el payload en vez de con lo suyo: el respaldo miente');
+});
+
+test('retirarClavesAntiguas no borra nada sin configurar, y borra lo que toca con cables', () => {
+  // Esto BORRA del almacén, así que es la función más peligrosa de las tres.
+  assert.match(fuente('estado.js'),
+    /function retirarClavesAntiguas\(\) \{[\s\S]*?if \(!configurado\) return;/,
+    'retirarClavesAntiguas tiene que salirse si nadie la configuró: borra claves del usuario');
+
+  delete require.cache[require.resolve('../src/modules/lista-pendientes/estado.js')];
+  const virgen = require('../src/modules/lista-pendientes/estado.js');
+  guardado.clear();
+  guardado.set('lr-suite-standalone-completed-v2', '[]');
+  virgen.retirarClavesAntiguas();
+  assert.ok(guardado.has('lr-suite-standalone-completed-v2'),
+    'un módulo sin configurar borró una clave del usuario');
+
+  // Y con los cables puestos sí retira la clave vieja cuyo contenido ya está en el historial.
+  delete require.cache[require.resolve('../src/modules/lista-pendientes/estado.js')];
+  const otra = require('../src/modules/lista-pendientes/estado.js');
+  guardado.clear();
+  guardado.set('comp', JSON.stringify([{id: 'a'}]));
+  guardado.set('vieja', JSON.stringify([{id: 'a'}]));
+  otra.configurar({
+    tablero: {tareas: [], completadas: [], version: 0}, sincro: {aplicando: false},
+    taskTimer: {tombstonesById: {}}, taskTombstones: () => ({}),
+    COMPLETED_STORAGE_KEY: 'comp',
+    LEGACY_COMPLETED_STORAGE_KEYS: ['vieja'],
+    completedTaskIdentity: (r) => r.id,
+  });
+  otra.retirarClavesAntiguas();
+  assert.ok(!guardado.has('vieja'), 'no retiró la clave vieja que ya estaba en el historial');
+  assert.ok(guardado.has('comp'), 'se llevó por delante el historial de verdad');
+});
+
+test('refreshTaskStateFromStorage lee del almacén y pasa por la fusión', () => {
+  const {tablero} = banco({
+    mergePendingTaskLists: (_, entrantes) => entrantes,
+    mergeCompletedTaskHistory: (_, entrantes) => entrantes,
+    TIMER_STORAGE_KEY: 'timer',
+  });
+  guardado.set('lr-suite-standalone-tasks-v4', JSON.stringify([TAREA('id7', 'Desde el almacén')]));
+  guardado.set('comp', JSON.stringify([]));
+  estado.refreshTaskStateFromStorage();
+  assert.deepEqual(tablero.tareas.map((t) => t[0]), ['Desde el almacén'],
+    'la relectura no llegó a la fusión: lo guardado en este navegador no vuelve al tablero');
+});
