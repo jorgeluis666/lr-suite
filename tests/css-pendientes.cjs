@@ -33,7 +33,9 @@ const SE_QUEDAN = [
   ".agentes-borrar-si",  // «.agentes-borrar-si» pierde contra «.btn» en background, color
   ".agentes-borrar:hover",  // «.agentes-borrar:hover» pierde contra «.btn.acrm-wa-devolver» en border-color, background
   ".agentes-cola-rotulo",  // «.agentes-cola-rotulo» pierde contra «.small» en margin
-  ".agentes-config .agentes-wa-filtro",  // «.agentes-config .agentes-wa-filtro» pierde contra «.agentes-config .panel-head» en padding
+  // «.agentes-config .agentes-wa-filtro» se quedaba porque perdía contra «.agentes-config
+  // .panel-head», que seguía en el <style>. En la tanda 75 las dos se fueron juntas a
+  // agentes.css, en el mismo orden, así que la de abajo sigue ganando y el motivo desapareció.
   ".category-task-form",  // «.category-task-form» pierde contra «.category-task-form» en grid-template-columns
   ".pending-icon.agent",  // «.pending-icon.agent» pierde contra «.pending-icon.ok» en color
   ".pending-icon:hover",  // «.pending-icon:hover» pierde contra «.pending-icon.ok» en background
@@ -82,7 +84,7 @@ test('el <link> de Pendientes es el último, justo antes del <style>', () => {
     'el <link> de Pendientes tiene que ir ANTES del <style>');
 });
 
-test('las treinta y cinco reglas que se quedaron siguen en el index', () => {
+test('las treinta y cuatro reglas que se quedaron siguen en el index', () => {
   // Solo se comprueba que estén. Lo contrario —que no haya ninguna regla de Pendientes sin
   // anotar— se intentó y se quitó: distinguir «se queda porque perdería la pelea» de «se queda
   // porque su clase la usa alguien más» pide rehacer aquí todo el reparto de dueños, y la
