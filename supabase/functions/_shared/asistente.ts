@@ -2003,10 +2003,13 @@ async function consultarDiaNombrado(ctx: Contexto, previos: Mensaje[]): Promise<
     if (!r.huecos?.length) return "";
     return `
 # Agenda consultada ahora mismo
-El cliente nombró un día (${fecha}). Horas libres desde ese día:
+El cliente nombró un día (${fecha}). Algunas horas libres desde ese día (una muestra, NO son todas):
 ${r.huecos.map((h) => `- ${h.cuando} (inicio ${h.inicio})`).join("\n")}
 Esto manda sobre cualquier cosa dicha antes en el chat sobre qué días hay reuniones. No digas que ese
 día no se atiende si aparece aquí.
+Que una hora no salga en esta lista no significa que esté ocupada: no digas que no estaba libre, ni te
+disculpes por haberla ofrecido. Para saber si una hora concreta sigue libre, llama a ver_huecos con
+«desde» y «hora».
 `;
   } catch (error) {
     await anotar("error", "agenda", "no se pudo consultar el día nombrado", { error: String(error) });
